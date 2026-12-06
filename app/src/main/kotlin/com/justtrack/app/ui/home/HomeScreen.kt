@@ -7,6 +7,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -174,6 +175,7 @@ fun HomeScreen(
     var showGlobalSearch by remember { mutableStateOf(false) }
     var showCustomDatePicker by remember { mutableStateOf(false) }
     var expandedPieCategory by remember(uiState.period, uiState.breakdownMode) { mutableStateOf<CategoryEntity?>(null) }
+    var isDroplistFullScreen by remember(expandedPieCategory) { mutableStateOf(false) }
     var swipeDirection by remember { mutableIntStateOf(1) }
     var dragOffsetPx by remember { mutableFloatStateOf(0f) }
     var crossedThresholdHaptic by remember { mutableStateOf(false) }
@@ -228,9 +230,10 @@ fun HomeScreen(
         )
     }
 
-    BackHandler(enabled = showGlobalSearch || expandedPieCategory != null || showLedgerView) {
+    BackHandler(enabled = showGlobalSearch || isDroplistFullScreen || expandedPieCategory != null || showLedgerView) {
         when {
             showGlobalSearch -> showGlobalSearch = false
+            isDroplistFullScreen -> isDroplistFullScreen = false
             expandedPieCategory != null -> expandedPieCategory = null
             showLedgerView -> showLedgerView = false
         }
@@ -671,31 +674,36 @@ fun HomeScreen(
                                         .fillMaxSize()
                                         .padding(horizontal = 8.dp),
                                 ) {
-                                    RadialDonutDashboard(
-                                        slices = uiState.chartSlices,
-                                        allCategoriesForMode = categoriesForRing,
-                                        breakdownMode = uiState.breakdownMode,
-                                        periodIncomeMinor = uiState.periodIncomeMinor,
-                                        periodExpenseMinor = uiState.periodExpenseMinor,
-                                        currency = activeCurrency,
-                                        activeFilterCategoryId = uiState.selectedCategoryFilterId,
-                                        selectedSliceCategoryId = expandedPieCategory?.id,
-                                        ringSlotCount = uiState.preferences.chartRingSlots,
-                                        showRingPercentages = uiState.preferences.showRingPercentages,
-                                        onCenterClick = onToggleBreakdownMode,
-                                        onCategoryTap = onCategoryTap,
-                                        onSliceTap = { cat ->
-                                            haptics.tick()
-                                            expandedPieCategory = cat
-                                        },
-                                        onOpenCategoryTransactions = { cat ->
-                                            haptics.tick()
-                                            expandedPieCategory = cat
-                                        },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .weight(1f),
-                                    )
+                                    AnimatedVisibility(
+                                        visible = !isDroplistFullScreen,
+                                        enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+                                        exit = shrinkVertically(tween(180)) + fadeOut(tween(140)),
+                                        modifier = Modifier.weight(if (isDroplistFullScreen) 0.001f else 1f, fill = !isDroplistFullScreen),
+                                    ) {
+                                        RadialDonutDashboard(
+                                            slices = uiState.chartSlices,
+                                            allCategoriesForMode = categoriesForRing,
+                                            breakdownMode = uiState.breakdownMode,
+                                            periodIncomeMinor = uiState.periodIncomeMinor,
+                                            periodExpenseMinor = uiState.periodExpenseMinor,
+                                            currency = activeCurrency,
+                                            activeFilterCategoryId = uiState.selectedCategoryFilterId,
+                                            selectedSliceCategoryId = expandedPieCategory?.id,
+                                            ringSlotCount = uiState.preferences.chartRingSlots,
+                                            showRingPercentages = uiState.preferences.showRingPercentages,
+                                            onCenterClick = onToggleBreakdownMode,
+                                            onCategoryTap = onCategoryTap,
+                                            onSliceTap = { cat ->
+                                                haptics.tick()
+                                                expandedPieCategory = cat
+                                            },
+                                            onOpenCategoryTransactions = { cat ->
+                                                haptics.tick()
+                                                expandedPieCategory = cat
+                                            },
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
 
                                     AnimatedVisibility(
                                         visible = expandedPieCategory != null,
@@ -706,6 +714,7 @@ fun HomeScreen(
                                             ),
                                         ) + fadeIn(tween(180)),
                                         exit = shrinkVertically(tween(160)) + fadeOut(tween(140)),
+                                        modifier = if (isDroplistFullScreen) Modifier.weight(1f) else Modifier,
                                     ) {
                                         expandedPieCategory?.let { cat ->
                                             val catTxs = remember(uiState.transactions, cat.id) {
@@ -718,15 +727,18 @@ fun HomeScreen(
                                                 transactions = catTxs,
                                                 currency = activeCurrency,
                                                 privacyBlur = privacyBlur,
-                                                onClose = { expandedPieCategory = null },
+                                                isFullScreen = isDroplistFullScreen,
+                                                onSetFullScreen = { full ->
+                                                    haptics.tick()
+                                                    isDroplistFullScreen = full
+                                                },
+                                                onClose = {
+                                                    isDroplistFullScreen = false
+                                                    expandedPieCategory = null
+                                                },
                                                 onAddExpense = {
                                                     val txType = if (cat.type == CategoryType.INCOME) TransactionType.INCOME else TransactionType.EXPENSE
                                                     onOpenQuickEntry(txType, cat.id)
-                                                },
-                                                onOpenFullList = {
-                                                    onCategoryFilterToggle(cat.id)
-                                                    expandedPieCategory = null
-                                                    showLedgerView = true
                                                 },
                                                 onEditTransaction = onEditTransaction,
                                             )
@@ -851,9 +863,10 @@ private fun PieCategoryDroplistCard(
     transactions: List<TransactionDetailRow>,
     currency: String,
     privacyBlur: Boolean,
+    isFullScreen: Boolean,
+    onSetFullScreen: (Boolean) -> Unit,
     onClose: () -> Unit,
     onAddExpense: () -> Unit,
-    onOpenFullList: () -> Unit,
     onEditTransaction: (TransactionDetailRow) -> Unit,
 ) {
     val trackerColors = LocalTrackerColors.current
@@ -861,23 +874,74 @@ private fun PieCategoryDroplistCard(
     val totalMinor = remember(transactions) { transactions.sumOf { it.amountMinor } }
     val dayFmt = remember { DateTimeFormatter.ofPattern("dd MMM") }
     val amountColor = if (category.type == CategoryType.INCOME) trackerColors.income else trackerColors.expense
+    var dragAccum by remember { mutableFloatStateOf(0f) }
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 2.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 6.dp),
+            .then(if (isFullScreen) Modifier.fillMaxSize() else Modifier)
+            .padding(horizontal = 6.dp, vertical = 6.dp)
+            .animateContentSize(),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 14.dp),
         ) {
+            // Drag handle (pull up to expand full-height, pull down to collapse/close)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .draggable(
+                        orientation = Orientation.Vertical,
+                        state = rememberDraggableState { delta ->
+                            dragAccum += delta
+                        },
+                        onDragStarted = { dragAccum = 0f },
+                        onDragStopped = {
+                            if (dragAccum < -45f && !isFullScreen) {
+                                onSetFullScreen(true)
+                            } else if (dragAccum > 45f) {
+                                if (isFullScreen) onSetFullScreen(false) else onClose()
+                            }
+                            dragAccum = 0f
+                        },
+                    )
+                    .clickable { onSetFullScreen(!isFullScreen) }
+                    .padding(vertical = 6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(40.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)),
+                )
+            }
+
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .draggable(
+                        orientation = Orientation.Vertical,
+                        state = rememberDraggableState { delta ->
+                            dragAccum += delta
+                        },
+                        onDragStarted = { dragAccum = 0f },
+                        onDragStopped = {
+                            if (dragAccum < -45f && !isFullScreen) {
+                                onSetFullScreen(true)
+                            } else if (dragAccum > 45f) {
+                                if (isFullScreen) onSetFullScreen(false) else onClose()
+                            }
+                            dragAccum = 0f
+                        },
+                    ),
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
@@ -907,6 +971,13 @@ private fun PieCategoryDroplistCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                IconButton(onClick = { onSetFullScreen(!isFullScreen) }, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        if (isFullScreen) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess,
+                        contentDescription = if (isFullScreen) "Collapse" else "Expand",
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
                 IconButton(onClick = onAddExpense, modifier = Modifier.size(32.dp)) {
                     Icon(Icons.Rounded.Add, contentDescription = "Add", tint = catColor, modifier = Modifier.size(18.dp))
                 }
@@ -924,7 +995,7 @@ private fun PieCategoryDroplistCard(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 175.dp)
+                        .then(if (isFullScreen) Modifier.weight(1f) else Modifier.heightIn(max = 190.dp))
                         .verticalScroll(rememberScrollState()),
                 ) {
                     transactions.forEach { tx ->
@@ -957,22 +1028,6 @@ private fun PieCategoryDroplistCard(
                             )
                         }
                     }
-                }
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.End,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-            ) {
-                TextButton(
-                    onClick = onOpenFullList,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                ) {
-                    Text("Full Screen")
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
             }
         }
