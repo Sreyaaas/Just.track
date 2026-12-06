@@ -1,0 +1,124 @@
+package com.justtrack.app.data.local
+
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import androidx.room.TypeConverter
+
+enum class CategoryType {
+    EXPENSE,
+    INCOME,
+}
+
+enum class TransactionType {
+    EXPENSE,
+    INCOME,
+    TRANSFER,
+}
+
+@Entity(
+    tableName = "accounts",
+    indices = [Index(value = ["name"], unique = true)],
+)
+data class AccountEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val initialBalanceMinor: Long = 0L,
+    val currency: String = "INR",
+    val iconKey: String = "bank",
+    val colorHex: Long = 0xFF1E88E5L,
+    val sortOrder: Int = 0,
+)
+
+@Entity(
+    tableName = "categories",
+    indices = [Index(value = ["name", "type"], unique = true)],
+)
+data class CategoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val type: CategoryType,
+    val iconKey: String,
+    val colorHex: Long,
+    val isCustom: Boolean = false,
+    val isArchived: Boolean = false,
+    val pinnedForWidget: Boolean = false,
+    val sortOrder: Int = 0,
+)
+
+@Entity(
+    tableName = "transactions",
+    foreignKeys = [
+        ForeignKey(
+            entity = AccountEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["accountId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = CategoryEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["categoryId"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+    ],
+    indices = [
+        Index(value = ["accountId"]),
+        Index(value = ["categoryId"]),
+        Index(value = ["dateEpochDay"]),
+    ],
+)
+data class TransactionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val accountId: Long,
+    val categoryId: Long? = null,
+    val type: TransactionType,
+    val transferAccountId: Long? = null,
+    val amountMinor: Long,
+    val currency: String = "INR",
+    val dateEpochDay: Long,
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val description: String = "",
+    val tripTag: String? = null,
+    val excludeFromBudget: Boolean = false,
+)
+
+enum class InvestmentKind(val label: String) {
+    MUTUAL_FUND("Mutual Fund"),
+    STOCK("Stock"),
+    OTHER("Other"),
+}
+
+@Entity(tableName = "investments")
+data class InvestmentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val kind: InvestmentKind,
+    val investedMinor: Long,
+    val currentValueMinor: Long,
+    val currency: String = "INR",
+    val dateEpochDay: Long,
+    val notes: String = "",
+    val updatedAtMillis: Long = System.currentTimeMillis(),
+)
+
+class RoomConverters {
+    @TypeConverter
+    fun fromCategoryType(value: CategoryType): String = value.name
+
+    @TypeConverter
+    fun toCategoryType(value: String): CategoryType = CategoryType.valueOf(value)
+
+    @TypeConverter
+    fun fromTransactionType(value: TransactionType): String = value.name
+
+    @TypeConverter
+    fun toTransactionType(value: String): TransactionType = TransactionType.valueOf(value)
+
+    @TypeConverter
+    fun fromInvestmentKind(value: InvestmentKind): String = value.name
+
+    @TypeConverter
+    fun toInvestmentKind(value: String): InvestmentKind = InvestmentKind.valueOf(value)
+}

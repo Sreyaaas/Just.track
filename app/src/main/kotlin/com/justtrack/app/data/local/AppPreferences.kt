@@ -1,0 +1,231 @@
+package com.justtrack.app.data.local
+
+import android.content.Context
+import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+enum class AppThemeStyle(val displayName: String, val subtitle: String) {
+    MATERIAL_YOU("Material You", "Dynamic wallpaper colors (Android 12+)"),
+    CLASSIC_MONEFY("just.track Core", "Crisp emerald, coral & clean canvas"),
+    AMOLED_BLACK("AMOLED Black", "Pure pitch-black for OLED screens"),
+    MIDNIGHT_INDIGO("Midnight Indigo", "Deep slate & electric violet-blue"),
+    FOREST_MINT("Forest Mint", "Calm sage & botanical green"),
+    SUNSET_AMBER("Sunset Amber", "Warm terracotta & golden amber"),
+    OCEAN_TEAL("Ocean Teal", "Fresh aqua & deep sea slate"),
+    ROSE_QUARTZ("Rose Quartz", "Soft blush rose & berry plum"),
+    CYBER_LAVENDER("Cyber Lavender", "Electric violet & deep iris"),
+    WARM_ESPRESSO("Warm Espresso", "Rich mocha & toasted cream"),
+    NORDIC_FROST("Nordic Frost", "Crisp sky-ice & cool slate"),
+    GOLD_OBSIDIAN("Gold & Obsidian", "Champagne gold & dark obsidian"),
+}
+
+enum class ThemeAppearanceMode(val label: String) {
+    SYSTEM("System"),
+    LIGHT("Light"),
+    DARK("Dark"),
+}
+
+enum class WidgetStyle(val displayName: String, val subtitle: String) {
+    CLASSIC("Classic Card", "Surface card with totals, +/- & shortcuts"),
+    TINTED("Material Tinted", "Primary-accented Material You card"),
+    DARK_AMOLED("AMOLED Dark", "Pitch-dark card with high-contrast buttons"),
+    MINIMAL_GLASS("Translucent", "Clean tinted minimal card"),
+    COMPACT("Compact Bar", "Slim balance/spent bar + +/- buttons"),
+}
+
+enum class WidgetDisplayMetric(val label: String) {
+    SPENT_AND_RECEIVED("Spent & Received"),
+    SPENT_ONLY("Spent Only"),
+    NET_BALANCE("Net Balance"),
+}
+
+data class UserPreferences(
+    val themeStyle: AppThemeStyle = AppThemeStyle.CLASSIC_MONEFY,
+    val appearanceMode: ThemeAppearanceMode = ThemeAppearanceMode.SYSTEM,
+    val defaultCurrency: String = "INR",
+    val widgetPeriod: String = "MONTH",
+    val widgetStyle: WidgetStyle = WidgetStyle.CLASSIC,
+    val widgetAccountId: Long? = null,
+    val widgetDisplayMetric: WidgetDisplayMetric = WidgetDisplayMetric.SPENT_AND_RECEIVED,
+    val widgetHideAmounts: Boolean = false,
+    // Total Customizability & Animation Preferences
+    val animationsEnabled: Boolean = true,
+    val chartRingSlots: Int = 8,
+    val showRingPercentages: Boolean = true,
+    val showBottomCategoryStrip: Boolean = true,
+    val smartNoteAutoCategory: Boolean = true,
+    val defaultPeriod: String = "MONTH",
+    val defaultLedgerByDay: Boolean = false,
+    val hapticsEnabled: Boolean = true,
+    val biometricLockEnabled: Boolean = false,
+    val monthlyBudgetMinor: Long = 0L,
+    val activeTripTag: String? = null,
+)
+
+class AppPreferences(context: Context) {
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences("just_track_prefs", Context.MODE_PRIVATE)
+
+    private val _state = MutableStateFlow(load())
+    val state: StateFlow<UserPreferences> = _state.asStateFlow()
+
+    private fun load(): UserPreferences {
+        val styleName = prefs.getString(KEY_THEME_STYLE, AppThemeStyle.CLASSIC_MONEFY.name)
+        val modeName = prefs.getString(KEY_APPEARANCE_MODE, ThemeAppearanceMode.SYSTEM.name)
+        val currency = prefs.getString(KEY_CURRENCY, "INR") ?: "INR"
+        val widgetPeriod = prefs.getString(KEY_WIDGET_PERIOD, "MONTH") ?: "MONTH"
+        val widgetStyleName = prefs.getString(KEY_WIDGET_STYLE, WidgetStyle.CLASSIC.name)
+        val widgetAccRaw = prefs.getLong(KEY_WIDGET_ACCOUNT_ID, -1L)
+        val widgetMetricName = prefs.getString(
+            KEY_WIDGET_METRIC,
+            WidgetDisplayMetric.SPENT_AND_RECEIVED.name,
+        )
+        val hideAmounts = prefs.getBoolean(KEY_WIDGET_HIDE_AMOUNTS, false)
+
+        return UserPreferences(
+            themeStyle = AppThemeStyle.entries.firstOrNull { it.name == styleName }
+                ?: AppThemeStyle.CLASSIC_MONEFY,
+            appearanceMode = ThemeAppearanceMode.entries.firstOrNull { it.name == modeName }
+                ?: ThemeAppearanceMode.SYSTEM,
+            defaultCurrency = currency,
+            widgetPeriod = widgetPeriod,
+            widgetStyle = WidgetStyle.entries.firstOrNull { it.name == widgetStyleName }
+                ?: WidgetStyle.CLASSIC,
+            widgetAccountId = if (widgetAccRaw > 0L) widgetAccRaw else null,
+            widgetDisplayMetric = WidgetDisplayMetric.entries.firstOrNull { it.name == widgetMetricName }
+                ?: WidgetDisplayMetric.SPENT_AND_RECEIVED,
+            widgetHideAmounts = hideAmounts,
+            animationsEnabled = prefs.getBoolean(KEY_ANIMATIONS_ENABLED, true),
+            chartRingSlots = prefs.getInt(KEY_CHART_RING_SLOTS, 8),
+            showRingPercentages = prefs.getBoolean(KEY_SHOW_RING_PCT, true),
+            showBottomCategoryStrip = prefs.getBoolean(KEY_SHOW_BOTTOM_STRIP, true),
+            smartNoteAutoCategory = prefs.getBoolean(KEY_SMART_NOTE_AUTO_CAT, true),
+            defaultPeriod = prefs.getString(KEY_DEFAULT_PERIOD, "MONTH") ?: "MONTH",
+            defaultLedgerByDay = prefs.getBoolean(KEY_DEFAULT_LEDGER_BY_DAY, false),
+            hapticsEnabled = prefs.getBoolean(KEY_HAPTICS_ENABLED, true),
+            biometricLockEnabled = prefs.getBoolean(KEY_BIOMETRIC_LOCK, false),
+            monthlyBudgetMinor = prefs.getLong(KEY_MONTHLY_BUDGET_MINOR, 0L),
+            activeTripTag = prefs.getString(KEY_ACTIVE_TRIP_TAG, null)?.takeIf { it.isNotBlank() },
+        )
+    }
+
+    fun setThemeStyle(style: AppThemeStyle) {
+        prefs.edit().putString(KEY_THEME_STYLE, style.name).apply()
+        _state.value = _state.value.copy(themeStyle = style)
+    }
+
+    fun setAppearanceMode(mode: ThemeAppearanceMode) {
+        prefs.edit().putString(KEY_APPEARANCE_MODE, mode.name).apply()
+        _state.value = _state.value.copy(appearanceMode = mode)
+    }
+
+    fun setDefaultCurrency(currency: String) {
+        prefs.edit().putString(KEY_CURRENCY, currency.uppercase()).apply()
+        _state.value = _state.value.copy(defaultCurrency = currency.uppercase())
+    }
+
+    fun setWidgetPeriod(period: String) {
+        prefs.edit().putString(KEY_WIDGET_PERIOD, period).apply()
+        _state.value = _state.value.copy(widgetPeriod = period)
+    }
+
+    fun setWidgetStyle(style: WidgetStyle) {
+        prefs.edit().putString(KEY_WIDGET_STYLE, style.name).apply()
+        _state.value = _state.value.copy(widgetStyle = style)
+    }
+
+    fun setWidgetAccountId(accountId: Long?) {
+        prefs.edit().putLong(KEY_WIDGET_ACCOUNT_ID, accountId ?: -1L).apply()
+        _state.value = _state.value.copy(widgetAccountId = accountId)
+    }
+
+    fun setWidgetDisplayMetric(metric: WidgetDisplayMetric) {
+        prefs.edit().putString(KEY_WIDGET_METRIC, metric.name).apply()
+        _state.value = _state.value.copy(widgetDisplayMetric = metric)
+    }
+
+    fun setWidgetHideAmounts(hide: Boolean) {
+        prefs.edit().putBoolean(KEY_WIDGET_HIDE_AMOUNTS, hide).apply()
+        _state.value = _state.value.copy(widgetHideAmounts = hide)
+    }
+
+    fun setAnimationsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ANIMATIONS_ENABLED, enabled).apply()
+        _state.value = _state.value.copy(animationsEnabled = enabled)
+    }
+
+    fun setChartRingSlots(slots: Int) {
+        prefs.edit().putInt(KEY_CHART_RING_SLOTS, slots).apply()
+        _state.value = _state.value.copy(chartRingSlots = slots)
+    }
+
+    fun setShowRingPercentages(show: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOW_RING_PCT, show).apply()
+        _state.value = _state.value.copy(showRingPercentages = show)
+    }
+
+    fun setShowBottomCategoryStrip(show: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOW_BOTTOM_STRIP, show).apply()
+        _state.value = _state.value.copy(showBottomCategoryStrip = show)
+    }
+
+    fun setSmartNoteAutoCategory(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SMART_NOTE_AUTO_CAT, enabled).apply()
+        _state.value = _state.value.copy(smartNoteAutoCategory = enabled)
+    }
+
+    fun setDefaultPeriod(period: String) {
+        prefs.edit().putString(KEY_DEFAULT_PERIOD, period).apply()
+        _state.value = _state.value.copy(defaultPeriod = period)
+    }
+
+    fun setDefaultLedgerByDay(byDay: Boolean) {
+        prefs.edit().putBoolean(KEY_DEFAULT_LEDGER_BY_DAY, byDay).apply()
+        _state.value = _state.value.copy(defaultLedgerByDay = byDay)
+    }
+
+    fun setHapticsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_HAPTICS_ENABLED, enabled).apply()
+        _state.value = _state.value.copy(hapticsEnabled = enabled)
+    }
+
+    fun setBiometricLockEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_BIOMETRIC_LOCK, enabled).apply()
+        _state.value = _state.value.copy(biometricLockEnabled = enabled)
+    }
+
+    fun setMonthlyBudgetMinor(amountMinor: Long) {
+        prefs.edit().putLong(KEY_MONTHLY_BUDGET_MINOR, amountMinor.coerceAtLeast(0L)).apply()
+        _state.value = _state.value.copy(monthlyBudgetMinor = amountMinor.coerceAtLeast(0L))
+    }
+
+    fun setActiveTripTag(tag: String?) {
+        val cleaned = tag?.trim()?.takeIf { it.isNotEmpty() }
+        prefs.edit().putString(KEY_ACTIVE_TRIP_TAG, cleaned).apply()
+        _state.value = _state.value.copy(activeTripTag = cleaned)
+    }
+
+    companion object {
+        private const val KEY_THEME_STYLE = "theme_style"
+        private const val KEY_APPEARANCE_MODE = "appearance_mode"
+        private const val KEY_CURRENCY = "default_currency"
+        private const val KEY_WIDGET_PERIOD = "widget_period"
+        private const val KEY_WIDGET_STYLE = "widget_style"
+        private const val KEY_WIDGET_ACCOUNT_ID = "widget_account_id"
+        private const val KEY_WIDGET_METRIC = "widget_metric"
+        private const val KEY_WIDGET_HIDE_AMOUNTS = "widget_hide_amounts"
+        private const val KEY_ANIMATIONS_ENABLED = "animations_enabled"
+        private const val KEY_CHART_RING_SLOTS = "chart_ring_slots"
+        private const val KEY_SHOW_RING_PCT = "show_ring_pct"
+        private const val KEY_SHOW_BOTTOM_STRIP = "show_bottom_strip"
+        private const val KEY_SMART_NOTE_AUTO_CAT = "smart_note_auto_cat"
+        private const val KEY_DEFAULT_PERIOD = "default_period"
+        private const val KEY_DEFAULT_LEDGER_BY_DAY = "default_ledger_by_day"
+        private const val KEY_HAPTICS_ENABLED = "haptics_enabled"
+        private const val KEY_BIOMETRIC_LOCK = "biometric_lock"
+        private const val KEY_MONTHLY_BUDGET_MINOR = "monthly_budget_minor"
+        private const val KEY_ACTIVE_TRIP_TAG = "active_trip_tag"
+    }
+}

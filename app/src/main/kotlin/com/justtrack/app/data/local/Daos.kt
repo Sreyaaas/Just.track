@@ -1,0 +1,312 @@
+package com.justtrack.app.data.local
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+data class TransactionDetailRow(
+    val id: Long,
+    val accountId: Long,
+    val accountName: String,
+    val categoryId: Long?,
+    val categoryName: String?,
+    val categoryIconKey: String?,
+    val categoryColorHex: Long?,
+    val type: TransactionType,
+    val transferAccountId: Long?,
+    val transferAccountName: String?,
+    val amountMinor: Long,
+    val currency: String,
+    val dateEpochDay: Long,
+    val createdAtMillis: Long,
+    val description: String,
+    val tripTag: String? = null,
+    val excludeFromBudget: Boolean = false,
+)
+
+data class AccountBalanceRow(
+    val accountId: Long,
+    val name: String,
+    val currency: String,
+    val iconKey: String,
+    val colorHex: Long,
+    val initialBalanceMinor: Long,
+    val netChangeMinor: Long,
+) {
+    val currentBalanceMinor: Long get() = initialBalanceMinor + netChangeMinor
+}
+
+@Dao
+interface AccountDao {
+    @Query("SELECT * FROM accounts ORDER BY sortOrder ASC, id ASC")
+    fun observeAll(): Flow<List<AccountEntity>>
+
+    @Query("SELECT * FROM accounts ORDER BY sortOrder ASC, id ASC")
+    suspend fun getAll(): List<AccountEntity>
+
+    @Query("SELECT * FROM accounts WHERE LOWER(name) = LOWER(:name) LIMIT 1")
+    suspend fun findByNameIgnoreCase(name: String): AccountEntity?
+
+    @Query("SELECT * FROM accounts WHERE id = :id LIMIT 1")
+    suspend fun findById(id: Long): AccountEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(account: AccountEntity): Long
+
+    @Update
+    suspend fun update(account: AccountEntity)
+
+    @Delete
+    suspend fun delete(account: AccountEntity)
+
+    @Query("DELETE FROM accounts")
+    suspend fun deleteAll()
+
+    @Query(
+        """
+        SELECT 
+            a.id AS accountId,
+            a.name AS name,
+            a.currency AS currency,
+            a.iconKey AS iconKey,
+            a.colorHex AS colorHex,
+            a.initialBalanceMinor AS initialBalanceMinor,
+            COALESCE((
+                SELECT SUM(
+                    CASE
+                        WHEN t.accountId = a.id AND t.type = 'INCOME' THEN t.amountMinor
+                        WHEN t.accountId = a.id AND t.type = 'EXPENSE' THEN -t.amountMinor
+                        WHEN t.accountId = a.id AND t.type = 'TRANSFER' THEN -t.amountMinor
+                        WHEN t.transferAccountId = a.id AND t.type = 'TRANSFER' THEN t.amountMinor
+                        ELSE 0
+                    END
+                )
+                FROM transactions t
+                WHERE t.accountId = a.id OR t.transferAccountId = a.id
+            ), 0) AS netChangeMinor
+        FROM accounts a
+        ORDER BY a.sortOrder ASC, a.id ASC
+        """,
+    )
+    fun observeAccountBalances(): Flow<List<AccountBalanceRow>>
+
+    @Query(
+        """
+        SELECT 
+            a.id AS accountId,
+            a.name AS name,
+            a.currency AS currency,
+            a.iconKey AS iconKey,
+            a.colorHex AS colorHex,
+            a.initialBalanceMinor AS initialBalanceMinor,
+            COALESCE((
+                SELECT SUM(
+                    CASE
+                        WHEN t.accountId = a.id AND t.type = 'INCOME' THEN t.amountMinor
+                        WHEN t.accountId = a.id AND t.type = 'EXPENSE' THEN -t.amountMinor
+                        WHEN t.accountId = a.id AND t.type = 'TRANSFER' THEN -t.amountMinor
+                        WHEN t.transferAccountId = a.id AND t.type = 'TRANSFER' THEN t.amountMinor
+                        ELSE 0
+                    END
+                )
+                FROM transactions t
+                WHERE t.accountId = a.id OR t.transferAccountId = a.id
+            ), 0) AS netChangeMinor
+        FROM accounts a
+        ORDER BY a.sortOrder ASC, a.id ASC
+        """,
+    )
+    suspend fun getAccountBalancesOnce(): List<AccountBalanceRow>
+}
+
+@Dao
+interface CategoryDao {
+    @Query("SELECT * FROM categories WHERE isArchived = 0 ORDER BY type ASC, sortOrder ASC, id ASC")
+    fun observeActive(): Flow<List<CategoryEntity>>
+
+    @Query("SELECT * FROM categories ORDER BY type ASC, sortOrder ASC, id ASC")
+    fun observeAll(): Flow<List<CategoryEntity>>
+
+    @Query("SELECT * FROM categories ORDER BY type ASC, sortOrder ASC, id ASC")
+    suspend fun getAll(): List<CategoryEntity>
+
+    @Query("SELECT * FROM categories WHERE LOWER(name) = LOWER(:name) AND type = :type LIMIT 1")
+    suspend fun findByNameAndType(name: String, type: CategoryType): CategoryEntity?
+
+    @Query("SELECT * FROM categories WHERE id = :id LIMIT 1")
+    suspend fun findById(id: Long): CategoryEntity?
+
+    @Query("SELECT * FROM categories WHERE isArchived = 0 AND type = 'EXPENSE' ORDER BY pinnedForWidget DESC, sortOrder ASC, id ASC LIMIT :limit")
+    suspend fun getWidgetCategories(limit: Int = 5): List<CategoryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(category: CategoryEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAll(categories: List<CategoryEntity>)
+
+    @Update
+    suspend fun update(category: CategoryEntity)
+
+    @Delete
+    suspend fun delete(category: CategoryEntity)
+
+    @Query("DELETE FROM categories")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface TransactionDao {
+    @Query(
+        """
+        SELECT 
+            t.id AS id,
+            t.accountId AS accountId,
+            a.name AS accountName,
+            t.categoryId AS categoryId,
+            c.name AS categoryName,
+            c.iconKey AS categoryIconKey,
+            c.colorHex AS categoryColorHex,
+            t.type AS type,
+            t.transferAccountId AS transferAccountId,
+            ta.name AS transferAccountName,
+            t.amountMinor AS amountMinor,
+            t.currency AS currency,
+            t.dateEpochDay AS dateEpochDay,
+            t.createdAtMillis AS createdAtMillis,
+            t.description AS description,
+            t.tripTag AS tripTag,
+            t.excludeFromBudget AS excludeFromBudget
+        FROM transactions t
+        INNER JOIN accounts a ON t.accountId = a.id
+        LEFT JOIN categories c ON t.categoryId = c.id
+        LEFT JOIN accounts ta ON t.transferAccountId = ta.id
+        WHERE t.dateEpochDay BETWEEN :startEpochDay AND :endEpochDay
+          AND (:accountId IS NULL OR t.accountId = :accountId OR t.transferAccountId = :accountId)
+        ORDER BY t.dateEpochDay DESC, t.createdAtMillis DESC, t.id DESC
+        """,
+    )
+    fun observeInPeriod(
+        startEpochDay: Long,
+        endEpochDay: Long,
+        accountId: Long?,
+    ): Flow<List<TransactionDetailRow>>
+
+    @Query(
+        """
+        SELECT 
+            t.id AS id,
+            t.accountId AS accountId,
+            a.name AS accountName,
+            t.categoryId AS categoryId,
+            c.name AS categoryName,
+            c.iconKey AS categoryIconKey,
+            c.colorHex AS categoryColorHex,
+            t.type AS type,
+            t.transferAccountId AS transferAccountId,
+            ta.name AS transferAccountName,
+            t.amountMinor AS amountMinor,
+            t.currency AS currency,
+            t.dateEpochDay AS dateEpochDay,
+            t.createdAtMillis AS createdAtMillis,
+            t.description AS description,
+            t.tripTag AS tripTag,
+            t.excludeFromBudget AS excludeFromBudget
+        FROM transactions t
+        INNER JOIN accounts a ON t.accountId = a.id
+        LEFT JOIN categories c ON t.categoryId = c.id
+        LEFT JOIN accounts ta ON t.transferAccountId = ta.id
+        WHERE (:accountId IS NULL OR t.accountId = :accountId OR t.transferAccountId = :accountId)
+        ORDER BY t.dateEpochDay DESC, t.createdAtMillis DESC, t.id DESC
+        """,
+    )
+    fun observeAllDetails(accountId: Long?): Flow<List<TransactionDetailRow>>
+
+    @Query("SELECT * FROM transactions ORDER BY dateEpochDay DESC, createdAtMillis DESC, id DESC")
+    suspend fun getAll(): List<TransactionEntity>
+
+    @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
+    suspend fun findById(id: Long): TransactionEntity?
+
+    @Query(
+        """
+        SELECT 
+            COALESCE(SUM(CASE WHEN type = 'INCOME' THEN amountMinor ELSE 0 END), 0) AS incomeMinor,
+            COALESCE(SUM(CASE WHEN type = 'EXPENSE' THEN amountMinor ELSE 0 END), 0) AS expenseMinor
+        FROM transactions
+        WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay
+          AND (:accountId IS NULL OR accountId = :accountId)
+        """,
+    )
+    suspend fun getPeriodTotalsOnce(
+        startEpochDay: Long,
+        endEpochDay: Long,
+        accountId: Long? = null,
+    ): PeriodTotalsTuple
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(transaction: TransactionEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(transactions: List<TransactionEntity>)
+
+    @Update
+    suspend fun update(transaction: TransactionEntity)
+
+    @Query("DELETE FROM transactions WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM transactions")
+    suspend fun deleteAll()
+
+    @Query(
+        """
+        SELECT categoryId
+        FROM transactions
+        WHERE type = :type
+          AND categoryId IS NOT NULL
+          AND LOWER(description) LIKE '%' || LOWER(:keyword) || '%'
+        GROUP BY categoryId
+        ORDER BY COUNT(*) DESC
+        LIMIT 1
+        """,
+    )
+    suspend fun findBestCategoryIdForNote(type: TransactionType, keyword: String): Long?
+
+    @Query(
+        """
+        SELECT * FROM transactions
+        WHERE categoryId = :categoryId
+          AND dateEpochDay >= :sinceEpochDay
+        ORDER BY dateEpochDay ASC
+        """,
+    )
+    suspend fun getForCategorySince(categoryId: Long, sinceEpochDay: Long): List<TransactionEntity>
+}
+
+@Dao
+interface InvestmentDao {
+    @Query("SELECT * FROM investments ORDER BY updatedAtMillis DESC, id DESC")
+    fun observeAll(): Flow<List<InvestmentEntity>>
+
+    @Query("SELECT * FROM investments ORDER BY updatedAtMillis DESC, id DESC")
+    suspend fun getAll(): List<InvestmentEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: InvestmentEntity): Long
+
+    @Query("DELETE FROM investments WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM investments")
+    suspend fun deleteAll()
+}
+
+data class PeriodTotalsTuple(
+    val incomeMinor: Long,
+    val expenseMinor: Long,
+)

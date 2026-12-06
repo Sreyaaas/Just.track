@@ -1,0 +1,900 @@
+package com.justtrack.app.ui.entry
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.CallSplit
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.FlightTakeoff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.justtrack.app.data.local.AccountBalanceRow
+import com.justtrack.app.data.local.CategoryEntity
+import com.justtrack.app.data.local.CategoryIconCatalog
+import com.justtrack.app.data.local.CategoryType
+import com.justtrack.app.data.local.TransactionType
+import com.justtrack.app.domain.CalculatorEngine
+import com.justtrack.app.domain.MoneyFormat
+import com.justtrack.app.ui.EntrySheetRequest
+import com.justtrack.app.ui.theme.LocalHapticsEnabled
+import com.justtrack.app.ui.theme.LocalTrackerColors
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.delay
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+fun QuickEntrySheet(
+    request: EntrySheetRequest,
+    accounts: List<AccountBalanceRow>,
+    categories: List<CategoryEntity>,
+    defaultCurrency: String,
+    defaultAccountId: Long?,
+    smartNoteEnabled: Boolean = true,
+    activeTripTag: String? = null,
+    existingTripNames: List<String> = emptyList(),
+    onSuggestCategoryForNote: suspend (TransactionType, String) -> Long?,
+    onDismiss: () -> Unit,
+    onSave: (
+        existingId: Long?,
+        accountId: Long,
+        categoryId: Long?,
+        type: TransactionType,
+        transferAccountId: Long?,
+        amountMinor: Long,
+        currency: String,
+        dateEpochDay: Long,
+        description: String,
+        tripTag: String?,
+        excludeFromBudget: Boolean,
+    ) -> Unit,
+    onSaveSplitExpense: (
+        accountId: Long,
+        categoryId: Long?,
+        halfAmountMinor: Long,
+        currency: String,
+        dateEpochDay: Long,
+        description: String,
+        tagOtherHalfToFriend: Boolean,
+    ) -> Unit,
+    onDelete: (Long) -> Unit,
+) {
+    val trackerColors = LocalTrackerColors.current
+    val hapticsEnabled = LocalHapticsEnabled.current
+    val haptic = LocalHapticFeedback.current
+    val focusManager = LocalFocusManager.current
+    val editing = request.editingTransaction
+    val txType = if (request.type == TransactionType.INCOME) TransactionType.INCOME else TransactionType.EXPENSE
+
+    var expression by remember(request.requestNonce) {
+        mutableStateOf(
+            if (editing != null) MoneyFormat.formatPlainNumber(editing.amountMinor) else "",
+        )
+    }
+    var description by remember(request.requestNonce) {
+        mutableStateOf(editing?.description ?: "")
+    }
+    var dateEpochDay by remember(request.requestNonce) {
+        mutableLongStateOf(editing?.dateEpochDay ?: LocalDate.now().toEpochDay())
+    }
+    var selectedAccountId by remember(request.requestNonce) {
+        mutableLongStateOf(
+            editing?.accountId
+                ?: defaultAccountId
+                ?: accounts.firstOrNull()?.accountId
+                ?: 1L,
+        )
+    }
+    var selectedCategoryId by remember(request.requestNonce) {
+        mutableStateOf(request.preselectedCategoryId)
+    }
+    var suggestedCategoryId by remember(request.requestNonce) { mutableStateOf<Long?>(null) }
+    var userManuallyPickedCategory by remember(request.requestNonce) {
+        mutableStateOf(request.preselectedCategoryId != null)
+    }
+    var showCategoryPopup by remember(request.requestNonce) { mutableStateOf(false) }
+    var showSplitDialog by remember { mutableStateOf(false) }
+    var showTripDialog by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showAccountMenu by remember { mutableStateOf(false) }
+    var tripTag by remember(request.requestNonce) {
+        mutableStateOf(
+            editing?.tripTag ?: if (editing == null && txType == TransactionType.EXPENSE) activeTripTag else null,
+        )
+    }
+    var excludeFromBudget by remember(request.requestNonce) {
+        mutableStateOf(
+            editing?.excludeFromBudget ?: (tripTag != null),
+        )
+    }
+
+    val filteredCategories = remember(categories, txType) {
+        val targetType = if (txType == TransactionType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
+        categories.filter { it.type == targetType }
+    }
+
+    // Smart Note Auto-Category suggestion
+    LaunchedEffect(description, txType, smartNoteEnabled) {
+        if (!smartNoteEnabled || description.trim().length < 2) {
+            suggestedCategoryId = null
+            return@LaunchedEffect
+        }
+        delay(180)
+        val match = onSuggestCategoryForNote(txType, description)
+        suggestedCategoryId = match
+        if (match != null && !userManuallyPickedCategory) {
+            selectedCategoryId = match
+        }
+    }
+
+    val activeCategory = filteredCategories.firstOrNull { it.id == selectedCategoryId }
+    val suggestedCategory = filteredCategories.firstOrNull { it.id == suggestedCategoryId }
+    val selectedAccount = accounts.firstOrNull { it.accountId == selectedAccountId } ?: accounts.firstOrNull()
+    val activeCurrency = selectedAccount?.currency ?: defaultCurrency
+
+    val evaluatedMinor = CalculatorEngine.evaluateMinor(expression)
+    val hasExprOperator = CalculatorEngine.hasPendingOperator(expression)
+    val accentColor = if (txType == TransactionType.INCOME) trackerColors.income else trackerColors.expense
+
+    if (showDatePicker) {
+        val initialMillis = LocalDate.ofEpochDay(dateEpochDay)
+            .atStartOfDay(ZoneOffset.UTC)
+            .toInstant()
+            .toEpochMilli()
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { millis ->
+                        dateEpochDay = Instant.ofEpochMilli(millis)
+                            .atZone(ZoneOffset.UTC)
+                            .toLocalDate()
+                            .toEpochDay()
+                    }
+                    showDatePicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+            },
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+
+    // Quick Bill Split Dialog (÷2)
+    if (showSplitDialog && evaluatedMinor != null && evaluatedMinor > 0L) {
+        val halfMinor = evaluatedMinor / 2L
+        val targetCategory = activeCategory ?: filteredCategories.firstOrNull()
+        AlertDialog(
+            onDismissRequest = { showSplitDialog = false },
+            title = { Text("Split Bill ÷ 2") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Total: ${MoneyFormat.format(evaluatedMinor, activeCurrency)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        text = "Your half: ${MoneyFormat.format(halfMinor, activeCurrency)}",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = accentColor,
+                    )
+                    Text(
+                        text = "Save just your half, or also log the other half under Friends so you can track it in Settle Up.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showSplitDialog = false
+                    onSaveSplitExpense(
+                        selectedAccount?.accountId ?: 1L,
+                        targetCategory?.id,
+                        halfMinor,
+                        activeCurrency,
+                        dateEpochDay,
+                        description,
+                        true,
+                    )
+                }) {
+                    Text("Save + Tag Friends")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = {
+                        showSplitDialog = false
+                        expression = MoneyFormat.formatPlainNumber(halfMinor)
+                    }) {
+                        Text("Just ÷2")
+                    }
+                    TextButton(onClick = { showSplitDialog = false }) {
+                        Text("Cancel")
+                    }
+                }
+            },
+        )
+    }
+
+    if (showTripDialog) {
+        var tripDraft by remember { mutableStateOf(tripTag ?: "") }
+        var excludeDraft by remember { mutableStateOf(if (tripTag != null) excludeFromBudget else true) }
+        AlertDialog(
+            onDismissRequest = { showTripDialog = false },
+            title = { Text("Trip Tag") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = tripDraft,
+                        onValueChange = { tripDraft = it },
+                        label = { Text("Trip Name") },
+                        placeholder = { Text("e.g., Bangalore Dec, Goa") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (existingTripNames.isNotEmpty()) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        ) {
+                            existingTripNames.forEach { existing ->
+                                FilterChip(
+                                    selected = tripDraft.equals(existing, ignoreCase = true),
+                                    onClick = { tripDraft = existing },
+                                    label = { Text(existing) },
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { excludeDraft = !excludeDraft },
+                    ) {
+                        Checkbox(
+                            checked = excludeDraft,
+                            onCheckedChange = { excludeDraft = it },
+                        )
+                        Text(
+                            text = "Exclude from Monthly Pace budget",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val cleaned = tripDraft.trim().takeIf { it.isNotEmpty() }
+                        tripTag = cleaned
+                        excludeFromBudget = if (cleaned != null) excludeDraft else false
+                        showTripDialog = false
+                    },
+                ) { Text("Apply") }
+            },
+            dismissButton = {
+                Row {
+                    if (tripTag != null) {
+                        TextButton(onClick = {
+                            tripTag = null
+                            excludeFromBudget = false
+                            showTripDialog = false
+                        }) { Text("Clear") }
+                    }
+                    TextButton(onClick = { showTripDialog = false }) { Text("Cancel") }
+                }
+            },
+        )
+    }
+
+    // Taller Category Picker Popup
+    if (showCategoryPopup) {
+        val popupSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showCategoryPopup = false },
+            sheetState = popupSheetState,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = if (txType == TransactionType.INCOME) "Choose Income Category" else "Choose Expense Category",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    modifier = Modifier.padding(bottom = 12.dp, start = 4.dp),
+                )
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    contentPadding = PaddingValues(bottom = 28.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 440.dp, max = 570.dp),
+                ) {
+                    items(filteredCategories, key = { it.id }) { category ->
+                        val isSelected = category.id == selectedCategoryId
+                        val catColor = Color(category.colorHex)
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    if (isSelected) catColor.copy(alpha = 0.18f)
+                                    else MaterialTheme.colorScheme.surfaceContainerLow,
+                                )
+                                .border(
+                                    width = if (isSelected) 2.dp else 0.dp,
+                                    color = if (isSelected) catColor else Color.Transparent,
+                                    shape = RoundedCornerShape(16.dp),
+                                )
+                                .clickable {
+                                    selectedCategoryId = category.id
+                                    userManuallyPickedCategory = true
+                                    showCategoryPopup = false
+                                    val amt = CalculatorEngine.evaluateMinor(expression)
+                                    if (amt != null && amt > 0L) {
+                                        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onSave(
+                                            editing?.id,
+                                            selectedAccount?.accountId ?: 1L,
+                                            category.id,
+                                            txType,
+                                            null,
+                                            amt,
+                                            activeCurrency,
+                                            dateEpochDay,
+                                            description,
+                                            tripTag,
+                                            excludeFromBudget,
+                                        )
+                                    }
+                                }
+                                .padding(vertical = 14.dp, horizontal = 6.dp),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(54.dp)
+                                    .clip(CircleShape)
+                                    .background(catColor.copy(alpha = 0.2f)),
+                            ) {
+                                Icon(
+                                    imageVector = CategoryIconCatalog.iconFor(category.iconKey),
+                                    contentDescription = category.name,
+                                    tint = catColor,
+                                    modifier = Modifier.size(27.dp),
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = category.name,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 12.5.sp,
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.background,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                // Clean Header (No Expense/Income/Transfer clutter)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                    Text(
+                        text = when {
+                            editing != null && txType == TransactionType.INCOME -> "Edit Income"
+                            editing != null -> "Edit Expense"
+                            txType == TransactionType.INCOME -> "New Income"
+                            else -> "New Expense"
+                        },
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = accentColor,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (editing != null) {
+                        IconButton(onClick = { onDelete(editing.id) }) {
+                            Icon(
+                                Icons.Rounded.DeleteOutline,
+                                contentDescription = "Delete",
+                                tint = trackerColors.expense,
+                            )
+                        }
+                    }
+                }
+
+                // Account, Date & Split Chips
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                ) {
+                    Box {
+                        AssistChip(
+                            onClick = { showAccountMenu = true },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            label = { Text(selectedAccount?.name ?: "Bank account") },
+                        )
+                        DropdownMenu(
+                            expanded = showAccountMenu,
+                            onDismissRequest = { showAccountMenu = false },
+                        ) {
+                            accounts.forEach { acc ->
+                                DropdownMenuItem(
+                                    text = { Text(acc.name) },
+                                    onClick = {
+                                        selectedAccountId = acc.accountId
+                                        showAccountMenu = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+
+                    AssistChip(
+                        onClick = { showDatePicker = true },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        label = {
+                            val d = LocalDate.ofEpochDay(dateEpochDay)
+                            val today = LocalDate.now()
+                            val text = when (d) {
+                                today -> "Today"
+                                today.minusDays(1) -> "Yesterday"
+                                else -> d.format(DateTimeFormatter.ofPattern("dd MMM yyyy"))
+                            }
+                            Text(text)
+                        },
+                    )
+
+                    if (txType == TransactionType.EXPENSE) {
+                        FilterChip(
+                            selected = tripTag != null,
+                            onClick = {
+                                focusManager.clearFocus()
+                                showTripDialog = true
+                            },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.FlightTakeoff, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            label = { Text(tripTag ?: "Trip Tag") },
+                        )
+                    }
+
+                    if (txType == TransactionType.EXPENSE && editing == null) {
+                        AssistChip(
+                            onClick = {
+                                focusManager.clearFocus()
+                                if (evaluatedMinor != null && evaluatedMinor > 0L) {
+                                    showSplitDialog = true
+                                }
+                            },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.CallSplit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            label = { Text("÷2 Split") },
+                        )
+                    }
+                }
+
+                // Big Bold Monefy-Style Amount Bar
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = accentColor,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(74.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 18.dp),
+                    ) {
+                        Text(
+                            text = MoneyFormat.symbolFor(activeCurrency),
+                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White.copy(alpha = 0.88f),
+                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 8.dp),
+                        ) {
+                            Text(
+                                text = if (expression.isEmpty()) "0" else expression,
+                                style = MaterialTheme.typography.displaySmall.copy(
+                                    fontSize = 34.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (hasExprOperator && evaluatedMinor != null) {
+                                Text(
+                                    text = "= ${MoneyFormat.format(evaluatedMinor, activeCurrency)}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White.copy(alpha = 0.9f),
+                                )
+                            }
+                        }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .combinedClickable(
+                                    onClick = {
+                                        if (expression.isNotEmpty()) {
+                                            expression = expression.dropLast(1)
+                                        }
+                                    },
+                                    onLongClick = { expression = "" },
+                                ),
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.Backspace,
+                                contentDescription = "Backspace",
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                }
+
+                // Note Field
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    placeholder = { Text("Add a note (e.g., Biriyani, Petrol, Rapido)...") },
+                    leadingIcon = { Icon(Icons.Rounded.EditNote, contentDescription = null) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                // Smart Note Auto-Category Suggestion Pill
+                AnimatedVisibility(visible = suggestedCategory != null) {
+                    suggestedCategory?.let { sug ->
+                        val catColor = Color(sug.colorHex)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            FilterChip(
+                                selected = selectedCategoryId == sug.id,
+                                onClick = {
+                                    selectedCategoryId = sug.id
+                                    userManuallyPickedCategory = true
+                                    focusManager.clearFocus()
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Rounded.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = catColor,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                },
+                                label = {
+                                    Text("Suggested: ${sug.name}")
+                                },
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.weight(1f))
+
+                // Practical Fixed-Height Calculator Numpad
+                PracticalCalculatorNumpad(
+                    onKey = { key ->
+                        focusManager.clearFocus()
+                        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        when (key) {
+                            "=" -> {
+                                CalculatorEngine.evaluateDisplay(expression)?.let { result ->
+                                    expression = result
+                                }
+                            }
+                            "+", "-", "*", "/" -> {
+                                if (expression.isNotEmpty()) {
+                                    val last = expression.last()
+                                    expression = if (last in setOf('+', '-', '*', '/')) {
+                                        expression.dropLast(1) + key
+                                    } else {
+                                        expression + key
+                                    }
+                                }
+                            }
+                            "." -> {
+                                val lastSegment = expression.split('+', '-', '*', '/').lastOrNull().orEmpty()
+                                if (!lastSegment.contains('.')) {
+                                    expression += if (lastSegment.isEmpty()) "0." else "."
+                                }
+                            }
+                            else -> {
+                                if (expression.length < 18) {
+                                    expression += key
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                Spacer(Modifier.height(4.dp))
+
+                // Bottom Action: CHOOSE CATEGORY or ADD TO <CATEGORY>
+                val hasValidAmount = evaluatedMinor != null && evaluatedMinor > 0L
+                if (activeCategory != null) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                focusManager.clearFocus()
+                                showCategoryPopup = true
+                            },
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier.height(54.dp),
+                        ) {
+                            Icon(
+                                CategoryIconCatalog.iconFor(activeCategory.iconKey),
+                                contentDescription = null,
+                                tint = Color(activeCategory.colorHex),
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Change", maxLines = 1)
+                        }
+                        Button(
+                            onClick = {
+                                val amt = evaluatedMinor ?: return@Button
+                                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onSave(
+                                    editing?.id,
+                                    selectedAccount?.accountId ?: 1L,
+                                    activeCategory.id,
+                                    txType,
+                                    null,
+                                    amt,
+                                    activeCurrency,
+                                    dateEpochDay,
+                                    description,
+                                    tripTag,
+                                    excludeFromBudget,
+                                )
+                            },
+                            enabled = hasValidAmount,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = accentColor,
+                                contentColor = Color.White,
+                            ),
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(54.dp),
+                        ) {
+                            Text(
+                                text = "${if (editing != null) "UPDATE" else "ADD"} • ${activeCategory.name.uppercase()}",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                } else {
+                    Button(
+                        onClick = {
+                            focusManager.clearFocus()
+                            showCategoryPopup = true
+                        },
+                        enabled = hasValidAmount,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = accentColor,
+                            contentColor = Color.White,
+                        ),
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp),
+                    ) {
+                        Icon(Icons.Rounded.Category, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "CHOOSE CATEGORY",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PracticalCalculatorNumpad(
+    onKey: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val rows = listOf(
+        listOf("7", "8", "9", "/"),
+        listOf("4", "5", "6", "*"),
+        listOf("1", "2", "3", "-"),
+        listOf(".", "0", "=", "+"),
+    )
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier,
+    ) {
+        rows.forEach { rowKeys ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                rowKeys.forEach { key ->
+                    val isOp = key in setOf("+", "-", "*", "/", "=")
+                    val label = when (key) {
+                        "/" -> "÷"
+                        "*" -> "×"
+                        else -> key
+                    }
+                    Surface(
+                        onClick = { onKey(key) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (isOp) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(54.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = if (isOp) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

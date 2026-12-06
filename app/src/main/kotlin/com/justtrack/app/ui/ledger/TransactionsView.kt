@@ -1,0 +1,645 @@
+package com.justtrack.app.ui.ledger
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.justtrack.app.data.local.CategoryEntity
+import com.justtrack.app.data.local.CategoryIconCatalog
+import com.justtrack.app.data.local.TransactionDetailRow
+import com.justtrack.app.data.local.TransactionType
+import com.justtrack.app.domain.MoneyFormat
+import com.justtrack.app.ui.DayTransactionGroup
+import com.justtrack.app.ui.theme.LocalAnimationsEnabled
+import com.justtrack.app.ui.theme.LocalTrackerColors
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
+private data class CategoryLedgerGroup(
+    val key: String,
+    val categoryId: Long?,
+    val categoryName: String,
+    val iconKey: String?,
+    val colorHex: Long,
+    val type: TransactionType,
+    val totalMinor: Long,
+    val transactions: List<TransactionDetailRow>,
+)
+
+@Composable
+fun TransactionsLedgerList(
+    transactions: List<TransactionDetailRow>,
+    dayGroups: List<DayTransactionGroup>,
+    allCategories: List<CategoryEntity>,
+    activeFilterCategory: CategoryEntity?,
+    currency: String,
+    defaultByDay: Boolean = false,
+    onClearCategoryFilter: () -> Unit,
+    onTransactionClick: (TransactionDetailRow) -> Unit,
+    onOpenCategoryInsights: (CategoryEntity) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val trackerColors = LocalTrackerColors.current
+    val animationsEnabled = LocalAnimationsEnabled.current
+    var groupByDay by remember(defaultByDay) { mutableStateOf(defaultByDay) }
+    val expandedCategories = remember { mutableStateMapOf<String, Boolean>() }
+
+    // Auto-expand if filtered to a single category
+    val categoryGroups = remember(transactions) {
+        transactions
+            .groupBy { tx ->
+                "${tx.type.name}::${tx.categoryId ?: -1L}::${tx.categoryName ?: "Other"}"
+            }
+            .map { (key, list) ->
+                val first = list.first()
+                CategoryLedgerGroup(
+                    key = key,
+                    categoryId = first.categoryId,
+                    categoryName = when (first.type) {
+                        TransactionType.TRANSFER -> "Transfers"
+                        else -> first.categoryName ?: "Uncategorized"
+                    },
+                    iconKey = first.categoryIconKey,
+                    colorHex = first.categoryColorHex ?: 0xFF607D8BL,
+                    type = first.type,
+                    totalMinor = list.sumOf { it.amountMinor },
+                    transactions = list.sortedWith(
+                        compareByDescending<TransactionDetailRow> { it.dateEpochDay }
+                            .thenByDescending { it.createdAtMillis },
+                    ),
+                )
+            }
+            .sortedByDescending { it.totalMinor }
+    }
+
+    Column(modifier = modifier) {
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = !groupByDay,
+                    onClick = { groupByDay = false },
+                    label = { Text("By Category") },
+                )
+                FilterChip(
+                    selected = groupByDay,
+                    onClick = { groupByDay = true },
+                    label = { Text("By Day") },
+                )
+            }
+            if (activeFilterCategory != null) {
+                FilterChip(
+                    selected = true,
+                    onClick = onClearCategoryFilter,
+                    label = { Text(activeFilterCategory.name) },
+                    trailingIcon = {
+                        Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
+                    },
+                )
+            }
+        }
+
+        if (transactions.isEmpty()) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(32.dp),
+            ) {
+                Text(
+                    text = "No records in this period.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else if (!groupByDay) {
+            // Clean Expandable Category Rows
+            LazyColumn(
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(categoryGroups, key = { it.key }) { group ->
+                    val isExpanded = (activeFilterCategory != null && activeFilterCategory.id == group.categoryId) ||
+                        (expandedCategories[group.key] == true)
+                    val catColor = Color(group.colorHex)
+                    val amountColor = when (group.type) {
+                        TransactionType.INCOME -> trackerColors.income
+                        TransactionType.EXPENSE -> trackerColors.expense
+                        TransactionType.TRANSFER -> trackerColors.transfer
+                    }
+                    val matchingCategory = group.categoryId?.let { id ->
+                        allCategories.firstOrNull { it.id == id }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        expandedCategories[group.key] = !isExpanded
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .background(catColor.copy(alpha = 0.18f)),
+                                ) {
+                                    Icon(
+                                        imageVector = if (group.type == TransactionType.TRANSFER) {
+                                            Icons.Rounded.SwapHoriz
+                                        } else {
+                                            CategoryIconCatalog.iconFor(group.iconKey)
+                                        },
+                                        contentDescription = null,
+                                        tint = catColor,
+                                        modifier = Modifier.size(21.dp),
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = group.categoryName,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "${group.transactions.size} ${if (group.transactions.size == 1) "entry" else "entries"}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Text(
+                                    text = MoneyFormat.format(group.totalMinor, currency),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = amountColor,
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = if (isExpanded) "Collapse" else "Expand",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+
+                            if (animationsEnabled) {
+                                AnimatedVisibility(visible = isExpanded) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                                    ) {
+                                        if (matchingCategory != null) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.End,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) {
+                                                TextButton(
+                                                    onClick = { onOpenCategoryInsights(matchingCategory) },
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                                ) {
+                                                    Icon(
+                                                        Icons.Rounded.BarChart,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp),
+                                                    )
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text("6-Month Trend & Heatmap", style = MaterialTheme.typography.labelMedium)
+                                                }
+                                            }
+                                        }
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                        group.transactions.forEachIndexed { idx, tx ->
+                                            val d = LocalDate.ofEpochDay(tx.dateEpochDay)
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .clickable { onTransactionClick(tx) }
+                                                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = tx.description.ifBlank { tx.accountName },
+                                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                    Text(
+                                                        text = "${d.format(DateTimeFormatter.ofPattern("dd MMM yyyy"))} • ${tx.accountName}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                                Text(
+                                                    text = MoneyFormat.format(tx.amountMinor, tx.currency),
+                                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = amountColor,
+                                                )
+                                            }
+                                            if (idx < group.transactions.lastIndex) {
+                                                HorizontalDivider(
+                                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            } else if (isExpanded) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                                ) {
+                                    if (matchingCategory != null) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.End,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            TextButton(
+                                                onClick = { onOpenCategoryInsights(matchingCategory) },
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.BarChart,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("6-Month Trend & Heatmap", style = MaterialTheme.typography.labelMedium)
+                                            }
+                                        }
+                                    }
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                    group.transactions.forEachIndexed { idx, tx ->
+                                        val d = LocalDate.ofEpochDay(tx.dateEpochDay)
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable { onTransactionClick(tx) }
+                                                .padding(horizontal = 6.dp, vertical = 8.dp),
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = tx.description.ifBlank { tx.accountName },
+                                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    text = "${d.format(DateTimeFormatter.ofPattern("dd MMM yyyy"))} • ${tx.accountName}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                            Text(
+                                                text = MoneyFormat.format(tx.amountMinor, tx.currency),
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                color = amountColor,
+                                            )
+                                        }
+                                        if (idx < group.transactions.lastIndex) {
+                                            HorizontalDivider(
+                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            // Day-by-Day Chronological View
+            LazyColumn(
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                dayGroups.forEach { group ->
+                    item(key = "header_${group.date}") {
+                        DayGroupHeader(
+                            date = group.date,
+                            netMinor = group.netMinor,
+                            currency = currency,
+                        )
+                    }
+                    items(group.transactions, key = { it.id }) { tx ->
+                        TransactionRowCard(
+                            tx = tx,
+                            incomeColor = trackerColors.income,
+                            expenseColor = trackerColors.expense,
+                            transferColor = trackerColors.transfer,
+                            onClick = { onTransactionClick(tx) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayGroupHeader(
+    date: LocalDate,
+    netMinor: Long,
+    currency: String,
+) {
+    val today = LocalDate.now()
+    val label = when (date) {
+        today -> "Today"
+        today.minusDays(1) -> "Yesterday"
+        else -> date.format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy"))
+    }
+    val trackerColors = LocalTrackerColors.current
+
+    Row(
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp, bottom = 2.dp, start = 4.dp, end = 4.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = MoneyFormat.format(kotlin.math.abs(netMinor), currency),
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            color = if (netMinor >= 0L) trackerColors.income else trackerColors.expense,
+        )
+    }
+}
+
+@Composable
+fun TransactionRowCard(
+    tx: TransactionDetailRow,
+    incomeColor: Color,
+    expenseColor: Color,
+    transferColor: Color,
+    onClick: () -> Unit,
+) {
+    val catColor = tx.categoryColorHex?.let { Color(it) } ?: transferColor
+    val amountColor = when (tx.type) {
+        TransactionType.INCOME -> incomeColor
+        TransactionType.EXPENSE -> expenseColor
+        TransactionType.TRANSFER -> transferColor
+    }
+    val formattedAmount = MoneyFormat.format(tx.amountMinor, tx.currency)
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(catColor.copy(alpha = 0.16f)),
+            ) {
+                Icon(
+                    imageVector = if (tx.type == TransactionType.TRANSFER) {
+                        Icons.Rounded.SwapHoriz
+                    } else {
+                        CategoryIconCatalog.iconFor(tx.categoryIconKey)
+                    },
+                    contentDescription = null,
+                    tint = catColor,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                val title = when (tx.type) {
+                    TransactionType.TRANSFER -> "${tx.accountName} → ${tx.transferAccountName ?: ""}"
+                    else -> tx.categoryName ?: "Uncategorized"
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val subtitle = if (tx.description.isNotBlank()) {
+                    "${tx.description} • ${tx.accountName}"
+                } else {
+                    tx.accountName
+                }
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = formattedAmount,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = amountColor,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GlobalSearchSheet(
+    query: String,
+    results: List<TransactionDetailRow>,
+    currency: String,
+    onQueryChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onTransactionClick: (TransactionDetailRow) -> Unit,
+) {
+    val trackerColors = LocalTrackerColors.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val matchedSpent = results.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amountMinor }
+    val matchedIncome = results.filter { it.type == TransactionType.INCOME }.sumOf { it.amountMinor }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp),
+        ) {
+            Text(
+                text = "Search All Transactions",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                placeholder = { Text("Note, category, account, or amount...") },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp, horizontal = 4.dp),
+            ) {
+                Text(
+                    text = if (query.isBlank()) "Recent ${results.size} records" else "${results.size} matches",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (matchedSpent > 0L) {
+                        Text(
+                            text = "Spent ${MoneyFormat.format(matchedSpent, currency)}",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = trackerColors.expense,
+                        )
+                    }
+                    if (matchedIncome > 0L) {
+                        Text(
+                            text = "Received ${MoneyFormat.format(matchedIncome, currency)}",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = trackerColors.income,
+                        )
+                    }
+                }
+            }
+
+            if (results.isEmpty()) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(180.dp),
+                ) {
+                    Text(
+                        text = "No matching records found.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(420.dp),
+                ) {
+                    items(results, key = { it.id }) { tx ->
+                        val d = LocalDate.ofEpochDay(tx.dateEpochDay)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = d.format(DateTimeFormatter.ofPattern("dd MMM yyyy")),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 6.dp),
+                            )
+                            TransactionRowCard(
+                                tx = tx,
+                                incomeColor = trackerColors.income,
+                                expenseColor = trackerColors.expense,
+                                transferColor = trackerColors.transfer,
+                                onClick = {
+                                    onDismiss()
+                                    onTransactionClick(tx)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

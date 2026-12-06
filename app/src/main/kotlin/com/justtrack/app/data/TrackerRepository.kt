@@ -1,0 +1,478 @@
+package com.justtrack.app.data
+
+import android.content.Context
+import androidx.room.withTransaction
+import com.justtrack.app.data.local.AccountBalanceRow
+import com.justtrack.app.data.local.AccountEntity
+import com.justtrack.app.data.local.CategoryEntity
+import com.justtrack.app.data.local.CategoryType
+import com.justtrack.app.data.local.InvestmentEntity
+import com.justtrack.app.data.local.JustTrackDatabase
+import com.justtrack.app.data.local.PresetCatalog
+import com.justtrack.app.data.local.TransactionDetailRow
+import com.justtrack.app.data.local.TransactionEntity
+import com.justtrack.app.data.local.TransactionType
+import com.justtrack.app.data.transfer.JsonBackupManager
+import com.justtrack.app.data.transfer.MonefyCsvParseResult
+import com.justtrack.app.data.transfer.MonefyCsvParser
+import com.justtrack.app.domain.PeriodWindow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+data class CsvImportSummary(
+    val importedCount: Int,
+    val skippedCount: Int,
+    val createdAccounts: List<String>,
+    val createdCategories: List<String>,
+)
+
+class TrackerRepository(
+    private val context: Context,
+    private val db: JustTrackDatabase = JustTrackDatabase.getInstance(context),
+) {
+    private val accountDao = db.accountDao()
+    private val categoryDao = db.categoryDao()
+    private val transactionDao = db.transactionDao()
+    private val investmentDao = db.investmentDao()
+    private val seedMutex = Mutex()
+    @Volatile
+    private var seeded = false
+
+    var onDataChanged: (suspend () -> Unit)? = null
+
+    suspend fun ensureSeeded() {
+        if (seeded) return
+        seedMutex.withLock {
+            if (seeded) return
+            db.withTransaction {
+                if (accountDao.getAll().isEmpty()) {
+                    PresetCatalog.defaultAccounts.forEach { accountDao.insert(it) }
+                }
+                if (categoryDao.getAll().isEmpty()) {
+                    categoryDao.insertAll(PresetCatalog.defaultCategories)
+                }
+            }
+            seeded = true
+        }
+    }
+
+    fun observeAccounts(): Flow<List<AccountEntity>> = accountDao.observeAll()
+
+    fun observeAccountBalances(): Flow<List<AccountBalanceRow>> = accountDao.observeAccountBalances()
+
+    fun observeActiveCategories(): Flow<List<CategoryEntity>> = categoryDao.observeActive()
+
+    fun observeAllCategories(): Flow<List<CategoryEntity>> = categoryDao.observeAll()
+
+    fun observeTransactions(period: PeriodWindow, accountId: Long?): Flow<List<TransactionDetailRow>> =
+        transactionDao.observeInPeriod(period.startEpochDay, period.endEpochDay, accountId)
+
+    fun observeAllTransactions(accountId: Long?): Flow<List<TransactionDetailRow>> =
+        transactionDao.observeAllDetails(accountId)
+
+    fun observeInvestments(): Flow<List<InvestmentEntity>> = investmentDao.observeAll()
+
+    suspend fun upsertInvestment(item: InvestmentEntity) {
+        investmentDao.upsert(item.copy(updatedAtMillis = System.currentTimeMillis()))
+    }
+
+    suspend fun deleteInvestment(id: Long) {
+        investmentDao.deleteById(id)
+    }
+
+    suspend fun updateCategoryOrders(orderedCategories: List<CategoryEntity>) {
+        db.withTransaction {
+            orderedCategories.forEachIndexed { index, category ->
+                categoryDao.update(category.copy(sortOrder = index))
+            }
+        }
+        notifyChanged()
+    }
+
+    suspend fun setAccountCurrentBalance(row: AccountBalanceRow, targetBalanceMinor: Long) {
+        val existing = accountDao.findById(row.accountId) ?: return
+        val newInitial = targetBalanceMinor - row.netChangeMinor
+        accountDao.update(existing.copy(initialBalanceMinor = newInitial))
+        notifyChanged()
+    }
+
+    suspend fun suggestCategoryIdForNote(type: TransactionType, rawNote: String): Long? {
+        val cleaned = rawNote.trim().lowercase()
+        if (cleaned.length < 2) return null
+
+        // 1. Check user's own historical transactions first
+        transactionDao.findBestCategoryIdForNote(type, cleaned)?.let { return it }
+
+        // Check longest token if multi-word note
+        val tokens = cleaned.split(Regex("\\s+")).filter { it.length >= 3 }.sortedByDescending { it.length }
+        for (token in tokens) {
+            transactionDao.findBestCategoryIdForNote(type, token)?.let { return it }
+        }
+
+        // 2. Fallback keyword rules tailored to common items & user's custom categories
+        val catType = if (type == TransactionType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
+        val categories = categoryDao.getAll().filter { it.type == catType && !it.isArchived }
+        val keywordToCategoryName = mapOf(
+            "biriyani" to "Food",
+            "dinner" to "Food",
+            "lunch" to "Food",
+            "breakfast" to "Food",
+            "meals" to "Food",
+            "vada" to "Food",
+            "puttu" to "Food",
+            "shake" to "Food",
+            "tea" to "Food",
+            "coffee" to "Food",
+            "lime" to "Food",
+            "egg" to "Eggs",
+            "petrol" to "Petrol",
+            "fuel" to "Petrol",
+            "diesel" to "Petrol",
+            "rapido" to "Transport",
+            "metro" to "Transport",
+            "auto" to "Transport",
+            "bus" to "Transport",
+            "uber" to "Transport",
+            "ola" to "Transport",
+            "train" to "Transport",
+            "sourav" to if (type == TransactionType.INCOME) "Sourav(recieve)" else "Sourav",
+            "friend" to if (type == TransactionType.INCOME) "Friends(recieve)" else "Friends",
+            "book" to "Ts.Books",
+            "college" to "College works",
+            "print" to "College works",
+            "football" to "Sports",
+            "cricket" to "Sports",
+            "gym" to "Sports",
+            "haircut" to "Health",
+            "doctor" to "Health",
+            "med" to "Health",
+            "trip" to "Trip",
+            "flight" to "Trip",
+            "hotel" to "Trip",
+            "gift" to "Gifts",
+            "soap" to "Toiletry",
+            "shampoo" to "Toiletry",
+            "screen" to "Tech related",
+            "cable" to "Tech related",
+            "recharge" to "Tech related",
+        )
+        val matchedName = keywordToCategoryName.entries
+            .firstOrNull { (kw, _) -> cleaned.contains(kw) }
+            ?.value
+        if (matchedName != null) {
+            return categories.firstOrNull { it.name.equals(matchedName, ignoreCase = true) }?.id
+        }
+        return categories.firstOrNull { cleaned.contains(it.name.lowercase()) }?.id
+    }
+
+    suspend fun getCategoryHistorySince(categoryId: Long, sinceEpochDay: Long): List<TransactionEntity> =
+        transactionDao.getForCategorySince(categoryId, sinceEpochDay)
+
+    suspend fun saveTransaction(
+        existingId: Long? = null,
+        accountId: Long,
+        categoryId: Long?,
+        type: TransactionType,
+        transferAccountId: Long? = null,
+        amountMinor: Long,
+        currency: String = "INR",
+        dateEpochDay: Long,
+        description: String,
+        tripTag: String? = null,
+        excludeFromBudget: Boolean = false,
+    ) {
+        ensureSeeded()
+        val cleanedTrip = tripTag?.trim()?.takeIf { it.isNotEmpty() }
+        val entity = TransactionEntity(
+            id = existingId ?: 0L,
+            accountId = accountId,
+            categoryId = if (type == TransactionType.TRANSFER) null else categoryId,
+            type = type,
+            transferAccountId = if (type == TransactionType.TRANSFER) transferAccountId else null,
+            amountMinor = amountMinor,
+            currency = currency,
+            dateEpochDay = dateEpochDay,
+            createdAtMillis = existingId?.let { transactionDao.findById(it)?.createdAtMillis }
+                ?: System.currentTimeMillis(),
+            description = description.trim(),
+            tripTag = cleanedTrip,
+            excludeFromBudget = if (cleanedTrip != null) excludeFromBudget else false,
+        )
+        if (existingId != null && existingId > 0L) {
+            transactionDao.update(entity)
+        } else {
+            transactionDao.insert(entity)
+        }
+        notifyChanged()
+    }
+
+    suspend fun deleteTransaction(id: Long) {
+        transactionDao.deleteById(id)
+        notifyChanged()
+    }
+
+    suspend fun upsertCategory(category: CategoryEntity) {
+        ensureSeeded()
+        if (category.id == 0L) {
+            categoryDao.insert(category)
+        } else {
+            categoryDao.update(category)
+        }
+        notifyChanged()
+    }
+
+    suspend fun deleteCategory(category: CategoryEntity) {
+        categoryDao.delete(category)
+        notifyChanged()
+    }
+
+    suspend fun upsertAccount(account: AccountEntity) {
+        ensureSeeded()
+        if (account.id == 0L) {
+            accountDao.insert(account)
+        } else {
+            accountDao.update(account)
+        }
+        notifyChanged()
+    }
+
+    suspend fun importMonefyCsv(
+        parseResult: MonefyCsvParseResult,
+        replaceExisting: Boolean,
+    ): CsvImportSummary {
+        ensureSeeded()
+        val createdAccounts = mutableListOf<String>()
+        val createdCategories = mutableListOf<String>()
+
+        db.withTransaction {
+            if (replaceExisting) {
+                transactionDao.deleteAll()
+            }
+
+            val accountCache = accountDao.getAll().associateBy { it.name.lowercase() }.toMutableMap()
+            val categoryCache = categoryDao.getAll()
+                .associateBy { "${it.name.lowercase()}::${it.type.name}" }
+                .toMutableMap()
+
+            var nextAccOrder = (accountCache.values.maxOfOrNull { it.sortOrder } ?: 0) + 1
+            var nextCatOrder = (categoryCache.values.maxOfOrNull { it.sortOrder } ?: 0) + 1
+
+            suspend fun getOrCreateAccount(name: String, currency: String): AccountEntity {
+                val key = name.trim().lowercase()
+                accountCache[key]?.let { return it }
+                val insertedId = accountDao.insert(
+                    AccountEntity(
+                        name = name.trim(),
+                        initialBalanceMinor = 0L,
+                        currency = currency,
+                        iconKey = if ("cash" in key) "wallet" else "bank",
+                        colorHex = PresetCatalog.colorForName(name),
+                        sortOrder = nextAccOrder++,
+                    ),
+                )
+                val created = accountDao.findById(insertedId)!!
+                accountCache[key] = created
+                createdAccounts.add(created.name)
+                return created
+            }
+
+            suspend fun getOrCreateCategory(name: String, type: CategoryType): CategoryEntity {
+                val key = "${name.trim().lowercase()}::${type.name}"
+                categoryCache[key]?.let { return it }
+                val insertedId = categoryDao.insert(
+                    CategoryEntity(
+                        name = name.trim(),
+                        type = type,
+                        iconKey = PresetCatalog.guessIconKey(name, type),
+                        colorHex = PresetCatalog.colorForName(name),
+                        isCustom = true,
+                        isArchived = false,
+                        pinnedForWidget = false,
+                        sortOrder = nextCatOrder++,
+                    ),
+                )
+                val created = categoryDao.findById(insertedId)!!
+                categoryCache[key] = created
+                createdCategories.add(created.name)
+                return created
+            }
+
+            // Detect Monefy transfer row pairs ("To 'Account'" paired with "From 'Account'")
+            val consumedIndices = BooleanArray(parseResult.rows.size)
+            val transferToRegex = Regex("""^To\s+'(.+)'$""", RegexOption.IGNORE_CASE)
+            val transferFromRegex = Regex("""^From\s+'(.+)'$""", RegexOption.IGNORE_CASE)
+
+            val toInsert = ArrayList<TransactionEntity>(parseResult.rows.size)
+            val baseMillis = System.currentTimeMillis() - parseResult.rows.size.toLong()
+
+            for (i in parseResult.rows.indices) {
+                if (consumedIndices[i]) continue
+                val row = parseResult.rows[i]
+                val toMatch = transferToRegex.matchEntire(row.categoryName)
+                if (toMatch != null && row.type == TransactionType.EXPENSE) {
+                    val targetAccName = toMatch.groupValues[1].trim()
+                    val pairIndex = ((i + 1) until parseResult.rows.size).firstOrNull { j ->
+                        !consumedIndices[j] &&
+                            parseResult.rows[j].date == row.date &&
+                            parseResult.rows[j].amountMinor == row.amountMinor &&
+                            parseResult.rows[j].type == TransactionType.INCOME &&
+                            parseResult.rows[j].accountName.equals(targetAccName, ignoreCase = true) &&
+                            transferFromRegex.matches(parseResult.rows[j].categoryName)
+                    }
+                    if (pairIndex != null) {
+                        consumedIndices[i] = true
+                        consumedIndices[pairIndex] = true
+                        val fromAcc = getOrCreateAccount(row.accountName, row.currency)
+                        val toAcc = getOrCreateAccount(targetAccName, row.currency)
+                        toInsert.add(
+                            TransactionEntity(
+                                accountId = fromAcc.id,
+                                categoryId = null,
+                                type = TransactionType.TRANSFER,
+                                transferAccountId = toAcc.id,
+                                amountMinor = row.amountMinor,
+                                currency = row.currency,
+                                dateEpochDay = row.date.toEpochDay(),
+                                createdAtMillis = baseMillis + i,
+                                description = row.description,
+                            ),
+                        )
+                        continue
+                    }
+                }
+
+                consumedIndices[i] = true
+                val acc = getOrCreateAccount(row.accountName, row.currency)
+                val catType = MonefyCsvParser.inferCategoryType(row.type)
+                val cat = getOrCreateCategory(row.categoryName, catType)
+                toInsert.add(
+                    TransactionEntity(
+                        accountId = acc.id,
+                        categoryId = cat.id,
+                        type = row.type,
+                        transferAccountId = null,
+                        amountMinor = row.amountMinor,
+                        currency = row.currency,
+                        dateEpochDay = row.date.toEpochDay(),
+                        createdAtMillis = baseMillis + i,
+                        description = row.description,
+                    ),
+                )
+            }
+
+            transactionDao.insertAll(toInsert)
+        }
+
+        notifyChanged()
+        return CsvImportSummary(
+            importedCount = parseResult.rows.size,
+            skippedCount = parseResult.skippedRows,
+            createdAccounts = createdAccounts,
+            createdCategories = createdCategories,
+        )
+    }
+
+    suspend fun exportJsonBackup(): String {
+        ensureSeeded()
+        return JsonBackupManager.encodeBackup(
+            accounts = accountDao.getAll(),
+            categories = categoryDao.getAll(),
+            transactions = transactionDao.getAll(),
+            investments = investmentDao.getAll(),
+        )
+    }
+
+    suspend fun exportMonefyCsv(): String {
+        ensureSeeded()
+        return JsonBackupManager.exportMonefyCsv(
+            accounts = accountDao.getAll(),
+            categories = categoryDao.getAll(),
+            transactions = transactionDao.getAll(),
+        )
+    }
+
+    suspend fun restoreJsonBackup(rawJson: String): Int {
+        val payload = JsonBackupManager.decodeBackup(rawJson)
+        var restoredTx = 0
+        db.withTransaction {
+            transactionDao.deleteAll()
+            categoryDao.deleteAll()
+            accountDao.deleteAll()
+
+            val accIdMap = mutableMapOf<Long, Long>()
+            payload.accounts.forEach { dto ->
+                val newId = accountDao.insert(
+                    AccountEntity(
+                        name = dto.name,
+                        initialBalanceMinor = dto.initialBalanceMinor,
+                        currency = dto.currency,
+                        iconKey = dto.iconKey,
+                        colorHex = dto.colorHex,
+                        sortOrder = dto.sortOrder,
+                    ),
+                )
+                accIdMap[dto.id] = newId
+            }
+
+            val catIdMap = mutableMapOf<Long, Long>()
+            payload.categories.forEach { dto ->
+                val newId = categoryDao.insert(
+                    CategoryEntity(
+                        name = dto.name,
+                        type = JsonBackupManager.parseCategoryType(dto.type),
+                        iconKey = dto.iconKey,
+                        colorHex = dto.colorHex,
+                        isCustom = dto.isCustom,
+                        isArchived = dto.isArchived,
+                        pinnedForWidget = dto.pinnedForWidget,
+                        sortOrder = dto.sortOrder,
+                    ),
+                )
+                catIdMap[dto.id] = newId
+            }
+
+            val txEntities = payload.transactions.mapNotNull { dto ->
+                val mappedAcc = accIdMap[dto.accountId] ?: return@mapNotNull null
+                TransactionEntity(
+                    accountId = mappedAcc,
+                    categoryId = dto.categoryId?.let { catIdMap[it] },
+                    type = JsonBackupManager.parseTransactionType(dto.type),
+                    transferAccountId = dto.transferAccountId?.let { accIdMap[it] },
+                    amountMinor = dto.amountMinor,
+                    currency = dto.currency,
+                    dateEpochDay = dto.dateEpochDay,
+                    createdAtMillis = dto.createdAtMillis,
+                    description = dto.description,
+                    tripTag = dto.tripTag,
+                    excludeFromBudget = dto.excludeFromBudget,
+                )
+            }
+            transactionDao.insertAll(txEntities)
+
+            investmentDao.deleteAll()
+            payload.investments.forEach { dto ->
+                investmentDao.upsert(
+                    InvestmentEntity(
+                        name = dto.name,
+                        kind = JsonBackupManager.parseInvestmentKind(dto.kind),
+                        investedMinor = dto.investedMinor,
+                        currentValueMinor = dto.currentValueMinor,
+                        currency = dto.currency,
+                        dateEpochDay = dto.dateEpochDay,
+                        notes = dto.notes,
+                        updatedAtMillis = dto.updatedAtMillis,
+                    ),
+                )
+            }
+            restoredTx = txEntities.size
+        }
+        seeded = true
+        notifyChanged()
+        return restoredTx
+    }
+
+    private suspend fun notifyChanged() {
+        onDataChanged?.invoke()
+    }
+}

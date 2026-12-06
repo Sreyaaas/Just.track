@@ -1,0 +1,441 @@
+package com.justtrack.app.ui.components
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.justtrack.app.data.local.CategoryEntity
+import com.justtrack.app.data.local.CategoryIconCatalog
+import com.justtrack.app.data.local.CategoryType
+import com.justtrack.app.domain.MoneyFormat
+import com.justtrack.app.ui.CategorySlice
+import com.justtrack.app.ui.theme.LocalAnimationsEnabled
+import com.justtrack.app.ui.theme.LocalTrackerColors
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun RadialDonutDashboard(
+    slices: List<CategorySlice>,
+    allCategoriesForMode: List<CategoryEntity>,
+    breakdownMode: CategoryType,
+    periodIncomeMinor: Long,
+    periodExpenseMinor: Long,
+    currency: String,
+    activeFilterCategoryId: Long?,
+    ringSlotCount: Int = 8,
+    showRingPercentages: Boolean = true,
+    onCenterClick: () -> Unit,
+    onCategoryTap: (CategoryEntity) -> Unit,
+    onOpenCategoryTransactions: (CategoryEntity) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val trackerColors = LocalTrackerColors.current
+    val animationsEnabled = LocalAnimationsEnabled.current
+    val surfaceVariantColor = MaterialTheme.colorScheme.surfaceVariant
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val surfaceBg = MaterialTheme.colorScheme.surface
+
+    var highlightedSliceId by remember(slices) { mutableStateOf<Long?>(null) }
+    val selectedSlice = slices.firstOrNull { it.category.id == highlightedSliceId }
+
+    val clampedSlots = ringSlotCount.coerceIn(6, 12)
+    val ringItems: List<RingNode> = buildList {
+        val sliceMap = slices.associateBy { it.category.id }
+        slices.take(clampedSlots).forEach { slice ->
+            add(RingNode(slice.category, slice.percentage, slice.amountMinor))
+        }
+        if (size < clampedSlots) {
+            allCategoriesForMode
+                .filter { it.id !in sliceMap }
+                .take(clampedSlots - size)
+                .forEach { cat ->
+                    add(RingNode(cat, 0f, 0L))
+                }
+        }
+    }
+
+    val sweepProgress by animateFloatAsState(
+        targetValue = 1f,
+        animationSpec = if (animationsEnabled) {
+            tween(durationMillis = 520, easing = FastOutSlowInEasing)
+        } else {
+            snap()
+        },
+        label = "donutSweep",
+    )
+
+    // Pre-animate slice pop-out expansion for smooth interactive feedback
+    val popScales = slices.map { slice ->
+        val isSelected = highlightedSliceId == slice.category.id
+        animateFloatAsState(
+            targetValue = if (isSelected) 1f else 0f,
+            animationSpec = if (animationsEnabled) {
+                spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium,
+                )
+            } else {
+                snap()
+            },
+            label = "slicePop_${slice.category.id}",
+        ).value
+    }
+
+    BoxWithConstraints(
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
+    ) {
+        val density = LocalDensity.current
+        val minDimPx = with(density) { minOf(maxWidth, maxHeight).toPx() }
+        val donutDiameterPx = minDimPx * 0.61f
+        val baseStrokePx = donutDiameterPx * 0.21f
+        val ringRadiusPx = minDimPx * 0.42f
+
+        // Interactive Donut Canvas (tap any colored slice to pop it out & inspect/open!)
+        Canvas(
+            modifier = Modifier
+                .size(with(density) { donutDiameterPx.toDp() })
+                .pointerInput(slices, highlightedSliceId) {
+                    detectTapGestures { tapOffset ->
+                        if (slices.isEmpty()) {
+                            highlightedSliceId = null
+                            return@detectTapGestures
+                        }
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        val dx = tapOffset.x - cx
+                        val dy = tapOffset.y - cy
+                        val dist = hypot(dx, dy)
+                        val midRadius = (size.width - baseStrokePx) / 2f
+                        val innerHit = midRadius - baseStrokePx * 0.9f
+                        val outerHit = midRadius + baseStrokePx * 0.9f
+
+                        if (dist !in innerHit..outerHit) {
+                            highlightedSliceId = null
+                            return@detectTapGestures
+                        }
+
+                        // Convert atan2 (-PI..PI, 0 at 3 o'clock) into clockwise degrees from 12 o'clock (-90 deg)
+                        var degFromTop = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat() + 90f
+                        if (degFromTop < 0f) degFromTop += 360f
+
+                        var accAngle = 0f
+                        val hitSlice = slices.firstOrNull { slice ->
+                            val sweep = slice.percentage * 360f
+                            val matched = degFromTop >= accAngle && degFromTop < accAngle + sweep
+                            accAngle += sweep
+                            matched
+                        } ?: slices.lastOrNull()
+
+                        if (hitSlice != null) {
+                            if (highlightedSliceId == hitSlice.category.id) {
+                                // Second tap on the highlighted slice opens its category transactions!
+                                onOpenCategoryTransactions(hitSlice.category)
+                            } else {
+                                highlightedSliceId = hitSlice.category.id
+                            }
+                        }
+                    }
+                },
+        ) {
+            val maxExtraStroke = baseStrokePx * 0.26f
+            val arcDiameter = size.minDimension - baseStrokePx - maxExtraStroke
+            val baseOffset = (baseStrokePx + maxExtraStroke) / 2f
+
+            if (slices.isEmpty()) {
+                drawArc(
+                    color = surfaceVariantColor.copy(alpha = 0.5f),
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = Offset(baseOffset, baseOffset),
+                    size = Size(arcDiameter, arcDiameter),
+                    style = Stroke(width = baseStrokePx, cap = StrokeCap.Butt),
+                )
+            } else {
+                val gapDegrees = if (slices.size > 1) 2.2f else 0f
+                val totalSweep = 360f * sweepProgress
+                var currentAngle = -90f
+                slices.forEachIndexed { idx, slice ->
+                    val rawSweep = slice.percentage * totalSweep
+                    val sweep = (rawSweep - gapDegrees).coerceAtLeast(1.8f)
+                    val sliceColor = Color(slice.category.colorHex)
+                    val pop = popScales.getOrElse(idx) { 0f }
+                    val strokeW = baseStrokePx + (maxExtraStroke * pop)
+                    val shrinkAdjust = (maxExtraStroke * pop) * 0.22f
+                    val isDimmed = (highlightedSliceId != null && highlightedSliceId != slice.category.id) ||
+                        (activeFilterCategoryId != null && activeFilterCategoryId != slice.category.id)
+
+                    drawArc(
+                        color = if (isDimmed) sliceColor.copy(alpha = 0.30f) else sliceColor,
+                        startAngle = currentAngle,
+                        sweepAngle = sweep,
+                        useCenter = false,
+                        topLeft = Offset(baseOffset - shrinkAdjust, baseOffset - shrinkAdjust),
+                        size = Size(arcDiameter + shrinkAdjust * 2f, arcDiameter + shrinkAdjust * 2f),
+                        style = Stroke(width = strokeW, cap = StrokeCap.Butt),
+                    )
+                    currentAngle += rawSweep
+                }
+            }
+        }
+
+        // Center Hub: Animated between Overview (Spend-first!) and Selected Slice Spotlight
+        val hubDiameterDp = with(density) { ((donutDiameterPx - baseStrokePx * 2.2f) * 0.90f).toDp() }
+        Surface(
+            onClick = {
+                if (selectedSlice != null) {
+                    onOpenCategoryTransactions(selectedSlice.category)
+                } else {
+                    onCenterClick()
+                }
+            },
+            shape = CircleShape,
+            color = surfaceBg,
+            modifier = Modifier.size(hubDiameterDp),
+        ) {
+            AnimatedContent(
+                targetState = selectedSlice,
+                transitionSpec = {
+                    if (animationsEnabled) {
+                        (fadeIn(tween(180)) + scaleIn(initialScale = 0.92f)) togetherWith
+                            (fadeOut(tween(140)) + scaleOut(targetScale = 0.92f))
+                    } else {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    }
+                },
+                label = "centerHub",
+            ) { slice ->
+                if (slice != null) {
+                    val catColor = Color(slice.category.colorHex)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(8.dp),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(catColor.copy(alpha = 0.18f)),
+                        ) {
+                            Icon(
+                                CategoryIconCatalog.iconFor(slice.category.iconKey),
+                                contentDescription = null,
+                                tint = catColor,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = slice.category.name,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            text = MoneyFormat.formatCompact(slice.amountMinor, currency),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = catColor,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = "${(slice.percentage * 100f).roundToInt()}% • Tap to open",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                } else {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(8.dp),
+                    ) {
+                        if (breakdownMode == CategoryType.EXPENSE) {
+                            Text(
+                                text = "SPENT",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                letterSpacing = 0.9.sp,
+                            )
+                            Text(
+                                text = MoneyFormat.formatCompact(periodExpenseMinor, currency),
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 20.sp,
+                                ),
+                                color = trackerColors.expense,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (periodIncomeMinor > 0L) {
+                                Text(
+                                    text = "+${MoneyFormat.formatCompact(periodIncomeMinor, currency)}",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = trackerColors.income,
+                                    maxLines = 1,
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = "RECEIVED",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                letterSpacing = 0.9.sp,
+                            )
+                            Text(
+                                text = MoneyFormat.formatCompact(periodIncomeMinor, currency),
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 20.sp,
+                                ),
+                                color = trackerColors.income,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "-${MoneyFormat.formatCompact(periodExpenseMinor, currency)}",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = trackerColors.expense,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Surrounding Category Icon Ring (slightly bigger 44.dp circles + 22.dp icons)
+        val nodeCount = ringItems.size
+        ringItems.forEachIndexed { index, node ->
+            val angleRad = (-PI / 2.0) + (2.0 * PI * index / nodeCount.coerceAtLeast(1))
+            val offsetX = (ringRadiusPx * cos(angleRad)).roundToInt()
+            val offsetY = (ringRadiusPx * sin(angleRad)).roundToInt()
+            val catColor = Color(node.category.colorHex)
+            val isFiltered = activeFilterCategoryId == node.category.id || highlightedSliceId == node.category.id
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .offset { IntOffset(offsetX, offsetY) }
+                    .widthIn(max = 72.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .combinedClickable(
+                        onClick = { onCategoryTap(node.category) },
+                        onLongClick = { onOpenCategoryTransactions(node.category) },
+                    )
+                    .padding(horizontal = 3.dp, vertical = 2.dp),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isFiltered) catColor else catColor.copy(alpha = 0.16f),
+                        )
+                        .border(
+                            width = if (isFiltered) 2.2.dp else 1.2.dp,
+                            color = if (isFiltered) primaryColor else catColor.copy(alpha = 0.8f),
+                            shape = CircleShape,
+                        ),
+                ) {
+                    Icon(
+                        imageVector = CategoryIconCatalog.iconFor(node.category.iconKey),
+                        contentDescription = node.category.name,
+                        tint = if (isFiltered) Color.White else catColor,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Text(
+                    text = node.category.name,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.5.sp,
+                        fontWeight = if (node.amountMinor > 0L) FontWeight.SemiBold else FontWeight.Normal,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (showRingPercentages && node.amountMinor > 0L) {
+                    Text(
+                        text = "${(node.percentage * 100f).roundToInt()}%",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = catColor,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private data class RingNode(
+    val category: CategoryEntity,
+    val percentage: Float,
+    val amountMinor: Long,
+)

@@ -1,0 +1,238 @@
+package com.justtrack.app
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.ui.NavDisplay
+import com.justtrack.app.data.local.CategoryEntity
+import com.justtrack.app.data.local.CategoryType
+import com.justtrack.app.data.local.TransactionType
+import com.justtrack.app.ui.CategoryInsightsData
+import com.justtrack.app.ui.TrackerViewModel
+import com.justtrack.app.ui.entry.QuickEntrySheet
+import com.justtrack.app.ui.home.HomeScreen
+import com.justtrack.app.ui.insights.AnalyticsScreen
+import com.justtrack.app.ui.insights.CategoryInsightsSheet
+import com.justtrack.app.ui.insights.SettleUpScreen
+import com.justtrack.app.ui.investments.InvestmentsScreen
+import com.justtrack.app.ui.settings.SettingsAndImportScreen
+import com.justtrack.app.ui.trips.TripsScreen
+import kotlinx.coroutines.launch
+
+@Composable
+fun MainNavigation(viewModel: TrackerViewModel) {
+    val backStack = rememberNavBackStack(Main)
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val globalSearchQuery by viewModel.globalSearchQuery.collectAsStateWithLifecycle()
+    val globalSearchResults by viewModel.globalSearchResults.collectAsStateWithLifecycle()
+    val allTransactionsForAnalysis by viewModel.allTransactionsForAnalysis.collectAsStateWithLifecycle()
+    val trips by viewModel.trips.collectAsStateWithLifecycle()
+    val monthlyPace by viewModel.monthlyPace.collectAsStateWithLifecycle()
+    val investments by viewModel.investments.collectAsStateWithLifecycle()
+    val settleUpPeople by viewModel.settleUpPeople.collectAsStateWithLifecycle()
+    val entryRequest by viewModel.entryRequest.collectAsStateWithLifecycle()
+    val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    var activeCategoryInsights by remember { mutableStateOf<CategoryInsightsData?>(null) }
+
+    val openCategoryInsights: (CategoryEntity) -> Unit = { cat ->
+        scope.launch {
+            activeCategoryInsights = viewModel.loadCategoryInsights(cat)
+        }
+    }
+
+    LaunchedEffect(statusMessage) {
+        statusMessage?.let { msg ->
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearStatusMessage()
+        }
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+    ) { outerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = outerPadding.calculateBottomPadding() * 0f),
+        ) {
+            NavDisplay(
+                backStack = backStack,
+                onBack = { backStack.removeLastOrNull() },
+                entryProvider = entryProvider {
+                    entry<Main> {
+                        HomeScreen(
+                            uiState = uiState,
+                            monthlyPace = monthlyPace,
+                            globalSearchQuery = globalSearchQuery,
+                            globalSearchResults = globalSearchResults,
+                            onGlobalSearchQueryChange = viewModel::setGlobalSearchQuery,
+                            onSelectAccount = viewModel::setSelectedAccount,
+                            onSelectPeriodFilter = viewModel::setPeriodFilter,
+                            onShiftPeriod = viewModel::shiftPeriod,
+                            onResetPeriodToday = viewModel::resetPeriodToToday,
+                            onToggleBreakdownMode = viewModel::toggleBreakdownMode,
+                            onCategoryTap = { category ->
+                                val txType = if (category.type == CategoryType.INCOME) {
+                                    TransactionType.INCOME
+                                } else {
+                                    TransactionType.EXPENSE
+                                }
+                                viewModel.openQuickEntry(type = txType, categoryId = category.id)
+                            },
+                            onCategoryFilterToggle = viewModel::setCategoryFilter,
+                            onClearCategoryFilter = viewModel::clearCategoryFilter,
+                            onOpenCategoryInsights = openCategoryInsights,
+                            onOpenQuickEntry = { type, catId ->
+                                viewModel.openQuickEntry(type = type, categoryId = catId)
+                            },
+                            onEditTransaction = { tx ->
+                                viewModel.openQuickEntry(editing = tx)
+                            },
+                            onOpenAnalytics = {
+                                if (backStack.lastOrNull() != Analytics) {
+                                    backStack.add(Analytics)
+                                }
+                            },
+                            onOpenTrips = {
+                                if (backStack.lastOrNull() != Trips) {
+                                    backStack.add(Trips)
+                                }
+                            },
+                            onOpenInvestments = {
+                                if (backStack.lastOrNull() != Investments) {
+                                    backStack.add(Investments)
+                                }
+                            },
+                            onOpenSettleUp = {
+                                if (backStack.lastOrNull() != SettleUp) {
+                                    backStack.add(SettleUp)
+                                }
+                            },
+                            onOpenSettings = {
+                                if (backStack.lastOrNull() != Settings) {
+                                    backStack.add(Settings)
+                                }
+                            },
+                        )
+                    }
+                    entry<Settings> {
+                        SettingsAndImportScreen(
+                            uiState = uiState,
+                            onBack = { backStack.removeLastOrNull() },
+                            onSelectThemeStyle = viewModel::setThemeStyle,
+                            onSelectAppearanceMode = viewModel::setAppearanceMode,
+                            onToggleAnimations = viewModel::setAnimationsEnabled,
+                            onSelectChartRingSlots = viewModel::setChartRingSlots,
+                            onToggleShowRingPercentages = viewModel::setShowRingPercentages,
+                            onToggleShowBottomStrip = viewModel::setShowBottomCategoryStrip,
+                            onToggleSmartNote = viewModel::setSmartNoteAutoCategory,
+                            onSelectDefaultPeriod = viewModel::setDefaultPeriod,
+                            onToggleDefaultLedgerByDay = viewModel::setDefaultLedgerByDay,
+                            onSelectCurrency = viewModel::setDefaultCurrency,
+                            onToggleHaptics = viewModel::setHapticsEnabled,
+                            onToggleBiometricLock = viewModel::setBiometricLockEnabled,
+                            onSetMonthlyBudgetMinor = viewModel::setMonthlyBudgetMinor,
+                            onSelectWidgetPeriod = viewModel::setWidgetPeriod,
+                            onSelectWidgetStyle = viewModel::setWidgetStyle,
+                            onSelectWidgetAccount = viewModel::setWidgetAccountId,
+                            onSelectWidgetMetric = viewModel::setWidgetDisplayMetric,
+                            onToggleWidgetHideAmounts = viewModel::setWidgetHideAmounts,
+                            onParseMonefyCsv = viewModel::parseMonefyCsv,
+                            onCommitMonefyCsv = viewModel::importMonefyCsv,
+                            onBuildJsonBackup = viewModel::buildJsonBackup,
+                            onBuildCsvExport = viewModel::buildMonefyCsvExport,
+                            onRestoreJsonBackup = viewModel::restoreJsonBackup,
+                            onSaveCategory = viewModel::saveCategory,
+                            onReorderCategories = viewModel::reorderCategories,
+                            onToggleWidgetPin = viewModel::toggleCategoryWidgetPin,
+                            onToggleCategoryArchive = viewModel::toggleCategoryArchive,
+                            onDeleteCategory = viewModel::deleteCategory,
+                            onOpenCategoryInsights = openCategoryInsights,
+                            onSaveAccount = viewModel::saveAccount,
+                            onSetAccountBalance = viewModel::setAccountBalance,
+                        )
+                    }
+                    entry<Investments> {
+                        InvestmentsScreen(
+                            investments = investments,
+                            currency = uiState.preferences.defaultCurrency,
+                            onBack = { backStack.removeLastOrNull() },
+                            onSaveInvestment = viewModel::saveInvestment,
+                            onDeleteInvestment = viewModel::deleteInvestment,
+                        )
+                    }
+                    entry<SettleUp> {
+                        SettleUpScreen(
+                            people = settleUpPeople,
+                            currency = uiState.preferences.defaultCurrency,
+                            onBack = { backStack.removeLastOrNull() },
+                        )
+                    }
+                    entry<Analytics> {
+                        AnalyticsScreen(
+                            allTransactions = allTransactionsForAnalysis,
+                            allCategories = uiState.allCategories,
+                            currency = uiState.preferences.defaultCurrency,
+                            onBack = { backStack.removeLastOrNull() },
+                            onOpenCategoryInsights = openCategoryInsights,
+                            onEditTransaction = { tx -> viewModel.openQuickEntry(editing = tx) },
+                        )
+                    }
+                    entry<Trips> {
+                        TripsScreen(
+                            trips = trips,
+                            activeTripTag = uiState.preferences.activeTripTag,
+                            currency = uiState.preferences.defaultCurrency,
+                            onBack = { backStack.removeLastOrNull() },
+                            onSetActiveTrip = viewModel::setActiveTripTag,
+                            onEditTransaction = { tx -> viewModel.openQuickEntry(editing = tx) },
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    activeCategoryInsights?.let { insights ->
+        CategoryInsightsSheet(
+            insights = insights,
+            currency = uiState.preferences.defaultCurrency,
+            onDismiss = { activeCategoryInsights = null },
+        )
+    }
+
+    entryRequest?.let { req ->
+        QuickEntrySheet(
+            request = req,
+            accounts = uiState.accounts,
+            categories = uiState.activeCategories,
+            defaultCurrency = uiState.preferences.defaultCurrency,
+            defaultAccountId = uiState.selectedAccountId,
+            smartNoteEnabled = uiState.preferences.smartNoteAutoCategory,
+            activeTripTag = uiState.preferences.activeTripTag,
+            existingTripNames = trips.map { it.tripName },
+            onSuggestCategoryForNote = viewModel::suggestCategoryForNote,
+            onDismiss = viewModel::dismissQuickEntry,
+            onSave = viewModel::saveTransaction,
+            onSaveSplitExpense = viewModel::saveSplitExpense,
+            onDelete = viewModel::deleteTransaction,
+        )
+    }
+}

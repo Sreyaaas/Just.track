@@ -1,0 +1,873 @@
+package com.justtrack.app.ui
+
+import android.app.Application
+import android.content.Intent
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.justtrack.app.data.CsvImportSummary
+import com.justtrack.app.data.TrackerRepository
+import com.justtrack.app.data.local.AccountBalanceRow
+import com.justtrack.app.data.local.AccountEntity
+import com.justtrack.app.data.local.AppPreferences
+import com.justtrack.app.data.local.AppThemeStyle
+import com.justtrack.app.data.local.CategoryEntity
+import com.justtrack.app.data.local.CategoryType
+import com.justtrack.app.data.local.InvestmentEntity
+import com.justtrack.app.data.local.InvestmentKind
+import com.justtrack.app.data.local.ThemeAppearanceMode
+import com.justtrack.app.data.local.TransactionDetailRow
+import com.justtrack.app.data.local.TransactionType
+import com.justtrack.app.data.local.UserPreferences
+import com.justtrack.app.data.local.WidgetDisplayMetric
+import com.justtrack.app.data.local.WidgetStyle
+import com.justtrack.app.data.transfer.MonefyCsvParseResult
+import com.justtrack.app.data.transfer.MonefyCsvParser
+import com.justtrack.app.domain.MoneyFormat
+import com.justtrack.app.domain.PeriodFilter
+import com.justtrack.app.domain.PeriodWindow
+import com.justtrack.app.widget.MonefyWidgetUpdater
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+data class CategorySlice(
+    val category: CategoryEntity,
+    val amountMinor: Long,
+    val percentage: Float,
+)
+
+data class MonthSpendPoint(
+    val month: YearMonth,
+    val label: String,
+    val amountMinor: Long,
+)
+
+data class CategoryInsightsData(
+    val category: CategoryEntity,
+    val monthPoints: List<MonthSpendPoint>,
+    val sixMonthAverageMinor: Long,
+    val currentMonthMinor: Long,
+    val dayTotalsByMonth: Map<YearMonth, Map<Int, Long>>,
+    val entryCountByMonth: Map<YearMonth, Int>,
+    val targetMonth: YearMonth,
+)
+
+data class SettleUpPerson(
+    val personName: String,
+    val givenMinor: Long,
+    val receivedMinor: Long,
+    val recentEntries: List<TransactionDetailRow>,
+) {
+    val netOwedToYouMinor: Long get() = givenMinor - receivedMinor
+}
+
+data class TripCategoryBreakdown(
+    val categoryName: String,
+    val iconKey: String?,
+    val colorHex: Long,
+    val amountMinor: Long,
+    val percentage: Float,
+)
+
+data class TripSummary(
+    val tripName: String,
+    val totalSpentMinor: Long,
+    val entryCount: Int,
+    val startDate: LocalDate,
+    val endDate: LocalDate,
+    val categories: List<TripCategoryBreakdown>,
+    val transactions: List<TransactionDetailRow>,
+)
+
+data class MonthlyPaceState(
+    val budgetMinor: Long,
+    val spentMinor: Long,
+    val remainingMinor: Long,
+    val daysRemaining: Int,
+    val safePerDayMinor: Long,
+    val progress: Float,
+)
+
+data class DayTransactionGroup(
+    val date: LocalDate,
+    val netMinor: Long,
+    val transactions: List<TransactionDetailRow>,
+)
+
+data class EntrySheetRequest(
+    val type: TransactionType = TransactionType.EXPENSE,
+    val preselectedCategoryId: Long? = null,
+    val editingTransaction: TransactionDetailRow? = null,
+    val requestNonce: Long = System.currentTimeMillis(),
+)
+
+data class TrackerUiState(
+    val isReady: Boolean = false,
+    val period: PeriodWindow = PeriodWindow(PeriodFilter.MONTH, LocalDate.now()),
+    val selectedAccountId: Long? = null,
+    val breakdownMode: CategoryType = CategoryType.EXPENSE,
+    val searchQuery: String = "",
+    val selectedCategoryFilterId: Long? = null,
+    val accounts: List<AccountBalanceRow> = emptyList(),
+    val activeCategories: List<CategoryEntity> = emptyList(),
+    val allCategories: List<CategoryEntity> = emptyList(),
+    val transactions: List<TransactionDetailRow> = emptyList(),
+    val dayGroups: List<DayTransactionGroup> = emptyList(),
+    val chartSlices: List<CategorySlice> = emptyList(),
+    val periodIncomeMinor: Long = 0L,
+    val periodExpenseMinor: Long = 0L,
+    val totalAllAccountsBalanceMinor: Long = 0L,
+    val preferences: UserPreferences = UserPreferences(),
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class TrackerViewModel(application: Application) : AndroidViewModel(application) {
+    private val appContext = application.applicationContext
+    private val prefs = AppPreferences(appContext)
+    private val repository = TrackerRepository(appContext).apply {
+        onDataChanged = { MonefyWidgetUpdater.refreshAll(appContext) }
+    }
+
+    private val periodFlow = MutableStateFlow(
+        PeriodWindow(
+            filter = PeriodFilter.entries.firstOrNull { it.name == prefs.state.value.defaultPeriod }
+                ?: PeriodFilter.MONTH,
+            anchorDate = LocalDate.now(),
+        ),
+    )
+    private val selectedAccountIdFlow = MutableStateFlow<Long?>(null)
+    private val breakdownModeFlow = MutableStateFlow(CategoryType.EXPENSE)
+    private val searchQueryFlow = MutableStateFlow("")
+    private val categoryFilterFlow = MutableStateFlow<Long?>(null)
+    private val readyFlow = MutableStateFlow(false)
+
+    private val _globalSearchQuery = MutableStateFlow("")
+    val globalSearchQuery: StateFlow<String> = _globalSearchQuery
+
+    private val _entryRequest = MutableStateFlow<EntrySheetRequest?>(null)
+    val entryRequest: StateFlow<EntrySheetRequest?> = _entryRequest
+
+    private val _statusMessage = MutableStateFlow<String?>(null)
+    val statusMessage: StateFlow<String?> = _statusMessage
+
+    init {
+        viewModelScope.launch {
+            repository.ensureSeeded()
+            readyFlow.value = true
+            MonefyWidgetUpdater.refreshAll(appContext)
+        }
+    }
+
+    private val transactionsFlow = combine(periodFlow, selectedAccountIdFlow) { period, accountId ->
+        period to accountId
+    }.flatMapLatest { (period, accountId) ->
+        repository.observeTransactions(period, accountId)
+    }
+
+    private val allTransactionsFlow = selectedAccountIdFlow.flatMapLatest { accountId ->
+        repository.observeAllTransactions(accountId)
+    }
+
+    val allTransactionsForAnalysis: StateFlow<List<TransactionDetailRow>> =
+        repository.observeAllTransactions(null)
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList(),
+            )
+
+    val trips: StateFlow<List<TripSummary>> = allTransactionsForAnalysis
+        .map { allTxs ->
+            allTxs
+                .filter { !it.tripTag.isNullOrBlank() }
+                .groupBy { it.tripTag!!.trim() }
+                .map { (tripName, list) ->
+                    val expenses = list.filter { it.type == TransactionType.EXPENSE }
+                    val total = expenses.sumOf { it.amountMinor }
+                    val catBreakdown = expenses
+                        .groupBy { it.categoryName ?: "Uncategorized" }
+                        .map { (catName, catList) ->
+                            val first = catList.first()
+                            val catSum = catList.sumOf { it.amountMinor }
+                            val pct = if (total > 0L) (catSum.toFloat() / total.toFloat()) else 0f
+                            TripCategoryBreakdown(
+                                categoryName = catName,
+                                iconKey = first.categoryIconKey,
+                                colorHex = first.categoryColorHex ?: 0xFF03A9F4L,
+                                amountMinor = catSum,
+                                percentage = pct,
+                            )
+                        }
+                        .sortedByDescending { it.amountMinor }
+                    TripSummary(
+                        tripName = tripName,
+                        totalSpentMinor = total,
+                        entryCount = list.size,
+                        startDate = LocalDate.ofEpochDay(list.minOf { it.dateEpochDay }),
+                        endDate = LocalDate.ofEpochDay(list.maxOf { it.dateEpochDay }),
+                        categories = catBreakdown,
+                        transactions = list.sortedWith(
+                            compareByDescending<TransactionDetailRow> { it.dateEpochDay }
+                                .thenByDescending { it.createdAtMillis },
+                        ),
+                    )
+                }
+                .sortedByDescending { it.endDate }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
+
+    val monthlyPace: StateFlow<MonthlyPaceState?> = combine(
+        allTransactionsForAnalysis,
+        prefs.state,
+    ) { allTxs, userPrefs ->
+        val budget = userPrefs.monthlyBudgetMinor
+        if (budget <= 0L) return@combine null
+        val today = LocalDate.now()
+        val ym = YearMonth.from(today)
+        val monthStart = ym.atDay(1).toEpochDay()
+        val monthEnd = ym.atEndOfMonth().toEpochDay()
+        // Exclude trip-tagged expenses marked excludeFromBudget so trips never distort daily pace!
+        val regularSpent = allTxs
+            .filter {
+                it.type == TransactionType.EXPENSE &&
+                    !it.excludeFromBudget &&
+                    it.dateEpochDay in monthStart..monthEnd
+            }
+            .sumOf { it.amountMinor }
+        val remaining = budget - regularSpent
+        val daysRemaining = (ym.lengthOfMonth() - today.dayOfMonth + 1).coerceAtLeast(1)
+        val safePerDay = if (remaining > 0L) remaining / daysRemaining else 0L
+        val progress = (regularSpent.toFloat() / budget.toFloat()).coerceIn(0f, 1.5f)
+        MonthlyPaceState(
+            budgetMinor = budget,
+            spentMinor = regularSpent,
+            remainingMinor = remaining,
+            daysRemaining = daysRemaining,
+            safePerDayMinor = safePerDay,
+            progress = progress,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = null,
+    )
+
+    val investments: StateFlow<List<InvestmentEntity>> = repository.observeInvestments()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
+
+    val settleUpPeople: StateFlow<List<SettleUpPerson>> = repository.observeAllTransactions(null)
+        .map { allTxs ->
+            val normalizeRegex = Regex("""\s*\((?:recieve|receive)\)\s*$""", RegexOption.IGNORE_CASE)
+            val grouped = linkedMapOf<String, MutableList<TransactionDetailRow>>()
+            allTxs.forEach { tx ->
+                val catName = tx.categoryName ?: return@forEach
+                val isReceiveCat = normalizeRegex.containsMatchIn(catName)
+                val baseName = catName.replace(normalizeRegex, "").trim()
+                val isKnownSettleCat = isReceiveCat ||
+                    baseName.equals("Sourav", ignoreCase = true) ||
+                    baseName.equals("Friends", ignoreCase = true)
+                if (isKnownSettleCat) {
+                    grouped.getOrPut(baseName) { mutableListOf() }.add(tx)
+                }
+            }
+            grouped.map { (name, list) ->
+                val given = list.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amountMinor }
+                val received = list.filter { it.type == TransactionType.INCOME }.sumOf { it.amountMinor }
+                SettleUpPerson(
+                    personName = name,
+                    givenMinor = given,
+                    receivedMinor = received,
+                    recentEntries = list.take(15),
+                )
+            }.sortedByDescending { kotlin.math.abs(it.netOwedToYouMinor) }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
+
+    val globalSearchResults: StateFlow<List<TransactionDetailRow>> = combine(
+        _globalSearchQuery,
+        allTransactionsFlow,
+    ) { rawQuery, allTxs ->
+        val q = rawQuery.trim()
+        if (q.isEmpty()) {
+            allTxs.take(40)
+        } else {
+            val tokens = q.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+            allTxs.filter { tx ->
+                val amountStr = MoneyFormat.formatPlainNumber(tx.amountMinor)
+                val haystack = listOfNotNull(
+                    tx.description,
+                    tx.categoryName,
+                    tx.accountName,
+                    tx.transferAccountName,
+                    amountStr,
+                ).joinToString(" ").lowercase()
+                tokens.all { token -> haystack.contains(token) }
+            }
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList(),
+    )
+
+    private data class FilterInputs(
+        val period: PeriodWindow,
+        val accountId: Long?,
+        val breakdownMode: CategoryType,
+        val searchQuery: String,
+        val categoryFilterId: Long?,
+    )
+
+    private val filterInputsFlow = combine(
+        periodFlow,
+        selectedAccountIdFlow,
+        breakdownModeFlow,
+        searchQueryFlow,
+        categoryFilterFlow,
+    ) { period, accountId, mode, query, catFilter ->
+        FilterInputs(period, accountId, mode, query, catFilter)
+    }
+
+    private data class DataInputs(
+        val ready: Boolean,
+        val accounts: List<AccountBalanceRow>,
+        val activeCategories: List<CategoryEntity>,
+        val allCategories: List<CategoryEntity>,
+        val transactions: List<TransactionDetailRow>,
+        val preferences: UserPreferences,
+    )
+
+    private val dataInputsFlow = combine(
+        readyFlow,
+        repository.observeAccountBalances(),
+        repository.observeActiveCategories(),
+        repository.observeAllCategories(),
+        transactionsFlow,
+    ) { ready, accounts, activeCats, allCats, txs ->
+        DataInputs(ready, accounts, activeCats, allCats, txs, prefs.state.value)
+    }.combine(prefs.state) { data, userPrefs ->
+        data.copy(preferences = userPrefs)
+    }
+
+    val uiState: StateFlow<TrackerUiState> = combine(filterInputsFlow, dataInputsFlow) { filters, data ->
+        val periodIncome = data.transactions
+            .filter { tx ->
+                when (tx.type) {
+                    TransactionType.INCOME -> true
+                    TransactionType.TRANSFER -> filters.accountId != null && tx.transferAccountId == filters.accountId
+                    TransactionType.EXPENSE -> false
+                }
+            }
+            .sumOf { it.amountMinor }
+
+        val periodExpense = data.transactions
+            .filter { tx ->
+                when (tx.type) {
+                    TransactionType.EXPENSE -> true
+                    TransactionType.TRANSFER -> filters.accountId != null && tx.accountId == filters.accountId
+                    TransactionType.INCOME -> false
+                }
+            }
+            .sumOf { it.amountMinor }
+
+        val targetTxType = if (filters.breakdownMode == CategoryType.EXPENSE) {
+            TransactionType.EXPENSE
+        } else {
+            TransactionType.INCOME
+        }
+
+        val amountByCategoryId = data.transactions
+            .filter { it.type == targetTxType && it.categoryId != null }
+            .groupBy { it.categoryId!! }
+            .mapValues { (_, list) -> list.sumOf { it.amountMinor } }
+
+        val categoryById = data.allCategories.associateBy { it.id }
+        val totalSliceAmount = amountByCategoryId.values.sum()
+
+        val slices = amountByCategoryId.entries
+            .mapNotNull { (catId, amt) ->
+                val cat = categoryById[catId] ?: return@mapNotNull null
+                val pct = if (totalSliceAmount > 0L) (amt.toFloat() / totalSliceAmount.toFloat()) else 0f
+                CategorySlice(category = cat, amountMinor = amt, percentage = pct)
+            }
+            .sortedByDescending { it.amountMinor }
+
+        val filteredTransactions = data.transactions.filter { tx ->
+            val matchesCat = filters.categoryFilterId == null || tx.categoryId == filters.categoryFilterId
+            val q = filters.searchQuery.trim()
+            val matchesQuery = q.isEmpty() ||
+                tx.description.contains(q, ignoreCase = true) ||
+                (tx.categoryName?.contains(q, ignoreCase = true) == true) ||
+                tx.accountName.contains(q, ignoreCase = true)
+            matchesCat && matchesQuery
+        }
+
+        val grouped = filteredTransactions
+            .groupBy { LocalDate.ofEpochDay(it.dateEpochDay) }
+            .entries
+            .sortedByDescending { it.key }
+            .map { (date, items) ->
+                val net = items.sumOf { tx ->
+                    when (tx.type) {
+                        TransactionType.INCOME -> tx.amountMinor
+                        TransactionType.EXPENSE -> -tx.amountMinor
+                        TransactionType.TRANSFER -> when (filters.accountId) {
+                            null -> 0L
+                            tx.accountId -> -tx.amountMinor
+                            tx.transferAccountId -> tx.amountMinor
+                            else -> 0L
+                        }
+                    }
+                }
+                DayTransactionGroup(date = date, netMinor = net, transactions = items)
+            }
+
+        TrackerUiState(
+            isReady = data.ready,
+            period = filters.period,
+            selectedAccountId = filters.accountId,
+            breakdownMode = filters.breakdownMode,
+            searchQuery = filters.searchQuery,
+            selectedCategoryFilterId = filters.categoryFilterId,
+            accounts = data.accounts,
+            activeCategories = data.activeCategories,
+            allCategories = data.allCategories,
+            transactions = filteredTransactions,
+            dayGroups = grouped,
+            chartSlices = slices,
+            periodIncomeMinor = periodIncome,
+            periodExpenseMinor = periodExpense,
+            totalAllAccountsBalanceMinor = data.accounts.sumOf { it.currentBalanceMinor },
+            preferences = data.preferences,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = TrackerUiState(preferences = prefs.state.value),
+    )
+
+    fun setPeriodFilter(filter: PeriodFilter) {
+        periodFlow.value = periodFlow.value.copy(filter = filter)
+    }
+
+    fun shiftPeriod(delta: Long) {
+        periodFlow.value = periodFlow.value.shift(delta)
+    }
+
+    fun resetPeriodToToday() {
+        periodFlow.value = periodFlow.value.copy(anchorDate = LocalDate.now())
+    }
+
+    fun setSelectedAccount(accountId: Long?) {
+        selectedAccountIdFlow.value = accountId
+    }
+
+    fun toggleBreakdownMode() {
+        breakdownModeFlow.value = if (breakdownModeFlow.value == CategoryType.EXPENSE) {
+            CategoryType.INCOME
+        } else {
+            CategoryType.EXPENSE
+        }
+    }
+
+    fun setBreakdownMode(mode: CategoryType) {
+        breakdownModeFlow.value = mode
+    }
+
+    fun setSearchQuery(query: String) {
+        searchQueryFlow.value = query
+    }
+
+    fun setGlobalSearchQuery(query: String) {
+        _globalSearchQuery.value = query
+    }
+
+    fun setCategoryFilter(categoryId: Long?) {
+        categoryFilterFlow.value = if (categoryFilterFlow.value == categoryId) null else categoryId
+    }
+
+    fun clearCategoryFilter() {
+        categoryFilterFlow.value = null
+    }
+
+    fun openQuickEntry(
+        type: TransactionType = TransactionType.EXPENSE,
+        categoryId: Long? = null,
+        editing: TransactionDetailRow? = null,
+    ) {
+        _entryRequest.value = EntrySheetRequest(
+            type = editing?.type ?: type,
+            preselectedCategoryId = editing?.categoryId ?: categoryId,
+            editingTransaction = editing,
+        )
+    }
+
+    fun dismissQuickEntry() {
+        _entryRequest.value = null
+    }
+
+    fun handleLaunchIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme == "justtrack" && data.host == "entry") {
+            val typeStr = data.getQueryParameter("type")
+            val catId = data.getQueryParameter("categoryId")?.toLongOrNull()
+            val txType = TransactionType.entries.firstOrNull { it.name == typeStr } ?: TransactionType.EXPENSE
+            openQuickEntry(type = txType, categoryId = catId)
+            intent.data = null
+        }
+    }
+
+    fun saveTransaction(
+        existingId: Long?,
+        accountId: Long,
+        categoryId: Long?,
+        type: TransactionType,
+        transferAccountId: Long?,
+        amountMinor: Long,
+        currency: String,
+        dateEpochDay: Long,
+        description: String,
+        tripTag: String? = null,
+        excludeFromBudget: Boolean = false,
+    ) {
+        viewModelScope.launch {
+            repository.saveTransaction(
+                existingId = existingId,
+                accountId = accountId,
+                categoryId = categoryId,
+                type = type,
+                transferAccountId = transferAccountId,
+                amountMinor = amountMinor,
+                currency = currency,
+                dateEpochDay = dateEpochDay,
+                description = description,
+                tripTag = tripTag,
+                excludeFromBudget = excludeFromBudget,
+            )
+            _entryRequest.value = null
+            _statusMessage.value = if (existingId != null) "Record updated" else "Saved"
+        }
+    }
+
+    fun deleteTransaction(id: Long) {
+        viewModelScope.launch {
+            repository.deleteTransaction(id)
+            _entryRequest.value = null
+            _statusMessage.value = "Record deleted"
+        }
+    }
+
+    fun saveCategory(category: CategoryEntity) {
+        viewModelScope.launch {
+            repository.upsertCategory(category)
+            _statusMessage.value = "Category saved"
+        }
+    }
+
+    fun toggleCategoryWidgetPin(category: CategoryEntity) {
+        viewModelScope.launch {
+            repository.upsertCategory(category.copy(pinnedForWidget = !category.pinnedForWidget))
+        }
+    }
+
+    fun toggleCategoryArchive(category: CategoryEntity) {
+        viewModelScope.launch {
+            repository.upsertCategory(category.copy(isArchived = !category.isArchived))
+        }
+    }
+
+    fun deleteCategory(category: CategoryEntity) {
+        viewModelScope.launch {
+            repository.deleteCategory(category)
+            _statusMessage.value = "${category.name} deleted"
+        }
+    }
+
+    fun saveAccount(account: AccountEntity) {
+        viewModelScope.launch {
+            repository.upsertAccount(account)
+            _statusMessage.value = "Account saved"
+        }
+    }
+
+    fun setAccountBalance(row: AccountBalanceRow, targetBalanceMinor: Long) {
+        viewModelScope.launch {
+            repository.setAccountCurrentBalance(row, targetBalanceMinor)
+            _statusMessage.value = "${row.name} balance updated"
+        }
+    }
+
+    fun reorderCategories(orderedCategories: List<CategoryEntity>) {
+        viewModelScope.launch {
+            repository.updateCategoryOrders(orderedCategories)
+        }
+    }
+
+    suspend fun suggestCategoryForNote(type: TransactionType, note: String): Long? =
+        repository.suggestCategoryIdForNote(type, note)
+
+    fun saveSplitExpense(
+        accountId: Long,
+        categoryId: Long?,
+        halfAmountMinor: Long,
+        currency: String,
+        dateEpochDay: Long,
+        description: String,
+        tagOtherHalfToFriend: Boolean,
+    ) {
+        viewModelScope.launch {
+            repository.saveTransaction(
+                accountId = accountId,
+                categoryId = categoryId,
+                type = TransactionType.EXPENSE,
+                amountMinor = halfAmountMinor,
+                currency = currency,
+                dateEpochDay = dateEpochDay,
+                description = if (description.isBlank()) "My half (split)" else "$description (my half)",
+            )
+            if (tagOtherHalfToFriend) {
+                val friendCat = uiState.value.activeCategories.firstOrNull {
+                    it.type == CategoryType.EXPENSE && it.name.equals("Friends", ignoreCase = true)
+                }
+                if (friendCat != null) {
+                    repository.saveTransaction(
+                        accountId = accountId,
+                        categoryId = friendCat.id,
+                        type = TransactionType.EXPENSE,
+                        amountMinor = halfAmountMinor,
+                        currency = currency,
+                        dateEpochDay = dateEpochDay,
+                        description = if (description.isBlank()) "Friend split" else "$description (friend split)",
+                    )
+                }
+            }
+            _entryRequest.value = null
+            _statusMessage.value = if (tagOtherHalfToFriend) "Saved split + Friends share" else "Saved your half"
+        }
+    }
+
+    suspend fun loadCategoryInsights(category: CategoryEntity): CategoryInsightsData {
+        val anchorMonth = YearMonth.from(periodFlow.value.anchorDate)
+        val sixMonthsAgo = anchorMonth.minusMonths(5).atDay(1)
+        val txs = repository.getCategoryHistorySince(category.id, sixMonthsAgo.toEpochDay())
+        val monthFormatter = DateTimeFormatter.ofPattern("MMM")
+
+        val points = (0..5).map { offset ->
+            val ym = anchorMonth.minusMonths((5 - offset).toLong())
+            val start = ym.atDay(1).toEpochDay()
+            val end = ym.atEndOfMonth().toEpochDay()
+            val sum = txs.filter { it.dateEpochDay in start..end }.sumOf { it.amountMinor }
+            MonthSpendPoint(
+                month = ym,
+                label = ym.format(monthFormatter),
+                amountMinor = sum,
+            )
+        }
+        val currentMonthSum = points.lastOrNull()?.amountMinor ?: 0L
+        val nonZeroOrAllAvg = points.map { it.amountMinor }.average().toLong()
+
+        val dayTotalsByMonth = mutableMapOf<YearMonth, Map<Int, Long>>()
+        val entryCountByMonth = mutableMapOf<YearMonth, Int>()
+        points.forEach { pt ->
+            val mStart = pt.month.atDay(1).toEpochDay()
+            val mEnd = pt.month.atEndOfMonth().toEpochDay()
+            val monthTxs = txs.filter { it.dateEpochDay in mStart..mEnd }
+            entryCountByMonth[pt.month] = monthTxs.size
+            dayTotalsByMonth[pt.month] = monthTxs
+                .groupBy { LocalDate.ofEpochDay(it.dateEpochDay).dayOfMonth }
+                .mapValues { (_, list) -> list.sumOf { it.amountMinor } }
+        }
+
+        return CategoryInsightsData(
+            category = category,
+            monthPoints = points,
+            sixMonthAverageMinor = nonZeroOrAllAvg,
+            currentMonthMinor = currentMonthSum,
+            dayTotalsByMonth = dayTotalsByMonth,
+            entryCountByMonth = entryCountByMonth,
+            targetMonth = anchorMonth,
+        )
+    }
+
+    fun saveInvestment(
+        id: Long = 0L,
+        name: String,
+        kind: InvestmentKind,
+        investedMinor: Long,
+        currentValueMinor: Long,
+        currency: String,
+        dateEpochDay: Long,
+        notes: String,
+    ) {
+        viewModelScope.launch {
+            repository.upsertInvestment(
+                InvestmentEntity(
+                    id = id,
+                    name = name.trim(),
+                    kind = kind,
+                    investedMinor = investedMinor,
+                    currentValueMinor = currentValueMinor,
+                    currency = currency,
+                    dateEpochDay = dateEpochDay,
+                    notes = notes.trim(),
+                ),
+            )
+            _statusMessage.value = "Investment saved"
+        }
+    }
+
+    fun deleteInvestment(id: Long) {
+        viewModelScope.launch {
+            repository.deleteInvestment(id)
+            _statusMessage.value = "Investment deleted"
+        }
+    }
+
+    fun parseMonefyCsv(rawCsv: String): MonefyCsvParseResult = MonefyCsvParser.parse(rawCsv)
+
+    fun importMonefyCsv(
+        parseResult: MonefyCsvParseResult,
+        replaceExisting: Boolean,
+        onComplete: (CsvImportSummary) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val summary = repository.importMonefyCsv(parseResult, replaceExisting)
+            if (parseResult.latestDate != null) {
+                // Jump period anchor to the latest imported record month if current month has no imported data
+                val latest = parseResult.latestDate
+                val now = LocalDate.now()
+                if (latest.year != now.year || latest.month != now.month) {
+                    periodFlow.value = PeriodWindow(PeriodFilter.MONTH, latest)
+                }
+            }
+            _statusMessage.value = "Imported ${summary.importedCount} records"
+            onComplete(summary)
+        }
+    }
+
+    suspend fun buildJsonBackup(): String = repository.exportJsonBackup()
+
+    suspend fun buildMonefyCsvExport(): String = repository.exportMonefyCsv()
+
+    fun restoreJsonBackup(rawJson: String, onComplete: (Result<Int>) -> Unit) {
+        viewModelScope.launch {
+            val result = runCatching { repository.restoreJsonBackup(rawJson) }
+            result.onSuccess { count ->
+                _statusMessage.value = "Restored $count records from JSON"
+            }.onFailure { err ->
+                _statusMessage.value = "Restore failed: ${err.localizedMessage ?: "Invalid file"}"
+            }
+            onComplete(result)
+        }
+    }
+
+    fun setThemeStyle(style: AppThemeStyle) {
+        prefs.setThemeStyle(style)
+        viewModelScope.launch { MonefyWidgetUpdater.refreshAll(appContext) }
+    }
+
+    fun setAppearanceMode(mode: ThemeAppearanceMode) {
+        prefs.setAppearanceMode(mode)
+        viewModelScope.launch { MonefyWidgetUpdater.refreshAll(appContext) }
+    }
+
+    fun setWidgetPeriod(filter: PeriodFilter) {
+        prefs.setWidgetPeriod(filter.name)
+        viewModelScope.launch { MonefyWidgetUpdater.refreshAll(appContext) }
+    }
+
+    fun setWidgetStyle(style: WidgetStyle) {
+        prefs.setWidgetStyle(style)
+        viewModelScope.launch { MonefyWidgetUpdater.refreshAll(appContext) }
+    }
+
+    fun setWidgetAccountId(accountId: Long?) {
+        prefs.setWidgetAccountId(accountId)
+        viewModelScope.launch { MonefyWidgetUpdater.refreshAll(appContext) }
+    }
+
+    fun setWidgetDisplayMetric(metric: WidgetDisplayMetric) {
+        prefs.setWidgetDisplayMetric(metric)
+        viewModelScope.launch { MonefyWidgetUpdater.refreshAll(appContext) }
+    }
+
+    fun setWidgetHideAmounts(hide: Boolean) {
+        prefs.setWidgetHideAmounts(hide)
+        viewModelScope.launch { MonefyWidgetUpdater.refreshAll(appContext) }
+    }
+
+    fun setAnimationsEnabled(enabled: Boolean) {
+        prefs.setAnimationsEnabled(enabled)
+    }
+
+    fun setChartRingSlots(slots: Int) {
+        prefs.setChartRingSlots(slots)
+    }
+
+    fun setShowRingPercentages(show: Boolean) {
+        prefs.setShowRingPercentages(show)
+    }
+
+    fun setShowBottomCategoryStrip(show: Boolean) {
+        prefs.setShowBottomCategoryStrip(show)
+    }
+
+    fun setSmartNoteAutoCategory(enabled: Boolean) {
+        prefs.setSmartNoteAutoCategory(enabled)
+    }
+
+    fun setDefaultPeriod(filter: PeriodFilter) {
+        prefs.setDefaultPeriod(filter.name)
+    }
+
+    fun setDefaultLedgerByDay(byDay: Boolean) {
+        prefs.setDefaultLedgerByDay(byDay)
+    }
+
+    fun setDefaultCurrency(currency: String) {
+        prefs.setDefaultCurrency(currency)
+        viewModelScope.launch { MonefyWidgetUpdater.refreshAll(appContext) }
+    }
+
+    fun setHapticsEnabled(enabled: Boolean) {
+        prefs.setHapticsEnabled(enabled)
+    }
+
+    fun setBiometricLockEnabled(enabled: Boolean) {
+        prefs.setBiometricLockEnabled(enabled)
+    }
+
+    fun setMonthlyBudgetMinor(amountMinor: Long) {
+        prefs.setMonthlyBudgetMinor(amountMinor)
+    }
+
+    fun setActiveTripTag(tag: String?) {
+        prefs.setActiveTripTag(tag)
+        _statusMessage.value = if (tag.isNullOrBlank()) "Trip Mode turned off" else "Trip Mode active: $tag"
+    }
+
+    fun clearStatusMessage() {
+        _statusMessage.value = null
+    }
+}

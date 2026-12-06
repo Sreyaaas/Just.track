@@ -1,0 +1,1589 @@
+package com.justtrack.app.ui.settings
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Unarchive
+import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import com.justtrack.app.data.CsvImportSummary
+import com.justtrack.app.data.local.AccountBalanceRow
+import com.justtrack.app.data.local.AccountEntity
+import com.justtrack.app.data.local.AppThemeStyle
+import com.justtrack.app.data.local.CategoryEntity
+import com.justtrack.app.data.local.CategoryIconCatalog
+import com.justtrack.app.data.local.CategoryType
+import com.justtrack.app.data.local.ThemeAppearanceMode
+import com.justtrack.app.data.local.WidgetDisplayMetric
+import com.justtrack.app.data.local.WidgetStyle
+import com.justtrack.app.data.transfer.MonefyCsvParseResult
+import com.justtrack.app.domain.MoneyFormat
+import com.justtrack.app.domain.PeriodFilter
+import com.justtrack.app.ui.TrackerUiState
+import com.justtrack.app.ui.theme.themePreviewSwatches
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsAndImportScreen(
+    uiState: TrackerUiState,
+    onBack: () -> Unit,
+    onSelectThemeStyle: (AppThemeStyle) -> Unit,
+    onSelectAppearanceMode: (ThemeAppearanceMode) -> Unit,
+    onToggleAnimations: (Boolean) -> Unit,
+    onSelectChartRingSlots: (Int) -> Unit,
+    onToggleShowRingPercentages: (Boolean) -> Unit,
+    onToggleShowBottomStrip: (Boolean) -> Unit,
+    onToggleSmartNote: (Boolean) -> Unit,
+    onSelectDefaultPeriod: (PeriodFilter) -> Unit,
+    onToggleDefaultLedgerByDay: (Boolean) -> Unit,
+    onSelectCurrency: (String) -> Unit,
+    onToggleHaptics: (Boolean) -> Unit,
+    onToggleBiometricLock: (Boolean) -> Unit,
+    onSetMonthlyBudgetMinor: (Long) -> Unit,
+    onSelectWidgetPeriod: (PeriodFilter) -> Unit,
+    onSelectWidgetStyle: (WidgetStyle) -> Unit,
+    onSelectWidgetAccount: (Long?) -> Unit,
+    onSelectWidgetMetric: (WidgetDisplayMetric) -> Unit,
+    onToggleWidgetHideAmounts: (Boolean) -> Unit,
+    onParseMonefyCsv: (String) -> MonefyCsvParseResult,
+    onCommitMonefyCsv: (MonefyCsvParseResult, Boolean, (CsvImportSummary) -> Unit) -> Unit,
+    onBuildJsonBackup: suspend () -> String,
+    onBuildCsvExport: suspend () -> String,
+    onRestoreJsonBackup: (String, (Result<Int>) -> Unit) -> Unit,
+    onSaveCategory: (CategoryEntity) -> Unit,
+    onReorderCategories: (List<CategoryEntity>) -> Unit,
+    onToggleWidgetPin: (CategoryEntity) -> Unit,
+    onToggleCategoryArchive: (CategoryEntity) -> Unit,
+    onDeleteCategory: (CategoryEntity) -> Unit,
+    onOpenCategoryInsights: (CategoryEntity) -> Unit,
+    onSaveAccount: (AccountEntity) -> Unit,
+    onSetAccountBalance: (AccountBalanceRow, Long) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var selectedTab by remember { mutableIntStateOf(0) }
+    val tabs = listOf("Customize", "Categories", "Widget", "Data")
+
+    var pendingCsvPreview by remember { mutableStateOf<MonefyCsvParseResult?>(null) }
+    var replaceExistingOnImport by remember { mutableStateOf(true) }
+    var importSummaryDialog by remember { mutableStateOf<CsvImportSummary?>(null) }
+    var editingCategory by remember { mutableStateOf<CategoryEntity?>(null) }
+    var showCategoryEditor by remember { mutableStateOf(false) }
+    var editingAccount by remember { mutableStateOf<AccountBalanceRow?>(null) }
+    var showAccountEditor by remember { mutableStateOf(false) }
+    var categoryTab by remember { mutableStateOf(CategoryType.EXPENSE) }
+
+    val csvPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val content = context.contentResolver.openInputStream(uri)
+                ?.bufferedReader(Charsets.UTF_8)
+                ?.use { it.readText() }
+                .orEmpty()
+            if (content.isNotBlank()) {
+                pendingCsvPreview = onParseMonefyCsv(content)
+            }
+        }
+    }
+
+    val jsonRestoreLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val content = context.contentResolver.openInputStream(uri)
+                ?.bufferedReader(Charsets.UTF_8)
+                ?.use { it.readText() }
+                .orEmpty()
+            if (content.isNotBlank()) {
+                onRestoreJsonBackup(content) {}
+            }
+        }
+    }
+
+    val jsonExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val payload = onBuildJsonBackup()
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
+                    it.write(payload)
+                }
+            }
+        }
+    }
+
+    val csvExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv"),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val payload = onBuildCsvExport()
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
+                    it.write(payload)
+                }
+            }
+        }
+    }
+
+    // CSV Import Preview Dialog
+    pendingCsvPreview?.let { preview ->
+        val dateFmt = DateTimeFormatter.ofPattern("dd MMM yyyy")
+        AlertDialog(
+            onDismissRequest = { pendingCsvPreview = null },
+            title = { Text("CSV Ready to Import") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "${preview.rows.size} transactions detected (${preview.skippedRows} skipped).",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    )
+                    if (preview.earliestDate != null && preview.latestDate != null) {
+                        Text(
+                            text = "Range: ${preview.earliestDate.format(dateFmt)} → ${preview.latestDate.format(dateFmt)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        text = "Accounts: ${preview.accountsFound.joinToString(", ")}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    val totalCats = preview.expenseCategoriesFound.size + preview.incomeCategoriesFound.size
+                    Text(
+                        text = "$totalCats categories matched/auto-created.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { replaceExistingOnImport = !replaceExistingOnImport }
+                            .padding(top = 4.dp),
+                    ) {
+                        Checkbox(
+                            checked = replaceExistingOnImport,
+                            onCheckedChange = { replaceExistingOnImport = it },
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "Replace existing transactions (clean restore)",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = preview.rows.isNotEmpty(),
+                    onClick = {
+                        val toImport = preview
+                        pendingCsvPreview = null
+                        onCommitMonefyCsv(toImport, replaceExistingOnImport) { summary ->
+                            importSummaryDialog = summary
+                        }
+                    },
+                ) { Text("Import Now") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingCsvPreview = null }) { Text("Cancel") }
+            },
+        )
+    }
+
+    importSummaryDialog?.let { summary ->
+        AlertDialog(
+            onDismissRequest = { importSummaryDialog = null },
+            title = { Text("Restore Complete") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Imported ${summary.importedCount} transactions cleanly.")
+                    if (summary.createdAccounts.isNotEmpty()) {
+                        Text(
+                            "Created accounts: ${summary.createdAccounts.joinToString(", ")}",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    if (summary.createdCategories.isNotEmpty()) {
+                        Text(
+                            "Auto-created categories: ${summary.createdCategories.joinToString(", ")}",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    importSummaryDialog = null
+                    onBack()
+                }) { Text("View Dashboard") }
+            },
+        )
+    }
+
+    if (showCategoryEditor) {
+        CategoryEditorDialog(
+            initial = editingCategory,
+            defaultType = categoryTab,
+            onDismiss = { showCategoryEditor = false },
+            onSave = { cat ->
+                onSaveCategory(cat)
+                showCategoryEditor = false
+            },
+            onTogglePin = { cat ->
+                onToggleWidgetPin(cat)
+                editingCategory = cat.copy(pinnedForWidget = !cat.pinnedForWidget)
+            },
+            onToggleArchive = { cat ->
+                onToggleCategoryArchive(cat)
+                showCategoryEditor = false
+            },
+            onDelete = { cat ->
+                onDeleteCategory(cat)
+                showCategoryEditor = false
+            },
+            onOpenInsights = { cat ->
+                showCategoryEditor = false
+                onOpenCategoryInsights(cat)
+            },
+        )
+    }
+
+    if (showAccountEditor) {
+        AccountEditorDialog(
+            initial = editingAccount,
+            defaultCurrency = uiState.preferences.defaultCurrency,
+            onDismiss = { showAccountEditor = false },
+            onSaveNew = { acc ->
+                onSaveAccount(acc)
+                showAccountEditor = false
+            },
+            onSetTargetBalance = { row, targetMinor ->
+                onSetAccountBalance(row, targetMinor)
+                showAccountEditor = false
+            },
+            onRename = { acc ->
+                onSaveAccount(acc)
+                showAccountEditor = false
+            },
+        )
+    }
+
+    Scaffold(
+        topBar = {
+            Column {
+                TopAppBar(
+                    title = { Text("Settings") },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                )
+                PrimaryTabRow(selectedTabIndex = selectedTab) {
+                    tabs.forEachIndexed { idx, title ->
+                        Tab(
+                            selected = selectedTab == idx,
+                            onClick = { selectedTab = idx },
+                            text = { Text(title, maxLines = 1) },
+                        )
+                    }
+                }
+            }
+        },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            when (selectedTab) {
+                0 -> ThemesTabContent(
+                    uiState = uiState,
+                    onSelectAppearanceMode = onSelectAppearanceMode,
+                    onSelectThemeStyle = onSelectThemeStyle,
+                    onToggleAnimations = onToggleAnimations,
+                    onSelectChartRingSlots = onSelectChartRingSlots,
+                    onToggleShowRingPercentages = onToggleShowRingPercentages,
+                    onToggleShowBottomStrip = onToggleShowBottomStrip,
+                    onToggleSmartNote = onToggleSmartNote,
+                    onSelectDefaultPeriod = onSelectDefaultPeriod,
+                    onToggleDefaultLedgerByDay = onToggleDefaultLedgerByDay,
+                    onSelectCurrency = onSelectCurrency,
+                    onToggleHaptics = onToggleHaptics,
+                    onToggleBiometricLock = onToggleBiometricLock,
+                    onSetMonthlyBudgetMinor = onSetMonthlyBudgetMinor,
+                )
+                1 -> CategoriesDragGridTab(
+                    allCategories = uiState.allCategories,
+                    categoryTab = categoryTab,
+                    onChangeType = { categoryTab = it },
+                    onReorder = onReorderCategories,
+                    onCategoryClick = { cat ->
+                        editingCategory = cat
+                        showCategoryEditor = true
+                    },
+                    onAddCategory = {
+                        editingCategory = null
+                        showCategoryEditor = true
+                    },
+                )
+                2 -> WidgetTabContent(
+                    uiState = uiState,
+                    onSelectWidgetPeriod = onSelectWidgetPeriod,
+                    onSelectWidgetAccount = onSelectWidgetAccount,
+                    onSelectWidgetMetric = onSelectWidgetMetric,
+                    onToggleWidgetHideAmounts = onToggleWidgetHideAmounts,
+                    onSelectWidgetStyle = onSelectWidgetStyle,
+                )
+                3 -> DataAndAccountsTab(
+                    uiState = uiState,
+                    onPickCsv = { csvPickerLauncher.launch(arrayOf("text/*", "*/*")) },
+                    onExportJson = {
+                        val stamp = LocalDate.now().format(DateTimeFormatter.ofPattern("dd-MM-yy"))
+                        jsonExportLauncher.launch("JustTrack.Backup.$stamp.json")
+                    },
+                    onExportCsv = {
+                        val stamp = LocalDate.now().format(DateTimeFormatter.ofPattern("dd-MM-yy"))
+                        csvExportLauncher.launch("JustTrack.Data.$stamp.csv")
+                    },
+                    onRestoreJson = { jsonRestoreLauncher.launch(arrayOf("application/json", "*/*")) },
+                    onAddAccount = {
+                        editingAccount = null
+                        showAccountEditor = true
+                    },
+                    onEditAccount = { acc ->
+                        editingAccount = acc
+                        showAccountEditor = true
+                    },
+                    onResetAccountZero = { acc -> onSetAccountBalance(acc, 0L) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemesTabContent(
+    uiState: TrackerUiState,
+    onSelectAppearanceMode: (ThemeAppearanceMode) -> Unit,
+    onSelectThemeStyle: (AppThemeStyle) -> Unit,
+    onToggleAnimations: (Boolean) -> Unit,
+    onSelectChartRingSlots: (Int) -> Unit,
+    onToggleShowRingPercentages: (Boolean) -> Unit,
+    onToggleShowBottomStrip: (Boolean) -> Unit,
+    onToggleSmartNote: (Boolean) -> Unit,
+    onSelectDefaultPeriod: (PeriodFilter) -> Unit,
+    onToggleDefaultLedgerByDay: (Boolean) -> Unit,
+    onSelectCurrency: (String) -> Unit,
+    onToggleHaptics: (Boolean) -> Unit,
+    onToggleBiometricLock: (Boolean) -> Unit,
+    onSetMonthlyBudgetMinor: (Long) -> Unit,
+) {
+    val prefs = uiState.preferences
+    var budgetDraft by remember(prefs.monthlyBudgetMinor) {
+        mutableStateOf(
+            if (prefs.monthlyBudgetMinor > 0L) MoneyFormat.formatPlainNumber(prefs.monthlyBudgetMinor) else "",
+        )
+    }
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        contentPadding = PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(2) }) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Full Customizability & Animation Control Card
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(14.dp),
+                    ) {
+                        Text(
+                            text = "App Behavior & Layout",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        )
+
+                        SettingSwitchRow(
+                            title = "Enable Animations",
+                            subtitle = "Turn off for instant zero-animation transitions",
+                            checked = prefs.animationsEnabled,
+                            onCheckedChange = onToggleAnimations,
+                        )
+                        SettingSwitchRow(
+                            title = "UI Haptics",
+                            subtitle = "Tactile feedback on keypad, buttons & drags",
+                            checked = prefs.hapticsEnabled,
+                            onCheckedChange = onToggleHaptics,
+                        )
+                        SettingSwitchRow(
+                            title = "Fingerprint / Biometric Lock",
+                            subtitle = "Require device unlock when opening just.track",
+                            checked = prefs.biometricLockEnabled,
+                            onCheckedChange = onToggleBiometricLock,
+                        )
+                        SettingSwitchRow(
+                            title = "Smart Note Auto-Category",
+                            subtitle = "Auto-suggest category as you type a note",
+                            checked = prefs.smartNoteAutoCategory,
+                            onCheckedChange = onToggleSmartNote,
+                        )
+                        SettingSwitchRow(
+                            title = "Show % on Chart Ring",
+                            subtitle = "Display percentage labels under ring icons",
+                            checked = prefs.showRingPercentages,
+                            onCheckedChange = onToggleShowRingPercentages,
+                        )
+                        SettingSwitchRow(
+                            title = "Bottom Category Strip",
+                            subtitle = "Show scrollable category pills below chart",
+                            checked = prefs.showBottomCategoryStrip,
+                            onCheckedChange = onToggleShowBottomStrip,
+                        )
+                        SettingSwitchRow(
+                            title = "Ledger Default: By Day",
+                            subtitle = "Off = grouped by expandable categories",
+                            checked = prefs.defaultLedgerByDay,
+                            onCheckedChange = onToggleDefaultLedgerByDay,
+                        )
+
+                        Text(
+                            text = "Chart Ring Icons",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(6, 8, 10, 12).forEach { slots ->
+                                FilterChip(
+                                    selected = prefs.chartRingSlots == slots,
+                                    onClick = { onSelectChartRingSlots(slots) },
+                                    label = { Text("$slots") },
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "Startup Period",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        ) {
+                            PeriodFilter.entries.forEach { p ->
+                                FilterChip(
+                                    selected = prefs.defaultPeriod == p.name,
+                                    onClick = { onSelectDefaultPeriod(p) },
+                                    label = { Text(p.label) },
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "Currency",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("INR", "USD", "EUR", "GBP").forEach { cur ->
+                                FilterChip(
+                                    selected = prefs.defaultCurrency.equals(cur, ignoreCase = true),
+                                    onClick = { onSelectCurrency(cur) },
+                                    label = { Text("$cur ${MoneyFormat.symbolFor(cur)}") },
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "Monthly Pace Target (Safe to Spend Daily)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            OutlinedTextField(
+                                value = budgetDraft,
+                                onValueChange = { budgetDraft = it },
+                                placeholder = { Text("e.g., 8000 (0 = Off)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Button(
+                                onClick = {
+                                    val minor = budgetDraft.trim().replace(",", "").toBigDecimalOrNull()
+                                        ?.multiply(BigDecimal(100))
+                                        ?.setScale(0, RoundingMode.HALF_UP)
+                                        ?.toLong()
+                                        ?: 0L
+                                    onSetMonthlyBudgetMinor(minor)
+                                },
+                            ) { Text("Set") }
+                        }
+                    }
+                }
+
+                Text(
+                    text = "Appearance",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    ThemeAppearanceMode.entries.forEachIndexed { idx, mode ->
+                        SegmentedButton(
+                            selected = prefs.appearanceMode == mode,
+                            onClick = { onSelectAppearanceMode(mode) },
+                            shape = SegmentedButtonDefaults.itemShape(idx, ThemeAppearanceMode.entries.size),
+                        ) {
+                            Text(mode.label, maxLines = 1)
+                        }
+                    }
+                }
+                Text(
+                    text = "Material Themes (${AppThemeStyle.entries.size})",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        }
+
+        itemsIndexed(AppThemeStyle.entries) { _, style ->
+            val selected = uiState.preferences.themeStyle == style
+            val swatches = themePreviewSwatches(style)
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .border(
+                        width = if (selected) 2.dp else 0.dp,
+                        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        shape = RoundedCornerShape(18.dp),
+                    )
+                    .clickable { onSelectThemeStyle(style) },
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(14.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+                            swatches.forEach { c ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(c)
+                                        .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape),
+                                )
+                            }
+                        }
+                        if (selected) {
+                            Icon(
+                                Icons.Rounded.CheckCircle,
+                                contentDescription = "Selected",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    Text(
+                        text = style.displayName,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = style.subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoriesDragGridTab(
+    allCategories: List<CategoryEntity>,
+    categoryTab: CategoryType,
+    onChangeType: (CategoryType) -> Unit,
+    onReorder: (List<CategoryEntity>) -> Unit,
+    onCategoryClick: (CategoryEntity) -> Unit,
+    onAddCategory: () -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val sourceList = remember(allCategories, categoryTab) {
+        allCategories.filter { it.type == categoryTab }
+    }
+    var localItems by remember(sourceList) { mutableStateOf(sourceList) }
+    LaunchedEffect(sourceList) { localItems = sourceList }
+
+    var draggingId by remember { mutableStateOf<Long?>(null) }
+    var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    val itemBounds = remember { mutableStateMapOf<Long, Rect>() }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = categoryTab == CategoryType.EXPENSE,
+                    onClick = { onChangeType(CategoryType.EXPENSE) },
+                    label = { Text("Expense") },
+                )
+                FilterChip(
+                    selected = categoryTab == CategoryType.INCOME,
+                    onClick = { onChangeType(CategoryType.INCOME) },
+                    label = { Text("Income") },
+                )
+            }
+            Text(
+                text = "Hold & drag to reorder",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
+            userScrollEnabled = draggingId == null,
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            itemsIndexed(localItems, key = { _, cat -> cat.id }) { _, cat ->
+                val isDragging = draggingId == cat.id
+                val catColor = Color(cat.colorHex)
+
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = if (isDragging) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+                    tonalElevation = if (isDragging) 6.dp else 0.dp,
+                    modifier = Modifier
+                        .zIndex(if (isDragging) 1f else 0f)
+                        .onGloballyPositioned { coords ->
+                            itemBounds[cat.id] = coords.boundsInParent()
+                        }
+                        .graphicsLayer {
+                            if (isDragging) {
+                                translationX = dragOffset.x
+                                translationY = dragOffset.y
+                                scaleX = 1.07f
+                                scaleY = 1.07f
+                            }
+                        }
+                        .alpha(if (cat.isArchived) 0.45f else 1f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .pointerInput(cat.id) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    draggingId = cat.id
+                                    dragOffset = Offset.Zero
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    dragOffset += dragAmount
+                                    val currentRect = itemBounds[cat.id] ?: return@detectDragGesturesAfterLongPress
+                                    val draggedCenter = currentRect.center + dragOffset
+                                    val targetEntry = itemBounds.entries.firstOrNull { (otherId, rect) ->
+                                        otherId != cat.id && rect.contains(draggedCenter)
+                                    } ?: return@detectDragGesturesAfterLongPress
+
+                                    val currentIdx = localItems.indexOfFirst { it.id == cat.id }
+                                    val targetIdx = localItems.indexOfFirst { it.id == targetEntry.key }
+                                    if (currentIdx >= 0 && targetIdx >= 0 && currentIdx != targetIdx) {
+                                        val oldCenter = currentRect.center
+                                        val newCenter = targetEntry.value.center
+                                        val mutable = localItems.toMutableList()
+                                        val moved = mutable.removeAt(currentIdx)
+                                        mutable.add(targetIdx, moved)
+                                        localItems = mutable
+                                        dragOffset += (oldCenter - newCenter)
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                },
+                                onDragEnd = {
+                                    draggingId = null
+                                    dragOffset = Offset.Zero
+                                    onReorder(localItems)
+                                },
+                                onDragCancel = {
+                                    draggingId = null
+                                    dragOffset = Offset.Zero
+                                },
+                            )
+                        }
+                        .clickable {
+                            if (draggingId == null) onCategoryClick(cat)
+                        },
+                ) {
+                    Box(modifier = Modifier.padding(10.dp)) {
+                        if (cat.pinnedForWidget) {
+                            Icon(
+                                Icons.Rounded.PushPin,
+                                contentDescription = "Pinned to widget",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .align(Alignment.TopEnd),
+                            )
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 6.dp),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(CircleShape)
+                                    .background(catColor.copy(alpha = 0.18f)),
+                            ) {
+                                Icon(
+                                    CategoryIconCatalog.iconFor(cat.iconKey),
+                                    contentDescription = cat.name,
+                                    tint = catColor,
+                                    modifier = Modifier.size(23.dp),
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = cat.name,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // '+ Add Category' Grid Tile
+            item(key = "add_tile") {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable(onClick = onAddCategory),
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 16.dp),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                        ) {
+                            Icon(
+                                Icons.Rounded.Add,
+                                contentDescription = "Add category",
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Add New",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WidgetTabContent(
+    uiState: TrackerUiState,
+    onSelectWidgetPeriod: (PeriodFilter) -> Unit,
+    onSelectWidgetAccount: (Long?) -> Unit,
+    onSelectWidgetMetric: (WidgetDisplayMetric) -> Unit,
+    onToggleWidgetHideAmounts: (Boolean) -> Unit,
+    onSelectWidgetStyle: (WidgetStyle) -> Unit,
+) {
+    val activeWidgetPeriod = PeriodFilter.entries.firstOrNull {
+        it.name == uiState.preferences.widgetPeriod
+    } ?: PeriodFilter.MONTH
+
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        item {
+            SectionCard(
+                title = "Home-Screen Widget",
+                subtitle = "Customize period, account, privacy & visual style",
+                icon = Icons.Rounded.Widgets,
+            ) {
+                Text(
+                    text = "Period",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                ) {
+                    PeriodFilter.entries.forEach { period ->
+                        FilterChip(
+                            selected = activeWidgetPeriod == period,
+                            onClick = { onSelectWidgetPeriod(period) },
+                            label = { Text(period.label) },
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "Account",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                ) {
+                    FilterChip(
+                        selected = uiState.preferences.widgetAccountId == null,
+                        onClick = { onSelectWidgetAccount(null) },
+                        label = { Text("All accounts") },
+                    )
+                    uiState.accounts.forEach { acc ->
+                        FilterChip(
+                            selected = uiState.preferences.widgetAccountId == acc.accountId,
+                            onClick = { onSelectWidgetAccount(acc.accountId) },
+                            label = { Text(acc.name) },
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "Display Value",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                ) {
+                    WidgetDisplayMetric.entries.forEach { metric ->
+                        FilterChip(
+                            selected = uiState.preferences.widgetDisplayMetric == metric,
+                            onClick = { onSelectWidgetMetric(metric) },
+                            label = { Text(metric.label) },
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggleWidgetHideAmounts(!uiState.preferences.widgetHideAmounts) }
+                        .padding(vertical = 4.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Hide amounts on widget",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        )
+                        Text(
+                            text = "Mask numbers as •••• on your home screen",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = uiState.preferences.widgetHideAmounts,
+                        onCheckedChange = onToggleWidgetHideAmounts,
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "Widget Style",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(6.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(WidgetStyle.entries) { style ->
+                        val selected = uiState.preferences.widgetStyle == style
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            modifier = Modifier
+                                .width(142.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .border(
+                                    width = if (selected) 2.dp else 0.dp,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                    shape = RoundedCornerShape(14.dp),
+                                )
+                                .clickable { onSelectWidgetStyle(style) },
+                        ) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(10.dp),
+                            ) {
+                                Text(
+                                    text = style.displayName,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    text = style.subtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DataAndAccountsTab(
+    uiState: TrackerUiState,
+    onPickCsv: () -> Unit,
+    onExportJson: () -> Unit,
+    onExportCsv: () -> Unit,
+    onRestoreJson: () -> Unit,
+    onAddAccount: () -> Unit,
+    onEditAccount: (AccountBalanceRow) -> Unit,
+    onResetAccountZero: (AccountBalanceRow) -> Unit,
+) {
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        item {
+            SectionCard(
+                title = "Restore & Backups",
+                subtitle = "100% offline. Import CSV data or export open backups.",
+                icon = Icons.Rounded.Restore,
+            ) {
+                Button(
+                    onClick = onPickCsv,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Import CSV Data")
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    OutlinedButton(
+                        onClick = onExportJson,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("JSON Backup", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = onExportCsv,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Export CSV", maxLines = 1)
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                TextButton(
+                    onClick = onRestoreJson,
+                    modifier = Modifier.align(Alignment.End),
+                ) {
+                    Text("Restore from just.track JSON")
+                }
+            }
+        }
+
+        item {
+            SectionCard(
+                title = "Accounts & Balances",
+                subtitle = "Set exact current balance or tap Reset to zero it out",
+                icon = Icons.Rounded.AccountBalanceWallet,
+                trailingAction = {
+                    IconButton(onClick = onAddAccount) {
+                        Icon(Icons.Rounded.Add, contentDescription = "Add account")
+                    }
+                },
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    uiState.accounts.forEach { acc ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { onEditAccount(acc) },
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = acc.name,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    )
+                                    Text(
+                                        text = "Balance: ${MoneyFormat.format(acc.currentBalanceMinor, acc.currency)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                IconButton(onClick = { onResetAccountZero(acc) }) {
+                                    Icon(
+                                        Icons.Rounded.RestartAlt,
+                                        contentDescription = "Reset balance to 0",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                IconButton(onClick = { onEditAccount(acc) }) {
+                                    Icon(
+                                        Icons.Rounded.Edit,
+                                        contentDescription = "Edit account",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 2.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun SectionCard(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    trailingAction: @Composable (() -> Unit)? = null,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                trailingAction?.invoke()
+            }
+            Spacer(Modifier.height(12.dp))
+            content()
+        }
+    }
+}
+
+@Composable
+private fun CategoryEditorDialog(
+    initial: CategoryEntity?,
+    defaultType: CategoryType,
+    onDismiss: () -> Unit,
+    onSave: (CategoryEntity) -> Unit,
+    onTogglePin: (CategoryEntity) -> Unit,
+    onToggleArchive: (CategoryEntity) -> Unit,
+    onDelete: (CategoryEntity) -> Unit,
+    onOpenInsights: (CategoryEntity) -> Unit,
+) {
+    var name by remember { mutableStateOf(initial?.name ?: "") }
+    var type by remember { mutableStateOf(initial?.type ?: defaultType) }
+    var iconKey by remember { mutableStateOf(initial?.iconKey ?: "star") }
+    var colorHex by remember { mutableStateOf(initial?.colorHex ?: CategoryIconCatalog.presetColors.first()) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    if (confirmDelete && initial != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete ${initial.name}?") },
+            text = {
+                Text("This removes the category from your grid. Your past transactions will stay safe as Uncategorized.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmDelete = false
+                        onDelete(initial)
+                    },
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(if (initial == null) "New Category" else "Edit ${initial.name}")
+                if (initial != null) {
+                    IconButton(onClick = { confirmDelete = true }) {
+                        Icon(
+                            Icons.Rounded.DeleteOutline,
+                            contentDescription = "Delete category",
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Category Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (initial == null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = type == CategoryType.EXPENSE,
+                            onClick = { type = CategoryType.EXPENSE },
+                            label = { Text("Expense") },
+                        )
+                        FilterChip(
+                            selected = type == CategoryType.INCOME,
+                            onClick = { type = CategoryType.INCOME },
+                            label = { Text("Income") },
+                        )
+                    }
+                } else {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    ) {
+                        if (initial.type == CategoryType.EXPENSE) {
+                            FilterChip(
+                                selected = initial.pinnedForWidget,
+                                onClick = { onTogglePin(initial) },
+                                leadingIcon = { Icon(Icons.Rounded.PushPin, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                label = { Text(if (initial.pinnedForWidget) "Pinned to Widget" else "Pin to Widget") },
+                            )
+                        }
+                        FilterChip(
+                            selected = false,
+                            onClick = { onOpenInsights(initial) },
+                            leadingIcon = { Icon(Icons.Rounded.BarChart, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            label = { Text("6m Trend") },
+                        )
+                        FilterChip(
+                            selected = initial.isArchived,
+                            onClick = { onToggleArchive(initial) },
+                            leadingIcon = {
+                                Icon(
+                                    if (initial.isArchived) Icons.Rounded.Unarchive else Icons.Rounded.Archive,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            },
+                            label = { Text(if (initial.isArchived) "Unarchive" else "Archive") },
+                        )
+                    }
+                }
+
+                Text("Color", style = MaterialTheme.typography.labelMedium)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                ) {
+                    CategoryIconCatalog.presetColors.forEach { hex ->
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(Color(hex))
+                                .border(
+                                    width = if (colorHex == hex) 3.dp else 0.dp,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    shape = CircleShape,
+                                )
+                                .clickable { colorHex = hex },
+                        )
+                    }
+                }
+                Text("Icon", style = MaterialTheme.typography.labelMedium)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                ) {
+                    CategoryIconCatalog.options.forEach { opt ->
+                        val selected = opt.key == iconKey
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (selected) Color(colorHex).copy(alpha = 0.25f)
+                                    else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                )
+                                .border(
+                                    width = if (selected) 1.5.dp else 0.dp,
+                                    color = if (selected) Color(colorHex) else Color.Transparent,
+                                    shape = CircleShape,
+                                )
+                                .clickable { iconKey = opt.key },
+                        ) {
+                            Icon(
+                                opt.icon,
+                                contentDescription = opt.label,
+                                tint = if (selected) Color(colorHex) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = name.trim().isNotEmpty(),
+                onClick = {
+                    onSave(
+                        (initial ?: CategoryEntity(
+                            name = name.trim(),
+                            type = type,
+                            iconKey = iconKey,
+                            colorHex = colorHex,
+                            isCustom = true,
+                        )).copy(
+                            name = name.trim(),
+                            type = type,
+                            iconKey = iconKey,
+                            colorHex = colorHex,
+                        ),
+                    )
+                },
+            ) { Text("Save") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}
+
+@Composable
+private fun AccountEditorDialog(
+    initial: AccountBalanceRow?,
+    defaultCurrency: String,
+    onDismiss: () -> Unit,
+    onSaveNew: (AccountEntity) -> Unit,
+    onSetTargetBalance: (AccountBalanceRow, Long) -> Unit,
+    onRename: (AccountEntity) -> Unit,
+) {
+    var name by remember { mutableStateOf(initial?.name ?: "") }
+    var targetBalanceText by remember {
+        mutableStateOf(
+            if (initial != null) MoneyFormat.formatPlainNumber(initial.currentBalanceMinor) else "0",
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (initial == null) "New Account" else "Edit ${initial.name}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Account Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = targetBalanceText,
+                    onValueChange = { targetBalanceText = it },
+                    label = { Text("Current Balance (${MoneyFormat.symbolFor(initial?.currency ?: defaultCurrency)})") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (initial != null) {
+                    OutlinedButton(
+                        onClick = { onSetTargetBalance(initial, 0L) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Reset Balance to ₹0")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = name.trim().isNotEmpty(),
+                onClick = {
+                    val targetMinor = targetBalanceText.trim().replace(",", "").toBigDecimalOrNull()
+                        ?.multiply(BigDecimal(100))?.setScale(0, RoundingMode.HALF_UP)?.toLong()
+                        ?: 0L
+                    if (initial == null) {
+                        onSaveNew(
+                            AccountEntity(
+                                name = name.trim(),
+                                initialBalanceMinor = targetMinor,
+                                currency = defaultCurrency,
+                            ),
+                        )
+                    } else {
+                        if (name.trim() != initial.name) {
+                            onRename(
+                                AccountEntity(
+                                    id = initial.accountId,
+                                    name = name.trim(),
+                                    initialBalanceMinor = targetMinor - initial.netChangeMinor,
+                                    currency = initial.currency,
+                                    iconKey = initial.iconKey,
+                                    colorHex = initial.colorHex,
+                                ),
+                            )
+                        } else {
+                            onSetTargetBalance(initial, targetMinor)
+                        }
+                    }
+                },
+            ) { Text("Save") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}
