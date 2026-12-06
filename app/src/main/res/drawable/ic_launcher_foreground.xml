@@ -4,29 +4,46 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Emerald Ring Arc (Income / Growth) -->
+    <!-- Subtle Mint Halo Ring -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M54,24 A30,30 0 1,1 26.8,66.6"
-        android:strokeWidth="8.5"
-        android:strokeColor="#34D399"
-        android:strokeLineCap="round" />
-    <!-- Coral Accent Arc (Spend) -->
+        android:pathData="M54,25 A29,29 0 1,1 53.9,25 Z"
+        android:strokeWidth="2.2"
+        android:strokeColor="#3834D399" />
+
+    <!-- "j" tittle (emerald mint) -->
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M40.5,35.5 A3.5,3.5 0 1,1 40.5,42.5 A3.5,3.5 0 1,1 40.5,35.5 Z" />
+
+    <!-- "j" stem & curve (crisp white) -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M24.8,59.8 A30,30 0 0,1 46.5,24.9"
-        android:strokeWidth="8.5"
-        android:strokeColor="#FF6B6B"
-        android:strokeLineCap="round" />
-    <!-- Minimalist center dot + pulse bar representing "just.track" -->
-    <path
-        android:fillColor="#F8FAFC"
-        android:pathData="M43,53 A5,5 0 1,1 53,53 A5,5 0 1,1 43,53 Z" />
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M56,43 L56,63 M56,43 L66,43"
-        android:strokeWidth="5.5"
+        android:pathData="M40.5,48 L40.5,63.5 C40.5,68.5 36.8,71 32.5,70.2"
+        android:strokeWidth="5.6"
         android:strokeColor="#F8FAFC"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
+
+    <!-- Signature "." dot of just.track (emerald mint) -->
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M51.5,61.5 A3.3,3.3 0 1,1 51.5,68.1 A3.3,3.3 0 1,1 51.5,61.5 Z" />
+
+    <!-- "t" stem & curve (crisp white) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M64,37.5 L64,61.5 C64,65.8 66.8,67.8 71,67"
+        android:strokeWidth="5.6"
+        android:strokeColor="#F8FAFC"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- "t" crossbar (crisp white) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M57,48 L71,48"
+        android:strokeWidth="5.6"
+        android:strokeColor="#F8FAFC"
+        android:strokeLineCap="round" />
 </vector>
