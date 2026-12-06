@@ -2,6 +2,7 @@ package com.justtrack.app.ui.insights
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,8 +25,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -37,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -60,8 +68,11 @@ import com.justtrack.app.domain.SpendAnalysisHelper
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
+import java.time.Month
 import java.time.YearMonth
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
@@ -69,10 +80,20 @@ import kotlin.math.roundToInt
 
 private enum class AnalysisRange(val label: String, val monthsBack: Int?) {
     THIS_MONTH("This Month", 0),
-    THREE_MONTHS("3 Months", 2),
-    SIX_MONTHS("6 Months", 5),
-    ONE_YEAR("1 Year", 11),
-    ALL_TIME("All Time", null),
+    THREE_MONTHS("3M", 2),
+    SIX_MONTHS("6M", 5),
+    ONE_YEAR("1Y", 11),
+    ALL_TIME("All", null),
+    PICK_MONTH("Month", null),
+    PICK_YEAR("Year", null),
+    CUSTOM("Custom", null),
+}
+
+private enum class AnalyticsMetricTile {
+    TOTAL_SPENT,
+    CORE_DAILY_AVG,
+    PEAK_DAY,
+    TOP_CATEGORY,
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -88,6 +109,14 @@ fun AnalyticsScreen(
     val trackerColors = LocalTrackerColors.current
     val privacyBlur = LocalPrivacyBlur.current
     var range by remember { mutableStateOf(AnalysisRange.SIX_MONTHS) }
+    var pickedMonth by remember { mutableStateOf(YearMonth.now()) }
+    var pickedYear by remember { mutableStateOf(LocalDate.now().year) }
+    var customStartEpoch by remember { mutableStateOf<Long?>(null) }
+    var customEndEpoch by remember { mutableStateOf<Long?>(null) }
+    var showMonthPicker by remember { mutableStateOf(false) }
+    var showYearPicker by remember { mutableStateOf(false) }
+    var showCustomDatePicker by remember { mutableStateOf(false) }
+    var selectedTile by remember { mutableStateOf<AnalyticsMetricTile?>(null) }
     var selectedMonthDrill by remember { mutableStateOf<YearMonth?>(null) }
     var selectedWeekdayDrill by remember { mutableStateOf<DayOfWeek?>(null) }
     val expandedCategories = remember { mutableStateMapOf<Long, Boolean>() }
@@ -96,13 +125,54 @@ fun AnalyticsScreen(
         allTransactions.maxOfOrNull { LocalDate.ofEpochDay(it.dateEpochDay) } ?: LocalDate.now()
     }
 
-    val windowedTxs = remember(allTransactions, range, latestDate) {
-        val monthsBack = range.monthsBack
-        if (monthsBack == null) {
-            allTransactions
-        } else {
-            val startEpoch = YearMonth.from(latestDate).minusMonths(monthsBack.toLong()).atDay(1).toEpochDay()
-            allTransactions.filter { it.dateEpochDay >= startEpoch }
+    val availableYears = remember(allTransactions, latestDate) {
+        val years = allTransactions.map { LocalDate.ofEpochDay(it.dateEpochDay).year }.toMutableSet()
+        years.add(latestDate.year)
+        years.add(LocalDate.now().year)
+        years.sortedDescending()
+    }
+
+    val windowedTxs = remember(allTransactions, range, latestDate, pickedMonth, pickedYear, customStartEpoch, customEndEpoch) {
+        when (range) {
+            AnalysisRange.ALL_TIME -> allTransactions
+            AnalysisRange.PICK_MONTH -> {
+                val s = pickedMonth.atDay(1).toEpochDay()
+                val e = pickedMonth.atEndOfMonth().toEpochDay()
+                allTransactions.filter { it.dateEpochDay in s..e }
+            }
+            AnalysisRange.PICK_YEAR -> {
+                val s = LocalDate.of(pickedYear, 1, 1).toEpochDay()
+                val e = LocalDate.of(pickedYear, 12, 31).toEpochDay()
+                allTransactions.filter { it.dateEpochDay in s..e }
+            }
+            AnalysisRange.CUSTOM -> {
+                val s = customStartEpoch ?: Long.MIN_VALUE
+                val e = customEndEpoch ?: Long.MAX_VALUE
+                allTransactions.filter { it.dateEpochDay in s..e }
+            }
+            else -> {
+                val monthsBack = range.monthsBack ?: 5
+                val startEpoch = YearMonth.from(latestDate).minusMonths(monthsBack.toLong()).atDay(1).toEpochDay()
+                allTransactions.filter { it.dateEpochDay >= startEpoch }
+            }
+        }
+    }
+
+    val activeRangeSubtitle = remember(range, pickedMonth, pickedYear, customStartEpoch, customEndEpoch) {
+        when (range) {
+            AnalysisRange.THIS_MONTH -> "This Month"
+            AnalysisRange.THREE_MONTHS -> "Last 3 Months"
+            AnalysisRange.SIX_MONTHS -> "Last 6 Months"
+            AnalysisRange.ONE_YEAR -> "Last 12 Months"
+            AnalysisRange.ALL_TIME -> "All Time"
+            AnalysisRange.PICK_MONTH -> pickedMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy"))
+            AnalysisRange.PICK_YEAR -> "Year $pickedYear"
+            AnalysisRange.CUSTOM -> {
+                val fmt = DateTimeFormatter.ofPattern("dd MMM yy")
+                val s = customStartEpoch?.let { LocalDate.ofEpochDay(it).format(fmt) } ?: "..."
+                val e = customEndEpoch?.let { LocalDate.ofEpochDay(it).format(fmt) } ?: "..."
+                "$s – $e"
+            }
         }
     }
 
@@ -136,13 +206,17 @@ fun AnalyticsScreen(
             .maxByOrNull { it.value }
     }
 
-    val monthlyBars = remember(expenses, latestDate, range) {
-        val anchorYm = YearMonth.from(latestDate)
+    val monthlyBars = remember(expenses, latestDate, range, pickedMonth, pickedYear) {
+        val anchorYm = when (range) {
+            AnalysisRange.PICK_MONTH -> pickedMonth
+            AnalysisRange.PICK_YEAR -> YearMonth.of(pickedYear, 12)
+            else -> YearMonth.from(latestDate)
+        }
         val count = when (range) {
-            AnalysisRange.THIS_MONTH -> 6
+            AnalysisRange.THIS_MONTH, AnalysisRange.PICK_MONTH -> 6
             AnalysisRange.THREE_MONTHS -> 3
-            AnalysisRange.SIX_MONTHS -> 6
-            AnalysisRange.ONE_YEAR, AnalysisRange.ALL_TIME -> 8
+            AnalysisRange.SIX_MONTHS, AnalysisRange.CUSTOM -> 6
+            AnalysisRange.ONE_YEAR, AnalysisRange.ALL_TIME, AnalysisRange.PICK_YEAR -> 12
         }
         val fmt = DateTimeFormatter.ofPattern("MMM")
         (0 until count).map { idx ->
@@ -190,10 +264,133 @@ fun AnalyticsScreen(
             .take(5)
     }
 
+    if (showMonthPicker) {
+        var tempYear by remember { mutableStateOf(pickedMonth.year) }
+        var tempMonth by remember { mutableStateOf(pickedMonth.monthValue) }
+        AlertDialog(
+            onDismissRequest = { showMonthPicker = false },
+            title = { Text("Choose Month & Year") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    ) {
+                        availableYears.forEach { y ->
+                            FilterChip(
+                                selected = tempYear == y,
+                                onClick = { tempYear = y },
+                                label = { Text(y.toString()) },
+                            )
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Month.entries.chunked(4).forEach { rowMonths ->
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                rowMonths.forEach { m ->
+                                    FilterChip(
+                                        selected = tempMonth == m.value,
+                                        onClick = { tempMonth = m.value },
+                                        label = {
+                                            Text(
+                                                m.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
+                                                maxLines = 1,
+                                            )
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pickedMonth = YearMonth.of(tempYear, tempMonth)
+                        range = AnalysisRange.PICK_MONTH
+                        showMonthPicker = false
+                    },
+                ) { Text("Apply") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMonthPicker = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    if (showYearPicker) {
+        AlertDialog(
+            onDismissRequest = { showYearPicker = false },
+            title = { Text("Choose Year") },
+            text = {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                ) {
+                    availableYears.forEach { y ->
+                        FilterChip(
+                            selected = pickedYear == y && range == AnalysisRange.PICK_YEAR,
+                            onClick = {
+                                pickedYear = y
+                                range = AnalysisRange.PICK_YEAR
+                                showYearPicker = false
+                            },
+                            label = { Text(y.toString()) },
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showYearPicker = false }) { Text("Close") }
+            },
+        )
+    }
+
+    if (showCustomDatePicker) {
+        val rangeState = rememberDateRangePickerState()
+        DatePickerDialog(
+            onDismissRequest = { showCustomDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    enabled = rangeState.selectedStartDateMillis != null,
+                    onClick = {
+                        val sMillis = rangeState.selectedStartDateMillis ?: return@TextButton
+                        val eMillis = rangeState.selectedEndDateMillis ?: sMillis
+                        val s = Instant.ofEpochMilli(sMillis).atZone(ZoneOffset.UTC).toLocalDate().toEpochDay()
+                        val e = Instant.ofEpochMilli(eMillis).atZone(ZoneOffset.UTC).toLocalDate().toEpochDay()
+                        customStartEpoch = minOf(s, e)
+                        customEndEpoch = maxOf(s, e)
+                        range = AnalysisRange.CUSTOM
+                        showCustomDatePicker = false
+                    },
+                ) { Text("Apply") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomDatePicker = false }) { Text("Cancel") }
+            },
+        ) {
+            DateRangePicker(state = rangeState, modifier = Modifier.heightIn(max = 460.dp))
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Spend Analysis") },
+                title = {
+                    Column {
+                        Text("Spend Analysis")
+                        Text(
+                            text = activeRangeSubtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
@@ -223,14 +420,24 @@ fun AnalyticsScreen(
                     AnalysisRange.entries.forEach { r ->
                         FilterChip(
                             selected = range == r,
-                            onClick = { range = r },
-                            label = { Text(r.label) },
+                            onClick = {
+                                when (r) {
+                                    AnalysisRange.PICK_MONTH -> showMonthPicker = true
+                                    AnalysisRange.PICK_YEAR -> showYearPicker = true
+                                    AnalysisRange.CUSTOM -> showCustomDatePicker = true
+                                    else -> range = r
+                                }
+                            },
+                            leadingIcon = if (r == AnalysisRange.CUSTOM) {
+                                { Icon(Icons.Rounded.DateRange, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                            } else null,
+                            label = { Text(r.label, maxLines = 1) },
                         )
                     }
                 }
             }
 
-            // Key Metrics 2x2 Grid
+            // Key Metrics 2x2 Grid (Tap any tile for deep breakdown!)
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -242,17 +449,25 @@ fun AnalyticsScreen(
                             value = MoneyFormat.format(totalSpent, currency, masked = privacyBlur),
                             sub = if (totalReceived > 0L) "Received ${MoneyFormat.formatCompact(totalReceived, currency, masked = privacyBlur)}" else "${expenses.size} entries",
                             valueColor = trackerColors.expense,
+                            selected = selectedTile == AnalyticsMetricTile.TOTAL_SPENT,
+                            onClick = {
+                                selectedTile = if (selectedTile == AnalyticsMetricTile.TOTAL_SPENT) null else AnalyticsMetricTile.TOTAL_SPENT
+                            },
                             modifier = Modifier.weight(1f),
                         )
                         MetricCard(
                             label = if (dailyAvgSummary.excludedCount > 0) "Core Daily Avg" else "Daily Average",
                             value = MoneyFormat.format(dailyAvg, currency, masked = privacyBlur),
                             sub = if (dailyAvgSummary.excludedCount > 0) {
-                                "Excl. ${dailyAvgSummary.excludedCount} spike/rent (${MoneyFormat.formatCompact(dailyAvgSummary.excludedMinor, currency, masked = privacyBlur)}) • Raw ${MoneyFormat.formatCompact(dailyAvgSummary.rawDailyAvgMinor, currency, masked = privacyBlur)}/d"
+                                "Excl. ${dailyAvgSummary.excludedCount} spike/rent (${MoneyFormat.formatCompact(dailyAvgSummary.excludedMinor, currency, masked = privacyBlur)})"
                             } else {
                                 "Avg entry ${MoneyFormat.formatCompact(avgTxSize, currency, masked = privacyBlur)}"
                             },
                             valueColor = MaterialTheme.colorScheme.primary,
+                            selected = selectedTile == AnalyticsMetricTile.CORE_DAILY_AVG,
+                            onClick = {
+                                selectedTile = if (selectedTile == AnalyticsMetricTile.CORE_DAILY_AVG) null else AnalyticsMetricTile.CORE_DAILY_AVG
+                            },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -268,6 +483,10 @@ fun AnalyticsScreen(
                             value = peakDay?.let { MoneyFormat.format(it.value, currency, masked = privacyBlur) } ?: "—",
                             sub = peakDateStr,
                             valueColor = MaterialTheme.colorScheme.onSurface,
+                            selected = selectedTile == AnalyticsMetricTile.PEAK_DAY,
+                            onClick = {
+                                selectedTile = if (selectedTile == AnalyticsMetricTile.PEAK_DAY) null else AnalyticsMetricTile.PEAK_DAY
+                            },
                             modifier = Modifier.weight(1f),
                         )
                         val topCat = topCategories.firstOrNull()
@@ -279,8 +498,175 @@ fun AnalyticsScreen(
                                 "${MoneyFormat.formatCompact(it.second, currency, masked = privacyBlur)} ($pct%)"
                             } ?: "",
                             valueColor = topCat?.let { Color(it.first.colorHex) } ?: MaterialTheme.colorScheme.onSurface,
+                            selected = selectedTile == AnalyticsMetricTile.TOP_CATEGORY,
+                            onClick = {
+                                selectedTile = if (selectedTile == AnalyticsMetricTile.TOP_CATEGORY) null else AnalyticsMetricTile.TOP_CATEGORY
+                            },
                             modifier = Modifier.weight(1f),
                         )
+                    }
+
+                    // Expandable Tile Inspector
+                    AnimatedVisibility(visible = selectedTile != null) {
+                        selectedTile?.let { tile ->
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.padding(14.dp),
+                                ) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(
+                                            text = when (tile) {
+                                                AnalyticsMetricTile.TOTAL_SPENT -> "Cashflow & Spend Breakdown"
+                                                AnalyticsMetricTile.CORE_DAILY_AVG -> "Core Daily Avg • How & What's Excluded"
+                                                AnalyticsMetricTile.PEAK_DAY -> "Peak Spend Day Breakdown"
+                                                AnalyticsMetricTile.TOP_CATEGORY -> "Top Category Breakdown"
+                                            },
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        )
+                                        IconButton(onClick = { selectedTile = null }, modifier = Modifier.size(26.dp)) {
+                                            Icon(Icons.Rounded.Close, contentDescription = "Close", modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+
+                                    when (tile) {
+                                        AnalyticsMetricTile.TOTAL_SPENT -> {
+                                            val net = totalReceived - totalSpent
+                                            Text(
+                                                text = "Spent ${MoneyFormat.format(totalSpent, currency, masked = privacyBlur)} • Received ${MoneyFormat.format(totalReceived, currency, masked = privacyBlur)} • Net ${MoneyFormat.formatCompact(net, currency, masked = privacyBlur)}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                            )
+                                            Text(
+                                                text = "Core regular spend: ${MoneyFormat.format(dailyAvgSummary.coreTotalMinor, currency, masked = privacyBlur)} • Fixed/spikes: ${MoneyFormat.format(dailyAvgSummary.excludedMinor, currency, masked = privacyBlur)} • Avg entry: ${MoneyFormat.format(avgTxSize, currency, masked = privacyBlur)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            if (topSingleExpenses.isNotEmpty()) {
+                                                DrillDownTransactionList(
+                                                    title = "Largest Expenses",
+                                                    transactions = topSingleExpenses.take(4),
+                                                    currency = currency,
+                                                    privacyBlur = privacyBlur,
+                                                    onEditTransaction = onEditTransaction,
+                                                )
+                                            }
+                                        }
+                                        AnalyticsMetricTile.CORE_DAILY_AVG -> {
+                                            Text(
+                                                text = "${daySpan}d span • Core ${MoneyFormat.formatCompact(dailyAvgSummary.coreTotalMinor, currency, masked = privacyBlur)} ÷ ${daySpan}d = ${MoneyFormat.format(dailyAvgSummary.coreDailyAvgMinor, currency, masked = privacyBlur)}/day",
+                                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                            Text(
+                                                text = "Raw daily avg (including all entries): ${MoneyFormat.format(dailyAvgSummary.rawDailyAvgMinor, currency, masked = privacyBlur)}/day",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            if (dailyAvgSummary.excludedItems.isNotEmpty()) {
+                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                                                Text(
+                                                    text = "Excluded from Core Avg (${dailyAvgSummary.excludedItems.size}):",
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                )
+                                                dailyAvgSummary.excludedItems.forEach { tx ->
+                                                    val reason = if (SpendAnalysisHelper.isFixedCategoryName(tx.categoryName) || SpendAnalysisHelper.isFixedCategoryName(tx.description)) {
+                                                        "Fixed / Rent"
+                                                    } else {
+                                                        "One-off Spike"
+                                                    }
+                                                    val d = LocalDate.ofEpochDay(tx.dateEpochDay).format(DateTimeFormatter.ofPattern("dd MMM"))
+                                                    Row(
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clip(RoundedCornerShape(8.dp))
+                                                            .clickable { onEditTransaction(tx) }
+                                                            .padding(horizontal = 4.dp, vertical = 5.dp),
+                                                    ) {
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Text(
+                                                                text = tx.description.ifBlank { tx.categoryName ?: "Expense" },
+                                                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                            )
+                                                            Text(
+                                                                text = "$d • $reason (${tx.categoryName ?: "Other"})",
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            )
+                                                        }
+                                                        Text(
+                                                            text = MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur),
+                                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                            color = trackerColors.expense,
+                                                        )
+                                                    }
+                                                }
+                                            } else {
+                                                Text(
+                                                    text = "No fixed rent or extreme spikes detected in this period.",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                        AnalyticsMetricTile.PEAK_DAY -> {
+                                            if (peakDay != null) {
+                                                val peakTxs = expenses.filter { it.dateEpochDay == peakDay.key }.sortedByDescending { it.amountMinor }
+                                                val mult = if (dailyAvg > 0L) String.format(Locale.getDefault(), "%.1fx", peakDay.value.toFloat() / dailyAvg.toFloat()) else ""
+                                                Text(
+                                                    text = "${LocalDate.ofEpochDay(peakDay.key).format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy"))}${if (mult.isNotEmpty()) " • $mult core daily avg" else ""}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                                DrillDownTransactionList(
+                                                    title = "${peakTxs.size} expenses on peak day",
+                                                    transactions = peakTxs,
+                                                    currency = currency,
+                                                    privacyBlur = privacyBlur,
+                                                    onEditTransaction = onEditTransaction,
+                                                )
+                                            } else {
+                                                Text("No expenses in this period.", style = MaterialTheme.typography.labelSmall)
+                                            }
+                                        }
+                                        AnalyticsMetricTile.TOP_CATEGORY -> {
+                                            val topCat = topCategories.firstOrNull()
+                                            if (topCat != null) {
+                                                val catTxs = expenses.filter { it.categoryId == topCat.first.id }.sortedByDescending { it.amountMinor }
+                                                DrillDownTransactionList(
+                                                    title = "${topCat.first.name} (${topCat.third} entries)",
+                                                    transactions = catTxs.take(5),
+                                                    currency = currency,
+                                                    privacyBlur = privacyBlur,
+                                                    onEditTransaction = onEditTransaction,
+                                                )
+                                                Row(
+                                                    horizontalArrangement = Arrangement.End,
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                ) {
+                                                    TextButton(onClick = { onOpenCategoryInsights(topCat.first) }) {
+                                                        Text("Open Trend & Heatmap")
+                                                    }
+                                                }
+                                            } else {
+                                                Text("No categories in this period.", style = MaterialTheme.typography.labelSmall)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -578,7 +964,7 @@ fun AnalyticsScreen(
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
                                         TextButton(onClick = { onOpenCategoryInsights(cat) }) {
-                                            Text("Open 6-Month Trend")
+                                            Text("Trend & Heatmap")
                                         }
                                     }
                                 }
@@ -689,12 +1075,21 @@ private fun MetricCard(
     value: String,
     sub: String,
     valueColor: Color,
+    selected: Boolean = false,
+    onClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = modifier,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .border(
+                width = if (selected) 1.5.dp else 0.dp,
+                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                shape = RoundedCornerShape(18.dp),
+            )
+            .clickable(onClick = onClick),
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(4.dp),
