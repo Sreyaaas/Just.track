@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.FlightTakeoff
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Person
@@ -738,11 +739,126 @@ private fun TripExpensesTab(
     val trackerColors = LocalTrackerColors.current
     var sortOrder by remember { mutableStateOf(TripExpenseSort.NEWEST) }
     var showSortMenu by remember { mutableStateOf(false) }
+    var showFilterDialog by remember { mutableStateOf(false) }
     var dateFilter by remember { mutableStateOf(TripDateFilter.ALL) }
     var customStartEpoch by remember { mutableStateOf<Long?>(null) }
     var customEndEpoch by remember { mutableStateOf<Long?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
     val collapsedGroups = remember(trip.tripName) { mutableStateMapOf<String, Boolean>() }
+
+    val hasActiveFilter = selectedCategory != null || selectedMember != null || dateFilter != TripDateFilter.ALL
+
+    if (showFilterDialog) {
+        AlertDialog(
+            onDismissRequest = { showFilterDialog = false },
+            title = {
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Filter Expenses")
+                    if (hasActiveFilter) {
+                        TextButton(
+                            onClick = {
+                                onSelectCategory(null)
+                                onSelectMember(null)
+                                dateFilter = TripDateFilter.ALL
+                            },
+                        ) { Text("Reset") }
+                    }
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Category", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                    ) {
+                        FilterChip(
+                            selected = selectedCategory == null,
+                            onClick = { onSelectCategory(null) },
+                            label = { Text("All") },
+                        )
+                        trip.categories.forEach { cat ->
+                            FilterChip(
+                                selected = selectedCategory.equals(cat.categoryName, ignoreCase = true),
+                                onClick = {
+                                    onSelectCategory(
+                                        if (selectedCategory.equals(cat.categoryName, ignoreCase = true)) null else cat.categoryName,
+                                    )
+                                },
+                                label = { Text(cat.categoryName) },
+                            )
+                        }
+                    }
+
+                    Text("Date Range", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                    ) {
+                        TripDateFilter.entries.forEach { df ->
+                            FilterChip(
+                                selected = dateFilter == df,
+                                onClick = {
+                                    if (df == TripDateFilter.CUSTOM) {
+                                        showFilterDialog = false
+                                        showDatePicker = true
+                                    } else {
+                                        dateFilter = df
+                                    }
+                                },
+                                label = { Text(df.label) },
+                            )
+                        }
+                    }
+
+                    if (trip.members.isNotEmpty()) {
+                        Text("Member", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                        ) {
+                            FilterChip(
+                                selected = selectedMember == null,
+                                onClick = { onSelectMember(null) },
+                                label = { Text("Everyone") },
+                            )
+                            FilterChip(
+                                selected = selectedMember == "__PERSONAL__",
+                                onClick = {
+                                    onSelectMember(if (selectedMember == "__PERSONAL__") null else "__PERSONAL__")
+                                },
+                                label = { Text("Personal only") },
+                            )
+                            trip.members.forEach { member ->
+                                FilterChip(
+                                    selected = selectedMember.equals(member, ignoreCase = true),
+                                    onClick = {
+                                        onSelectMember(
+                                            if (selectedMember.equals(member, ignoreCase = true)) null else member,
+                                        )
+                                    },
+                                    label = { Text(member) },
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showFilterDialog = false }) { Text("Done") }
+            },
+        )
+    }
 
     if (showDatePicker) {
         val rangeState = rememberDateRangePickerState()
@@ -835,136 +951,11 @@ private fun TripExpensesTab(
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        // Category filter chips
-        item {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-            ) {
-                FilterChip(
-                    selected = selectedCategory == null,
-                    onClick = { onSelectCategory(null) },
-                    label = { Text("All Categories") },
-                )
-                trip.categories.forEach { cat ->
-                    FilterChip(
-                        selected = selectedCategory.equals(cat.categoryName, ignoreCase = true),
-                        onClick = {
-                            onSelectCategory(
-                                if (selectedCategory.equals(cat.categoryName, ignoreCase = true)) null else cat.categoryName,
-                            )
-                        },
-                        label = { Text(cat.categoryName) },
-                    )
-                }
-            }
-        }
-
-        // Date Filter + Sort row
-        item {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState()),
-                ) {
-                    TripDateFilter.entries.forEach { df ->
-                        FilterChip(
-                            selected = dateFilter == df,
-                            onClick = {
-                                if (df == TripDateFilter.CUSTOM) {
-                                    showDatePicker = true
-                                } else {
-                                    dateFilter = df
-                                }
-                            },
-                            leadingIcon = if (df == TripDateFilter.CUSTOM) {
-                                { Icon(Icons.Rounded.DateRange, contentDescription = null, modifier = Modifier.size(14.dp)) }
-                            } else null,
-                            label = { Text(df.label, maxLines = 1) },
-                        )
-                    }
-                }
-                Box {
-                    IconButton(onClick = { showSortMenu = true }) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.Sort,
-                            contentDescription = "Sort expenses",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = showSortMenu,
-                        onDismissRequest = { showSortMenu = false },
-                    ) {
-                        TripExpenseSort.entries.forEach { option ->
-                            DropdownMenuItem(
-                                text = { Text(option.label) },
-                                trailingIcon = {
-                                    if (sortOrder == option) {
-                                        Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                                    }
-                                },
-                                onClick = {
-                                    sortOrder = option
-                                    showSortMenu = false
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Member filter chips (if members exist)
-        if (trip.members.isNotEmpty()) {
-            item {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                ) {
-                    FilterChip(
-                        selected = selectedMember == null,
-                        onClick = { onSelectMember(null) },
-                        label = { Text("Everyone") },
-                    )
-                    FilterChip(
-                        selected = selectedMember == "__PERSONAL__",
-                        onClick = {
-                            onSelectMember(if (selectedMember == "__PERSONAL__") null else "__PERSONAL__")
-                        },
-                        label = { Text("Personal only") },
-                    )
-                    trip.members.forEach { member ->
-                        FilterChip(
-                            selected = selectedMember.equals(member, ignoreCase = true),
-                            onClick = {
-                                onSelectMember(
-                                    if (selectedMember.equals(member, ignoreCase = true)) null else member,
-                                )
-                            },
-                            leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                            label = { Text(member) },
-                        )
-                    }
-                }
-            }
-        }
-
-        // Summary + Tag Past button
+        // Compact Summary + Filter Icon + Sort Icon + Tag Past
         item {
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -975,9 +966,86 @@ private fun TripExpensesTab(
                     text = "${filteredTxs.size} entries • ${MoneyFormat.format(filteredTotal, currency, masked = privacyBlur)}",
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = onTagPastPayments) {
-                    Text("+ Tag Past")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { showFilterDialog = true }) {
+                        Icon(
+                            Icons.Rounded.FilterList,
+                            contentDescription = "Filter expenses",
+                            tint = if (hasActiveFilter) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Box {
+                        IconButton(onClick = { showSortMenu = true }) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.Sort,
+                                contentDescription = "Sort expenses",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showSortMenu,
+                            onDismissRequest = { showSortMenu = false },
+                        ) {
+                            TripExpenseSort.entries.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(option.label) },
+                                    trailingIcon = {
+                                        if (sortOrder == option) {
+                                            Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                        }
+                                    },
+                                    onClick = {
+                                        sortOrder = option
+                                        showSortMenu = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    TextButton(onClick = onTagPastPayments) {
+                        Text("+ Tag Past")
+                    }
+                }
+            }
+        }
+
+        // Only show active filter chips when at least one filter is applied
+        if (hasActiveFilter) {
+            item {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                ) {
+                    if (selectedCategory != null) {
+                        FilterChip(
+                            selected = true,
+                            onClick = { onSelectCategory(null) },
+                            label = { Text(selectedCategory) },
+                            trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(14.dp)) },
+                        )
+                    }
+                    if (dateFilter != TripDateFilter.ALL) {
+                        FilterChip(
+                            selected = true,
+                            onClick = { dateFilter = TripDateFilter.ALL },
+                            label = { Text(dateFilter.label) },
+                            trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(14.dp)) },
+                        )
+                    }
+                    if (selectedMember != null) {
+                        FilterChip(
+                            selected = true,
+                            onClick = { onSelectMember(null) },
+                            label = { Text(if (selectedMember == "__PERSONAL__") "Personal only" else selectedMember) },
+                            trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(14.dp)) },
+                        )
+                    }
                 }
             }
         }
