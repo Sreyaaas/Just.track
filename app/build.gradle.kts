@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
@@ -12,12 +14,40 @@ android {
     applicationId = "com.justtrack.app"
     minSdk = 26
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
+    versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0.0"
+  }
+
+  signingConfigs {
+    create("release") {
+      val envPath = System.getenv("ANDROID_KEYSTORE_PATH")
+      if (!envPath.isNullOrBlank()) {
+        storeFile = file(envPath)
+        storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+        keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+        keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+      } else {
+        val localPropsFile = listOf(
+          rootProject.file("keystore.properties"),
+          file("${System.getProperty("user.home")}/.just-track-keystore.properties"),
+        ).firstOrNull { it.exists() }
+        if (localPropsFile != null) {
+          val props = Properties().apply { localPropsFile.inputStream().use { load(it) } }
+          storeFile = file(props.getProperty("storeFile"))
+          storePassword = props.getProperty("storePassword")
+          keyAlias = props.getProperty("keyAlias")
+          keyPassword = props.getProperty("keyPassword")
+        }
+      }
+    }
   }
 
   buildTypes {
     release {
+      val releaseSigning = signingConfigs.getByName("release")
+      if (releaseSigning.storeFile != null) {
+        signingConfig = releaseSigning
+      }
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
