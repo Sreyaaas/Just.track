@@ -117,6 +117,7 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onGlobalSearchQueryChange = viewModel::setGlobalSearchQuery,
                             onSelectAccount = viewModel::setSelectedAccount,
                             onSelectPeriodFilter = viewModel::setPeriodFilter,
+                            onSelectCustomPeriod = viewModel::setCustomPeriod,
                             onShiftPeriod = viewModel::shiftPeriod,
                             onResetPeriodToday = viewModel::resetPeriodToToday,
                             onToggleBreakdownMode = viewModel::toggleBreakdownMode,
@@ -182,6 +183,8 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onToggleHaptics = viewModel::setHapticsEnabled,
                             onToggleBiometricLock = viewModel::setBiometricLockEnabled,
                             onSetMonthlyBudgetMinor = viewModel::setMonthlyBudgetMinor,
+                            onSelectMainLayoutStyle = viewModel::setMainLayoutStyle,
+                            onToggleExcludeOutliersAvg = viewModel::setExcludeOutliersFromDailyAvg,
                             onSelectWidgetPeriod = viewModel::setWidgetPeriod,
                             onSelectWidgetStyle = viewModel::setWidgetStyle,
                             onSelectWidgetAccount = viewModel::setWidgetAccountId,
@@ -216,6 +219,8 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             people = settleUpPeople,
                             currency = uiState.preferences.defaultCurrency,
                             onBack = { backStack.removeLastOrNull() },
+                            onRecordFriendEntry = viewModel::recordFriendEntry,
+                            onEditTransaction = { tx -> viewModel.openQuickEntry(editing = tx) },
                         )
                     }
                     entry<Analytics> {

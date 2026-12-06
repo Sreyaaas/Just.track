@@ -1,4 +1,6 @@
 <resources>
     <string name="app_name">just.track</string>
     <string name="widget_description">just.track quick expense &amp; income widget with category shortcuts</string>
+    <string name="pace_widget_description">just.track daily safe-to-spend pace &amp; monthly budget tracker</string>
+    <string name="quick_categories_widget_description">just.track 1-tap category spend shortcuts &amp; today total</string>
 </resources>

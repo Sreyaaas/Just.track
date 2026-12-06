@@ -22,12 +22,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -65,6 +69,13 @@ import com.justtrack.app.ui.theme.LocalTrackerColors
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
+private enum class LedgerSortOrder(val label: String) {
+    MOST_SPEND("Most Spend"),
+    LEAST_SPEND("Least Spend"),
+    NEWEST_DATE("Newest First"),
+    OLDEST_DATE("Oldest First"),
+}
+
 private data class CategoryLedgerGroup(
     val key: String,
     val categoryId: Long?,
@@ -84,6 +95,7 @@ fun TransactionsLedgerList(
     activeFilterCategory: CategoryEntity?,
     currency: String,
     defaultByDay: Boolean = false,
+    onBackToChart: (() -> Unit)? = null,
     onClearCategoryFilter: () -> Unit,
     onTransactionClick: (TransactionDetailRow) -> Unit,
     onOpenCategoryInsights: (CategoryEntity) -> Unit,
@@ -93,11 +105,26 @@ fun TransactionsLedgerList(
     val animationsEnabled = LocalAnimationsEnabled.current
     val privacyBlur = LocalPrivacyBlur.current
     var groupByDay by remember(defaultByDay) { mutableStateOf(defaultByDay) }
+    var sortOrder by remember { mutableStateOf(LedgerSortOrder.MOST_SPEND) }
+    var showSortMenu by remember { mutableStateOf(false) }
     val expandedCategories = remember { mutableStateMapOf<String, Boolean>() }
 
+    val sortedTxComparator = remember(sortOrder) {
+        when (sortOrder) {
+            LedgerSortOrder.MOST_SPEND -> compareByDescending<TransactionDetailRow> { it.amountMinor }
+                .thenByDescending { it.dateEpochDay }
+            LedgerSortOrder.LEAST_SPEND -> compareBy<TransactionDetailRow> { it.amountMinor }
+                .thenByDescending { it.dateEpochDay }
+            LedgerSortOrder.NEWEST_DATE -> compareByDescending<TransactionDetailRow> { it.dateEpochDay }
+                .thenByDescending { it.createdAtMillis }
+            LedgerSortOrder.OLDEST_DATE -> compareBy<TransactionDetailRow> { it.dateEpochDay }
+                .thenBy { it.createdAtMillis }
+        }
+    }
+
     // Auto-expand if filtered to a single category
-    val categoryGroups = remember(transactions) {
-        transactions
+    val categoryGroups = remember(transactions, sortOrder) {
+        val base = transactions
             .groupBy { tx ->
                 "${tx.type.name}::${tx.categoryId ?: -1L}::${tx.categoryName ?: "Other"}"
             }
@@ -114,13 +141,25 @@ fun TransactionsLedgerList(
                     colorHex = first.categoryColorHex ?: 0xFF607D8BL,
                     type = first.type,
                     totalMinor = list.sumOf { it.amountMinor },
-                    transactions = list.sortedWith(
-                        compareByDescending<TransactionDetailRow> { it.dateEpochDay }
-                            .thenByDescending { it.createdAtMillis },
-                    ),
+                    transactions = list.sortedWith(sortedTxComparator),
                 )
             }
-            .sortedByDescending { it.totalMinor }
+        when (sortOrder) {
+            LedgerSortOrder.MOST_SPEND -> base.sortedByDescending { it.totalMinor }
+            LedgerSortOrder.LEAST_SPEND -> base.sortedBy { it.totalMinor }
+            LedgerSortOrder.NEWEST_DATE -> base.sortedByDescending { grp -> grp.transactions.maxOfOrNull { it.dateEpochDay } ?: 0L }
+            LedgerSortOrder.OLDEST_DATE -> base.sortedBy { grp -> grp.transactions.minOfOrNull { it.dateEpochDay } ?: 0L }
+        }
+    }
+
+    val sortedDayGroups = remember(dayGroups, sortOrder) {
+        val base = when (sortOrder) {
+            LedgerSortOrder.OLDEST_DATE -> dayGroups.sortedBy { it.date }
+            else -> dayGroups.sortedByDescending { it.date }
+        }
+        base.map { grp ->
+            grp.copy(transactions = grp.transactions.sortedWith(sortedTxComparator))
+        }
     }
 
     Column(modifier = modifier) {
@@ -131,27 +170,75 @@ fun TransactionsLedgerList(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 4.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (onBackToChart != null) {
+                    FilterChip(
+                        selected = false,
+                        onClick = onBackToChart,
+                        label = { Text("Chart", maxLines = 1) },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Close, contentDescription = "Back to Chart", modifier = Modifier.size(15.dp))
+                        },
+                    )
+                }
                 FilterChip(
                     selected = !groupByDay,
                     onClick = { groupByDay = false },
-                    label = { Text("By Category") },
+                    label = { Text("By Category", maxLines = 1) },
                 )
                 FilterChip(
                     selected = groupByDay,
                     onClick = { groupByDay = true },
-                    label = { Text("By Day") },
+                    label = { Text("By Day", maxLines = 1) },
                 )
             }
-            if (activeFilterCategory != null) {
-                FilterChip(
-                    selected = true,
-                    onClick = onClearCategoryFilter,
-                    label = { Text(activeFilterCategory.name) },
-                    trailingIcon = {
-                        Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
-                    },
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (activeFilterCategory != null) {
+                    FilterChip(
+                        selected = true,
+                        onClick = onClearCategoryFilter,
+                        label = { Text(activeFilterCategory.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        trailingIcon = {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
+                        },
+                    )
+                }
+                Box {
+                    IconButton(onClick = { showSortMenu = true }) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.Sort,
+                            contentDescription = "Sort transactions",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showSortMenu,
+                        onDismissRequest = { showSortMenu = false },
+                    ) {
+                        LedgerSortOrder.entries.forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(option.label) },
+                                trailingIcon = {
+                                    if (sortOrder == option) {
+                                        Icon(
+                                            Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    sortOrder = option
+                                    showSortMenu = false
+                                },
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -269,7 +356,7 @@ fun TransactionsLedgerList(
                                                         modifier = Modifier.size(16.dp),
                                                     )
                                                     Spacer(Modifier.width(4.dp))
-                                                    Text("6-Month Trend & Heatmap", style = MaterialTheme.typography.labelMedium)
+                                                    Text("Trend & Heatmap", style = MaterialTheme.typography.labelMedium)
                                                 }
                                             }
                                         }
@@ -332,7 +419,7 @@ fun TransactionsLedgerList(
                                                     modifier = Modifier.size(16.dp),
                                                 )
                                                 Spacer(Modifier.width(4.dp))
-                                                Text("6-Month Trend & Heatmap", style = MaterialTheme.typography.labelMedium)
+                                                Text("Trend & Heatmap", style = MaterialTheme.typography.labelMedium)
                                             }
                                         }
                                     }
@@ -384,7 +471,7 @@ fun TransactionsLedgerList(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                dayGroups.forEach { group ->
+                sortedDayGroups.forEach { group ->
                     item(key = "header_${group.date}") {
                         DayGroupHeader(
                             date = group.date,

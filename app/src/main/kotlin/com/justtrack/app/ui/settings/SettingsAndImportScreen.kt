@@ -60,6 +60,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -109,6 +110,7 @@ import com.justtrack.app.data.local.AppThemeStyle
 import com.justtrack.app.data.local.CategoryEntity
 import com.justtrack.app.data.local.CategoryIconCatalog
 import com.justtrack.app.data.local.CategoryType
+import com.justtrack.app.data.local.MainLayoutStyle
 import com.justtrack.app.data.local.ThemeAppearanceMode
 import com.justtrack.app.data.local.WidgetDisplayMetric
 import com.justtrack.app.data.local.WidgetStyle
@@ -143,6 +145,8 @@ fun SettingsAndImportScreen(
     onToggleHaptics: (Boolean) -> Unit,
     onToggleBiometricLock: (Boolean) -> Unit,
     onSetMonthlyBudgetMinor: (Long) -> Unit,
+    onSelectMainLayoutStyle: (MainLayoutStyle) -> Unit,
+    onToggleExcludeOutliersAvg: (Boolean) -> Unit,
     onSelectWidgetPeriod: (PeriodFilter) -> Unit,
     onSelectWidgetStyle: (WidgetStyle) -> Unit,
     onSelectWidgetAccount: (Long?) -> Unit,
@@ -385,12 +389,15 @@ fun SettingsAndImportScreen(
                         }
                     },
                 )
-                PrimaryTabRow(selectedTabIndex = selectedTab) {
+                PrimaryScrollableTabRow(
+                    selectedTabIndex = selectedTab,
+                    edgePadding = 12.dp,
+                ) {
                     tabs.forEachIndexed { idx, title ->
                         Tab(
                             selected = selectedTab == idx,
                             onClick = { selectedTab = idx },
-                            text = { Text(title, maxLines = 1) },
+                            text = { Text(title, maxLines = 1, softWrap = false) },
                         )
                     }
                 }
@@ -418,6 +425,8 @@ fun SettingsAndImportScreen(
                     onToggleHaptics = onToggleHaptics,
                     onToggleBiometricLock = onToggleBiometricLock,
                     onSetMonthlyBudgetMinor = onSetMonthlyBudgetMinor,
+                    onSelectMainLayoutStyle = onSelectMainLayoutStyle,
+                    onToggleExcludeOutliersAvg = onToggleExcludeOutliersAvg,
                 )
                 1 -> CategoriesDragGridTab(
                     allCategories = uiState.allCategories,
@@ -484,6 +493,8 @@ private fun ThemesTabContent(
     onToggleHaptics: (Boolean) -> Unit,
     onToggleBiometricLock: (Boolean) -> Unit,
     onSetMonthlyBudgetMinor: (Long) -> Unit,
+    onSelectMainLayoutStyle: (MainLayoutStyle) -> Unit,
+    onToggleExcludeOutliersAvg: (Boolean) -> Unit,
 ) {
     val prefs = uiState.preferences
     var budgetDraft by remember(prefs.monthlyBudgetMinor) {
@@ -561,6 +572,31 @@ private fun ThemesTabContent(
                             checked = prefs.defaultLedgerByDay,
                             onCheckedChange = onToggleDefaultLedgerByDay,
                         )
+
+                        SettingSwitchRow(
+                            title = "Exclude Rent / Outliers in Avg",
+                            subtitle = "Keeps daily pace & avg realistic when paying rent",
+                            checked = prefs.excludeOutliersFromDailyAvg,
+                            onCheckedChange = onToggleExcludeOutliersAvg,
+                        )
+
+                        Text(
+                            text = "Main Interface Style",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        ) {
+                            MainLayoutStyle.entries.forEach { layout ->
+                                FilterChip(
+                                    selected = prefs.mainLayoutStyle == layout,
+                                    onClick = { onSelectMainLayoutStyle(layout) },
+                                    label = { Text(layout.displayName, maxLines = 1) },
+                                )
+                            }
+                        }
 
                         Text(
                             text = "Chart Ring Icons",
@@ -659,74 +695,71 @@ private fun ThemesTabContent(
                     }
                 }
                 Text(
-                    text = "Material Themes (${AppThemeStyle.entries.size})",
+                    text = "Theme (${uiState.preferences.themeStyle.displayName})",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     modifier = Modifier.padding(top = 6.dp),
                 )
-            }
-        }
-
-        itemsIndexed(AppThemeStyle.entries) { _, style ->
-            val selected = uiState.preferences.themeStyle == style
-            val swatches = themePreviewSwatches(style)
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = if (selected) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerLow
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .border(
-                        width = if (selected) 2.dp else 0.dp,
-                        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                        shape = RoundedCornerShape(18.dp),
-                    )
-                    .clickable { onSelectThemeStyle(style) },
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(14.dp),
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(bottom = 8.dp),
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
-                            swatches.forEach { c ->
-                                Box(
-                                    modifier = Modifier
-                                        .size(22.dp)
-                                        .clip(CircleShape)
-                                        .background(c)
-                                        .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape),
+                    AppThemeStyle.entries.forEach { style ->
+                        val selected = uiState.preferences.themeStyle == style
+                        val swatches = themePreviewSwatches(style)
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .border(
+                                    width = if (selected) 1.8.dp else 0.dp,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                    shape = RoundedCornerShape(14.dp),
                                 )
+                                .clickable { onSelectThemeStyle(style) },
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            ) {
+                                Row(horizontalArrangement = Arrangement.spacedBy((-5).dp)) {
+                                    swatches.take(3).forEach { c ->
+                                        Box(
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .clip(CircleShape)
+                                                .background(c)
+                                                .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape),
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = style.displayName,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                                if (selected) {
+                                    Icon(
+                                        Icons.Rounded.CheckCircle,
+                                        contentDescription = "Selected",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                }
                             }
                         }
-                        if (selected) {
-                            Icon(
-                                Icons.Rounded.CheckCircle,
-                                contentDescription = "Selected",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
                     }
-                    Text(
-                        text = style.displayName,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = style.subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
             }
         }

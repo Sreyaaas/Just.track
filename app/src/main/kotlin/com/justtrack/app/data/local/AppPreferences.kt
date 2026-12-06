@@ -39,6 +39,15 @@ enum class WidgetDisplayMetric(val label: String) {
     SPENT_AND_RECEIVED("Spent & Received"),
     SPENT_ONLY("Spent Only"),
     NET_BALANCE("Net Balance"),
+    DAILY_PACE("Daily Pace & Budget"),
+}
+
+enum class MainLayoutStyle(val displayName: String, val subtitle: String) {
+    DONUT_RING("Classic Ring", "Radial donut chart with icon ring"),
+    PIE_PLUS_RECENT("Pie + Recent", "Compact donut chart with recent list below"),
+    CATEGORY_BARS("Category Bars", "Clean ranked bars + quick summary"),
+    MINIMAL_CARDS("Minimal Cards", "Card overview + recent transactions"),
+    DAILY_TIMELINE("Daily Timeline", "Day-by-day feed with quick category pills"),
 }
 
 data class UserPreferences(
@@ -63,6 +72,8 @@ data class UserPreferences(
     val monthlyBudgetMinor: Long = 0L,
     val activeTripTag: String? = null,
     val privacyBlurEnabled: Boolean = false,
+    val mainLayoutStyle: MainLayoutStyle = MainLayoutStyle.DONUT_RING,
+    val excludeOutliersFromDailyAvg: Boolean = true,
 )
 
 class AppPreferences(context: Context) {
@@ -110,6 +121,10 @@ class AppPreferences(context: Context) {
             monthlyBudgetMinor = prefs.getLong(KEY_MONTHLY_BUDGET_MINOR, 0L),
             activeTripTag = prefs.getString(KEY_ACTIVE_TRIP_TAG, null)?.takeIf { it.isNotBlank() },
             privacyBlurEnabled = prefs.getBoolean(KEY_PRIVACY_BLUR, false),
+            mainLayoutStyle = MainLayoutStyle.entries.firstOrNull {
+                it.name == prefs.getString(KEY_MAIN_LAYOUT_STYLE, MainLayoutStyle.DONUT_RING.name)
+            } ?: MainLayoutStyle.DONUT_RING,
+            excludeOutliersFromDailyAvg = prefs.getBoolean(KEY_EXCLUDE_OUTLIERS_AVG, true),
         )
     }
 
@@ -214,6 +229,16 @@ class AppPreferences(context: Context) {
         _state.value = _state.value.copy(privacyBlurEnabled = enabled)
     }
 
+    fun setMainLayoutStyle(style: MainLayoutStyle) {
+        prefs.edit().putString(KEY_MAIN_LAYOUT_STYLE, style.name).apply()
+        _state.value = _state.value.copy(mainLayoutStyle = style)
+    }
+
+    fun setExcludeOutliersFromDailyAvg(exclude: Boolean) {
+        prefs.edit().putBoolean(KEY_EXCLUDE_OUTLIERS_AVG, exclude).apply()
+        _state.value = _state.value.copy(excludeOutliersFromDailyAvg = exclude)
+    }
+
     companion object {
         private const val KEY_THEME_STYLE = "theme_style"
         private const val KEY_APPEARANCE_MODE = "appearance_mode"
@@ -235,5 +260,7 @@ class AppPreferences(context: Context) {
         private const val KEY_MONTHLY_BUDGET_MINOR = "monthly_budget_minor"
         private const val KEY_ACTIVE_TRIP_TAG = "active_trip_tag"
         private const val KEY_PRIVACY_BLUR = "privacy_blur"
+        private const val KEY_MAIN_LAYOUT_STYLE = "main_layout_style"
+        private const val KEY_EXCLUDE_OUTLIERS_AVG = "exclude_outliers_avg"
     }
 }

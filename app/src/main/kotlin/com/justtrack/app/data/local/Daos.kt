@@ -28,6 +28,7 @@ data class TransactionDetailRow(
     val excludeFromBudget: Boolean = false,
     val tripSplitWith: String? = null,
     val tripOwedMinor: Long = 0L,
+    val tripSplitShares: String? = null,
 )
 
 data class AccountBalanceRow(
@@ -184,7 +185,8 @@ interface TransactionDao {
             t.tripTag AS tripTag,
             t.excludeFromBudget AS excludeFromBudget,
             t.tripSplitWith AS tripSplitWith,
-            t.tripOwedMinor AS tripOwedMinor
+            t.tripOwedMinor AS tripOwedMinor,
+            t.tripSplitShares AS tripSplitShares
         FROM transactions t
         INNER JOIN accounts a ON t.accountId = a.id
         LEFT JOIN categories c ON t.categoryId = c.id
@@ -221,7 +223,8 @@ interface TransactionDao {
             t.tripTag AS tripTag,
             t.excludeFromBudget AS excludeFromBudget,
             t.tripSplitWith AS tripSplitWith,
-            t.tripOwedMinor AS tripOwedMinor
+            t.tripOwedMinor AS tripOwedMinor,
+            t.tripSplitShares AS tripSplitShares
         FROM transactions t
         INNER JOIN accounts a ON t.accountId = a.id
         LEFT JOIN categories c ON t.categoryId = c.id

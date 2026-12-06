@@ -103,6 +103,7 @@ fun TripsScreen(
     val trackerColors = LocalTrackerColors.current
     val privacyBlur = LocalPrivacyBlur.current
     val expandedTrips = remember { mutableStateMapOf<String, Boolean>() }
+    val expandedCategories = remember { mutableStateMapOf<String, Boolean>() }
     var editingTrip by remember { mutableStateOf<TripEntity?>(null) }
     var showTripEditor by remember { mutableStateOf(false) }
     var bulkTagTargetTrip by remember { mutableStateOf<TripSummary?>(null) }
@@ -299,17 +300,20 @@ fun TripsScreen(
                                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
                                         )
                                         if (isActive) {
                                             Spacer(Modifier.width(6.dp))
                                             Surface(
                                                 shape = RoundedCornerShape(50),
-                                                color = MaterialTheme.colorScheme.primaryContainer,
+                                                color = MaterialTheme.colorScheme.secondaryContainer,
                                             ) {
                                                 Text(
                                                     text = "Active",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.primary,
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                    maxLines = 1,
+                                                    softWrap = false,
                                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                                 )
                                             }
@@ -371,13 +375,11 @@ fun TripsScreen(
                                             Spacer(Modifier.width(4.dp))
                                             Text("Tag Past Payments", maxLines = 1)
                                         }
-                                        if (!isActive) {
-                                            OutlinedButton(
-                                                onClick = { onSetActiveTrip(trip.tripName) },
-                                                shape = RoundedCornerShape(12.dp),
-                                            ) {
-                                                Text("Set Active", maxLines = 1)
-                                            }
+                                        OutlinedButton(
+                                            onClick = { onSetActiveTrip(if (isActive) null else trip.tripName) },
+                                            shape = RoundedCornerShape(12.dp),
+                                        ) {
+                                            Text(if (isActive) "Deactivate" else "Set Active", maxLines = 1, softWrap = false)
                                         }
                                     }
 
@@ -389,53 +391,27 @@ fun TripsScreen(
                                         )
 
                                         trip.categories.forEach { cat ->
-                                            val c = Color(cat.colorHex)
-                                            Column(
-                                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .clickable { onOpenTrip(trip.tripName, cat.categoryName, 1) }
-                                                    .padding(vertical = 3.dp, horizontal = 2.dp),
-                                            ) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                ) {
-                                                    Icon(
-                                                        CategoryIconCatalog.iconFor(cat.iconKey),
-                                                        contentDescription = null,
-                                                        tint = c,
-                                                        modifier = Modifier.size(16.dp),
-                                                    )
-                                                    Spacer(Modifier.width(6.dp))
-                                                    Text(
-                                                        text = "${cat.categoryName} (${(cat.percentage * 100f).roundToInt()}%)",
-                                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                                                        modifier = Modifier.weight(1f),
-                                                    )
-                                                    Text(
-                                                        text = MoneyFormat.format(cat.amountMinor, currency, masked = privacyBlur),
-                                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                                        color = trackerColors.expense,
-                                                    )
-                                                    Icon(
-                                                        Icons.Rounded.ChevronRight,
-                                                        contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        modifier = Modifier.size(16.dp),
-                                                    )
+                                            val catKey = "${trip.tripName}::${cat.categoryName}"
+                                            val isCatExpanded = expandedCategories[catKey] == true
+                                            val categoryTxs = remember(trip.transactions, cat.categoryName) {
+                                                trip.transactions.filter { tx ->
+                                                    tx.type == TransactionType.EXPENSE &&
+                                                        (tx.categoryName ?: "Uncategorized").equals(cat.categoryName, ignoreCase = true)
                                                 }
-                                                LinearProgressIndicator(
-                                                    progress = { cat.percentage.coerceIn(0f, 1f) },
-                                                    color = c,
-                                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .height(5.dp)
-                                                        .clip(RoundedCornerShape(3.dp)),
-                                                )
                                             }
+                                            TripCategoryBreakdownItem(
+                                                category = cat,
+                                                transactions = categoryTxs,
+                                                currency = currency,
+                                                privacyBlur = privacyBlur,
+                                                expanded = isCatExpanded,
+                                                onToggleExpand = {
+                                                    expandedCategories[catKey] = !isCatExpanded
+                                                },
+                                                onOpenCategoryPage = { onOpenTrip(trip.tripName, cat.categoryName, 1) },
+                                                onEditTransaction = onEditTransaction,
+                                                compact = true,
+                                            )
                                         }
 
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))

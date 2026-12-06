@@ -71,6 +71,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -83,11 +84,14 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import java.math.BigDecimal
+import java.math.RoundingMode
 import com.justtrack.app.data.local.AccountBalanceRow
 import com.justtrack.app.data.local.CategoryEntity
 import com.justtrack.app.data.local.CategoryIconCatalog
@@ -95,6 +99,8 @@ import com.justtrack.app.data.local.CategoryType
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.domain.CalculatorEngine
 import com.justtrack.app.domain.MoneyFormat
+import com.justtrack.app.domain.TripSplitCodec
+import com.justtrack.app.domain.TripSplitMode
 import com.justtrack.app.ui.EntrySheetRequest
 import com.justtrack.app.ui.theme.LocalHapticsEnabled
 import com.justtrack.app.ui.theme.LocalTrackerColors
@@ -133,6 +139,7 @@ fun QuickEntrySheet(
         excludeFromBudget: Boolean,
         tripSplitWith: String?,
         tripOwedMinor: Long,
+        tripSplitShares: String?,
     ) -> Unit,
     onSaveSplitExpense: (
         accountId: Long,
@@ -204,10 +211,24 @@ fun QuickEntrySheet(
                 .orEmpty(),
         )
     }
-    var tripSplitFullForThem by remember(request.requestNonce) {
+    val initialExplicitShares = remember(request.requestNonce) {
+        TripSplitCodec.decodeShares(editing?.tripSplitShares)
+    }
+    var tripSplitMode by remember(request.requestNonce) {
         mutableStateOf(
-            editing != null && editing.tripOwedMinor > 0L && editing.tripOwedMinor >= editing.amountMinor,
+            when {
+                initialExplicitShares.isNotEmpty() -> TripSplitMode.CUSTOM
+                editing != null && editing.tripOwedMinor > 0L && editing.tripOwedMinor >= editing.amountMinor -> TripSplitMode.FULL_FOR_THEM
+                else -> TripSplitMode.EQUAL
+            },
         )
+    }
+    val customShareInputs = remember(request.requestNonce) {
+        mutableStateMapOf<String, String>().apply {
+            initialExplicitShares.forEach { (k, v) ->
+                put(k, MoneyFormat.formatPlainNumber(v))
+            }
+        }
     }
     var inlineExtraMembers by remember(request.requestNonce) { mutableStateOf<List<String>>(emptyList()) }
     var showAddTripMemberDialog by remember { mutableStateOf(false) }
@@ -217,19 +238,49 @@ fun QuickEntrySheet(
         (base + inlineExtraMembers + selectedTripMembers).distinctBy { it.lowercase() }
     }
 
-    fun computeTripSplitPayload(totalMinor: Long): Pair<String?, Long> {
+    data class TripSplitPayload(
+        val splitWith: String?,
+        val owedMinor: Long,
+        val splitShares: String?,
+        val isValid: Boolean = true,
+    )
+
+    fun computeTripSplitPayload(totalMinor: Long): TripSplitPayload {
         if (txType != TransactionType.EXPENSE || tripTag == null || !tripSplitEnabled || selectedTripMembers.isEmpty()) {
-            return null to 0L
+            return TripSplitPayload(null, 0L, null, true)
         }
-        val joined = selectedTripMembers.joinToString(",")
-        val owed = if (tripSplitFullForThem) {
-            totalMinor
-        } else {
-            val totalPeople = selectedTripMembers.size + 1
-            val yourShare = totalMinor / totalPeople
-            (totalMinor - yourShare).coerceAtLeast(0L)
+        return when (tripSplitMode) {
+            TripSplitMode.EQUAL -> {
+                val (owed, _) = TripSplitCodec.computeEqualShares(totalMinor, selectedTripMembers, includeSelf = true)
+                TripSplitPayload(selectedTripMembers.joinToString(","), owed, null, true)
+            }
+            TripSplitMode.FULL_FOR_THEM -> {
+                val (owed, shares) = TripSplitCodec.computeEqualShares(totalMinor, selectedTripMembers, includeSelf = false)
+                TripSplitPayload(selectedTripMembers.joinToString(","), owed, TripSplitCodec.encodeShares(shares), true)
+            }
+            TripSplitMode.CUSTOM -> {
+                val parsed = linkedMapOf<String, Long>()
+                selectedTripMembers.forEach { member ->
+                    val raw = customShareInputs[member]?.trim()?.replace(",", "").orEmpty()
+                    val minor = raw.toBigDecimalOrNull()
+                        ?.multiply(BigDecimal(100))
+                        ?.setScale(0, RoundingMode.HALF_UP)
+                        ?.toLong()
+                        ?.coerceAtLeast(0L)
+                        ?: 0L
+                    if (minor > 0L) parsed[member] = minor
+                }
+                val owed = parsed.values.sum()
+                val valid = owed in 1L..totalMinor
+                val activeMembers = parsed.keys.toList()
+                TripSplitPayload(
+                    splitWith = activeMembers.joinToString(",").takeIf { it.isNotEmpty() },
+                    owedMinor = owed.coerceAtMost(totalMinor),
+                    splitShares = TripSplitCodec.encodeShares(parsed),
+                    isValid = valid,
+                )
+            }
         }
-        return joined to owed
     }
 
     val filteredCategories = remember(categories, txType) {
@@ -466,7 +517,7 @@ fun QuickEntrySheet(
                                     val amt = CalculatorEngine.evaluateMinor(expression)
                                     if (amt != null && amt > 0L) {
                                         haptics.confirm()
-                                        val (splitWith, owedMinor) = computeTripSplitPayload(amt)
+                                        val payload = computeTripSplitPayload(amt)
                                         onSave(
                                             editing?.id,
                                             selectedAccount?.accountId ?: 1L,
@@ -479,8 +530,9 @@ fun QuickEntrySheet(
                                             description,
                                             tripTag,
                                             excludeFromBudget,
-                                            splitWith,
-                                            owedMinor,
+                                            payload.splitWith,
+                                            payload.owedMinor,
+                                            payload.splitShares,
                                         )
                                     }
                                 }
@@ -700,33 +752,62 @@ fun QuickEntrySheet(
                                 )
                             }
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
                             ) {
-                                FilterChip(
-                                    selected = !tripSplitFullForThem,
-                                    onClick = {
-                                        haptics.tick()
-                                        tripSplitFullForThem = false
-                                    },
-                                    label = { Text("Equal split") },
-                                )
-                                FilterChip(
-                                    selected = tripSplitFullForThem,
-                                    onClick = {
-                                        haptics.tick()
-                                        tripSplitFullForThem = true
-                                    },
-                                    label = { Text("Full for them") },
-                                )
-                                Spacer(Modifier.weight(1f))
-                                val amt = evaluatedMinor ?: 0L
-                                val (_, owed) = computeTripSplitPayload(amt)
-                                if (amt > 0L && selectedTripMembers.isNotEmpty()) {
-                                    val yourShare = (amt - owed).coerceAtLeast(0L)
+                                TripSplitMode.entries.forEach { mode ->
+                                    FilterChip(
+                                        selected = tripSplitMode == mode,
+                                        onClick = {
+                                            haptics.tick()
+                                            tripSplitMode = mode
+                                            if (mode == TripSplitMode.CUSTOM) {
+                                                val amt = evaluatedMinor ?: 0L
+                                                if (amt > 0L && selectedTripMembers.isNotEmpty() && selectedTripMembers.all { customShareInputs[it].isNullOrBlank() }) {
+                                                    val (_, shares) = TripSplitCodec.computeEqualShares(amt, selectedTripMembers, includeSelf = true)
+                                                    shares.forEach { (m, shareMinor) ->
+                                                        customShareInputs[m] = MoneyFormat.formatPlainNumber(shareMinor)
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        label = { Text(mode.label, maxLines = 1) },
+                                    )
+                                }
+                            }
+                            val amt = evaluatedMinor ?: 0L
+                            val payload = computeTripSplitPayload(amt)
+                            AnimatedVisibility(visible = tripSplitMode == TripSplitMode.CUSTOM && selectedTripMembers.isNotEmpty()) {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    selectedTripMembers.forEach { member ->
+                                        OutlinedTextField(
+                                            value = customShareInputs[member] ?: "",
+                                            onValueChange = { customShareInputs[member] = it },
+                                            label = { Text("$member owes (${MoneyFormat.symbolFor(activeCurrency)})") },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                            singleLine = true,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
+                                }
+                            }
+                            if (amt > 0L && selectedTripMembers.isNotEmpty()) {
+                                if (!payload.isValid) {
                                     Text(
-                                        text = "You ${MoneyFormat.formatCompact(yourShare, activeCurrency)} • Owes ${MoneyFormat.formatCompact(owed, activeCurrency)}",
+                                        text = "Custom shares must be between 1 and total (${MoneyFormat.formatCompact(amt, activeCurrency)})",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                } else {
+                                    val yourShare = (amt - payload.owedMinor).coerceAtLeast(0L)
+                                    Text(
+                                        text = "You ${MoneyFormat.formatCompact(yourShare, activeCurrency)} • Owes ${MoneyFormat.formatCompact(payload.owedMinor, activeCurrency)}",
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                         color = MaterialTheme.colorScheme.primary,
                                     )
@@ -953,7 +1034,7 @@ fun QuickEntrySheet(
                             onClick = {
                                 val amt = evaluatedMinor ?: return@Button
                                 haptics.confirm()
-                                val (splitWith, owedMinor) = computeTripSplitPayload(amt)
+                                val payload = computeTripSplitPayload(amt)
                                 onSave(
                                     editing?.id,
                                     selectedAccount?.accountId ?: 1L,
@@ -966,11 +1047,12 @@ fun QuickEntrySheet(
                                     description,
                                     tripTag,
                                     excludeFromBudget,
-                                    splitWith,
-                                    owedMinor,
+                                    payload.splitWith,
+                                    payload.owedMinor,
+                                    payload.splitShares,
                                 )
                             },
-                            enabled = hasValidAmount,
+                            enabled = hasValidAmount && computeTripSplitPayload(evaluatedMinor ?: 0L).isValid,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = accentColor,
                                 contentColor = Color.White,

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,10 +25,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -37,6 +41,10 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -54,6 +62,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -75,6 +84,7 @@ import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.data.local.TripEntity
 import com.justtrack.app.domain.MoneyFormat
+import com.justtrack.app.ui.TripCategoryBreakdown
 import com.justtrack.app.ui.TripMemberBalance
 import com.justtrack.app.ui.TripSummary
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
@@ -82,7 +92,9 @@ import com.justtrack.app.ui.theme.LocalTrackerColors
 import com.justtrack.app.ui.theme.rememberJustTrackHaptics
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
@@ -278,17 +290,30 @@ fun TripDetailScreen(
                     }
                 },
                 actions = {
-                    FilterChip(
-                        selected = isActive,
+                    OutlinedButton(
                         onClick = {
                             haptics.tick()
                             onSetActiveTrip(if (isActive) null else trip.tripName)
                         },
-                        leadingIcon = {
-                            Icon(Icons.Rounded.FlightTakeoff, contentDescription = null, modifier = Modifier.size(16.dp))
-                        },
-                        label = { Text(if (isActive) "Active" else "Activate") },
-                    )
+                        shape = RoundedCornerShape(50),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.height(34.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (isActive) Icons.Rounded.CheckCircle else Icons.Rounded.FlightTakeoff,
+                            contentDescription = null,
+                            tint = if (isActive) trackerColors.income else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = if (isActive) "Active" else "Activate",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (isActive) trackerColors.income else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
                     IconButton(onClick = { showEditTripDialog = true }) {
                         Icon(Icons.Rounded.Edit, contentDescription = "Edit trip")
                     }
@@ -382,6 +407,7 @@ private fun TripOverviewTab(
     onEditTransaction: (TransactionDetailRow) -> Unit,
 ) {
     val trackerColors = LocalTrackerColors.current
+    val expandedCategories = remember(trip.tripName) { mutableStateMapOf<String, Boolean>() }
 
     LazyColumn(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 96.dp),
@@ -547,61 +573,25 @@ private fun TripOverviewTab(
                         )
                     } else {
                         trip.categories.forEach { cat ->
-                            val c = Color(cat.colorHex)
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(5.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { onCategoryTap(cat.categoryName) }
-                                    .padding(vertical = 4.dp, horizontal = 2.dp),
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .size(30.dp)
-                                            .clip(CircleShape)
-                                            .background(c.copy(alpha = 0.18f)),
-                                    ) {
-                                        Icon(
-                                            CategoryIconCatalog.iconFor(cat.iconKey),
-                                            contentDescription = null,
-                                            tint = c,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                    Spacer(Modifier.width(10.dp))
-                                    Text(
-                                        text = "${cat.categoryName} (${(cat.percentage * 100f).roundToInt()}%)",
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Text(
-                                        text = MoneyFormat.format(cat.amountMinor, currency, masked = privacyBlur),
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = trackerColors.expense,
-                                    )
-                                    Icon(
-                                        Icons.Rounded.ChevronRight,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
-                                    )
+                            val isCatExpanded = expandedCategories[cat.categoryName] == true
+                            val categoryTxs = remember(trip.transactions, cat.categoryName) {
+                                trip.transactions.filter { tx ->
+                                    tx.type == TransactionType.EXPENSE &&
+                                        (tx.categoryName ?: "Uncategorized").equals(cat.categoryName, ignoreCase = true)
                                 }
-                                LinearProgressIndicator(
-                                    progress = { cat.percentage.coerceIn(0f, 1f) },
-                                    color = c,
-                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(6.dp)
-                                        .clip(RoundedCornerShape(3.dp)),
-                                )
                             }
+                            TripCategoryBreakdownItem(
+                                category = cat,
+                                transactions = categoryTxs,
+                                currency = currency,
+                                privacyBlur = privacyBlur,
+                                expanded = isCatExpanded,
+                                onToggleExpand = {
+                                    expandedCategories[cat.categoryName] = !isCatExpanded
+                                },
+                                onOpenCategoryPage = { onCategoryTap(cat.categoryName) },
+                                onEditTransaction = onEditTransaction,
+                            )
                         }
                     }
                 }
@@ -718,6 +708,21 @@ private fun TripOverviewTab(
     }
 }
 
+private enum class TripExpenseSort(val label: String) {
+    NEWEST("Newest"),
+    OLDEST("Oldest"),
+    HIGHEST("Highest"),
+    LOWEST("Lowest"),
+}
+
+private enum class TripDateFilter(val label: String) {
+    ALL("All Dates"),
+    TODAY("Today"),
+    LAST_7("Last 7d"),
+    CUSTOM("Custom"),
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TripExpensesTab(
     trip: TripSummary,
@@ -731,8 +736,52 @@ private fun TripExpensesTab(
     onEditTransaction: (TransactionDetailRow) -> Unit,
 ) {
     val trackerColors = LocalTrackerColors.current
-    val filteredTxs = remember(trip.transactions, selectedCategory, selectedMember) {
-        trip.transactions.filter { tx ->
+    var sortOrder by remember { mutableStateOf(TripExpenseSort.NEWEST) }
+    var showSortMenu by remember { mutableStateOf(false) }
+    var dateFilter by remember { mutableStateOf(TripDateFilter.ALL) }
+    var customStartEpoch by remember { mutableStateOf<Long?>(null) }
+    var customEndEpoch by remember { mutableStateOf<Long?>(null) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    val collapsedGroups = remember(trip.tripName) { mutableStateMapOf<String, Boolean>() }
+
+    if (showDatePicker) {
+        val rangeState = rememberDateRangePickerState()
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    enabled = rangeState.selectedStartDateMillis != null,
+                    onClick = {
+                        val sMillis = rangeState.selectedStartDateMillis ?: return@TextButton
+                        val eMillis = rangeState.selectedEndDateMillis ?: sMillis
+                        val s = Instant.ofEpochMilli(sMillis).atZone(ZoneOffset.UTC).toLocalDate().toEpochDay()
+                        val e = Instant.ofEpochMilli(eMillis).atZone(ZoneOffset.UTC).toLocalDate().toEpochDay()
+                        customStartEpoch = minOf(s, e)
+                        customEndEpoch = maxOf(s, e)
+                        dateFilter = TripDateFilter.CUSTOM
+                        showDatePicker = false
+                    },
+                ) { Text("Apply") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+            },
+        ) {
+            DateRangePicker(state = rangeState, modifier = Modifier.heightIn(max = 460.dp))
+        }
+    }
+
+    val filteredTxs = remember(
+        trip.transactions,
+        selectedCategory,
+        selectedMember,
+        sortOrder,
+        dateFilter,
+        customStartEpoch,
+        customEndEpoch,
+    ) {
+        val todayEpoch = LocalDate.now().toEpochDay()
+        val base = trip.transactions.filter { tx ->
             val catOk = selectedCategory == null ||
                 (tx.categoryName ?: "Uncategorized").equals(selectedCategory, ignoreCase = true)
             val memOk = when (selectedMember) {
@@ -740,10 +789,50 @@ private fun TripExpensesTab(
                 "__PERSONAL__" -> tx.tripSplitWith.isNullOrBlank()
                 else -> tx.tripSplitWith?.split(",")?.any { it.trim().equals(selectedMember, ignoreCase = true) } == true
             }
-            catOk && memOk
+            val dateOk = when (dateFilter) {
+                TripDateFilter.ALL -> true
+                TripDateFilter.TODAY -> tx.dateEpochDay == todayEpoch
+                TripDateFilter.LAST_7 -> tx.dateEpochDay in (todayEpoch - 6L)..todayEpoch
+                TripDateFilter.CUSTOM -> {
+                    val s = customStartEpoch ?: Long.MIN_VALUE
+                    val e = customEndEpoch ?: Long.MAX_VALUE
+                    tx.dateEpochDay in s..e
+                }
+            }
+            catOk && memOk && dateOk
+        }
+        when (sortOrder) {
+            TripExpenseSort.NEWEST -> base.sortedWith(compareByDescending<TransactionDetailRow> { it.dateEpochDay }.thenByDescending { it.createdAtMillis })
+            TripExpenseSort.OLDEST -> base.sortedWith(compareBy<TransactionDetailRow> { it.dateEpochDay }.thenBy { it.createdAtMillis })
+            TripExpenseSort.HIGHEST -> base.sortedByDescending { it.amountMinor }
+            TripExpenseSort.LOWEST -> base.sortedBy { it.amountMinor }
         }
     }
     val filteredTotal = filteredTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amountMinor }
+
+    // Group by category when viewing All Categories (all open at once by default!)
+    val groupedByCategory = remember(filteredTxs, selectedCategory, sortOrder) {
+        if (selectedCategory != null) emptyList()
+        else {
+            filteredTxs
+                .groupBy { tx ->
+                    if (tx.type == TransactionType.INCOME) "Settlements"
+                    else tx.categoryName ?: "Uncategorized"
+                }
+                .entries
+                .map { (catName, list) ->
+                    Triple(catName, list.sumOf { it.amountMinor }, list)
+                }
+                .let { groups ->
+                    when (sortOrder) {
+                        TripExpenseSort.HIGHEST -> groups.sortedByDescending { it.second }
+                        TripExpenseSort.LOWEST -> groups.sortedBy { it.second }
+                        TripExpenseSort.NEWEST -> groups.sortedByDescending { it.third.maxOfOrNull { tx -> tx.dateEpochDay } ?: 0L }
+                        TripExpenseSort.OLDEST -> groups.sortedBy { it.third.minOfOrNull { tx -> tx.dateEpochDay } ?: 0L }
+                    }
+                }
+        }
+    }
 
     LazyColumn(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
@@ -773,6 +862,67 @@ private fun TripExpensesTab(
                         },
                         label = { Text(cat.categoryName) },
                     )
+                }
+            }
+        }
+
+        // Date Filter + Sort row
+        item {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                ) {
+                    TripDateFilter.entries.forEach { df ->
+                        FilterChip(
+                            selected = dateFilter == df,
+                            onClick = {
+                                if (df == TripDateFilter.CUSTOM) {
+                                    showDatePicker = true
+                                } else {
+                                    dateFilter = df
+                                }
+                            },
+                            leadingIcon = if (df == TripDateFilter.CUSTOM) {
+                                { Icon(Icons.Rounded.DateRange, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                            } else null,
+                            label = { Text(df.label, maxLines = 1) },
+                        )
+                    }
+                }
+                Box {
+                    IconButton(onClick = { showSortMenu = true }) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.Sort,
+                            contentDescription = "Sort expenses",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showSortMenu,
+                        onDismissRequest = { showSortMenu = false },
+                    ) {
+                        TripExpenseSort.entries.forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(option.label) },
+                                trailingIcon = {
+                                    if (sortOrder == option) {
+                                        Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                    }
+                                },
+                                onClick = {
+                                    sortOrder = option
+                                    showSortMenu = false
+                                },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -845,6 +995,118 @@ private fun TripExpensesTab(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(24.dp),
                     )
+                }
+            }
+        } else if (selectedCategory == null) {
+            // All Categories -> Grouped by category with sub-items all open at once!
+            items(groupedByCategory, key = { it.first }) { (catName, catTotal, catTxs) ->
+                val first = catTxs.first()
+                val isSettlementGroup = first.type == TransactionType.INCOME
+                val catColor = if (isSettlementGroup) trackerColors.income else Color(first.categoryColorHex ?: 0xFF03A9F4L)
+                val isCollapsed = collapsedGroups[catName] == true
+
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { collapsedGroups[catName] = !isCollapsed }
+                                .padding(vertical = 2.dp),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(catColor.copy(alpha = 0.18f)),
+                            ) {
+                                Icon(
+                                    imageVector = if (isSettlementGroup) Icons.Rounded.Group else CategoryIconCatalog.iconFor(first.categoryIconKey),
+                                    contentDescription = null,
+                                    tint = catColor,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = catName,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                )
+                                Text(
+                                    text = "${catTxs.size} ${if (catTxs.size == 1) "entry" else "entries"}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Text(
+                                text = MoneyFormat.format(catTotal, currency, masked = privacyBlur),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (isSettlementGroup) trackerColors.income else trackerColors.expense,
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                imageVector = if (isCollapsed) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+
+                        AnimatedVisibility(visible = !isCollapsed) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier.padding(top = 8.dp),
+                            ) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                                catTxs.forEach { tx ->
+                                    val d = LocalDate.ofEpochDay(tx.dateEpochDay)
+                                    val splitNote = if (!tx.tripSplitWith.isNullOrBlank()) {
+                                        if (tx.type == TransactionType.INCOME) " • Paid back" else " • Split: ${tx.tripSplitWith}"
+                                    } else ""
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { onEditTransaction(tx) }
+                                            .padding(horizontal = 4.dp, vertical = 7.dp),
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = tx.description.ifBlank { tx.categoryName ?: "Expense" },
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = "${d.format(DateTimeFormatter.ofPattern("dd MMM yy"))} • ${tx.accountName}$splitNote",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        Text(
+                                            text = if (tx.type == TransactionType.INCOME) {
+                                                "+${MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur)}"
+                                            } else {
+                                                MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur)
+                                            },
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                            color = if (tx.type == TransactionType.INCOME) trackerColors.income else trackerColors.expense,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         } else {
@@ -1093,11 +1355,13 @@ private fun TripMembersTab(
                                 person.entries.forEach { tx ->
                                     val d = LocalDate.ofEpochDay(tx.dateEpochDay)
                                     val isBack = tx.type == TransactionType.INCOME
+                                    val explicitShares = com.justtrack.app.domain.TripSplitCodec.decodeShares(tx.tripSplitShares)
                                     val splitCount = tx.tripSplitWith?.split(",")?.count { it.isNotBlank() }?.coerceAtLeast(1) ?: 1
                                     val memberShare = if (isBack) {
                                         (if (tx.tripOwedMinor > 0L) tx.tripOwedMinor else tx.amountMinor) / splitCount
                                     } else {
-                                        tx.tripOwedMinor / splitCount
+                                        explicitShares.entries.firstOrNull { it.key.equals(person.memberName, ignoreCase = true) }?.value
+                                            ?: (tx.tripOwedMinor / splitCount)
                                     }
                                     Row(
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1134,6 +1398,189 @@ private fun TripMembersTab(
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TripCategoryBreakdownItem(
+    category: TripCategoryBreakdown,
+    transactions: List<TransactionDetailRow>,
+    currency: String,
+    privacyBlur: Boolean,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
+    onOpenCategoryPage: () -> Unit,
+    onEditTransaction: (TransactionDetailRow) -> Unit,
+    compact: Boolean = false,
+) {
+    val trackerColors = LocalTrackerColors.current
+    val c = Color(category.colorHex)
+    val dayFmt = remember { DateTimeFormatter.ofPattern("dd MMM yy") }
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 5.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onOpenCategoryPage() }
+            .padding(vertical = if (compact) 3.dp else 4.dp, horizontal = 2.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (compact) {
+                Icon(
+                    CategoryIconCatalog.iconFor(category.iconKey),
+                    contentDescription = null,
+                    tint = c,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+            } else {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(c.copy(alpha = 0.18f)),
+                ) {
+                    Icon(
+                        CategoryIconCatalog.iconFor(category.iconKey),
+                        contentDescription = null,
+                        tint = c,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+            }
+
+            Text(
+                text = "${category.categoryName} (${(category.percentage * 100f).roundToInt()}%)",
+                style = (if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium)
+                    .copy(fontWeight = if (compact) FontWeight.Medium else FontWeight.SemiBold),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = MoneyFormat.format(category.amountMinor, currency, masked = privacyBlur),
+                style = (if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium)
+                    .copy(fontWeight = FontWeight.Bold),
+                color = trackerColors.expense,
+            )
+            Spacer(Modifier.width(2.dp))
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(if (compact) 28.dp else 32.dp)
+                    .clip(CircleShape)
+                    .clickable { onToggleExpand() },
+            ) {
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = if (expanded) "Collapse ${category.categoryName}" else "Expand ${category.categoryName}",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(if (compact) 18.dp else 20.dp),
+                )
+            }
+        }
+
+        LinearProgressIndicator(
+            progress = { category.percentage.coerceIn(0f, 1f) },
+            color = c,
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(if (compact) 5.dp else 6.dp)
+                .clip(RoundedCornerShape(3.dp)),
+        )
+
+        AnimatedVisibility(visible = expanded) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                ) {
+                    if (transactions.isEmpty()) {
+                        Text(
+                            text = "No expenses in this category",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 4.dp),
+                        )
+                    } else {
+                        transactions.forEach { tx ->
+                            val txDate = LocalDate.ofEpochDay(tx.dateEpochDay)
+                            Row(
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onEditTransaction(tx) }
+                                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = tx.description.ifBlank { tx.categoryName ?: "Expense" },
+                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "${txDate.format(dayFmt)} • ${tx.accountName}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = trackerColors.expense,
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                        modifier = Modifier.padding(vertical = 2.dp),
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onOpenCategoryPage() }
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = "Open ${category.categoryName} expenses",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
                     }
                 }
             }

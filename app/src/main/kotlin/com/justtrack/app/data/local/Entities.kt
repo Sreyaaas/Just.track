@@ -84,6 +84,7 @@ data class TransactionEntity(
     val excludeFromBudget: Boolean = false,
     val tripSplitWith: String? = null,
     val tripOwedMinor: Long = 0L,
+    val tripSplitShares: String? = null,
 )
 
 enum class InvestmentKind(val label: String) {

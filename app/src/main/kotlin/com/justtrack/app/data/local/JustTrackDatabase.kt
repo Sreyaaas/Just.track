@@ -16,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         InvestmentEntity::class,
         TripEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 @TypeConverters(RoomConverters::class)
@@ -85,6 +85,12 @@ abstract class JustTrackDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `tripSplitShares` TEXT")
+            }
+        }
+
         fun getInstance(context: Context): JustTrackDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -92,7 +98,7 @@ abstract class JustTrackDatabase : RoomDatabase() {
                     JustTrackDatabase::class.java,
                     "just_track.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                     .also { instance = it }
             }

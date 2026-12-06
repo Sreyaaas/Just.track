@@ -82,10 +82,12 @@ fun RadialDonutDashboard(
     periodExpenseMinor: Long,
     currency: String,
     activeFilterCategoryId: Long?,
+    selectedSliceCategoryId: Long? = null,
     ringSlotCount: Int = 8,
     showRingPercentages: Boolean = true,
     onCenterClick: () -> Unit,
     onCategoryTap: (CategoryEntity) -> Unit,
+    onSliceTap: ((CategoryEntity?) -> Unit)? = null,
     onOpenCategoryTransactions: (CategoryEntity) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -96,7 +98,8 @@ fun RadialDonutDashboard(
     val primaryColor = MaterialTheme.colorScheme.primary
     val surfaceBg = MaterialTheme.colorScheme.surface
 
-    var highlightedSliceId by remember(slices) { mutableStateOf<Long?>(null) }
+    var internalHighlightedSliceId by remember(slices) { mutableStateOf<Long?>(null) }
+    val highlightedSliceId = selectedSliceCategoryId ?: internalHighlightedSliceId
     val selectedSlice = slices.firstOrNull { it.category.id == highlightedSliceId }
 
     val clampedSlots = ringSlotCount.coerceIn(6, 12)
@@ -161,7 +164,8 @@ fun RadialDonutDashboard(
                 .pointerInput(slices, highlightedSliceId) {
                     detectTapGestures { tapOffset ->
                         if (slices.isEmpty()) {
-                            highlightedSliceId = null
+                            internalHighlightedSliceId = null
+                            onSliceTap?.invoke(null)
                             return@detectTapGestures
                         }
                         val cx = size.width / 2f
@@ -174,7 +178,8 @@ fun RadialDonutDashboard(
                         val outerHit = midRadius + baseStrokePx * 0.9f
 
                         if (dist !in innerHit..outerHit) {
-                            highlightedSliceId = null
+                            internalHighlightedSliceId = null
+                            onSliceTap?.invoke(null)
                             return@detectTapGestures
                         }
 
@@ -191,11 +196,14 @@ fun RadialDonutDashboard(
                         } ?: slices.lastOrNull()
 
                         if (hitSlice != null) {
-                            if (highlightedSliceId == hitSlice.category.id) {
+                            if (onSliceTap != null) {
+                                val next = if (highlightedSliceId == hitSlice.category.id) null else hitSlice.category
+                                onSliceTap(next)
+                            } else if (highlightedSliceId == hitSlice.category.id) {
                                 // Second tap on the highlighted slice opens its category transactions!
                                 onOpenCategoryTransactions(hitSlice.category)
                             } else {
-                                highlightedSliceId = hitSlice.category.id
+                                internalHighlightedSliceId = hitSlice.category.id
                             }
                         }
                     }

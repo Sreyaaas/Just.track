@@ -1,5 +1,6 @@
 package com.justtrack.app.ui.insights
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -22,8 +23,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -31,9 +35,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -50,6 +56,7 @@ import com.justtrack.app.data.local.CategoryIconCatalog
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.domain.MoneyFormat
+import com.justtrack.app.domain.SpendAnalysisHelper
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
 import java.time.DayOfWeek
@@ -81,6 +88,9 @@ fun AnalyticsScreen(
     val trackerColors = LocalTrackerColors.current
     val privacyBlur = LocalPrivacyBlur.current
     var range by remember { mutableStateOf(AnalysisRange.SIX_MONTHS) }
+    var selectedMonthDrill by remember { mutableStateOf<YearMonth?>(null) }
+    var selectedWeekdayDrill by remember { mutableStateOf<DayOfWeek?>(null) }
+    val expandedCategories = remember { mutableStateMapOf<Long, Boolean>() }
 
     val latestDate = remember(allTransactions) {
         allTransactions.maxOfOrNull { LocalDate.ofEpochDay(it.dateEpochDay) } ?: LocalDate.now()
@@ -114,7 +124,10 @@ fun AnalyticsScreen(
             (maxEpoch - minEpoch + 1L).coerceAtLeast(1L)
         }
     }
-    val dailyAvg = totalSpent / daySpan
+    val dailyAvgSummary = remember(expenses, daySpan) {
+        SpendAnalysisHelper.computeDailyAverage(expenses, daySpan, excludeOutliers = true)
+    }
+    val dailyAvg = dailyAvgSummary.coreDailyAvgMinor
     val avgTxSize = if (expenses.isNotEmpty()) totalSpent / expenses.size else 0L
 
     val peakDay = remember(expenses) {
@@ -137,7 +150,7 @@ fun AnalyticsScreen(
             val start = ym.atDay(1).toEpochDay()
             val end = ym.atEndOfMonth().toEpochDay()
             val sum = expenses.filter { it.dateEpochDay in start..end }.sumOf { it.amountMinor }
-            ym.format(fmt) to sum
+            Triple(ym, ym.format(fmt), sum)
         }
     }
 
@@ -147,7 +160,7 @@ fun AnalyticsScreen(
                 .sumOf { it.amountMinor }
         }
         DayOfWeek.entries.map { dow ->
-            dow.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(3) to (totals[dow] ?: 0L)
+            Triple(dow, dow.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(3), totals[dow] ?: 0L)
         }
     }
 
@@ -232,9 +245,13 @@ fun AnalyticsScreen(
                             modifier = Modifier.weight(1f),
                         )
                         MetricCard(
-                            label = "Daily Average",
+                            label = if (dailyAvgSummary.excludedCount > 0) "Core Daily Avg" else "Daily Average",
                             value = MoneyFormat.format(dailyAvg, currency, masked = privacyBlur),
-                            sub = "Avg entry ${MoneyFormat.formatCompact(avgTxSize, currency, masked = privacyBlur)}",
+                            sub = if (dailyAvgSummary.excludedCount > 0) {
+                                "Excl. ${dailyAvgSummary.excludedCount} spike/rent (${MoneyFormat.formatCompact(dailyAvgSummary.excludedMinor, currency, masked = privacyBlur)}) • Raw ${MoneyFormat.formatCompact(dailyAvgSummary.rawDailyAvgMinor, currency, masked = privacyBlur)}/d"
+                            } else {
+                                "Avg entry ${MoneyFormat.formatCompact(avgTxSize, currency, masked = privacyBlur)}"
+                            },
                             valueColor = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.weight(1f),
                         )
@@ -268,9 +285,9 @@ fun AnalyticsScreen(
                 }
             }
 
-            // Monthly Spending Trend
+            // Monthly Spending Trend (Tap any bar to drill down!)
             item {
-                val maxBar = (monthlyBars.maxOfOrNull { it.second } ?: 1L).coerceAtLeast(1L)
+                val maxBar = (monthlyBars.maxOfOrNull { it.third } ?: 1L).coerceAtLeast(1L)
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -280,10 +297,21 @@ fun AnalyticsScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.padding(16.dp),
                     ) {
-                        Text(
-                            text = "Monthly Spending Trend",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "Monthly Spending Trend",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            )
+                            Text(
+                                text = "Tap a bar to drill down",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.Bottom,
@@ -291,19 +319,26 @@ fun AnalyticsScreen(
                                 .fillMaxWidth()
                                 .height(132.dp),
                         ) {
-                            monthlyBars.forEachIndexed { idx, (label, amt) ->
+                            monthlyBars.forEachIndexed { idx, (ym, label, amt) ->
                                 val ratio = (amt.toFloat() / maxBar.toFloat()).coerceIn(0.05f, 1f)
                                 val isLast = idx == monthlyBars.lastIndex
+                                val isSelected = selectedMonthDrill == ym
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Bottom,
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            selectedMonthDrill = if (isSelected) null else ym
+                                        }
+                                        .padding(vertical = 2.dp),
                                 ) {
                                     if (amt > 0L) {
                                         Text(
                                             text = MoneyFormat.formatCompact(amt, currency, masked = privacyBlur),
                                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                            color = if (isLast) trackerColors.expense else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = if (isSelected || isLast) trackerColors.expense else MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                         )
                                     }
@@ -314,27 +349,47 @@ fun AnalyticsScreen(
                                             .height((80f * ratio).dp)
                                             .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
                                             .background(
-                                                if (isLast) trackerColors.expense
-                                                else MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                                when {
+                                                    isSelected -> MaterialTheme.colorScheme.primary
+                                                    isLast -> trackerColors.expense
+                                                    else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.50f)
+                                                },
                                             ),
                                     )
                                     Spacer(Modifier.height(4.dp))
                                     Text(
                                         text = label,
                                         style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = if (isLast) FontWeight.Bold else FontWeight.Normal,
+                                            fontWeight = if (isSelected || isLast) FontWeight.Bold else FontWeight.Normal,
                                         ),
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
+                            }
+                        }
+
+                        AnimatedVisibility(visible = selectedMonthDrill != null) {
+                            selectedMonthDrill?.let { ym ->
+                                val mStart = ym.atDay(1).toEpochDay()
+                                val mEnd = ym.atEndOfMonth().toEpochDay()
+                                val monthTxs = expenses.filter { it.dateEpochDay in mStart..mEnd }
+                                    .sortedByDescending { it.amountMinor }
+                                DrillDownTransactionList(
+                                    title = "${ym.format(DateTimeFormatter.ofPattern("MMMM yyyy"))} • ${monthTxs.size} expenses",
+                                    transactions = monthTxs.take(6),
+                                    currency = currency,
+                                    privacyBlur = privacyBlur,
+                                    onEditTransaction = onEditTransaction,
+                                )
                             }
                         }
                     }
                 }
             }
 
-            // Weekday Pattern
+            // Weekday Pattern (Tap any day to drill down!)
             item {
-                val maxDay = (weekdayBars.maxOfOrNull { it.second } ?: 1L).coerceAtLeast(1L)
+                val maxDay = (weekdayBars.maxOfOrNull { it.third } ?: 1L).coerceAtLeast(1L)
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -344,10 +399,21 @@ fun AnalyticsScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.padding(16.dp),
                     ) {
-                        Text(
-                            text = "Weekday Spend Pattern",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "Weekday Spend Pattern",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            )
+                            Text(
+                                text = "Tap a day to inspect",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.Bottom,
@@ -355,19 +421,26 @@ fun AnalyticsScreen(
                                 .fillMaxWidth()
                                 .height(106.dp),
                         ) {
-                            weekdayBars.forEach { (dayLabel, amt) ->
+                            weekdayBars.forEach { (dow, dayLabel, amt) ->
                                 val ratio = (amt.toFloat() / maxDay.toFloat()).coerceIn(0.06f, 1f)
                                 val isPeak = amt == maxDay && amt > 0L
+                                val isSelected = selectedWeekdayDrill == dow
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Bottom,
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            selectedWeekdayDrill = if (isSelected) null else dow
+                                        }
+                                        .padding(vertical = 2.dp),
                                 ) {
                                     if (amt > 0L) {
                                         Text(
                                             text = MoneyFormat.formatCompact(amt, currency, masked = privacyBlur),
                                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                         )
                                     }
@@ -378,24 +451,47 @@ fun AnalyticsScreen(
                                             .height((56f * ratio).dp)
                                             .clip(RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp))
                                             .background(
-                                                if (isPeak) MaterialTheme.colorScheme.primary
-                                                else MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f),
+                                                when {
+                                                    isSelected -> trackerColors.expense
+                                                    isPeak -> MaterialTheme.colorScheme.primary
+                                                    else -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
+                                                },
                                             ),
                                     )
                                     Spacer(Modifier.height(4.dp))
-                                    Text(dayLabel, style = MaterialTheme.typography.labelSmall)
+                                    Text(
+                                        text = dayLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        ),
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    )
                                 }
+                            }
+                        }
+
+                        AnimatedVisibility(visible = selectedWeekdayDrill != null) {
+                            selectedWeekdayDrill?.let { dow ->
+                                val dowTxs = expenses.filter { LocalDate.ofEpochDay(it.dateEpochDay).dayOfWeek == dow }
+                                    .sortedByDescending { it.amountMinor }
+                                DrillDownTransactionList(
+                                    title = "${dow.getDisplayName(TextStyle.FULL, Locale.getDefault())} • ${dowTxs.size} expenses",
+                                    transactions = dowTxs.take(6),
+                                    currency = currency,
+                                    privacyBlur = privacyBlur,
+                                    onEditTransaction = onEditTransaction,
+                                )
                             }
                         }
                     }
                 }
             }
 
-            // Top Categories Ranking
+            // Top Categories Ranking (Expandable inline + 6m Trend)
             if (topCategories.isNotEmpty()) {
                 item {
                     Text(
-                        text = "Category Breakdown (Tap for 6m Trend)",
+                        text = "Category Breakdown (Tap to drill down)",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         modifier = Modifier.padding(top = 4.dp),
                     )
@@ -403,13 +499,17 @@ fun AnalyticsScreen(
                 items(topCategories.take(10), key = { it.first.id }) { (cat, amt, count) ->
                     val pct = if (totalSpent > 0L) (amt.toFloat() / totalSpent.toFloat()) else 0f
                     val catColor = Color(cat.colorHex)
+                    val isExpanded = expandedCategories[cat.id] == true
+                    val catTxs = remember(expenses, cat.id) {
+                        expenses.filter { it.categoryId == cat.id }.sortedByDescending { it.amountMinor }
+                    }
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
-                            .clickable { onOpenCategoryInsights(cat) },
+                            .clickable { expandedCategories[cat.id] = !isExpanded },
                     ) {
                         Column(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -447,6 +547,13 @@ fun AnalyticsScreen(
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = trackerColors.expense,
                                 )
+                                Spacer(Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
                             }
                             LinearProgressIndicator(
                                 progress = { pct.coerceIn(0f, 1f) },
@@ -457,6 +564,25 @@ fun AnalyticsScreen(
                                     .height(6.dp)
                                     .clip(RoundedCornerShape(3.dp)),
                             )
+                            AnimatedVisibility(visible = isExpanded) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    DrillDownTransactionList(
+                                        title = "Top in ${cat.name}",
+                                        transactions = catTxs.take(6),
+                                        currency = currency,
+                                        privacyBlur = privacyBlur,
+                                        onEditTransaction = onEditTransaction,
+                                    )
+                                    Row(
+                                        horizontalArrangement = Arrangement.End,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        TextButton(onClick = { onOpenCategoryInsights(cat) }) {
+                                            Text("Open 6-Month Trend")
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -594,6 +720,74 @@ private fun MetricCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DrillDownTransactionList(
+    title: String,
+    transactions: List<TransactionDetailRow>,
+    currency: String,
+    privacyBlur: Boolean,
+    onEditTransaction: (TransactionDetailRow) -> Unit,
+) {
+    val trackerColors = LocalTrackerColors.current
+    val dayFmt = remember { DateTimeFormatter.ofPattern("dd MMM yy") }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp),
+    ) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+        )
+        if (transactions.isEmpty()) {
+            Text(
+                text = "No expenses in this selection.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
+        } else {
+            transactions.forEach { tx ->
+                val d = LocalDate.ofEpochDay(tx.dateEpochDay)
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onEditTransaction(tx) }
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = tx.description.ifBlank { tx.categoryName ?: "Expense" },
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "${d.format(dayFmt)} • ${tx.categoryName ?: tx.accountName}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        text = MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = trackerColors.expense,
+                    )
+                }
             }
         }
     }

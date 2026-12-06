@@ -21,21 +21,31 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Handshake
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -49,17 +59,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.justtrack.app.data.local.CategoryIconCatalog
+import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.ui.CategoryInsightsData
 import com.justtrack.app.ui.SettleUpPerson
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
@@ -317,21 +331,162 @@ fun SettleUpScreen(
     people: List<SettleUpPerson>,
     currency: String,
     onBack: () -> Unit,
+    onRecordFriendEntry: (personName: String, amountMinor: Long, currency: String, iPaidForThem: Boolean, note: String) -> Unit = { _, _, _, _, _ -> },
+    onEditTransaction: (TransactionDetailRow) -> Unit = {},
 ) {
     val trackerColors = LocalTrackerColors.current
     val privacyBlur = LocalPrivacyBlur.current
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
+    var settleTarget by remember { mutableStateOf<SettleUpPerson?>(null) }
+    var showAddIouDialog by remember { mutableStateOf(false) }
+
+    val totalOwedToYou = remember(people) { people.filter { it.netOwedToYouMinor > 0L }.sumOf { it.netOwedToYouMinor } }
+    val totalYouOwe = remember(people) { people.filter { it.netOwedToYouMinor < 0L }.sumOf { -it.netOwedToYouMinor } }
+
+    settleTarget?.let { target ->
+        val net = target.netOwedToYouMinor
+        val receiving = net >= 0L
+        var amountDraft by remember(target.personName) {
+            mutableStateOf(MoneyFormat.formatPlainNumber(kotlin.math.abs(net)))
+        }
+        var noteDraft by remember(target.personName) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { settleTarget = null },
+            title = { Text("Settle with ${target.personName}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = if (receiving) {
+                            "${target.personName} owes you ${MoneyFormat.format(net, currency, masked = privacyBlur)}. Record payment received:"
+                        } else {
+                            "You owe ${target.personName} ${MoneyFormat.format(-net, currency, masked = privacyBlur)}. Record payment sent:"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = amountDraft,
+                        onValueChange = { amountDraft = it },
+                        label = { Text("Amount (${MoneyFormat.symbolFor(currency)})") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = noteDraft,
+                        onValueChange = { noteDraft = it },
+                        label = { Text("Note (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                val minor = amountDraft.trim().replace(",", "").toBigDecimalOrNull()
+                    ?.multiply(BigDecimal(100))?.setScale(0, RoundingMode.HALF_UP)?.toLong() ?: 0L
+                Button(
+                    enabled = minor > 0L,
+                    onClick = {
+                        onRecordFriendEntry(target.personName, minor, currency, !receiving, noteDraft)
+                        settleTarget = null
+                    },
+                ) { Text("Confirm") }
+            },
+            dismissButton = {
+                TextButton(onClick = { settleTarget = null }) { Text("Cancel") }
+            },
+        )
+    }
+
+    if (showAddIouDialog) {
+        var nameDraft by remember { mutableStateOf("") }
+        var amountDraft by remember { mutableStateOf("") }
+        var noteDraft by remember { mutableStateOf("") }
+        var iPaid by remember { mutableStateOf(true) }
+
+        AlertDialog(
+            onDismissRequest = { showAddIouDialog = false },
+            title = { Text("Add Friend Entry") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = iPaid,
+                            onClick = { iPaid = true },
+                            label = { Text("They owe me") },
+                        )
+                        FilterChip(
+                            selected = !iPaid,
+                            onClick = { iPaid = false },
+                            label = { Text("Received back") },
+                        )
+                    }
+                    OutlinedTextField(
+                        value = nameDraft,
+                        onValueChange = { nameDraft = it },
+                        label = { Text("Friend Name") },
+                        placeholder = { Text("e.g., Rahul, Sourav") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = amountDraft,
+                        onValueChange = { amountDraft = it },
+                        label = { Text("Amount (${MoneyFormat.symbolFor(currency)})") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = noteDraft,
+                        onValueChange = { noteDraft = it },
+                        label = { Text("Note (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                val minor = amountDraft.trim().replace(",", "").toBigDecimalOrNull()
+                    ?.multiply(BigDecimal(100))?.setScale(0, RoundingMode.HALF_UP)?.toLong() ?: 0L
+                Button(
+                    enabled = nameDraft.trim().isNotEmpty() && minor > 0L,
+                    onClick = {
+                        onRecordFriendEntry(nameDraft.trim(), minor, currency, iPaid, noteDraft)
+                        showAddIouDialog = false
+                    },
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddIouDialog = false }) { Text("Cancel") }
+            },
+        )
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Friend Settle-Up") },
+                title = {
+                    Column {
+                        Text("Friend Settle-Up")
+                        Text(
+                            text = "Trips + Friend IOUs unified",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
                 },
             )
+        },
+        floatingActionButton = {
+            FloatingActionButton(onClick = { showAddIouDialog = true }) {
+                Icon(Icons.Rounded.Add, contentDescription = "Add Friend Entry")
+            }
         },
     ) { innerPadding ->
         if (people.isEmpty()) {
@@ -351,7 +506,7 @@ fun SettleUpScreen(
                     )
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Pair categories like Sourav & Sourav(recieve) or Friends & Friends(recieve) automatically.",
+                        text = "Split expenses in Trips or tap + to track what friends owe you or what you owe them.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -364,16 +519,52 @@ fun SettleUpScreen(
                     start = 16.dp,
                     end = 16.dp,
                     top = innerPadding.calculateTopPadding() + 8.dp,
-                    bottom = innerPadding.calculateBottomPadding() + 24.dp,
+                    bottom = innerPadding.calculateBottomPadding() + 88.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                item {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = trackerColors.incomeContainer,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Text("Owed to You", style = MaterialTheme.typography.labelSmall, color = trackerColors.onIncomeContainer)
+                                Text(
+                                    text = MoneyFormat.format(totalOwedToYou, currency, masked = privacyBlur),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = trackerColors.income,
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = trackerColors.expenseContainer,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Text("You Owe", style = MaterialTheme.typography.labelSmall, color = trackerColors.onExpenseContainer)
+                                Text(
+                                    text = MoneyFormat.format(totalYouOwe, currency, masked = privacyBlur),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = trackerColors.expense,
+                                )
+                            }
+                        }
+                    }
+                }
+
                 items(people, key = { it.personName }) { person ->
                     val isExpanded = expanded[person.personName] == true
                     val net = person.netOwedToYouMinor
                     val netLabel = when {
                         net > 0L -> "Owes you ${MoneyFormat.format(net, currency, masked = privacyBlur)}"
-                        net < 0L -> "You received ${MoneyFormat.format(-net, currency, masked = privacyBlur)} extra"
+                        net < 0L -> "You owe ${MoneyFormat.format(-net, currency, masked = privacyBlur)}"
                         else -> "All settled"
                     }
                     val netColor = when {
@@ -393,12 +584,12 @@ fun SettleUpScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { expanded[person.personName] = !isExpanded }
-                                    .padding(16.dp),
+                                    .padding(14.dp),
                             ) {
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(44.dp)
+                                        .size(42.dp)
                                         .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.primaryContainer),
                                 ) {
@@ -413,9 +604,11 @@ fun SettleUpScreen(
                                     Text(
                                         text = person.personName,
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        text = "Paid ${MoneyFormat.format(person.givenMinor, currency, masked = privacyBlur)} • Back ${MoneyFormat.format(person.receivedMinor, currency, masked = privacyBlur)}",
+                                        text = "Paid ${MoneyFormat.formatCompact(person.givenMinor, currency, masked = privacyBlur)} • Back ${MoneyFormat.formatCompact(person.receivedMinor, currency, masked = privacyBlur)}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -424,6 +617,18 @@ fun SettleUpScreen(
                                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                         color = netColor,
                                     )
+                                }
+                                if (net != 0L) {
+                                    OutlinedButton(
+                                        onClick = { settleTarget = person },
+                                        shape = RoundedCornerShape(12.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Settle", maxLines = 1)
+                                    }
+                                    Spacer(Modifier.width(4.dp))
                                 }
                                 Icon(
                                     if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
@@ -441,11 +646,14 @@ fun SettleUpScreen(
                                     person.recentEntries.forEach { tx ->
                                         val d = LocalDate.ofEpochDay(tx.dateEpochDay)
                                         val isBack = tx.type == TransactionType.INCOME
+                                        val tripBadge = tx.tripTag?.let { " • $it" } ?: ""
                                         Row(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically,
                                             modifier = Modifier
                                                 .fillMaxWidth()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable { onEditTransaction(tx) }
                                                 .padding(vertical = 6.dp),
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
@@ -456,7 +664,7 @@ fun SettleUpScreen(
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
                                                 Text(
-                                                    text = d.format(DateTimeFormatter.ofPattern("dd MMM yyyy")),
+                                                    text = "${d.format(DateTimeFormatter.ofPattern("dd MMM yyyy"))}$tripBadge",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )

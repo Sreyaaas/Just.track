@@ -12,11 +12,14 @@ enum class PeriodFilter(val label: String) {
     MONTH("Month"),
     YEAR("Year"),
     ALL("All"),
+    CUSTOM("Custom"),
 }
 
 data class PeriodWindow(
     val filter: PeriodFilter,
     val anchorDate: LocalDate,
+    val customStartDate: LocalDate? = null,
+    val customEndDate: LocalDate? = null,
 ) {
     val startDate: LocalDate
         get() = when (filter) {
@@ -25,6 +28,11 @@ data class PeriodWindow(
             PeriodFilter.MONTH -> anchorDate.withDayOfMonth(1)
             PeriodFilter.YEAR -> anchorDate.withDayOfYear(1)
             PeriodFilter.ALL -> LocalDate.of(1970, 1, 1)
+            PeriodFilter.CUSTOM -> {
+                val s = customStartDate ?: anchorDate.withDayOfMonth(1)
+                val e = customEndDate ?: anchorDate
+                if (s <= e) s else e
+            }
         }
 
     val endDate: LocalDate
@@ -34,6 +42,11 @@ data class PeriodWindow(
             PeriodFilter.MONTH -> YearMonth.from(anchorDate).atEndOfMonth()
             PeriodFilter.YEAR -> anchorDate.withMonth(12).withDayOfMonth(31)
             PeriodFilter.ALL -> LocalDate.of(2100, 12, 31)
+            PeriodFilter.CUSTOM -> {
+                val s = customStartDate ?: anchorDate.withDayOfMonth(1)
+                val e = customEndDate ?: anchorDate
+                if (e >= s) e else s
+            }
         }
 
     val startEpochDay: Long get() = startDate.toEpochDay()
@@ -45,7 +58,7 @@ data class PeriodWindow(
             PeriodFilter.WEEK -> anchorDate.plusWeeks(delta)
             PeriodFilter.MONTH -> anchorDate.plusMonths(delta)
             PeriodFilter.YEAR -> anchorDate.plusYears(delta)
-            PeriodFilter.ALL -> anchorDate
+            PeriodFilter.ALL, PeriodFilter.CUSTOM -> anchorDate
         }
         return copy(anchorDate = next)
     }
@@ -68,6 +81,7 @@ data class PeriodWindow(
         PeriodFilter.MONTH -> anchorDate.format(monthYearFormatter)
         PeriodFilter.YEAR -> anchorDate.year.toString()
         PeriodFilter.ALL -> "All Time"
+        PeriodFilter.CUSTOM -> "${startDate.format(dayMonthFormatter)} – ${endDate.format(dayMonthFormatter)}"
     }
 
     companion object {

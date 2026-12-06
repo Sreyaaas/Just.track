@@ -266,12 +266,19 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 allMembers.firstOrNull { it.equals(raw, ignoreCase = true) } ?: raw
 
             list.forEach { tx ->
+                val explicitShares = com.justtrack.app.domain.TripSplitCodec.decodeShares(tx.tripSplitShares)
                 val splitList = tx.tripSplitWith
                     ?.split(",")
                     ?.map { it.trim() }
                     ?.filter { it.isNotEmpty() }
                     .orEmpty()
-                if (splitList.isNotEmpty()) {
+                if (tx.type == TransactionType.EXPENSE && explicitShares.isNotEmpty()) {
+                    explicitShares.forEach { (rawName, share) ->
+                        val member = canonicalMember(rawName)
+                        owedByMember[member] = (owedByMember[member] ?: 0L) + share
+                        entriesByMember.getOrPut(member) { mutableListOf() }.add(tx)
+                    }
+                } else if (splitList.isNotEmpty()) {
                     if (tx.type == TransactionType.EXPENSE && tx.tripOwedMinor > 0L) {
                         val perPerson = tx.tripOwedMinor / splitList.size
                         val rem = tx.tripOwedMinor % splitList.size
@@ -371,6 +378,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             .filter {
                 it.type == TransactionType.EXPENSE &&
                     !it.excludeFromBudget &&
+                    (!userPrefs.excludeOutliersFromDailyAvg || !com.justtrack.app.domain.SpendAnalysisHelper.isFixedCategoryName(it.categoryName)) &&
                     it.dateEpochDay in monthStart..monthEnd
             }
             .sumOf { it.amountMinor }
@@ -401,29 +409,93 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     val settleUpPeople: StateFlow<List<SettleUpPerson>> = repository.observeAllTransactions(null)
         .map { allTxs ->
-            val normalizeRegex = Regex("""\s*\((?:recieve|receive)\)\s*$""", RegexOption.IGNORE_CASE)
-            val grouped = linkedMapOf<String, MutableList<TransactionDetailRow>>()
+            val normalizeRegex = Regex("""\s*\((?:recieve|receive|owe)\)\s*$""", RegexOption.IGNORE_CASE)
+            val givenMap = linkedMapOf<String, Long>()
+            val receivedMap = linkedMapOf<String, Long>()
+            val entriesMap = linkedMapOf<String, MutableList<TransactionDetailRow>>()
+
+            fun canonicalPerson(raw: String): String {
+                val trimmed = raw.trim()
+                val existing = (givenMap.keys + receivedMap.keys + entriesMap.keys)
+                    .firstOrNull { it.equals(trimmed, ignoreCase = true) }
+                return existing ?: trimmed
+            }
+
             allTxs.forEach { tx ->
+                val explicitShares = com.justtrack.app.domain.TripSplitCodec.decodeShares(tx.tripSplitShares)
+                val splitList = tx.tripSplitWith
+                    ?.split(",")
+                    ?.map { it.trim() }
+                    ?.filter { it.isNotEmpty() }
+                    .orEmpty()
+
+                if (tx.type == TransactionType.EXPENSE && explicitShares.isNotEmpty()) {
+                    explicitShares.forEach { (rawName, share) ->
+                        val person = canonicalPerson(rawName)
+                        givenMap[person] = (givenMap[person] ?: 0L) + share
+                        entriesMap.getOrPut(person) { mutableListOf() }.add(tx)
+                    }
+                    return@forEach
+                }
+
+                if (splitList.isNotEmpty()) {
+                    if (tx.type == TransactionType.EXPENSE && tx.tripOwedMinor > 0L) {
+                        val perPerson = tx.tripOwedMinor / splitList.size
+                        val rem = tx.tripOwedMinor % splitList.size
+                        splitList.forEachIndexed { idx, rawName ->
+                            val person = canonicalPerson(rawName)
+                            val share = perPerson + if (idx == 0) rem else 0L
+                            givenMap[person] = (givenMap[person] ?: 0L) + share
+                            entriesMap.getOrPut(person) { mutableListOf() }.add(tx)
+                        }
+                        return@forEach
+                    } else if (tx.type == TransactionType.INCOME) {
+                        val backMinor = if (tx.tripOwedMinor > 0L) tx.tripOwedMinor else tx.amountMinor
+                        val perPerson = backMinor / splitList.size
+                        val rem = backMinor % splitList.size
+                        splitList.forEachIndexed { idx, rawName ->
+                            val person = canonicalPerson(rawName)
+                            val share = perPerson + if (idx == 0) rem else 0L
+                            receivedMap[person] = (receivedMap[person] ?: 0L) + share
+                            entriesMap.getOrPut(person) { mutableListOf() }.add(tx)
+                        }
+                        return@forEach
+                    }
+                }
+
+                // Fallback: legacy category-based friend tracking (e.g. "Sourav", "Friends", "X (receive)")
                 val catName = tx.categoryName ?: return@forEach
                 val isReceiveCat = normalizeRegex.containsMatchIn(catName)
                 val baseName = catName.replace(normalizeRegex, "").trim()
                 val isKnownSettleCat = isReceiveCat ||
                     baseName.equals("Sourav", ignoreCase = true) ||
-                    baseName.equals("Friends", ignoreCase = true)
-                if (isKnownSettleCat) {
-                    grouped.getOrPut(baseName) { mutableListOf() }.add(tx)
+                    baseName.equals("Friends", ignoreCase = true) ||
+                    baseName.equals("Loan", ignoreCase = true) ||
+                    baseName.equals("Lend", ignoreCase = true)
+                if (isKnownSettleCat && baseName.isNotEmpty()) {
+                    val person = canonicalPerson(baseName)
+                    if (tx.type == TransactionType.EXPENSE) {
+                        givenMap[person] = (givenMap[person] ?: 0L) + tx.amountMinor
+                    } else if (tx.type == TransactionType.INCOME) {
+                        receivedMap[person] = (receivedMap[person] ?: 0L) + tx.amountMinor
+                    }
+                    entriesMap.getOrPut(person) { mutableListOf() }.add(tx)
                 }
             }
-            grouped.map { (name, list) ->
-                val given = list.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amountMinor }
-                val received = list.filter { it.type == TransactionType.INCOME }.sumOf { it.amountMinor }
+
+            entriesMap.map { (name, list) ->
                 SettleUpPerson(
                     personName = name,
-                    givenMinor = given,
-                    receivedMinor = received,
-                    recentEntries = list.take(15),
+                    givenMinor = givenMap[name] ?: 0L,
+                    receivedMinor = receivedMap[name] ?: 0L,
+                    recentEntries = list
+                        .sortedWith(compareByDescending<TransactionDetailRow> { it.dateEpochDay }.thenByDescending { it.createdAtMillis })
+                        .take(20),
                 )
-            }.sortedByDescending { kotlin.math.abs(it.netOwedToYouMinor) }
+            }.sortedWith(
+                compareByDescending<SettleUpPerson> { kotlin.math.abs(it.netOwedToYouMinor) }
+                    .thenBy { it.personName.lowercase() },
+            )
         }
         .stateIn(
             scope = viewModelScope,
@@ -598,6 +670,17 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         periodFlow.value = periodFlow.value.copy(filter = filter)
     }
 
+    fun setCustomPeriod(startDate: LocalDate, endDate: LocalDate) {
+        val s = if (startDate <= endDate) startDate else endDate
+        val e = if (endDate >= startDate) endDate else startDate
+        periodFlow.value = PeriodWindow(
+            filter = PeriodFilter.CUSTOM,
+            anchorDate = e,
+            customStartDate = s,
+            customEndDate = e,
+        )
+    }
+
     fun shiftPeriod(delta: Long) {
         periodFlow.value = periodFlow.value.shift(delta)
     }
@@ -679,6 +762,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         excludeFromBudget: Boolean = false,
         tripSplitWith: String? = null,
         tripOwedMinor: Long = 0L,
+        tripSplitShares: String? = null,
     ) {
         viewModelScope.launch {
             repository.saveTransaction(
@@ -695,6 +779,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 excludeFromBudget = excludeFromBudget,
                 tripSplitWith = tripSplitWith,
                 tripOwedMinor = tripOwedMinor,
+                tripSplitShares = tripSplitShares,
             )
             _entryRequest.value = null
             _statusMessage.value = if (existingId != null) "Record updated" else "Saved"
@@ -915,37 +1000,37 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     fun setThemeStyle(style: AppThemeStyle) {
         prefs.setThemeStyle(style)
-        viewModelScope.launch { MonefyWidgetUpdater.refreshAll(appContext) }
+        MonefyWidgetUpdater.refreshAllAsync(appContext)
     }
 
     fun setAppearanceMode(mode: ThemeAppearanceMode) {
         prefs.setAppearanceMode(mode)
-        viewModelScope.launch { MonefyWidgetUpdater.refreshAll(appContext) }
+        MonefyWidgetUpdater.refreshAllAsync(appContext)
     }
 
     fun setWidgetPeriod(filter: PeriodFilter) {
         prefs.setWidgetPeriod(filter.name)
-        viewModelScope.launch { MonefyWidgetUpdater.refreshAll(appContext) }
+        MonefyWidgetUpdater.refreshAllAsync(appContext)
     }
 
     fun setWidgetStyle(style: WidgetStyle) {
         prefs.setWidgetStyle(style)
-        viewModelScope.launch { MonefyWidgetUpdater.refreshAll(appContext) }
+        MonefyWidgetUpdater.refreshAllAsync(appContext)
     }
 
     fun setWidgetAccountId(accountId: Long?) {
         prefs.setWidgetAccountId(accountId)
-        viewModelScope.launch { MonefyWidgetUpdater.refreshAll(appContext) }
+        MonefyWidgetUpdater.refreshAllAsync(appContext)
     }
 
     fun setWidgetDisplayMetric(metric: WidgetDisplayMetric) {
         prefs.setWidgetDisplayMetric(metric)
-        viewModelScope.launch { MonefyWidgetUpdater.refreshAll(appContext) }
+        MonefyWidgetUpdater.refreshAllAsync(appContext)
     }
 
     fun setWidgetHideAmounts(hide: Boolean) {
         prefs.setWidgetHideAmounts(hide)
-        viewModelScope.launch { MonefyWidgetUpdater.refreshAll(appContext) }
+        MonefyWidgetUpdater.refreshAllAsync(appContext)
     }
 
     fun setAnimationsEnabled(enabled: Boolean) {
@@ -958,6 +1043,15 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     fun setShowRingPercentages(show: Boolean) {
         prefs.setShowRingPercentages(show)
+    }
+
+    fun setMainLayoutStyle(style: com.justtrack.app.data.local.MainLayoutStyle) {
+        prefs.setMainLayoutStyle(style)
+    }
+
+    fun setExcludeOutliersFromDailyAvg(exclude: Boolean) {
+        prefs.setExcludeOutliersFromDailyAvg(exclude)
+        MonefyWidgetUpdater.refreshAllAsync(appContext)
     }
 
     fun setShowBottomCategoryStrip(show: Boolean) {
@@ -995,6 +1089,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     fun setMonthlyBudgetMinor(amountMinor: Long) {
         prefs.setMonthlyBudgetMinor(amountMinor)
+        MonefyWidgetUpdater.refreshAllAsync(appContext)
     }
 
     fun setActiveTripTag(tag: String?) {
@@ -1048,6 +1143,46 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.upsertTrip(trip.copy(membersCsv = cleanedCsv), trip.name)
             _statusMessage.value = "Trip members updated"
+        }
+    }
+
+    fun recordFriendEntry(
+        personName: String,
+        amountMinor: Long,
+        currency: String,
+        iPaidForThem: Boolean,
+        note: String = "",
+    ) {
+        val cleanName = personName.trim()
+        if (cleanName.isEmpty() || amountMinor <= 0L) return
+        viewModelScope.launch {
+            val accId = selectedAccountIdFlow.value ?: uiState.value.accounts.firstOrNull()?.accountId ?: 1L
+            val txType = if (iPaidForThem) TransactionType.EXPENSE else TransactionType.INCOME
+            val cats = uiState.value.activeCategories
+            val catId = if (txType == TransactionType.EXPENSE) {
+                cats.firstOrNull { it.type == CategoryType.EXPENSE && it.name.equals("Friends", ignoreCase = true) }?.id
+                    ?: cats.firstOrNull { it.type == CategoryType.EXPENSE }?.id
+            } else {
+                cats.firstOrNull { it.type == CategoryType.INCOME && it.name.contains("Friends", ignoreCase = true) }?.id
+                    ?: cats.firstOrNull { it.type == CategoryType.INCOME }?.id
+            }
+            val desc = note.trim().ifEmpty {
+                if (iPaidForThem) "Paid for $cleanName" else "Received from $cleanName"
+            }
+            repository.saveTransaction(
+                accountId = accId,
+                categoryId = catId,
+                type = txType,
+                amountMinor = amountMinor,
+                currency = currency,
+                dateEpochDay = LocalDate.now().toEpochDay(),
+                description = desc,
+                tripTag = null,
+                excludeFromBudget = false,
+                tripSplitWith = cleanName,
+                tripOwedMinor = amountMinor,
+            )
+            _statusMessage.value = if (iPaidForThem) "Recorded $cleanName owes you" else "Settled with $cleanName"
         }
     }
 
