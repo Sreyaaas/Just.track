@@ -14,3 +14,10 @@ import kotlinx.serialization.Serializable
 @Serializable data object Analytics : NavKey
 
 @Serializable data object Trips : NavKey
+
+@Serializable
+data class TripDetail(
+    val tripName: String,
+    val initialCategory: String? = null,
+    val initialTab: Int = 0,
+) : NavKey

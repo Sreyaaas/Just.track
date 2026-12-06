@@ -20,10 +20,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -64,8 +66,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.math.BigDecimal
+import java.math.RoundingMode
 import com.justtrack.app.data.local.CategoryIconCatalog
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
@@ -88,6 +93,7 @@ fun TripsScreen(
     activeTripTag: String?,
     currency: String,
     onBack: () -> Unit,
+    onOpenTrip: (tripName: String, initialCategory: String?, initialTab: Int) -> Unit,
     onSetActiveTrip: (String?) -> Unit,
     onSaveTrip: (TripEntity, previousName: String?, activateTripMode: Boolean) -> Unit,
     onDeleteTrip: (TripEntity) -> Unit,
@@ -268,7 +274,7 @@ fun TripsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { expandedTrips[trip.tripName] = !isExpanded }
+                                    .clickable { onOpenTrip(trip.tripName, null, 0) }
                                     .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
                             ) {
                                 Box(
@@ -384,7 +390,14 @@ fun TripsScreen(
 
                                         trip.categories.forEach { cat ->
                                             val c = Color(cat.colorHex)
-                                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Column(
+                                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .clickable { onOpenTrip(trip.tripName, cat.categoryName, 1) }
+                                                    .padding(vertical = 3.dp, horizontal = 2.dp),
+                                            ) {
                                                 Row(
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     modifier = Modifier.fillMaxWidth(),
@@ -405,6 +418,12 @@ fun TripsScreen(
                                                         text = MoneyFormat.format(cat.amountMinor, currency, masked = privacyBlur),
                                                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                                                         color = trackerColors.expense,
+                                                    )
+                                                    Icon(
+                                                        Icons.Rounded.ChevronRight,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(16.dp),
                                                     )
                                                 }
                                                 LinearProgressIndicator(
@@ -470,13 +489,17 @@ fun TripsScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TripEditorDialog(
+internal fun TripEditorDialog(
     initial: TripEntity?,
     onDismiss: () -> Unit,
     onSave: (TripEntity, previousName: String?, activateTripMode: Boolean) -> Unit,
     onDelete: (TripEntity) -> Unit,
 ) {
     var name by remember { mutableStateOf(initial?.name ?: "") }
+    var membersText by remember { mutableStateOf(initial?.membersCsv ?: "") }
+    var budgetText by remember {
+        mutableStateOf(initial?.budgetMinor?.let { MoneyFormat.formatPlainNumber(it) } ?: "")
+    }
     var startEpoch by remember { mutableStateOf(initial?.startDateEpochDay) }
     var endEpoch by remember { mutableStateOf(initial?.endDateEpochDay) }
     var activateNow by remember { mutableStateOf(false) }
@@ -545,6 +568,23 @@ private fun TripEditorDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                OutlinedTextField(
+                    value = membersText,
+                    onValueChange = { membersText = it },
+                    label = { Text("Trip Members (comma-separated)") },
+                    placeholder = { Text("e.g., Sourav, Rahul, Ananya") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = budgetText,
+                    onValueChange = { budgetText = it },
+                    label = { Text("Trip Budget (optional)") },
+                    placeholder = { Text("e.g., 15000") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth(),
@@ -602,11 +642,25 @@ private fun TripEditorDialog(
             Button(
                 enabled = name.trim().isNotEmpty(),
                 onClick = {
+                    val cleanedMembers = membersText.split(",")
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .distinctBy { it.lowercase() }
+                        .joinToString(",")
+                    val parsedBudget = budgetText.trim().takeIf { it.isNotEmpty() }?.let { raw ->
+                        runCatching {
+                            BigDecimal(raw).multiply(BigDecimal(100))
+                                .setScale(0, RoundingMode.HALF_UP)
+                                .longValueExact()
+                        }.getOrNull()?.takeIf { it > 0L }
+                    }
                     onSave(
                         (initial ?: TripEntity(name = name.trim())).copy(
                             name = name.trim(),
                             startDateEpochDay = startEpoch,
                             endDateEpochDay = endEpoch,
+                            membersCsv = cleanedMembers,
+                            budgetMinor = parsedBudget,
                         ),
                         initial?.name,
                         activateNow,
@@ -622,7 +676,7 @@ private fun TripEditorDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PastPaymentsPickerSheet(
+internal fun PastPaymentsPickerSheet(
     trip: TripSummary,
     allTransactions: List<TransactionDetailRow>,
     currency: String,

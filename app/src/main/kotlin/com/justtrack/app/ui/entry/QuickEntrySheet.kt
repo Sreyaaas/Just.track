@@ -41,6 +41,8 @@ import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FlightTakeoff
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -112,6 +114,7 @@ fun QuickEntrySheet(
     smartNoteEnabled: Boolean = true,
     activeTripTag: String? = null,
     existingTripNames: List<String> = emptyList(),
+    tripMembersByTrip: Map<String, List<String>> = emptyMap(),
     onSuggestCategoryForNote: suspend (TransactionType, String) -> Long?,
     onDismiss: () -> Unit,
     onSave: (
@@ -126,6 +129,8 @@ fun QuickEntrySheet(
         description: String,
         tripTag: String?,
         excludeFromBudget: Boolean,
+        tripSplitWith: String?,
+        tripOwedMinor: Long,
     ) -> Unit,
     onSaveSplitExpense: (
         accountId: Long,
@@ -184,6 +189,45 @@ fun QuickEntrySheet(
         mutableStateOf(
             editing?.excludeFromBudget ?: (tripTag != null),
         )
+    }
+    var tripSplitEnabled by remember(request.requestNonce) {
+        mutableStateOf(editing?.tripSplitWith?.isNotBlank() == true)
+    }
+    var selectedTripMembers by remember(request.requestNonce) {
+        mutableStateOf(
+            editing?.tripSplitWith
+                ?.split(",")
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                .orEmpty(),
+        )
+    }
+    var tripSplitFullForThem by remember(request.requestNonce) {
+        mutableStateOf(
+            editing != null && editing.tripOwedMinor > 0L && editing.tripOwedMinor >= editing.amountMinor,
+        )
+    }
+    var inlineExtraMembers by remember(request.requestNonce) { mutableStateOf<List<String>>(emptyList()) }
+    var showAddTripMemberDialog by remember { mutableStateOf(false) }
+
+    val availableTripMembers = remember(tripTag, tripMembersByTrip, inlineExtraMembers, selectedTripMembers) {
+        val base = tripTag?.let { tripMembersByTrip[it.trim().lowercase()] }.orEmpty()
+        (base + inlineExtraMembers + selectedTripMembers).distinctBy { it.lowercase() }
+    }
+
+    fun computeTripSplitPayload(totalMinor: Long): Pair<String?, Long> {
+        if (txType != TransactionType.EXPENSE || tripTag == null || !tripSplitEnabled || selectedTripMembers.isEmpty()) {
+            return null to 0L
+        }
+        val joined = selectedTripMembers.joinToString(",")
+        val owed = if (tripSplitFullForThem) {
+            totalMinor
+        } else {
+            val totalPeople = selectedTripMembers.size + 1
+            val yourShare = totalMinor / totalPeople
+            (totalMinor - yourShare).coerceAtLeast(0L)
+        }
+        return joined to owed
     }
 
     val filteredCategories = remember(categories, txType) {
@@ -420,6 +464,7 @@ fun QuickEntrySheet(
                                     val amt = CalculatorEngine.evaluateMinor(expression)
                                     if (amt != null && amt > 0L) {
                                         haptics.confirm()
+                                        val (splitWith, owedMinor) = computeTripSplitPayload(amt)
                                         onSave(
                                             editing?.id,
                                             selectedAccount?.accountId ?: 1L,
@@ -432,6 +477,8 @@ fun QuickEntrySheet(
                                             description,
                                             tripTag,
                                             excludeFromBudget,
+                                            splitWith,
+                                            owedMinor,
                                         )
                                     }
                                 }
@@ -554,6 +601,33 @@ fun QuickEntrySheet(
                             },
                             label = { Text(tripTag ?: "Trip Tag") },
                         )
+                        if (tripTag != null) {
+                            FilterChip(
+                                selected = tripSplitEnabled,
+                                onClick = {
+                                    haptics.tick()
+                                    focusManager.clearFocus()
+                                    val next = !tripSplitEnabled
+                                    tripSplitEnabled = next
+                                    if (next && selectedTripMembers.isEmpty() && availableTripMembers.isNotEmpty()) {
+                                        selectedTripMembers = availableTripMembers
+                                    }
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.Group, contentDescription = null, modifier = Modifier.size(16.dp))
+                                },
+                                label = {
+                                    Text(
+                                        if (tripSplitEnabled && selectedTripMembers.isNotEmpty()) {
+                                            "For ${selectedTripMembers.joinToString(", ")}"
+                                        } else {
+                                            "Trip Split"
+                                        },
+                                        maxLines = 1,
+                                    )
+                                },
+                            )
+                        }
                     }
 
                     if (txType == TransactionType.EXPENSE && editing == null) {
@@ -570,6 +644,127 @@ fun QuickEntrySheet(
                             label = { Text("÷2 Split") },
                         )
                     }
+                }
+
+                AnimatedVisibility(visible = txType == TransactionType.EXPENSE && tripTag != null && tripSplitEnabled) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                            ) {
+                                if (availableTripMembers.size >= 2) {
+                                    val allSelected = selectedTripMembers.size == availableTripMembers.size
+                                    FilterChip(
+                                        selected = allSelected,
+                                        onClick = {
+                                            haptics.tick()
+                                            selectedTripMembers = if (allSelected) emptyList() else availableTripMembers
+                                        },
+                                        label = { Text("All (${availableTripMembers.size})") },
+                                    )
+                                }
+                                availableTripMembers.forEach { member ->
+                                    val isChosen = selectedTripMembers.any { it.equals(member, ignoreCase = true) }
+                                    FilterChip(
+                                        selected = isChosen,
+                                        onClick = {
+                                            haptics.tick()
+                                            selectedTripMembers = if (isChosen) {
+                                                selectedTripMembers.filterNot { it.equals(member, ignoreCase = true) }
+                                            } else {
+                                                selectedTripMembers + member
+                                            }
+                                        },
+                                        label = { Text(member) },
+                                    )
+                                }
+                                AssistChip(
+                                    onClick = { showAddTripMemberDialog = true },
+                                    leadingIcon = { Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                                    label = { Text("Add") },
+                                )
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                FilterChip(
+                                    selected = !tripSplitFullForThem,
+                                    onClick = {
+                                        haptics.tick()
+                                        tripSplitFullForThem = false
+                                    },
+                                    label = { Text("Equal split") },
+                                )
+                                FilterChip(
+                                    selected = tripSplitFullForThem,
+                                    onClick = {
+                                        haptics.tick()
+                                        tripSplitFullForThem = true
+                                    },
+                                    label = { Text("Full for them") },
+                                )
+                                Spacer(Modifier.weight(1f))
+                                val amt = evaluatedMinor ?: 0L
+                                val (_, owed) = computeTripSplitPayload(amt)
+                                if (amt > 0L && selectedTripMembers.isNotEmpty()) {
+                                    val yourShare = (amt - owed).coerceAtLeast(0L)
+                                    Text(
+                                        text = "You ${MoneyFormat.formatCompact(yourShare, activeCurrency)} • Owes ${MoneyFormat.formatCompact(owed, activeCurrency)}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (showAddTripMemberDialog) {
+                    var memberDraft by remember { mutableStateOf("") }
+                    AlertDialog(
+                        onDismissRequest = { showAddTripMemberDialog = false },
+                        title = { Text("Add Trip Member") },
+                        text = {
+                            OutlinedTextField(
+                                value = memberDraft,
+                                onValueChange = { memberDraft = it },
+                                label = { Text("Friend's name (e.g. Sourav)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        },
+                        confirmButton = {
+                            Button(
+                                enabled = memberDraft.trim().isNotEmpty(),
+                                onClick = {
+                                    val m = memberDraft.trim()
+                                    if (availableTripMembers.none { it.equals(m, ignoreCase = true) }) {
+                                        inlineExtraMembers = inlineExtraMembers + m
+                                    }
+                                    if (selectedTripMembers.none { it.equals(m, ignoreCase = true) }) {
+                                        selectedTripMembers = selectedTripMembers + m
+                                    }
+                                    showAddTripMemberDialog = false
+                                },
+                            ) { Text("Add") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showAddTripMemberDialog = false }) { Text("Cancel") }
+                        },
+                    )
                 }
 
                 // Big Bold Monefy-Style Amount Bar
@@ -754,6 +949,7 @@ fun QuickEntrySheet(
                             onClick = {
                                 val amt = evaluatedMinor ?: return@Button
                                 haptics.confirm()
+                                val (splitWith, owedMinor) = computeTripSplitPayload(amt)
                                 onSave(
                                     editing?.id,
                                     selectedAccount?.accountId ?: 1L,
@@ -766,6 +962,8 @@ fun QuickEntrySheet(
                                     description,
                                     tripTag,
                                     excludeFromBudget,
+                                    splitWith,
+                                    owedMinor,
                                 )
                             },
                             enabled = hasValidAmount,

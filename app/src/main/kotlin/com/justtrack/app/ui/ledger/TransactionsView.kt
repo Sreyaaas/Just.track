@@ -501,18 +501,23 @@ fun TransactionRowCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val subtitle = if (tx.description.isNotBlank()) {
-                    "${tx.description} • ${tx.accountName}"
-                } else {
-                    tx.accountName
+                val tripInfo = tx.tripTag?.takeIf { it.isNotBlank() }?.let { tag ->
+                    val splitPart = tx.tripSplitWith?.takeIf { it.isNotBlank() }?.let { " • For $it" }.orEmpty()
+                    "Trip: $tag$splitPart"
                 }
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                val subtitle = listOfNotNull(
+                    tx.description.takeIf { it.isNotBlank() },
+                    tripInfo,
+                ).joinToString(" • ")
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Spacer(Modifier.width(8.dp))
             Text(

@@ -52,6 +52,8 @@ data class BackupTransactionDto(
     val description: String,
     val tripTag: String? = null,
     val excludeFromBudget: Boolean = false,
+    val tripSplitWith: String? = null,
+    val tripOwedMinor: Long = 0L,
 )
 
 @Serializable
@@ -74,6 +76,8 @@ data class BackupTripDto(
     val startDateEpochDay: Long? = null,
     val endDateEpochDay: Long? = null,
     val notes: String = "",
+    val membersCsv: String = "",
+    val budgetMinor: Long? = null,
     val createdAtMillis: Long = System.currentTimeMillis(),
 )
 
@@ -142,6 +146,8 @@ object JsonBackupManager {
                     description = it.description,
                     tripTag = it.tripTag,
                     excludeFromBudget = it.excludeFromBudget,
+                    tripSplitWith = it.tripSplitWith,
+                    tripOwedMinor = it.tripOwedMinor,
                 )
             },
             investments = investments.map {
@@ -164,6 +170,8 @@ object JsonBackupManager {
                     startDateEpochDay = it.startDateEpochDay,
                     endDateEpochDay = it.endDateEpochDay,
                     notes = it.notes,
+                    membersCsv = it.membersCsv,
+                    budgetMinor = it.budgetMinor,
                     createdAtMillis = it.createdAtMillis,
                 )
             },

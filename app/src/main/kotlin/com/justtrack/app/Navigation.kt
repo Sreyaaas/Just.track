@@ -30,6 +30,7 @@ import com.justtrack.app.ui.insights.CategoryInsightsSheet
 import com.justtrack.app.ui.insights.SettleUpScreen
 import com.justtrack.app.ui.investments.InvestmentsScreen
 import com.justtrack.app.ui.settings.SettingsAndImportScreen
+import com.justtrack.app.ui.trips.TripDetailScreen
 import com.justtrack.app.ui.trips.TripsScreen
 import kotlinx.coroutines.launch
 
@@ -203,10 +204,44 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             activeTripTag = uiState.preferences.activeTripTag,
                             currency = uiState.preferences.defaultCurrency,
                             onBack = { backStack.removeLastOrNull() },
+                            onOpenTrip = { tripName, initialCategory, initialTab ->
+                                backStack.add(
+                                    TripDetail(
+                                        tripName = tripName,
+                                        initialCategory = initialCategory,
+                                        initialTab = initialTab,
+                                    ),
+                                )
+                            },
                             onSetActiveTrip = viewModel::setActiveTripTag,
                             onSaveTrip = viewModel::saveTrip,
                             onDeleteTrip = viewModel::deleteTrip,
                             onAssignPastPayments = viewModel::assignTransactionsToTrip,
+                            onEditTransaction = { tx -> viewModel.openQuickEntry(editing = tx) },
+                        )
+                    }
+                    entry<TripDetail> { key ->
+                        val matchedTrip = trips.firstOrNull {
+                            it.tripName.equals(key.tripName, ignoreCase = true)
+                        }
+                        TripDetailScreen(
+                            trip = matchedTrip,
+                            allTransactions = allTransactionsForAnalysis,
+                            activeTripTag = uiState.preferences.activeTripTag,
+                            currency = uiState.preferences.defaultCurrency,
+                            initialCategory = key.initialCategory,
+                            initialTab = key.initialTab,
+                            onBack = { backStack.removeLastOrNull() },
+                            onSetActiveTrip = viewModel::setActiveTripTag,
+                            onSaveTrip = viewModel::saveTrip,
+                            onDeleteTrip = viewModel::deleteTrip,
+                            onUpdateMembers = viewModel::updateTripMembers,
+                            onSettleMember = viewModel::settleTripMember,
+                            onAssignPastPayments = viewModel::assignTransactionsToTrip,
+                            onAddTripExpense = { tripName ->
+                                viewModel.setActiveTripTag(tripName)
+                                viewModel.openQuickEntry(type = TransactionType.EXPENSE)
+                            },
                             onEditTransaction = { tx -> viewModel.openQuickEntry(editing = tx) },
                         )
                     }
@@ -233,6 +268,7 @@ fun MainNavigation(viewModel: TrackerViewModel) {
             smartNoteEnabled = uiState.preferences.smartNoteAutoCategory,
             activeTripTag = uiState.preferences.activeTripTag,
             existingTripNames = trips.map { it.tripName },
+            tripMembersByTrip = trips.associate { it.tripName.trim().lowercase() to it.members },
             onSuggestCategoryForNote = viewModel::suggestCategoryForNote,
             onDismiss = viewModel::dismissQuickEntry,
             onSave = viewModel::saveTransaction,

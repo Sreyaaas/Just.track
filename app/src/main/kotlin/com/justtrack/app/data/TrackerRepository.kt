@@ -103,6 +103,8 @@ class TrackerRepository(
                             startDateEpochDay = trip.startDateEpochDay ?: existing.startDateEpochDay,
                             endDateEpochDay = trip.endDateEpochDay ?: existing.endDateEpochDay,
                             notes = trip.notes.ifBlank { existing.notes },
+                            membersCsv = trip.membersCsv.ifBlank { existing.membersCsv },
+                            budgetMinor = trip.budgetMinor ?: existing.budgetMinor,
                         ),
                     )
                 }
@@ -249,9 +251,16 @@ class TrackerRepository(
         description: String,
         tripTag: String? = null,
         excludeFromBudget: Boolean = false,
+        tripSplitWith: String? = null,
+        tripOwedMinor: Long = 0L,
     ) {
         ensureSeeded()
         val cleanedTrip = tripTag?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanedSplit = if (cleanedTrip != null) {
+            tripSplitWith?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()?.joinToString(",")?.takeIf { it.isNotEmpty() }
+        } else {
+            null
+        }
         if (cleanedTrip != null && tripDao.findByNameIgnoreCase(cleanedTrip) == null) {
             tripDao.insert(TripEntity(name = cleanedTrip))
         }
@@ -269,6 +278,8 @@ class TrackerRepository(
             description = description.trim(),
             tripTag = cleanedTrip,
             excludeFromBudget = if (cleanedTrip != null) excludeFromBudget else false,
+            tripSplitWith = cleanedSplit,
+            tripOwedMinor = if (cleanedTrip != null && cleanedSplit != null) tripOwedMinor.coerceAtLeast(0L) else 0L,
         )
         if (existingId != null && existingId > 0L) {
             transactionDao.update(entity)
@@ -518,6 +529,8 @@ class TrackerRepository(
                     description = dto.description,
                     tripTag = dto.tripTag,
                     excludeFromBudget = dto.excludeFromBudget,
+                    tripSplitWith = dto.tripSplitWith,
+                    tripOwedMinor = dto.tripOwedMinor,
                 )
             }
             transactionDao.insertAll(txEntities)
@@ -546,6 +559,8 @@ class TrackerRepository(
                         startDateEpochDay = dto.startDateEpochDay,
                         endDateEpochDay = dto.endDateEpochDay,
                         notes = dto.notes,
+                        membersCsv = dto.membersCsv,
+                        budgetMinor = dto.budgetMinor,
                         createdAtMillis = dto.createdAtMillis,
                     ),
                 )

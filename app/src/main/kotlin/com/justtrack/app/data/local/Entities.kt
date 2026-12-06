@@ -82,6 +82,8 @@ data class TransactionEntity(
     val description: String = "",
     val tripTag: String? = null,
     val excludeFromBudget: Boolean = false,
+    val tripSplitWith: String? = null,
+    val tripOwedMinor: Long = 0L,
 )
 
 enum class InvestmentKind(val label: String) {
@@ -113,6 +115,8 @@ data class TripEntity(
     val startDateEpochDay: Long? = null,
     val endDateEpochDay: Long? = null,
     val notes: String = "",
+    val membersCsv: String = "",
+    val budgetMinor: Long? = null,
     val createdAtMillis: Long = System.currentTimeMillis(),
 )
 

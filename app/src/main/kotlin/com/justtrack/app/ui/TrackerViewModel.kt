@@ -71,6 +71,15 @@ data class SettleUpPerson(
     val netOwedToYouMinor: Long get() = givenMinor - receivedMinor
 }
 
+data class TripMemberBalance(
+    val memberName: String,
+    val owedByMemberMinor: Long,
+    val paidBackMinor: Long,
+    val entries: List<TransactionDetailRow>,
+) {
+    val netOwedToYouMinor: Long get() = owedByMemberMinor - paidBackMinor
+}
+
 data class TripCategoryBreakdown(
     val categoryName: String,
     val iconKey: String?,
@@ -83,9 +92,17 @@ data class TripSummary(
     val tripEntity: TripEntity,
     val tripName: String,
     val totalSpentMinor: Long,
+    val yourNetSpentMinor: Long,
+    val totalOwedToYouMinor: Long,
+    val dailyAverageMinor: Long,
     val entryCount: Int,
     val startDate: LocalDate?,
     val endDate: LocalDate?,
+    val members: List<String>,
+    val budgetMinor: Long?,
+    val memberBalances: List<TripMemberBalance>,
+    val dailySpendBars: List<Pair<LocalDate, Long>>,
+    val biggestExpense: TransactionDetailRow?,
     val categories: List<TripCategoryBreakdown>,
     val transactions: List<TransactionDetailRow>,
 )
@@ -230,13 +247,102 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             val endDate = entity.endDateEpochDay?.let { LocalDate.ofEpochDay(it) }
                 ?: list.maxOfOrNull { LocalDate.ofEpochDay(it.dateEpochDay) }
 
+            val configuredMembers = entity.membersCsv
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+            val txMembers = list
+                .flatMap { tx -> tx.tripSplitWith?.split(",").orEmpty() }
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+            val allMembers = (configuredMembers + txMembers)
+                .distinctBy { it.lowercase() }
+
+            val owedByMember = mutableMapOf<String, Long>()
+            val paidBackByMember = mutableMapOf<String, Long>()
+            val entriesByMember = mutableMapOf<String, MutableList<TransactionDetailRow>>()
+
+            fun canonicalMember(raw: String): String =
+                allMembers.firstOrNull { it.equals(raw, ignoreCase = true) } ?: raw
+
+            list.forEach { tx ->
+                val splitList = tx.tripSplitWith
+                    ?.split(",")
+                    ?.map { it.trim() }
+                    ?.filter { it.isNotEmpty() }
+                    .orEmpty()
+                if (splitList.isNotEmpty()) {
+                    if (tx.type == TransactionType.EXPENSE && tx.tripOwedMinor > 0L) {
+                        val perPerson = tx.tripOwedMinor / splitList.size
+                        val rem = tx.tripOwedMinor % splitList.size
+                        splitList.forEachIndexed { idx, rawName ->
+                            val member = canonicalMember(rawName)
+                            val share = perPerson + if (idx == 0) rem else 0L
+                            owedByMember[member] = (owedByMember[member] ?: 0L) + share
+                            entriesByMember.getOrPut(member) { mutableListOf() }.add(tx)
+                        }
+                    } else if (tx.type == TransactionType.INCOME) {
+                        val backMinor = if (tx.tripOwedMinor > 0L) tx.tripOwedMinor else tx.amountMinor
+                        val perPerson = backMinor / splitList.size
+                        val rem = backMinor % splitList.size
+                        splitList.forEachIndexed { idx, rawName ->
+                            val member = canonicalMember(rawName)
+                            val share = perPerson + if (idx == 0) rem else 0L
+                            paidBackByMember[member] = (paidBackByMember[member] ?: 0L) + share
+                            entriesByMember.getOrPut(member) { mutableListOf() }.add(tx)
+                        }
+                    }
+                }
+            }
+
+            val memberBalances = allMembers.map { member ->
+                TripMemberBalance(
+                    memberName = member,
+                    owedByMemberMinor = owedByMember[member] ?: 0L,
+                    paidBackMinor = paidBackByMember[member] ?: 0L,
+                    entries = entriesByMember[member]
+                        ?.sortedWith(compareByDescending<TransactionDetailRow> { it.dateEpochDay }.thenByDescending { it.createdAtMillis })
+                        .orEmpty(),
+                )
+            }.sortedByDescending { it.netOwedToYouMinor }
+
+            val totalOwedGross = expenses.sumOf { it.tripOwedMinor.coerceAtMost(it.amountMinor) }
+            val totalPaidBack = list.filter { it.type == TransactionType.INCOME && !it.tripSplitWith.isNullOrBlank() }
+                .sumOf { if (it.tripOwedMinor > 0L) it.tripOwedMinor else it.amountMinor }
+            val totalOwedToYou = (totalOwedGross - totalPaidBack).coerceAtLeast(0L)
+            val yourNetSpent = (total - totalOwedGross).coerceAtLeast(0L)
+
+            val dayCount = if (startDate != null && endDate != null) {
+                (endDate.toEpochDay() - startDate.toEpochDay() + 1L).coerceAtLeast(1L)
+            } else {
+                expenses.map { it.dateEpochDay }.distinct().size.toLong().coerceAtLeast(1L)
+            }
+            val dailyAverage = if (total > 0L) total / dayCount else 0L
+
+            val dailySpendBars = expenses
+                .groupBy { LocalDate.ofEpochDay(it.dateEpochDay) }
+                .mapValues { (_, txs) -> txs.sumOf { it.amountMinor } }
+                .entries
+                .sortedBy { it.key }
+                .map { it.key to it.value }
+
+            val biggestExpense = expenses.maxByOrNull { it.amountMinor }
+
             TripSummary(
                 tripEntity = entity,
                 tripName = entity.name,
                 totalSpentMinor = total,
+                yourNetSpentMinor = yourNetSpent,
+                totalOwedToYouMinor = totalOwedToYou,
+                dailyAverageMinor = dailyAverage,
                 entryCount = list.size,
                 startDate = startDate,
                 endDate = endDate,
+                members = allMembers,
+                budgetMinor = entity.budgetMinor,
+                memberBalances = memberBalances,
+                dailySpendBars = dailySpendBars,
+                biggestExpense = biggestExpense,
                 categories = catBreakdown,
                 transactions = list.sortedWith(
                     compareByDescending<TransactionDetailRow> { it.dateEpochDay }
@@ -571,6 +677,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         description: String,
         tripTag: String? = null,
         excludeFromBudget: Boolean = false,
+        tripSplitWith: String? = null,
+        tripOwedMinor: Long = 0L,
     ) {
         viewModelScope.launch {
             repository.saveTransaction(
@@ -585,6 +693,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 description = description,
                 tripTag = tripTag,
                 excludeFromBudget = excludeFromBudget,
+                tripSplitWith = tripSplitWith,
+                tripOwedMinor = tripOwedMinor,
             )
             _entryRequest.value = null
             _statusMessage.value = if (existingId != null) "Record updated" else "Saved"
@@ -930,6 +1040,44 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.assignTransactionsToTrip(transactionIds, tripName, excludeFromBudget)
             _statusMessage.value = "Tagged ${transactionIds.size} entries to $tripName"
+        }
+    }
+
+    fun updateTripMembers(trip: TripEntity, members: List<String>) {
+        val cleanedCsv = members.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.joinToString(",")
+        viewModelScope.launch {
+            repository.upsertTrip(trip.copy(membersCsv = cleanedCsv), trip.name)
+            _statusMessage.value = "Trip members updated"
+        }
+    }
+
+    fun settleTripMember(
+        tripName: String,
+        memberName: String,
+        amountMinor: Long,
+        currency: String,
+    ) {
+        if (amountMinor <= 0L) return
+        viewModelScope.launch {
+            val accId = uiState.value.selectedAccountId
+                ?: uiState.value.accounts.firstOrNull()?.accountId
+                ?: 1L
+            repository.saveTransaction(
+                existingId = null,
+                accountId = accId,
+                categoryId = null,
+                type = TransactionType.INCOME,
+                transferAccountId = null,
+                amountMinor = amountMinor,
+                currency = currency,
+                dateEpochDay = LocalDate.now().toEpochDay(),
+                description = "Trip settle-up from $memberName",
+                tripTag = tripName,
+                excludeFromBudget = true,
+                tripSplitWith = memberName,
+                tripOwedMinor = amountMinor,
+            )
+            _statusMessage.value = "Settled $memberName for $tripName"
         }
     }
 
