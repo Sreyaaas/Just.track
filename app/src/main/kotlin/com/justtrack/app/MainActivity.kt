@@ -127,6 +127,7 @@ class MainActivity : FragmentActivity() {
                 appearanceMode = prefs.appearanceMode,
                 animationsEnabled = prefs.animationsEnabled,
                 hapticsEnabled = prefs.hapticsEnabled,
+                privacyBlurEnabled = prefs.privacyBlurEnabled,
             ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),

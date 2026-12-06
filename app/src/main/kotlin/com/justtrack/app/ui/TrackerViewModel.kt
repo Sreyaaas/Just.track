@@ -879,6 +879,10 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         prefs.setBiometricLockEnabled(enabled)
     }
 
+    fun setPrivacyBlurEnabled(enabled: Boolean) {
+        prefs.setPrivacyBlurEnabled(enabled)
+    }
+
     fun setMonthlyBudgetMinor(amountMinor: Long) {
         prefs.setMonthlyBudgetMinor(amountMinor)
     }

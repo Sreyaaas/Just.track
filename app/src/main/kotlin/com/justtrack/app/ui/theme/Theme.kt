@@ -29,6 +29,8 @@ val LocalAnimationsEnabled = staticCompositionLocalOf { true }
 
 val LocalHapticsEnabled = staticCompositionLocalOf { true }
 
+val LocalPrivacyBlur = staticCompositionLocalOf { false }
+
 val LocalTrackerColors = staticCompositionLocalOf {
     TrackerSemanticColors(
         income = Color(0xFF259B5C),
@@ -48,6 +50,7 @@ fun JustTrackTheme(
     appearanceMode: ThemeAppearanceMode = ThemeAppearanceMode.SYSTEM,
     animationsEnabled: Boolean = true,
     hapticsEnabled: Boolean = true,
+    privacyBlurEnabled: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -108,6 +111,7 @@ fun JustTrackTheme(
         LocalTrackerColors provides semanticColors,
         LocalAnimationsEnabled provides animationsEnabled,
         LocalHapticsEnabled provides hapticsEnabled,
+        LocalPrivacyBlur provides privacyBlurEnabled,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

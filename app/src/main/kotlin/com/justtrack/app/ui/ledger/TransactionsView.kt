@@ -60,6 +60,7 @@ import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.ui.DayTransactionGroup
 import com.justtrack.app.ui.theme.LocalAnimationsEnabled
+import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -90,6 +91,7 @@ fun TransactionsLedgerList(
 ) {
     val trackerColors = LocalTrackerColors.current
     val animationsEnabled = LocalAnimationsEnabled.current
+    val privacyBlur = LocalPrivacyBlur.current
     var groupByDay by remember(defaultByDay) { mutableStateOf(defaultByDay) }
     val expandedCategories = remember { mutableStateMapOf<String, Boolean>() }
 
@@ -233,7 +235,7 @@ fun TransactionsLedgerList(
                                     )
                                 }
                                 Text(
-                                    text = MoneyFormat.format(group.totalMinor, currency),
+                                    text = MoneyFormat.format(group.totalMinor, currency, masked = privacyBlur),
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                     color = amountColor,
                                 )
@@ -296,7 +298,7 @@ fun TransactionsLedgerList(
                                                     )
                                                 }
                                                 Text(
-                                                    text = MoneyFormat.format(tx.amountMinor, tx.currency),
+                                                    text = MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur),
                                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                                     color = amountColor,
                                                 )
@@ -359,7 +361,7 @@ fun TransactionsLedgerList(
                                                 )
                                             }
                                             Text(
-                                                text = MoneyFormat.format(tx.amountMinor, tx.currency),
+                                                text = MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur),
                                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                                 color = amountColor,
                                             )
@@ -418,6 +420,7 @@ private fun DayGroupHeader(
         else -> date.format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy"))
     }
     val trackerColors = LocalTrackerColors.current
+    val privacyBlur = LocalPrivacyBlur.current
 
     Row(
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -432,7 +435,7 @@ private fun DayGroupHeader(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            text = MoneyFormat.format(kotlin.math.abs(netMinor), currency),
+            text = MoneyFormat.format(kotlin.math.abs(netMinor), currency, masked = privacyBlur),
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
             color = if (netMinor >= 0L) trackerColors.income else trackerColors.expense,
         )
@@ -447,13 +450,14 @@ fun TransactionRowCard(
     transferColor: Color,
     onClick: () -> Unit,
 ) {
+    val privacyBlur = LocalPrivacyBlur.current
     val catColor = tx.categoryColorHex?.let { Color(it) } ?: transferColor
     val amountColor = when (tx.type) {
         TransactionType.INCOME -> incomeColor
         TransactionType.EXPENSE -> expenseColor
         TransactionType.TRANSFER -> transferColor
     }
-    val formattedAmount = MoneyFormat.format(tx.amountMinor, tx.currency)
+    val formattedAmount = MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur)
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -532,6 +536,7 @@ fun GlobalSearchSheet(
     onTransactionClick: (TransactionDetailRow) -> Unit,
 ) {
     val trackerColors = LocalTrackerColors.current
+    val privacyBlur = LocalPrivacyBlur.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val matchedSpent = results.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amountMinor }
     val matchedIncome = results.filter { it.type == TransactionType.INCOME }.sumOf { it.amountMinor }
@@ -581,14 +586,14 @@ fun GlobalSearchSheet(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (matchedSpent > 0L) {
                         Text(
-                            text = "Spent ${MoneyFormat.format(matchedSpent, currency)}",
+                            text = "Spent ${MoneyFormat.format(matchedSpent, currency, masked = privacyBlur)}",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             color = trackerColors.expense,
                         )
                     }
                     if (matchedIncome > 0L) {
                         Text(
-                            text = "Received ${MoneyFormat.format(matchedIncome, currency)}",
+                            text = "Received ${MoneyFormat.format(matchedIncome, currency, masked = privacyBlur)}",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             color = trackerColors.income,
                         )

@@ -517,7 +517,7 @@ fun QuickEntrySheet(
                     }
                 }
 
-                // Account, Date & Split Chips
+                // Date & Split Chips
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -525,30 +525,6 @@ fun QuickEntrySheet(
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
                 ) {
-                    Box {
-                        AssistChip(
-                            onClick = { showAccountMenu = true },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null, modifier = Modifier.size(16.dp))
-                            },
-                            label = { Text(selectedAccount?.name ?: "Bank account") },
-                        )
-                        DropdownMenu(
-                            expanded = showAccountMenu,
-                            onDismissRequest = { showAccountMenu = false },
-                        ) {
-                            accounts.forEach { acc ->
-                                DropdownMenuItem(
-                                    text = { Text(acc.name) },
-                                    onClick = {
-                                        selectedAccountId = acc.accountId
-                                        showAccountMenu = false
-                                    },
-                                )
-                            }
-                        }
-                    }
-
                     AssistChip(
                         onClick = { showDatePicker = true },
                         leadingIcon = {
@@ -845,9 +821,9 @@ private fun PracticalCalculatorNumpad(
     modifier: Modifier = Modifier,
 ) {
     val rows = listOf(
-        listOf("7", "8", "9", "/"),
+        listOf("1", "2", "3", "/"),
         listOf("4", "5", "6", "*"),
-        listOf("1", "2", "3", "-"),
+        listOf("7", "8", "9", "-"),
         listOf(".", "0", "=", "+"),
     )
 

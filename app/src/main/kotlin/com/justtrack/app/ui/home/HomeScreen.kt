@@ -55,6 +55,8 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Timelapse
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -101,6 +103,7 @@ import com.justtrack.app.ui.ledger.GlobalSearchSheet
 import com.justtrack.app.ui.ledger.TransactionsLedgerList
 import com.justtrack.app.ui.theme.LocalAnimationsEnabled
 import com.justtrack.app.ui.theme.LocalHapticsEnabled
+import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -129,10 +132,12 @@ fun HomeScreen(
     onOpenInvestments: () -> Unit,
     onOpenSettleUp: () -> Unit,
     onOpenSettings: () -> Unit,
+    onTogglePrivacyBlur: (Boolean) -> Unit,
 ) {
     val trackerColors = LocalTrackerColors.current
     val animationsEnabled = LocalAnimationsEnabled.current
     val hapticsEnabled = LocalHapticsEnabled.current
+    val privacyBlur = LocalPrivacyBlur.current
     val haptic = LocalHapticFeedback.current
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -279,37 +284,6 @@ fun HomeScreen(
                     )
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
-
-                    Text(
-                        text = "ACCOUNTS",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("All accounts") },
-                        selected = uiState.selectedAccountId == null,
-                        onClick = {
-                            onSelectAccount(null)
-                            scope.launch { drawerState.close() }
-                        },
-                        icon = { Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null) },
-                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
-                    )
-                    uiState.accounts.forEach { acc ->
-                        NavigationDrawerItem(
-                            label = { Text(acc.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            selected = uiState.selectedAccountId == acc.accountId,
-                            onClick = {
-                                onSelectAccount(acc.accountId)
-                                scope.launch { drawerState.close() }
-                            },
-                            icon = { Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null) },
-                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
-                        )
-                    }
-
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
                     NavigationDrawerItem(
                         label = { Text("Themes, Categories & Backup") },
                         selected = false,
@@ -373,6 +347,15 @@ fun HomeScreen(
                             }
                         }
 
+                        IconButton(onClick = {
+                            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onTogglePrivacyBlur(!privacyBlur)
+                        }) {
+                            Icon(
+                                imageVector = if (privacyBlur) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = if (privacyBlur) "Show amounts" else "Hide amounts",
+                            )
+                        }
                         IconButton(onClick = { showGlobalSearch = true }) {
                             Icon(Icons.Rounded.Search, contentDescription = "Search transactions")
                         }
@@ -416,15 +399,15 @@ fun HomeScreen(
                                 ) {
                                     Text(
                                         text = if (isOver) {
-                                            "Over monthly pace by ${MoneyFormat.formatCompact(-monthlyPace.remainingMinor, activeCurrency)}"
+                                            "Over monthly pace by ${MoneyFormat.formatCompact(-monthlyPace.remainingMinor, activeCurrency, masked = privacyBlur)}"
                                         } else {
-                                            "Pace: ${MoneyFormat.formatCompact(monthlyPace.safePerDayMinor, activeCurrency)}/day left (${monthlyPace.daysRemaining}d)"
+                                            "Pace: ${MoneyFormat.formatCompact(monthlyPace.safePerDayMinor, activeCurrency, masked = privacyBlur)}/day left (${monthlyPace.daysRemaining}d)"
                                         },
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                         color = if (isOver) trackerColors.expense else MaterialTheme.colorScheme.onSurface,
                                     )
                                     Text(
-                                        text = "${MoneyFormat.formatCompact(monthlyPace.spentMinor, activeCurrency)} / ${MoneyFormat.formatCompact(monthlyPace.budgetMinor, activeCurrency)}",
+                                        text = "${MoneyFormat.formatCompact(monthlyPace.spentMinor, activeCurrency, masked = privacyBlur)} / ${MoneyFormat.formatCompact(monthlyPace.budgetMinor, activeCurrency, masked = privacyBlur)}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -485,7 +468,7 @@ fun HomeScreen(
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                             ) {
                                 Text(
-                                    text = "Spent ${MoneyFormat.formatCompact(uiState.periodExpenseMinor, activeCurrency)}",
+                                    text = "Spent ${MoneyFormat.formatCompact(uiState.periodExpenseMinor, activeCurrency, masked = privacyBlur)}",
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 )

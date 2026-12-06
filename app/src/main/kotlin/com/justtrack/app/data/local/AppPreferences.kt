@@ -62,6 +62,7 @@ data class UserPreferences(
     val biometricLockEnabled: Boolean = false,
     val monthlyBudgetMinor: Long = 0L,
     val activeTripTag: String? = null,
+    val privacyBlurEnabled: Boolean = false,
 )
 
 class AppPreferences(context: Context) {
@@ -108,6 +109,7 @@ class AppPreferences(context: Context) {
             biometricLockEnabled = prefs.getBoolean(KEY_BIOMETRIC_LOCK, false),
             monthlyBudgetMinor = prefs.getLong(KEY_MONTHLY_BUDGET_MINOR, 0L),
             activeTripTag = prefs.getString(KEY_ACTIVE_TRIP_TAG, null)?.takeIf { it.isNotBlank() },
+            privacyBlurEnabled = prefs.getBoolean(KEY_PRIVACY_BLUR, false),
         )
     }
 
@@ -207,6 +209,11 @@ class AppPreferences(context: Context) {
         _state.value = _state.value.copy(activeTripTag = cleaned)
     }
 
+    fun setPrivacyBlurEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_PRIVACY_BLUR, enabled).apply()
+        _state.value = _state.value.copy(privacyBlurEnabled = enabled)
+    }
+
     companion object {
         private const val KEY_THEME_STYLE = "theme_style"
         private const val KEY_APPEARANCE_MODE = "appearance_mode"
@@ -227,5 +234,6 @@ class AppPreferences(context: Context) {
         private const val KEY_BIOMETRIC_LOCK = "biometric_lock"
         private const val KEY_MONTHLY_BUDGET_MINOR = "monthly_budget_minor"
         private const val KEY_ACTIVE_TRIP_TAG = "active_trip_tag"
+        private const val KEY_PRIVACY_BLUR = "privacy_blur"
     }
 }

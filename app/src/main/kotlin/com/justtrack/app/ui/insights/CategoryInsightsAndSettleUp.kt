@@ -58,6 +58,7 @@ import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.ui.CategoryInsightsData
 import com.justtrack.app.ui.SettleUpPerson
+import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -71,6 +72,7 @@ fun CategoryInsightsSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val privacyBlur = LocalPrivacyBlur.current
     val catColor = Color(insights.category.colorHex)
     val maxMonthAmt = (insights.monthPoints.maxOfOrNull { it.amountMinor } ?: 1L).coerceAtLeast(1L)
     val avg = insights.sixMonthAverageMinor
@@ -118,7 +120,7 @@ fun CategoryInsightsSheet(
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     )
                     Text(
-                        text = "6-Month Avg: ${MoneyFormat.format(avg, currency)}",
+                        text = "6-Month Avg: ${MoneyFormat.format(avg, currency, masked = privacyBlur)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -177,7 +179,7 @@ fun CategoryInsightsSheet(
                             ) {
                                 if (pt.amountMinor > 0L) {
                                     Text(
-                                        text = MoneyFormat.formatCompact(pt.amountMinor, currency),
+                                        text = MoneyFormat.formatCompact(pt.amountMinor, currency, masked = privacyBlur),
                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
                                         color = if (isSelected) catColor else MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -235,7 +237,7 @@ fun CategoryInsightsSheet(
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                             )
                             Text(
-                                text = "${MoneyFormat.format(selectedMonthAmt, currency)} • $selectedMonthEntries ${if (selectedMonthEntries == 1) "entry" else "entries"}",
+                                text = "${MoneyFormat.format(selectedMonthAmt, currency, masked = privacyBlur)} • $selectedMonthEntries ${if (selectedMonthEntries == 1) "entry" else "entries"}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -243,7 +245,7 @@ fun CategoryInsightsSheet(
                         selectedDay?.let { day ->
                             val amt = selectedDayTotals[day] ?: 0L
                             Text(
-                                text = "Day $day: ${MoneyFormat.format(amt, currency)}",
+                                text = "Day $day: ${MoneyFormat.format(amt, currency, masked = privacyBlur)}",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                 color = catColor,
                             )
@@ -317,6 +319,7 @@ fun SettleUpScreen(
     onBack: () -> Unit,
 ) {
     val trackerColors = LocalTrackerColors.current
+    val privacyBlur = LocalPrivacyBlur.current
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
 
     Scaffold(
@@ -369,8 +372,8 @@ fun SettleUpScreen(
                     val isExpanded = expanded[person.personName] == true
                     val net = person.netOwedToYouMinor
                     val netLabel = when {
-                        net > 0L -> "Owes you ${MoneyFormat.format(net, currency)}"
-                        net < 0L -> "You received ${MoneyFormat.format(-net, currency)} extra"
+                        net > 0L -> "Owes you ${MoneyFormat.format(net, currency, masked = privacyBlur)}"
+                        net < 0L -> "You received ${MoneyFormat.format(-net, currency, masked = privacyBlur)} extra"
                         else -> "All settled"
                     }
                     val netColor = when {
@@ -412,7 +415,7 @@ fun SettleUpScreen(
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                     )
                                     Text(
-                                        text = "Paid ${MoneyFormat.format(person.givenMinor, currency)} • Back ${MoneyFormat.format(person.receivedMinor, currency)}",
+                                        text = "Paid ${MoneyFormat.format(person.givenMinor, currency, masked = privacyBlur)} • Back ${MoneyFormat.format(person.receivedMinor, currency, masked = privacyBlur)}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -460,9 +463,9 @@ fun SettleUpScreen(
                                             }
                                             Text(
                                                 text = if (isBack) {
-                                                    "+${MoneyFormat.format(tx.amountMinor, tx.currency)}"
+                                                    "+${MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur)}"
                                                 } else {
-                                                    MoneyFormat.format(tx.amountMinor, tx.currency)
+                                                    MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur)
                                                 },
                                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                                 color = if (isBack) trackerColors.income else trackerColors.expense,

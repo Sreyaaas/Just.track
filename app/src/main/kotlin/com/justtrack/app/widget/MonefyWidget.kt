@@ -201,7 +201,7 @@ private fun MonefyWidgetContent(
                     .clickable(actionStartActivity(openAppIntent)),
             ) {
                 Text(
-                    text = "${snapshot.periodLabel} • ${snapshot.accountLabel}",
+                    text = "just.track • ${snapshot.periodLabel}",
                     style = TextStyle(color = textMuted, fontSize = 11.sp),
                 )
                 Text(

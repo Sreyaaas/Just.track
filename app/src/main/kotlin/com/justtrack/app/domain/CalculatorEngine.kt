@@ -122,7 +122,13 @@ object MoneyFormat {
         else -> "$currency "
     }
 
-    fun format(amountMinor: Long, currency: String = "INR", showPlus: Boolean = false): String {
+    fun format(
+        amountMinor: Long,
+        currency: String = "INR",
+        showPlus: Boolean = false,
+        masked: Boolean = false,
+    ): String {
+        if (masked) return "${symbolFor(currency)}••••"
         val sign = when {
             amountMinor < 0 -> "-"
             showPlus && amountMinor > 0 -> "+"
@@ -144,7 +150,12 @@ object MoneyFormat {
         }
     }
 
-    fun formatCompact(amountMinor: Long, currency: String = "INR"): String {
+    fun formatCompact(
+        amountMinor: Long,
+        currency: String = "INR",
+        masked: Boolean = false,
+    ): String {
+        if (masked) return "${symbolFor(currency)}••••"
         val absMinor = kotlin.math.abs(amountMinor)
         val sym = symbolFor(currency)
         val sign = if (amountMinor < 0) "-" else ""

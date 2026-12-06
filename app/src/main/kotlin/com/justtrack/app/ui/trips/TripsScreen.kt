@@ -72,6 +72,7 @@ import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.data.local.TripEntity
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.ui.TripSummary
+import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
 import java.time.Instant
 import java.time.LocalDate
@@ -94,6 +95,7 @@ fun TripsScreen(
     onEditTransaction: (TransactionDetailRow) -> Unit,
 ) {
     val trackerColors = LocalTrackerColors.current
+    val privacyBlur = LocalPrivacyBlur.current
     val expandedTrips = remember { mutableStateMapOf<String, Boolean>() }
     var editingTrip by remember { mutableStateOf<TripEntity?>(null) }
     var showTripEditor by remember { mutableStateOf(false) }
@@ -320,7 +322,7 @@ fun TripsScreen(
                                     )
                                 }
                                 Text(
-                                    text = MoneyFormat.format(trip.totalSpentMinor, currency),
+                                    text = MoneyFormat.format(trip.totalSpentMinor, currency, masked = privacyBlur),
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                     color = trackerColors.expense,
                                 )
@@ -400,7 +402,7 @@ fun TripsScreen(
                                                         modifier = Modifier.weight(1f),
                                                     )
                                                     Text(
-                                                        text = MoneyFormat.format(cat.amountMinor, currency),
+                                                        text = MoneyFormat.format(cat.amountMinor, currency, masked = privacyBlur),
                                                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                                                         color = trackerColors.expense,
                                                     )
@@ -443,7 +445,7 @@ fun TripsScreen(
                                                     )
                                                 }
                                                 Text(
-                                                    text = MoneyFormat.format(tx.amountMinor, tx.currency),
+                                                    text = MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur),
                                                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                                                     color = trackerColors.expense,
                                                 )
@@ -628,6 +630,7 @@ private fun PastPaymentsPickerSheet(
     onAssign: (List<Long>) -> Unit,
 ) {
     val trackerColors = LocalTrackerColors.current
+    val privacyBlur = LocalPrivacyBlur.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var search by remember { mutableStateOf("") }
     val selectedIds = remember { mutableStateMapOf<Long, Boolean>() }
@@ -727,7 +730,7 @@ private fun PastPaymentsPickerSheet(
                                 )
                             }
                             Text(
-                                text = MoneyFormat.format(tx.amountMinor, currency),
+                                text = MoneyFormat.format(tx.amountMinor, currency, masked = privacyBlur),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                                 color = trackerColors.expense,
                             )

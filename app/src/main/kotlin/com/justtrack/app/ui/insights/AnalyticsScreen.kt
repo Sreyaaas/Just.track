@@ -50,6 +50,7 @@ import com.justtrack.app.data.local.CategoryIconCatalog
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.domain.MoneyFormat
+import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -78,6 +79,7 @@ fun AnalyticsScreen(
     onEditTransaction: (TransactionDetailRow) -> Unit,
 ) {
     val trackerColors = LocalTrackerColors.current
+    val privacyBlur = LocalPrivacyBlur.current
     var range by remember { mutableStateOf(AnalysisRange.SIX_MONTHS) }
 
     val latestDate = remember(allTransactions) {
@@ -224,15 +226,15 @@ fun AnalyticsScreen(
                     ) {
                         MetricCard(
                             label = "Total Spent",
-                            value = MoneyFormat.format(totalSpent, currency),
-                            sub = if (totalReceived > 0L) "Received ${MoneyFormat.formatCompact(totalReceived, currency)}" else "${expenses.size} entries",
+                            value = MoneyFormat.format(totalSpent, currency, masked = privacyBlur),
+                            sub = if (totalReceived > 0L) "Received ${MoneyFormat.formatCompact(totalReceived, currency, masked = privacyBlur)}" else "${expenses.size} entries",
                             valueColor = trackerColors.expense,
                             modifier = Modifier.weight(1f),
                         )
                         MetricCard(
                             label = "Daily Average",
-                            value = MoneyFormat.format(dailyAvg, currency),
-                            sub = "Avg entry ${MoneyFormat.formatCompact(avgTxSize, currency)}",
+                            value = MoneyFormat.format(dailyAvg, currency, masked = privacyBlur),
+                            sub = "Avg entry ${MoneyFormat.formatCompact(avgTxSize, currency, masked = privacyBlur)}",
                             valueColor = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.weight(1f),
                         )
@@ -246,7 +248,7 @@ fun AnalyticsScreen(
                         } ?: "—"
                         MetricCard(
                             label = "Peak Spend Day",
-                            value = peakDay?.let { MoneyFormat.format(it.value, currency) } ?: "—",
+                            value = peakDay?.let { MoneyFormat.format(it.value, currency, masked = privacyBlur) } ?: "—",
                             sub = peakDateStr,
                             valueColor = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f),
@@ -257,7 +259,7 @@ fun AnalyticsScreen(
                             value = topCat?.first?.name ?: "—",
                             sub = topCat?.let {
                                 val pct = if (totalSpent > 0L) ((it.second.toFloat() / totalSpent) * 100f).roundToInt() else 0
-                                "${MoneyFormat.formatCompact(it.second, currency)} ($pct%)"
+                                "${MoneyFormat.formatCompact(it.second, currency, masked = privacyBlur)} ($pct%)"
                             } ?: "",
                             valueColor = topCat?.let { Color(it.first.colorHex) } ?: MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f),
@@ -299,7 +301,7 @@ fun AnalyticsScreen(
                                 ) {
                                     if (amt > 0L) {
                                         Text(
-                                            text = MoneyFormat.formatCompact(amt, currency),
+                                            text = MoneyFormat.formatCompact(amt, currency, masked = privacyBlur),
                                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                                             color = if (isLast) trackerColors.expense else MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
@@ -363,7 +365,7 @@ fun AnalyticsScreen(
                                 ) {
                                     if (amt > 0L) {
                                         Text(
-                                            text = MoneyFormat.formatCompact(amt, currency),
+                                            text = MoneyFormat.formatCompact(amt, currency, masked = privacyBlur),
                                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
@@ -441,7 +443,7 @@ fun AnalyticsScreen(
                                     )
                                 }
                                 Text(
-                                    text = MoneyFormat.format(amt, currency),
+                                    text = MoneyFormat.format(amt, currency, masked = privacyBlur),
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = trackerColors.expense,
                                 )
@@ -489,7 +491,7 @@ fun AnalyticsScreen(
                                         modifier = Modifier.weight(1f),
                                     )
                                     Text(
-                                        text = MoneyFormat.format(sum, currency),
+                                        text = MoneyFormat.format(sum, currency, masked = privacyBlur),
                                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                                         color = trackerColors.expense,
                                     )
@@ -541,7 +543,7 @@ fun AnalyticsScreen(
                                         )
                                     }
                                     Text(
-                                        text = MoneyFormat.format(tx.amountMinor, tx.currency),
+                                        text = MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur),
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                         color = trackerColors.expense,
                                     )

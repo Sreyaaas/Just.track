@@ -88,6 +88,7 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onShiftPeriod = viewModel::shiftPeriod,
                             onResetPeriodToday = viewModel::resetPeriodToToday,
                             onToggleBreakdownMode = viewModel::toggleBreakdownMode,
+                            onTogglePrivacyBlur = viewModel::setPrivacyBlurEnabled,
                             onCategoryTap = { category ->
                                 val txType = if (category.type == CategoryType.INCOME) {
                                     TransactionType.INCOME

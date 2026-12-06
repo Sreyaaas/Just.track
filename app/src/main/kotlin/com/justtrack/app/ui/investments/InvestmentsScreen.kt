@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import com.justtrack.app.data.local.InvestmentEntity
 import com.justtrack.app.data.local.InvestmentKind
 import com.justtrack.app.domain.MoneyFormat
+import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -82,6 +83,7 @@ fun InvestmentsScreen(
     onDeleteInvestment: (Long) -> Unit,
 ) {
     val trackerColors = LocalTrackerColors.current
+    val privacyBlur = LocalPrivacyBlur.current
     var selectedKindFilter by remember { mutableStateOf<InvestmentKind?>(null) }
     var editingItem by remember { mutableStateOf<InvestmentEntity?>(null) }
     var showEditor by remember { mutableStateOf(false) }
@@ -189,7 +191,7 @@ fun InvestmentsScreen(
                                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
                                 )
                                 Text(
-                                    text = MoneyFormat.format(totalInvested, currency),
+                                    text = MoneyFormat.format(totalInvested, currency, masked = privacyBlur),
                                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 )
@@ -201,7 +203,7 @@ fun InvestmentsScreen(
                                 ) {
                                     val sign = if (totalGain >= 0L) "+" else ""
                                     Text(
-                                        text = "$sign${MoneyFormat.format(totalGain, currency)} ($sign$gainPct%)",
+                                        text = "$sign${MoneyFormat.format(totalGain, currency, masked = privacyBlur)} ($sign$gainPct%)",
                                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                         color = if (totalGain >= 0L) trackerColors.onIncomeContainer else trackerColors.onExpenseContainer,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -217,12 +219,12 @@ fun InvestmentsScreen(
                             val mfTotal = investments.filter { it.kind == InvestmentKind.MUTUAL_FUND }.sumOf { it.investedMinor }
                             val stockTotal = investments.filter { it.kind == InvestmentKind.STOCK }.sumOf { it.investedMinor }
                             Text(
-                                text = "Current: ${MoneyFormat.format(totalCurrent, currency)}",
+                                text = "Current: ${MoneyFormat.format(totalCurrent, currency, masked = privacyBlur)}",
                                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
                             Text(
-                                text = "MF ${MoneyFormat.formatCompact(mfTotal, currency)} • Stocks ${MoneyFormat.formatCompact(stockTotal, currency)}",
+                                text = "MF ${MoneyFormat.formatCompact(mfTotal, currency, masked = privacyBlur)} • Stocks ${MoneyFormat.formatCompact(stockTotal, currency, masked = privacyBlur)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
                             )
@@ -336,13 +338,13 @@ fun InvestmentsScreen(
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
-                                    text = MoneyFormat.format(item.investedMinor, item.currency),
+                                    text = MoneyFormat.format(item.investedMinor, item.currency, masked = privacyBlur),
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 )
                                 if (gain != 0L) {
                                     val sign = if (gain > 0L) "+" else ""
                                     Text(
-                                        text = "$sign$pct% (${MoneyFormat.format(item.currentValueMinor, item.currency)})",
+                                        text = "$sign$pct% (${MoneyFormat.format(item.currentValueMinor, item.currency, masked = privacyBlur)})",
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                         color = if (gain >= 0L) trackerColors.income else trackerColors.expense,
                                     )

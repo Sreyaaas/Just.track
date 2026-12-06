@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
@@ -44,6 +46,7 @@ import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
@@ -54,6 +57,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
@@ -67,6 +71,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -958,7 +963,7 @@ private fun WidgetTabContent(
         item {
             SectionCard(
                 title = "Home-Screen Widget",
-                subtitle = "Customize period, account, privacy & visual style",
+                subtitle = "Customize period, privacy & visual style",
                 icon = Icons.Rounded.Widgets,
             ) {
                 Text(
@@ -978,33 +983,6 @@ private fun WidgetTabContent(
                             selected = activeWidgetPeriod == period,
                             onClick = { onSelectWidgetPeriod(period) },
                             label = { Text(period.label) },
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "Account",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                ) {
-                    FilterChip(
-                        selected = uiState.preferences.widgetAccountId == null,
-                        onClick = { onSelectWidgetAccount(null) },
-                        label = { Text("All accounts") },
-                    )
-                    uiState.accounts.forEach { acc ->
-                        FilterChip(
-                            selected = uiState.preferences.widgetAccountId == acc.accountId,
-                            onClick = { onSelectWidgetAccount(acc.accountId) },
-                            label = { Text(acc.name) },
                         )
                     }
                 }
@@ -1173,63 +1151,6 @@ private fun DataAndAccountsTab(
                 }
             }
         }
-
-        item {
-            SectionCard(
-                title = "Accounts & Balances",
-                subtitle = "Set exact current balance or tap Reset to zero it out",
-                icon = Icons.Rounded.AccountBalanceWallet,
-                trailingAction = {
-                    IconButton(onClick = onAddAccount) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Add account")
-                    }
-                },
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    uiState.accounts.forEach { acc ->
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable { onEditAccount(acc) },
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = acc.name,
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    )
-                                    Text(
-                                        text = "Balance: ${MoneyFormat.format(acc.currentBalanceMinor, acc.currency)}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                IconButton(onClick = { onResetAccountZero(acc) }) {
-                                    Icon(
-                                        Icons.Rounded.RestartAlt,
-                                        contentDescription = "Reset balance to 0",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                                IconButton(onClick = { onEditAccount(acc) }) {
-                                    Icon(
-                                        Icons.Rounded.Edit,
-                                        contentDescription = "Edit account",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -1302,6 +1223,7 @@ private fun SectionCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CategoryEditorDialog(
     initial: CategoryEntity?,
@@ -1317,7 +1239,16 @@ private fun CategoryEditorDialog(
     var type by remember { mutableStateOf(initial?.type ?: defaultType) }
     var iconKey by remember { mutableStateOf(initial?.iconKey ?: "star") }
     var colorHex by remember { mutableStateOf(initial?.colorHex ?: CategoryIconCatalog.presetColors.first()) }
+    var iconSearch by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
+
+    val filteredIcons = remember(iconSearch) {
+        val q = iconSearch.trim().lowercase()
+        if (q.isEmpty()) CategoryIconCatalog.options
+        else CategoryIconCatalog.options.filter {
+            it.label.lowercase().contains(q) || it.key.lowercase().contains(q)
+        }
+    }
 
     if (confirmDelete && initial != null) {
         AlertDialog(
@@ -1343,15 +1274,49 @@ private fun CategoryEditorDialog(
         )
     }
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = {
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+        ) {
+            // Live Preview + Header
             Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(if (initial == null) "New Category" else "Edit ${initial.name}")
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(CircleShape)
+                        .background(Color(colorHex).copy(alpha = 0.22f))
+                        .border(2.dp, Color(colorHex), CircleShape),
+                ) {
+                    Icon(
+                        imageVector = CategoryIconCatalog.iconFor(iconKey),
+                        contentDescription = null,
+                        tint = Color(colorHex),
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (initial == null) "New Category" else "Edit Category",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    )
+                    Text(
+                        text = name.trim().ifEmpty { "Tap an icon & color below" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 if (initial != null) {
                     IconButton(onClick = { confirmDelete = true }) {
                         Icon(
@@ -1362,142 +1327,189 @@ private fun CategoryEditorDialog(
                     }
                 }
             }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Category Name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (initial == null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = type == CategoryType.EXPENSE,
-                            onClick = { type = CategoryType.EXPENSE },
-                            label = { Text("Expense") },
-                        )
-                        FilterChip(
-                            selected = type == CategoryType.INCOME,
-                            onClick = { type = CategoryType.INCOME },
-                            label = { Text("Income") },
-                        )
-                    }
-                } else {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    ) {
-                        if (initial.type == CategoryType.EXPENSE) {
-                            FilterChip(
-                                selected = initial.pinnedForWidget,
-                                onClick = { onTogglePin(initial) },
-                                leadingIcon = { Icon(Icons.Rounded.PushPin, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                label = { Text(if (initial.pinnedForWidget) "Pinned to Widget" else "Pin to Widget") },
-                            )
-                        }
-                        FilterChip(
-                            selected = false,
-                            onClick = { onOpenInsights(initial) },
-                            leadingIcon = { Icon(Icons.Rounded.BarChart, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            label = { Text("6m Trend") },
-                        )
-                        FilterChip(
-                            selected = initial.isArchived,
-                            onClick = { onToggleArchive(initial) },
-                            leadingIcon = {
-                                Icon(
-                                    if (initial.isArchived) Icons.Rounded.Unarchive else Icons.Rounded.Archive,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            },
-                            label = { Text(if (initial.isArchived) "Unarchive" else "Archive") },
-                        )
-                    }
-                }
 
-                Text("Color", style = MaterialTheme.typography.labelMedium)
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Category Name") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            if (initial == null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = type == CategoryType.EXPENSE,
+                        onClick = { type = CategoryType.EXPENSE },
+                        label = { Text("Expense") },
+                    )
+                    FilterChip(
+                        selected = type == CategoryType.INCOME,
+                        onClick = { type = CategoryType.INCOME },
+                        label = { Text("Income") },
+                    )
+                }
+            } else {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                 ) {
-                    CategoryIconCatalog.presetColors.forEach { hex ->
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(Color(hex))
-                                .border(
-                                    width = if (colorHex == hex) 3.dp else 0.dp,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    shape = CircleShape,
-                                )
-                                .clickable { colorHex = hex },
+                    if (initial.type == CategoryType.EXPENSE) {
+                        FilterChip(
+                            selected = initial.pinnedForWidget,
+                            onClick = { onTogglePin(initial) },
+                            leadingIcon = { Icon(Icons.Rounded.PushPin, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            label = { Text(if (initial.pinnedForWidget) "Pinned to Widget" else "Pin to Widget") },
                         )
                     }
+                    FilterChip(
+                        selected = false,
+                        onClick = { onOpenInsights(initial) },
+                        leadingIcon = { Icon(Icons.Rounded.BarChart, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("6m Trend") },
+                    )
+                    FilterChip(
+                        selected = initial.isArchived,
+                        onClick = { onToggleArchive(initial) },
+                        leadingIcon = {
+                            Icon(
+                                if (initial.isArchived) Icons.Rounded.Unarchive else Icons.Rounded.Archive,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                        label = { Text(if (initial.isArchived) "Unarchive" else "Archive") },
+                    )
                 }
-                Text("Icon", style = MaterialTheme.typography.labelMedium)
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                ) {
-                    CategoryIconCatalog.options.forEach { opt ->
-                        val selected = opt.key == iconKey
+            }
+
+            Text("Color", style = MaterialTheme.typography.labelMedium)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+            ) {
+                CategoryIconCatalog.presetColors.forEach { hex ->
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(Color(hex))
+                            .border(
+                                width = if (colorHex == hex) 3.dp else 0.dp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                shape = CircleShape,
+                            )
+                            .clickable { colorHex = hex },
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = iconSearch,
+                onValueChange = { iconSearch = it },
+                placeholder = { Text("Search ${CategoryIconCatalog.options.size} icons (e.g. pizza, gym, bike...)") },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                trailingIcon = {
+                    if (iconSearch.isNotEmpty()) {
+                        IconButton(onClick = { iconSearch = "" }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(5),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp),
+            ) {
+                items(filteredIcons, key = { it.key }) { opt ->
+                    val selected = opt.key == iconKey
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { iconKey = opt.key }
+                            .padding(vertical = 4.dp),
+                    ) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .background(
                                     if (selected) Color(colorHex).copy(alpha = 0.25f)
                                     else MaterialTheme.colorScheme.surfaceContainerHigh,
                                 )
                                 .border(
-                                    width = if (selected) 1.5.dp else 0.dp,
+                                    width = if (selected) 2.dp else 0.dp,
                                     color = if (selected) Color(colorHex) else Color.Transparent,
                                     shape = CircleShape,
-                                )
-                                .clickable { iconKey = opt.key },
+                                ),
                         ) {
                             Icon(
                                 opt.icon,
                                 contentDescription = opt.label,
                                 tint = if (selected) Color(colorHex) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(24.dp),
                             )
                         }
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = opt.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = if (selected) Color(colorHex) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                enabled = name.trim().isNotEmpty(),
-                onClick = {
-                    onSave(
-                        (initial ?: CategoryEntity(
-                            name = name.trim(),
-                            type = type,
-                            iconKey = iconKey,
-                            colorHex = colorHex,
-                            isCustom = true,
-                        )).copy(
-                            name = name.trim(),
-                            type = type,
-                            iconKey = iconKey,
-                            colorHex = colorHex,
-                        ),
-                    )
-                },
-            ) { Text("Save") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Cancel")
+                }
+                Button(
+                    enabled = name.trim().isNotEmpty(),
+                    onClick = {
+                        onSave(
+                            (initial ?: CategoryEntity(
+                                name = name.trim(),
+                                type = type,
+                                iconKey = iconKey,
+                                colorHex = colorHex,
+                                isCustom = true,
+                            )).copy(
+                                name = name.trim(),
+                                type = type,
+                                iconKey = iconKey,
+                                colorHex = colorHex,
+                            ),
+                        )
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1.4f),
+                ) {
+                    Text("Save Category")
+                }
+            }
+        }
+    }
 }
 
 @Composable

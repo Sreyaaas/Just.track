@@ -63,6 +63,7 @@ import com.justtrack.app.data.local.CategoryType
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.ui.CategorySlice
 import com.justtrack.app.ui.theme.LocalAnimationsEnabled
+import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -90,6 +91,7 @@ fun RadialDonutDashboard(
 ) {
     val trackerColors = LocalTrackerColors.current
     val animationsEnabled = LocalAnimationsEnabled.current
+    val privacyBlur = LocalPrivacyBlur.current
     val surfaceVariantColor = MaterialTheme.colorScheme.surfaceVariant
     val primaryColor = MaterialTheme.colorScheme.primary
     val surfaceBg = MaterialTheme.colorScheme.surface
@@ -295,7 +297,7 @@ fun RadialDonutDashboard(
                             textAlign = TextAlign.Center,
                         )
                         Text(
-                            text = MoneyFormat.formatCompact(slice.amountMinor, currency),
+                            text = MoneyFormat.formatCompact(slice.amountMinor, currency, masked = privacyBlur),
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = catColor,
                             maxLines = 1,
@@ -321,7 +323,7 @@ fun RadialDonutDashboard(
                                 letterSpacing = 0.9.sp,
                             )
                             Text(
-                                text = MoneyFormat.formatCompact(periodExpenseMinor, currency),
+                                text = MoneyFormat.formatCompact(periodExpenseMinor, currency, masked = privacyBlur),
                                 style = MaterialTheme.typography.headlineSmall.copy(
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 20.sp,
@@ -332,7 +334,7 @@ fun RadialDonutDashboard(
                             )
                             if (periodIncomeMinor > 0L) {
                                 Text(
-                                    text = "+${MoneyFormat.formatCompact(periodIncomeMinor, currency)}",
+                                    text = "+${MoneyFormat.formatCompact(periodIncomeMinor, currency, masked = privacyBlur)}",
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = trackerColors.income,
                                     maxLines = 1,
@@ -346,7 +348,7 @@ fun RadialDonutDashboard(
                                 letterSpacing = 0.9.sp,
                             )
                             Text(
-                                text = MoneyFormat.formatCompact(periodIncomeMinor, currency),
+                                text = MoneyFormat.formatCompact(periodIncomeMinor, currency, masked = privacyBlur),
                                 style = MaterialTheme.typography.headlineSmall.copy(
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 20.sp,
@@ -356,7 +358,7 @@ fun RadialDonutDashboard(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "-${MoneyFormat.formatCompact(periodExpenseMinor, currency)}",
+                                text = "-${MoneyFormat.formatCompact(periodExpenseMinor, currency, masked = privacyBlur)}",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = trackerColors.expense,
                                 maxLines = 1,
