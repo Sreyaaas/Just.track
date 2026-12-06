@@ -12,6 +12,7 @@ import com.justtrack.app.data.local.PresetCatalog
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionEntity
 import com.justtrack.app.data.local.TransactionType
+import com.justtrack.app.data.local.TripEntity
 import com.justtrack.app.data.transfer.JsonBackupManager
 import com.justtrack.app.data.transfer.MonefyCsvParseResult
 import com.justtrack.app.data.transfer.MonefyCsvParser
@@ -35,6 +36,7 @@ class TrackerRepository(
     private val categoryDao = db.categoryDao()
     private val transactionDao = db.transactionDao()
     private val investmentDao = db.investmentDao()
+    private val tripDao = db.tripDao()
     private val seedMutex = Mutex()
     @Volatile
     private var seeded = false
@@ -52,6 +54,17 @@ class TrackerRepository(
                 if (categoryDao.getAll().isEmpty()) {
                     categoryDao.insertAll(PresetCatalog.defaultCategories)
                 }
+                // Sync any pre-existing trip tags from transactions into trips table
+                val existingTripNames = tripDao.getAll().map { it.name.lowercase() }.toMutableSet()
+                transactionDao.getAll()
+                    .mapNotNull { it.tripTag?.trim()?.takeIf { t -> t.isNotEmpty() } }
+                    .distinct()
+                    .forEach { tag ->
+                        if (tag.lowercase() !in existingTripNames) {
+                            tripDao.insert(TripEntity(name = tag))
+                            existingTripNames.add(tag.lowercase())
+                        }
+                    }
             }
             seeded = true
         }
@@ -72,6 +85,61 @@ class TrackerRepository(
         transactionDao.observeAllDetails(accountId)
 
     fun observeInvestments(): Flow<List<InvestmentEntity>> = investmentDao.observeAll()
+
+    fun observeTrips(): Flow<List<TripEntity>> = tripDao.observeAll()
+
+    suspend fun upsertTrip(trip: TripEntity, previousName: String? = null) {
+        ensureSeeded()
+        val cleanedName = trip.name.trim()
+        if (cleanedName.isEmpty()) return
+        db.withTransaction {
+            if (trip.id == 0L) {
+                val existing = tripDao.findByNameIgnoreCase(cleanedName)
+                if (existing == null) {
+                    tripDao.insert(trip.copy(name = cleanedName))
+                } else {
+                    tripDao.update(
+                        existing.copy(
+                            startDateEpochDay = trip.startDateEpochDay ?: existing.startDateEpochDay,
+                            endDateEpochDay = trip.endDateEpochDay ?: existing.endDateEpochDay,
+                            notes = trip.notes.ifBlank { existing.notes },
+                        ),
+                    )
+                }
+            } else {
+                tripDao.update(trip.copy(name = cleanedName))
+                if (previousName != null && !previousName.equals(cleanedName, ignoreCase = true)) {
+                    transactionDao.renameTripTag(previousName, cleanedName)
+                }
+            }
+        }
+        notifyChanged()
+    }
+
+    suspend fun deleteTrip(trip: TripEntity) {
+        db.withTransaction {
+            transactionDao.clearTripTag(trip.name)
+            tripDao.deleteById(trip.id)
+        }
+        notifyChanged()
+    }
+
+    suspend fun assignTransactionsToTrip(
+        transactionIds: List<Long>,
+        tripName: String,
+        excludeFromBudget: Boolean = true,
+    ) {
+        if (transactionIds.isEmpty()) return
+        val cleaned = tripName.trim()
+        if (cleaned.isEmpty()) return
+        db.withTransaction {
+            if (tripDao.findByNameIgnoreCase(cleaned) == null) {
+                tripDao.insert(TripEntity(name = cleaned))
+            }
+            transactionDao.assignTripToTransactions(transactionIds, cleaned, excludeFromBudget)
+        }
+        notifyChanged()
+    }
 
     suspend fun upsertInvestment(item: InvestmentEntity) {
         investmentDao.upsert(item.copy(updatedAtMillis = System.currentTimeMillis()))
@@ -184,6 +252,9 @@ class TrackerRepository(
     ) {
         ensureSeeded()
         val cleanedTrip = tripTag?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanedTrip != null && tripDao.findByNameIgnoreCase(cleanedTrip) == null) {
+            tripDao.insert(TripEntity(name = cleanedTrip))
+        }
         val entity = TransactionEntity(
             id = existingId ?: 0L,
             accountId = accountId,
@@ -380,6 +451,7 @@ class TrackerRepository(
             categories = categoryDao.getAll(),
             transactions = transactionDao.getAll(),
             investments = investmentDao.getAll(),
+            trips = tripDao.getAll(),
         )
     }
 
@@ -462,6 +534,19 @@ class TrackerRepository(
                         dateEpochDay = dto.dateEpochDay,
                         notes = dto.notes,
                         updatedAtMillis = dto.updatedAtMillis,
+                    ),
+                )
+            }
+
+            tripDao.deleteAll()
+            payload.trips.forEach { dto ->
+                tripDao.insert(
+                    TripEntity(
+                        name = dto.name,
+                        startDateEpochDay = dto.startDateEpochDay,
+                        endDateEpochDay = dto.endDateEpochDay,
+                        notes = dto.notes,
+                        createdAtMillis = dto.createdAtMillis,
                     ),
                 )
             }

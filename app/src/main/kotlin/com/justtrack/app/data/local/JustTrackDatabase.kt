@@ -14,8 +14,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CategoryEntity::class,
         TransactionEntity::class,
         InvestmentEntity::class,
+        TripEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 @TypeConverters(RoomConverters::class)
@@ -24,6 +25,7 @@ abstract class JustTrackDatabase : RoomDatabase() {
     abstract fun categoryDao(): CategoryDao
     abstract fun transactionDao(): TransactionDao
     abstract fun investmentDao(): InvestmentDao
+    abstract fun tripDao(): TripDao
 
     companion object {
         @Volatile
@@ -56,6 +58,24 @@ abstract class JustTrackDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `trips` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `startDateEpochDay` INTEGER,
+                        `endDateEpochDay` INTEGER,
+                        `notes` TEXT NOT NULL,
+                        `createdAtMillis` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_trips_name` ON `trips` (`name`)")
+            }
+        }
+
         fun getInstance(context: Context): JustTrackDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -63,7 +83,7 @@ abstract class JustTrackDatabase : RoomDatabase() {
                     JustTrackDatabase::class.java,
                     "just_track.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { instance = it }
             }

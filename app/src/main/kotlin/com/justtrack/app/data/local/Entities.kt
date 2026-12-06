@@ -103,6 +103,19 @@ data class InvestmentEntity(
     val updatedAtMillis: Long = System.currentTimeMillis(),
 )
 
+@Entity(
+    tableName = "trips",
+    indices = [Index(value = ["name"], unique = true)],
+)
+data class TripEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val startDateEpochDay: Long? = null,
+    val endDateEpochDay: Long? = null,
+    val notes: String = "",
+    val createdAtMillis: Long = System.currentTimeMillis(),
+)
+
 class RoomConverters {
     @TypeConverter
     fun fromCategoryType(value: CategoryType): String = value.name

@@ -263,6 +263,19 @@ interface TransactionDao {
     @Query("DELETE FROM transactions")
     suspend fun deleteAll()
 
+    @Query("UPDATE transactions SET tripTag = :tripName, excludeFromBudget = :excludeFromBudget WHERE id IN (:transactionIds)")
+    suspend fun assignTripToTransactions(
+        transactionIds: List<Long>,
+        tripName: String?,
+        excludeFromBudget: Boolean,
+    )
+
+    @Query("UPDATE transactions SET tripTag = :newName WHERE LOWER(tripTag) = LOWER(:oldName)")
+    suspend fun renameTripTag(oldName: String, newName: String)
+
+    @Query("UPDATE transactions SET tripTag = NULL, excludeFromBudget = 0 WHERE LOWER(tripTag) = LOWER(:tripName)")
+    suspend fun clearTripTag(tripName: String)
+
     @Query(
         """
         SELECT categoryId
@@ -303,6 +316,30 @@ interface InvestmentDao {
     suspend fun deleteById(id: Long)
 
     @Query("DELETE FROM investments")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface TripDao {
+    @Query("SELECT * FROM trips ORDER BY COALESCE(endDateEpochDay, createdAtMillis) DESC, id DESC")
+    fun observeAll(): Flow<List<TripEntity>>
+
+    @Query("SELECT * FROM trips ORDER BY id ASC")
+    suspend fun getAll(): List<TripEntity>
+
+    @Query("SELECT * FROM trips WHERE LOWER(name) = LOWER(:name) LIMIT 1")
+    suspend fun findByNameIgnoreCase(name: String): TripEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(trip: TripEntity): Long
+
+    @Update
+    suspend fun update(trip: TripEntity)
+
+    @Query("DELETE FROM trips WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM trips")
     suspend fun deleteAll()
 }
 

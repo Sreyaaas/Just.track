@@ -7,6 +7,7 @@ import com.justtrack.app.data.local.InvestmentEntity
 import com.justtrack.app.data.local.InvestmentKind
 import com.justtrack.app.data.local.TransactionEntity
 import com.justtrack.app.data.local.TransactionType
+import com.justtrack.app.data.local.TripEntity
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlinx.serialization.Serializable
@@ -67,13 +68,24 @@ data class BackupInvestmentDto(
 )
 
 @Serializable
+data class BackupTripDto(
+    val id: Long,
+    val name: String,
+    val startDateEpochDay: Long? = null,
+    val endDateEpochDay: Long? = null,
+    val notes: String = "",
+    val createdAtMillis: Long = System.currentTimeMillis(),
+)
+
+@Serializable
 data class JustTrackBackupPayload(
-    val version: Int = 2,
+    val version: Int = 4,
     val exportedAtMillis: Long = System.currentTimeMillis(),
     val accounts: List<BackupAccountDto>,
     val categories: List<BackupCategoryDto>,
     val transactions: List<BackupTransactionDto>,
     val investments: List<BackupInvestmentDto> = emptyList(),
+    val trips: List<BackupTripDto> = emptyList(),
 )
 
 object JsonBackupManager {
@@ -89,6 +101,7 @@ object JsonBackupManager {
         categories: List<CategoryEntity>,
         transactions: List<TransactionEntity>,
         investments: List<InvestmentEntity> = emptyList(),
+        trips: List<TripEntity> = emptyList(),
     ): String {
         val payload = JustTrackBackupPayload(
             accounts = accounts.map {
@@ -142,6 +155,16 @@ object JsonBackupManager {
                     dateEpochDay = it.dateEpochDay,
                     notes = it.notes,
                     updatedAtMillis = it.updatedAtMillis,
+                )
+            },
+            trips = trips.map {
+                BackupTripDto(
+                    id = it.id,
+                    name = it.name,
+                    startDateEpochDay = it.startDateEpochDay,
+                    endDateEpochDay = it.endDateEpochDay,
+                    notes = it.notes,
+                    createdAtMillis = it.createdAtMillis,
                 )
             },
         )

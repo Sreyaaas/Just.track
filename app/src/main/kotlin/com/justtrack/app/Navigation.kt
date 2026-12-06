@@ -198,10 +198,14 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                     entry<Trips> {
                         TripsScreen(
                             trips = trips,
+                            allTransactions = allTransactionsForAnalysis,
                             activeTripTag = uiState.preferences.activeTripTag,
                             currency = uiState.preferences.defaultCurrency,
                             onBack = { backStack.removeLastOrNull() },
                             onSetActiveTrip = viewModel::setActiveTripTag,
+                            onSaveTrip = viewModel::saveTrip,
+                            onDeleteTrip = viewModel::deleteTrip,
+                            onAssignPastPayments = viewModel::assignTransactionsToTrip,
                             onEditTransaction = { tx -> viewModel.openQuickEntry(editing = tx) },
                         )
                     }

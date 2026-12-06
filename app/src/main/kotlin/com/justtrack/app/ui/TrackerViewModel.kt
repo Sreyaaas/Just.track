@@ -17,6 +17,7 @@ import com.justtrack.app.data.local.InvestmentKind
 import com.justtrack.app.data.local.ThemeAppearanceMode
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
+import com.justtrack.app.data.local.TripEntity
 import com.justtrack.app.data.local.UserPreferences
 import com.justtrack.app.data.local.WidgetDisplayMetric
 import com.justtrack.app.data.local.WidgetStyle
@@ -79,11 +80,12 @@ data class TripCategoryBreakdown(
 )
 
 data class TripSummary(
+    val tripEntity: TripEntity,
     val tripName: String,
     val totalSpentMinor: Long,
     val entryCount: Int,
-    val startDate: LocalDate,
-    val endDate: LocalDate,
+    val startDate: LocalDate?,
+    val endDate: LocalDate?,
     val categories: List<TripCategoryBreakdown>,
     val transactions: List<TransactionDetailRow>,
 )
@@ -185,49 +187,68 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 initialValue = emptyList(),
             )
 
-    val trips: StateFlow<List<TripSummary>> = allTransactionsForAnalysis
-        .map { allTxs ->
-            allTxs
-                .filter { !it.tripTag.isNullOrBlank() }
-                .groupBy { it.tripTag!!.trim() }
-                .map { (tripName, list) ->
-                    val expenses = list.filter { it.type == TransactionType.EXPENSE }
-                    val total = expenses.sumOf { it.amountMinor }
-                    val catBreakdown = expenses
-                        .groupBy { it.categoryName ?: "Uncategorized" }
-                        .map { (catName, catList) ->
-                            val first = catList.first()
-                            val catSum = catList.sumOf { it.amountMinor }
-                            val pct = if (total > 0L) (catSum.toFloat() / total.toFloat()) else 0f
-                            TripCategoryBreakdown(
-                                categoryName = catName,
-                                iconKey = first.categoryIconKey,
-                                colorHex = first.categoryColorHex ?: 0xFF03A9F4L,
-                                amountMinor = catSum,
-                                percentage = pct,
-                            )
-                        }
-                        .sortedByDescending { it.amountMinor }
-                    TripSummary(
-                        tripName = tripName,
-                        totalSpentMinor = total,
-                        entryCount = list.size,
-                        startDate = LocalDate.ofEpochDay(list.minOf { it.dateEpochDay }),
-                        endDate = LocalDate.ofEpochDay(list.maxOf { it.dateEpochDay }),
-                        categories = catBreakdown,
-                        transactions = list.sortedWith(
-                            compareByDescending<TransactionDetailRow> { it.dateEpochDay }
-                                .thenByDescending { it.createdAtMillis },
-                        ),
+    val trips: StateFlow<List<TripSummary>> = combine(
+        repository.observeTrips(),
+        allTransactionsForAnalysis,
+    ) { tripEntities, allTxs ->
+        val txsByTripLower = allTxs
+            .filter { !it.tripTag.isNullOrBlank() }
+            .groupBy { it.tripTag!!.trim().lowercase() }
+
+        val mergedEntities = tripEntities.toMutableList()
+        val knownNames = tripEntities.map { it.name.lowercase() }.toMutableSet()
+        txsByTripLower.keys.forEach { lowerName ->
+            if (lowerName !in knownNames) {
+                val sampleName = txsByTripLower[lowerName]?.firstOrNull()?.tripTag?.trim() ?: lowerName
+                mergedEntities.add(TripEntity(name = sampleName))
+                knownNames.add(lowerName)
+            }
+        }
+
+        mergedEntities.map { entity ->
+            val list = txsByTripLower[entity.name.lowercase()].orEmpty()
+            val expenses = list.filter { it.type == TransactionType.EXPENSE }
+            val total = expenses.sumOf { it.amountMinor }
+            val catBreakdown = expenses
+                .groupBy { it.categoryName ?: "Uncategorized" }
+                .map { (catName, catList) ->
+                    val first = catList.first()
+                    val catSum = catList.sumOf { it.amountMinor }
+                    val pct = if (total > 0L) (catSum.toFloat() / total.toFloat()) else 0f
+                    TripCategoryBreakdown(
+                        categoryName = catName,
+                        iconKey = first.categoryIconKey,
+                        colorHex = first.categoryColorHex ?: 0xFF03A9F4L,
+                        amountMinor = catSum,
+                        percentage = pct,
                     )
                 }
-                .sortedByDescending { it.endDate }
-        }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = emptyList(),
-        )
+                .sortedByDescending { it.amountMinor }
+
+            val startDate = entity.startDateEpochDay?.let { LocalDate.ofEpochDay(it) }
+                ?: list.minOfOrNull { LocalDate.ofEpochDay(it.dateEpochDay) }
+            val endDate = entity.endDateEpochDay?.let { LocalDate.ofEpochDay(it) }
+                ?: list.maxOfOrNull { LocalDate.ofEpochDay(it.dateEpochDay) }
+
+            TripSummary(
+                tripEntity = entity,
+                tripName = entity.name,
+                totalSpentMinor = total,
+                entryCount = list.size,
+                startDate = startDate,
+                endDate = endDate,
+                categories = catBreakdown,
+                transactions = list.sortedWith(
+                    compareByDescending<TransactionDetailRow> { it.dateEpochDay }
+                        .thenByDescending { it.createdAtMillis },
+                ),
+            )
+        }.sortedByDescending { it.endDate ?: LocalDate.ofEpochDay(it.tripEntity.createdAtMillis / 86_400_000L) }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList(),
+    )
 
     val monthlyPace: StateFlow<MonthlyPaceState?> = combine(
         allTransactionsForAnalysis,
@@ -863,8 +884,49 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setActiveTripTag(tag: String?) {
-        prefs.setActiveTripTag(tag)
-        _statusMessage.value = if (tag.isNullOrBlank()) "Trip Mode turned off" else "Trip Mode active: $tag"
+        val cleaned = tag?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleaned != null) {
+            viewModelScope.launch { repository.upsertTrip(TripEntity(name = cleaned)) }
+        }
+        prefs.setActiveTripTag(cleaned)
+        _statusMessage.value = if (cleaned == null) "Trip Mode turned off" else "Trip Mode active: $cleaned"
+    }
+
+    fun saveTrip(
+        trip: TripEntity,
+        previousName: String? = null,
+        activateTripMode: Boolean = false,
+    ) {
+        viewModelScope.launch {
+            repository.upsertTrip(trip, previousName)
+            if (activateTripMode) {
+                prefs.setActiveTripTag(trip.name.trim())
+            } else if (previousName != null && prefs.state.value.activeTripTag.equals(previousName, ignoreCase = true)) {
+                prefs.setActiveTripTag(trip.name.trim())
+            }
+            _statusMessage.value = "Trip '${trip.name.trim()}' saved"
+        }
+    }
+
+    fun deleteTrip(trip: TripEntity) {
+        viewModelScope.launch {
+            repository.deleteTrip(trip)
+            if (prefs.state.value.activeTripTag.equals(trip.name, ignoreCase = true)) {
+                prefs.setActiveTripTag(null)
+            }
+            _statusMessage.value = "Trip '${trip.name}' deleted"
+        }
+    }
+
+    fun assignTransactionsToTrip(
+        transactionIds: List<Long>,
+        tripName: String,
+        excludeFromBudget: Boolean = true,
+    ) {
+        viewModelScope.launch {
+            repository.assignTransactionsToTrip(transactionIds, tripName, excludeFromBudget)
+            _statusMessage.value = "Tagged ${transactionIds.size} entries to $tripName"
+        }
     }
 
     fun clearStatusMessage() {
