@@ -3,6 +3,7 @@
 
     <!-- Zero INTERNET permission: 100% local & private by design -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
         android:allowBackup="true"

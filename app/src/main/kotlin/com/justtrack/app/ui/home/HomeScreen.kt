@@ -105,6 +105,7 @@ import com.justtrack.app.ui.theme.LocalAnimationsEnabled
 import com.justtrack.app.ui.theme.LocalHapticsEnabled
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
+import com.justtrack.app.ui.theme.rememberJustTrackHaptics
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -136,9 +137,8 @@ fun HomeScreen(
 ) {
     val trackerColors = LocalTrackerColors.current
     val animationsEnabled = LocalAnimationsEnabled.current
-    val hapticsEnabled = LocalHapticsEnabled.current
     val privacyBlur = LocalPrivacyBlur.current
-    val haptic = LocalHapticFeedback.current
+    val haptics = rememberJustTrackHaptics()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
@@ -348,7 +348,7 @@ fun HomeScreen(
                         }
 
                         IconButton(onClick = {
-                            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.tick()
                             onTogglePrivacyBlur(!privacyBlur)
                         }) {
                             Icon(
@@ -439,7 +439,7 @@ fun HomeScreen(
                     ) {
                         Surface(
                             onClick = {
-                                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.click()
                                 onOpenQuickEntry(TransactionType.EXPENSE, null)
                             },
                             shape = CircleShape,
@@ -459,7 +459,10 @@ fun HomeScreen(
                         }
 
                         Surface(
-                            onClick = { showLedgerView = !showLedgerView },
+                            onClick = {
+                                haptics.tick()
+                                showLedgerView = !showLedgerView
+                            },
                             shape = RoundedCornerShape(24.dp),
                             color = MaterialTheme.colorScheme.secondaryContainer,
                         ) {
@@ -486,7 +489,7 @@ fun HomeScreen(
 
                         Surface(
                             onClick = {
-                                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.click()
                                 onOpenQuickEntry(TransactionType.INCOME, null)
                             },
                             shape = CircleShape,
@@ -522,7 +525,7 @@ fun HomeScreen(
                                 rawDragX = (rawDragX + dragAmount).coerceIn(-340f, 340f)
                                 if (!crossedThresholdHaptic && abs(rawDragX) > 95f) {
                                     crossedThresholdHaptic = true
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    haptics.tick()
                                 }
                             }
                         },

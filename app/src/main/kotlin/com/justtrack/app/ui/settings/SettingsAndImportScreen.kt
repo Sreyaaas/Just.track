@@ -116,6 +116,7 @@ import com.justtrack.app.data.transfer.MonefyCsvParseResult
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.PeriodFilter
 import com.justtrack.app.ui.TrackerUiState
+import com.justtrack.app.ui.theme.rememberJustTrackHaptics
 import com.justtrack.app.ui.theme.themePreviewSwatches
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -520,11 +521,15 @@ private fun ThemesTabContent(
                             checked = prefs.animationsEnabled,
                             onCheckedChange = onToggleAnimations,
                         )
+                        val hapticsPreview = rememberJustTrackHaptics(enabledOverride = true)
                         SettingSwitchRow(
                             title = "UI Haptics",
                             subtitle = "Tactile feedback on keypad, buttons & drags",
                             checked = prefs.hapticsEnabled,
-                            onCheckedChange = onToggleHaptics,
+                            onCheckedChange = { enabled ->
+                                onToggleHaptics(enabled)
+                                if (enabled) hapticsPreview.confirm()
+                            },
                         )
                         SettingSwitchRow(
                             title = "Fingerprint / Biometric Lock",
@@ -737,7 +742,7 @@ private fun CategoriesDragGridTab(
     onCategoryClick: (CategoryEntity) -> Unit,
     onAddCategory: () -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptics = rememberJustTrackHaptics()
     val density = LocalDensity.current
     val sourceList = remember(allCategories, categoryTab) {
         allCategories.filter { it.type == categoryTab }
@@ -814,7 +819,7 @@ private fun CategoriesDragGridTab(
                         .pointerInput(cat.id) {
                             detectDragGesturesAfterLongPress(
                                 onDragStart = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    haptics.heavy()
                                     draggingId = cat.id
                                     dragOffset = Offset.Zero
                                 },
@@ -837,7 +842,7 @@ private fun CategoriesDragGridTab(
                                         mutable.add(targetIdx, moved)
                                         localItems = mutable
                                         dragOffset += (oldCenter - newCenter)
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        haptics.tick()
                                     }
                                 },
                                 onDragEnd = {

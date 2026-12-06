@@ -94,6 +94,7 @@ import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.ui.EntrySheetRequest
 import com.justtrack.app.ui.theme.LocalHapticsEnabled
 import com.justtrack.app.ui.theme.LocalTrackerColors
+import com.justtrack.app.ui.theme.rememberJustTrackHaptics
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -138,8 +139,7 @@ fun QuickEntrySheet(
     onDelete: (Long) -> Unit,
 ) {
     val trackerColors = LocalTrackerColors.current
-    val hapticsEnabled = LocalHapticsEnabled.current
-    val haptic = LocalHapticFeedback.current
+    val haptics = rememberJustTrackHaptics()
     val focusManager = LocalFocusManager.current
     val editing = request.editingTransaction
     val txType = if (request.type == TransactionType.INCOME) TransactionType.INCOME else TransactionType.EXPENSE
@@ -419,7 +419,7 @@ fun QuickEntrySheet(
                                     showCategoryPopup = false
                                     val amt = CalculatorEngine.evaluateMinor(expression)
                                     if (amt != null && amt > 0L) {
-                                        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        haptics.confirm()
                                         onSave(
                                             editing?.id,
                                             selectedAccount?.accountId ?: 1L,
@@ -691,7 +691,7 @@ fun QuickEntrySheet(
                 PracticalCalculatorNumpad(
                     onKey = { key ->
                         focusManager.clearFocus()
-                        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.tick()
                         when (key) {
                             "=" -> {
                                 CalculatorEngine.evaluateDisplay(expression)?.let { result ->
@@ -753,7 +753,7 @@ fun QuickEntrySheet(
                         Button(
                             onClick = {
                                 val amt = evaluatedMinor ?: return@Button
-                                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                haptics.confirm()
                                 onSave(
                                     editing?.id,
                                     selectedAccount?.accountId ?: 1L,
