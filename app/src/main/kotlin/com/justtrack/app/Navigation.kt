@@ -1,5 +1,14 @@
 package com.justtrack.app
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -30,6 +39,7 @@ import com.justtrack.app.ui.insights.CategoryInsightsSheet
 import com.justtrack.app.ui.insights.SettleUpScreen
 import com.justtrack.app.ui.investments.InvestmentsScreen
 import com.justtrack.app.ui.settings.SettingsAndImportScreen
+import com.justtrack.app.ui.theme.LocalAnimationsEnabled
 import com.justtrack.app.ui.trips.TripDetailScreen
 import com.justtrack.app.ui.trips.TripsScreen
 import kotlinx.coroutines.launch
@@ -73,9 +83,30 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                 .fillMaxSize()
                 .padding(bottom = outerPadding.calculateBottomPadding() * 0f),
         ) {
+            val animationsEnabled = LocalAnimationsEnabled.current
             NavDisplay(
                 backStack = backStack,
                 onBack = { backStack.removeLastOrNull() },
+                transitionSpec = {
+                    if (animationsEnabled) {
+                        (slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { it / 4 } +
+                            fadeIn(tween(200))) togetherWith
+                            (slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { -it / 6 } +
+                                fadeOut(tween(150)))
+                    } else {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    }
+                },
+                popTransitionSpec = {
+                    if (animationsEnabled) {
+                        (slideInHorizontally(tween(200, easing = FastOutSlowInEasing)) { -it / 6 } +
+                            fadeIn(tween(180))) togetherWith
+                            (slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { it / 4 } +
+                                fadeOut(tween(160)))
+                    } else {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    }
+                },
                 entryProvider = entryProvider {
                     entry<Main> {
                         HomeScreen(

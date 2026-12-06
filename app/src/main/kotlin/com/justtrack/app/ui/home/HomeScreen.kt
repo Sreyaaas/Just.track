@@ -3,16 +3,14 @@ package com.justtrack.app.ui.home
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -145,17 +143,8 @@ fun HomeScreen(
     var showLedgerView by remember { mutableStateOf(false) }
     var showGlobalSearch by remember { mutableStateOf(false) }
     var swipeDirection by remember { mutableIntStateOf(1) }
-    var rawDragX by remember { mutableFloatStateOf(0f) }
+    val dragX = remember { Animatable(0f) }
     var crossedThresholdHaptic by remember { mutableStateOf(false) }
-    val smoothDragX by animateFloatAsState(
-        targetValue = rawDragX,
-        animationSpec = if (animationsEnabled) {
-            spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
-        } else {
-            snap()
-        },
-        label = "swipeDragX",
-    )
 
     val selectedAccount = uiState.accounts.firstOrNull { it.accountId == uiState.selectedAccountId }
     val activeCurrency = selectedAccount?.currency ?: uiState.preferences.defaultCurrency
@@ -517,47 +506,72 @@ fun HomeScreen(
                 .pointerInput(uiState.period.filter) {
                     detectHorizontalDragGestures(
                         onDragStart = {
-                            rawDragX = 0f
                             crossedThresholdHaptic = false
+                            scope.launch { dragX.stop() }
                         },
                         onHorizontalDrag = { _, dragAmount ->
                             if (uiState.period.filter != PeriodFilter.ALL) {
-                                rawDragX = (rawDragX + dragAmount).coerceIn(-340f, 340f)
-                                if (!crossedThresholdHaptic && abs(rawDragX) > 95f) {
+                                val next = (dragX.value + dragAmount).coerceIn(-320f, 320f)
+                                scope.launch { dragX.snapTo(next) }
+                                if (!crossedThresholdHaptic && abs(next) > 95f) {
                                     crossedThresholdHaptic = true
                                     haptics.tick()
                                 }
                             }
                         },
                         onDragEnd = {
+                            val finalDrag = dragX.value
                             if (uiState.period.filter != PeriodFilter.ALL) {
                                 val threshold = 95f
-                                if (rawDragX > threshold) {
+                                if (finalDrag > threshold) {
                                     swipeDirection = -1
                                     onShiftPeriod(-1L)
-                                } else if (rawDragX < -threshold) {
+                                } else if (finalDrag < -threshold) {
                                     swipeDirection = 1
                                     onShiftPeriod(1L)
                                 }
                             }
-                            rawDragX = 0f
                             crossedThresholdHaptic = false
+                            scope.launch {
+                                if (animationsEnabled) {
+                                    dragX.animateTo(
+                                        0f,
+                                        spring(
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            stiffness = Spring.StiffnessMedium,
+                                        ),
+                                    )
+                                } else {
+                                    dragX.snapTo(0f)
+                                }
+                            }
                         },
                         onDragCancel = {
-                            rawDragX = 0f
                             crossedThresholdHaptic = false
+                            scope.launch {
+                                if (animationsEnabled) {
+                                    dragX.animateTo(
+                                        0f,
+                                        spring(
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            stiffness = Spring.StiffnessMedium,
+                                        ),
+                                    )
+                                } else {
+                                    dragX.snapTo(0f)
+                                }
+                            }
                         },
                     )
                 }
 
             Box(
                 modifier = swipeModifier.graphicsLayer {
-                    if (animationsEnabled && smoothDragX != 0f) {
-                        translationX = smoothDragX * 0.45f
-                        val p = (abs(smoothDragX) / 340f).coerceIn(0f, 1f)
-                        scaleX = 1f - 0.045f * p
-                        scaleY = 1f - 0.045f * p
-                        alpha = 1f - 0.25f * p
+                    val dx = dragX.value
+                    if (animationsEnabled && dx != 0f) {
+                        translationX = dx * 0.35f
+                        val p = (abs(dx) / 320f).coerceIn(0f, 1f)
+                        alpha = 1f - 0.18f * p
                     }
                 },
             ) {
@@ -566,12 +580,11 @@ fun HomeScreen(
                     transitionSpec = {
                         if (animationsEnabled) {
                             val dir = swipeDirection
-                            (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { width -> dir * (width / 2) } +
-                                scaleIn(tween(260), initialScale = 0.94f) +
-                                fadeIn(tween(220))) togetherWith
-                                (slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { width -> -dir * (width / 2) } +
-                                    scaleOut(tween(200), targetScale = 0.94f) +
-                                    fadeOut(tween(160)))
+                            (slideInHorizontally(tween(190, easing = FastOutSlowInEasing)) { width -> dir * (width / 3) } +
+                                fadeIn(tween(170))) togetherWith
+                                (slideOutHorizontally(tween(150, easing = FastOutSlowInEasing)) { width -> -dir * (width / 3) } +
+                                    fadeOut(tween(130))) using
+                                SizeTransform(clip = false)
                         } else {
                             EnterTransition.None togetherWith ExitTransition.None
                         }

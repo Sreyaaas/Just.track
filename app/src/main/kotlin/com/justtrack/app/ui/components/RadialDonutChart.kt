@@ -100,18 +100,20 @@ fun RadialDonutDashboard(
     val selectedSlice = slices.firstOrNull { it.category.id == highlightedSliceId }
 
     val clampedSlots = ringSlotCount.coerceIn(6, 12)
-    val ringItems: List<RingNode> = buildList {
-        val sliceMap = slices.associateBy { it.category.id }
-        slices.take(clampedSlots).forEach { slice ->
-            add(RingNode(slice.category, slice.percentage, slice.amountMinor))
-        }
-        if (size < clampedSlots) {
-            allCategoriesForMode
-                .filter { it.id !in sliceMap }
-                .take(clampedSlots - size)
-                .forEach { cat ->
-                    add(RingNode(cat, 0f, 0L))
-                }
+    val ringItems: List<RingNode> = remember(slices, allCategoriesForMode, clampedSlots) {
+        buildList {
+            val sliceMap = slices.associateBy { it.category.id }
+            slices.take(clampedSlots).forEach { slice ->
+                add(RingNode(slice.category, slice.percentage, slice.amountMinor))
+            }
+            if (size < clampedSlots) {
+                allCategoriesForMode
+                    .filter { it.id !in sliceMap }
+                    .take(clampedSlots - size)
+                    .forEach { cat ->
+                        add(RingNode(cat, 0f, 0L))
+                    }
+            }
         }
     }
 

@@ -1,6 +1,7 @@
 package com.justtrack.app
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -71,32 +72,62 @@ class MainActivity : FragmentActivity() {
 
             val triggerBiometric: () -> Unit = {
                 val manager = BiometricManager.from(this)
-                val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                    BiometricManager.Authenticators.DEVICE_CREDENTIAL
-                if (manager.canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS) {
-                    val executor = ContextCompat.getMainExecutor(this)
-                    val prompt = BiometricPrompt(
-                        this,
-                        executor,
-                        object : BiometricPrompt.AuthenticationCallback() {
-                            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                                unlocked = true
-                                authError = null
-                            }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                        BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                    if (manager.canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS) {
+                        val executor = ContextCompat.getMainExecutor(this)
+                        val prompt = BiometricPrompt(
+                            this,
+                            executor,
+                            object : BiometricPrompt.AuthenticationCallback() {
+                                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                                    unlocked = true
+                                    authError = null
+                                }
 
-                            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                                authError = errString.toString()
-                            }
-                        },
-                    )
-                    val info = BiometricPrompt.PromptInfo.Builder()
-                        .setTitle("Unlock just.track")
-                        .setSubtitle("Verify your identity to open your tracker")
-                        .setAllowedAuthenticators(authenticators)
-                        .build()
-                    prompt.authenticate(info)
+                                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                                    authError = errString.toString()
+                                }
+                            },
+                        )
+                        val info = BiometricPrompt.PromptInfo.Builder()
+                            .setTitle("Unlock just.track")
+                            .setSubtitle("Verify your identity to open your tracker")
+                            .setAllowedAuthenticators(authenticators)
+                            .build()
+                        prompt.authenticate(info)
+                    } else {
+                        unlocked = true
+                    }
                 } else {
-                    unlocked = true
+                    @Suppress("DEPRECATION")
+                    if (manager.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS) {
+                        val executor = ContextCompat.getMainExecutor(this)
+                        val prompt = BiometricPrompt(
+                            this,
+                            executor,
+                            object : BiometricPrompt.AuthenticationCallback() {
+                                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                                    unlocked = true
+                                    authError = null
+                                }
+
+                                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                                    authError = errString.toString()
+                                }
+                            },
+                        )
+                        @Suppress("DEPRECATION")
+                        val info = BiometricPrompt.PromptInfo.Builder()
+                            .setTitle("Unlock just.track")
+                            .setSubtitle("Verify your identity to open your tracker")
+                            .setDeviceCredentialAllowed(true)
+                            .build()
+                        prompt.authenticate(info)
+                    } else {
+                        unlocked = true
+                    }
                 }
             }
 
