@@ -198,6 +198,7 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onToggleBiometricLock = viewModel::setBiometricLockEnabled,
                             onSetMonthlyBudgetMinor = viewModel::setMonthlyBudgetMinor,
                             onSetMonthlyIncomeMinor = viewModel::setMonthlyIncomeMinor,
+                            onSetMonthlyWorkHours = viewModel::setMonthlyWorkHours,
                             onToggleReminder = viewModel::setReminderEnabled,
                             onSetReminderTime = viewModel::setReminderTime,
                             onTestReminder = viewModel::sendTestReminderNotification,

@@ -511,12 +511,11 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
 
-                // Fallback: legacy category-based friend tracking (e.g. "Sourav", "Friends", "X (receive)")
+                // Fallback: legacy category-based friend tracking (e.g. "Friends", "X (receive)")
                 val catName = tx.categoryName ?: return@forEach
                 val isReceiveCat = normalizeRegex.containsMatchIn(catName)
                 val baseName = catName.replace(normalizeRegex, "").trim()
                 val isKnownSettleCat = isReceiveCat ||
-                    baseName.equals("Sourav", ignoreCase = true) ||
                     baseName.equals("Friends", ignoreCase = true) ||
                     baseName.equals("Loan", ignoreCase = true) ||
                     baseName.equals("Lend", ignoreCase = true)
@@ -1329,13 +1328,14 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         amountMinor: Long,
         currency: String,
         iPaidForThem: Boolean,
+        iOweThem: Boolean = false,
         note: String = "",
     ) {
         val cleanName = personName.trim()
         if (cleanName.isEmpty() || amountMinor <= 0L) return
         viewModelScope.launch {
             val accId = selectedAccountIdFlow.value ?: uiState.value.accounts.firstOrNull()?.accountId ?: 1L
-            val txType = if (iPaidForThem) TransactionType.EXPENSE else TransactionType.INCOME
+            val txType = if (iPaidForThem || iOweThem) TransactionType.EXPENSE else TransactionType.INCOME
             val cats = uiState.value.activeCategories
             val catId = if (txType == TransactionType.EXPENSE) {
                 cats.firstOrNull { it.type == CategoryType.EXPENSE && it.name.equals("Friends", ignoreCase = true) }?.id
@@ -1345,7 +1345,11 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                     ?: cats.firstOrNull { it.type == CategoryType.INCOME }?.id
             }
             val desc = note.trim().ifEmpty {
-                if (iPaidForThem) "Paid for $cleanName" else "Received from $cleanName"
+                when {
+                    iOweThem -> "Owed to $cleanName"
+                    iPaidForThem -> "Paid for $cleanName"
+                    else -> "Received from $cleanName"
+                }
             }
             repository.saveTransaction(
                 accountId = accId,
@@ -1356,11 +1360,16 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 dateEpochDay = LocalDate.now().toEpochDay(),
                 description = desc,
                 tripTag = null,
-                excludeFromBudget = false,
-                tripSplitWith = cleanName,
+                excludeFromBudget = iOweThem,
+                tripSplitWith = if (iOweThem) null else cleanName,
+                tripPaidBy = if (iOweThem) cleanName else null,
                 tripOwedMinor = amountMinor,
             )
-            _statusMessage.value = if (iPaidForThem) "Recorded $cleanName owes you" else "Settled with $cleanName"
+            _statusMessage.value = when {
+                iOweThem -> "Recorded you owe $cleanName"
+                iPaidForThem -> "Recorded $cleanName owes you"
+                else -> "Settled with $cleanName"
+            }
         }
     }
 

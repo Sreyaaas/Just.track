@@ -153,6 +153,7 @@ fun SettingsAndImportScreen(
     onToggleBiometricLock: (Boolean) -> Unit,
     onSetMonthlyBudgetMinor: (Long) -> Unit,
     onSetMonthlyIncomeMinor: (Long) -> Unit,
+    onSetMonthlyWorkHours: (Int) -> Unit,
     onToggleReminder: (Boolean) -> Unit,
     onSetReminderTime: (Int, Int) -> Unit,
     onTestReminder: () -> Unit,
@@ -439,6 +440,7 @@ fun SettingsAndImportScreen(
                     onToggleBiometricLock = onToggleBiometricLock,
                     onSetMonthlyBudgetMinor = onSetMonthlyBudgetMinor,
                     onSetMonthlyIncomeMinor = onSetMonthlyIncomeMinor,
+                    onSetMonthlyWorkHours = onSetMonthlyWorkHours,
                     onToggleReminder = onToggleReminder,
                     onSetReminderTime = onSetReminderTime,
                     onTestReminder = onTestReminder,
@@ -514,6 +516,7 @@ private fun ThemesTabContent(
     onToggleBiometricLock: (Boolean) -> Unit,
     onSetMonthlyBudgetMinor: (Long) -> Unit,
     onSetMonthlyIncomeMinor: (Long) -> Unit,
+    onSetMonthlyWorkHours: (Int) -> Unit,
     onToggleReminder: (Boolean) -> Unit,
     onSetReminderTime: (Int, Int) -> Unit,
     onTestReminder: () -> Unit,
@@ -562,6 +565,9 @@ private fun ThemesTabContent(
             if (prefs.monthlyIncomeMinor > 0L) MoneyFormat.formatPlainNumber(prefs.monthlyIncomeMinor) else "",
         )
     }
+    var workHoursDraft by remember(prefs.monthlyWorkHours) {
+        mutableStateOf(prefs.monthlyWorkHours.toString())
+    }
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         contentPadding = PaddingValues(16.dp),
@@ -570,8 +576,102 @@ private fun ThemesTabContent(
         modifier = Modifier.fillMaxSize(),
     ) {
         item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(2) }) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Full Customizability & Animation Control Card
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // 1. Appearance & Theme Card
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(14.dp),
+                    ) {
+                        Text(
+                            text = "Appearance & Theme",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        )
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            ThemeAppearanceMode.entries.forEachIndexed { idx, mode ->
+                                SegmentedButton(
+                                    selected = prefs.appearanceMode == mode,
+                                    onClick = { onSelectAppearanceMode(mode) },
+                                    shape = SegmentedButtonDefaults.itemShape(idx, ThemeAppearanceMode.entries.size),
+                                ) {
+                                    Text(mode.label, maxLines = 1)
+                                }
+                            }
+                        }
+                        Text(
+                            text = "Color Palette (${uiState.preferences.themeStyle.displayName})",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                        ) {
+                            AppThemeStyle.entries.forEach { style ->
+                                val selected = uiState.preferences.themeStyle == style
+                                val swatches = themePreviewSwatches(style)
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainer
+                                    },
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .border(
+                                            width = if (selected) 1.8.dp else 0.dp,
+                                            color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                            shape = RoundedCornerShape(14.dp),
+                                        )
+                                        .clickable { onSelectThemeStyle(style) },
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    ) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy((-5).dp)) {
+                                            swatches.take(3).forEach { c ->
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(16.dp)
+                                                        .clip(CircleShape)
+                                                        .background(c)
+                                                        .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape),
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = style.displayName,
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            ),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                        if (selected) {
+                                            Icon(
+                                                Icons.Rounded.CheckCircle,
+                                                contentDescription = "Selected",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(15.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 2. Main Screen & Behavior Card
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -582,66 +682,11 @@ private fun ThemesTabContent(
                         modifier = Modifier.padding(14.dp),
                     ) {
                         Text(
-                            text = "App Behavior & Layout",
+                            text = "Main Screen & Behavior",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         )
-
-                        SettingSwitchRow(
-                            title = "Enable Animations",
-                            subtitle = "Turn off for instant zero-animation transitions",
-                            checked = prefs.animationsEnabled,
-                            onCheckedChange = onToggleAnimations,
-                        )
-                        val hapticsPreview = rememberJustTrackHaptics(enabledOverride = true)
-                        SettingSwitchRow(
-                            title = "UI Haptics",
-                            subtitle = "Tactile feedback on keypad, buttons & drags",
-                            checked = prefs.hapticsEnabled,
-                            onCheckedChange = { enabled ->
-                                onToggleHaptics(enabled)
-                                if (enabled) hapticsPreview.confirm()
-                            },
-                        )
-                        SettingSwitchRow(
-                            title = "Fingerprint / Biometric Lock",
-                            subtitle = "Require device unlock when opening just.track",
-                            checked = prefs.biometricLockEnabled,
-                            onCheckedChange = onToggleBiometricLock,
-                        )
-                        SettingSwitchRow(
-                            title = "Smart Note Auto-Category",
-                            subtitle = "Auto-suggest category as you type a note",
-                            checked = prefs.smartNoteAutoCategory,
-                            onCheckedChange = onToggleSmartNote,
-                        )
-                        SettingSwitchRow(
-                            title = "Show % on Chart Ring",
-                            subtitle = "Display percentage labels under ring icons",
-                            checked = prefs.showRingPercentages,
-                            onCheckedChange = onToggleShowRingPercentages,
-                        )
-                        SettingSwitchRow(
-                            title = "Bottom Category Strip",
-                            subtitle = "Show scrollable category pills below chart",
-                            checked = prefs.showBottomCategoryStrip,
-                            onCheckedChange = onToggleShowBottomStrip,
-                        )
-                        SettingSwitchRow(
-                            title = "Ledger Default: By Day",
-                            subtitle = "Off = grouped by expandable categories",
-                            checked = prefs.defaultLedgerByDay,
-                            onCheckedChange = onToggleDefaultLedgerByDay,
-                        )
-
-                        SettingSwitchRow(
-                            title = "Exclude Rent / Outliers in Avg",
-                            subtitle = "Keeps daily pace & avg realistic when paying rent",
-                            checked = prefs.excludeOutliersFromDailyAvg,
-                            onCheckedChange = onToggleExcludeOutliersAvg,
-                        )
-
                         Text(
-                            text = "Main Interface Style",
+                            text = "Interface Style",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -691,8 +736,70 @@ private fun ThemesTabContent(
                             }
                         }
 
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                            modifier = Modifier.padding(vertical = 2.dp),
+                        )
+
+                        SettingSwitchRow(
+                            title = "Show % on Chart Ring",
+                            subtitle = "Display percentage labels under ring icons",
+                            checked = prefs.showRingPercentages,
+                            onCheckedChange = onToggleShowRingPercentages,
+                        )
+                        SettingSwitchRow(
+                            title = "Bottom Category Strip",
+                            subtitle = "Show scrollable category pills below chart",
+                            checked = prefs.showBottomCategoryStrip,
+                            onCheckedChange = onToggleShowBottomStrip,
+                        )
+                        SettingSwitchRow(
+                            title = "Ledger Default: By Day",
+                            subtitle = "Off = grouped by expandable categories",
+                            checked = prefs.defaultLedgerByDay,
+                            onCheckedChange = onToggleDefaultLedgerByDay,
+                        )
+                        SettingSwitchRow(
+                            title = "Smart Note Auto-Category",
+                            subtitle = "Auto-suggest category as you type a note",
+                            checked = prefs.smartNoteAutoCategory,
+                            onCheckedChange = onToggleSmartNote,
+                        )
+                        SettingSwitchRow(
+                            title = "Enable Animations",
+                            subtitle = "Turn off for instant zero-animation transitions",
+                            checked = prefs.animationsEnabled,
+                            onCheckedChange = onToggleAnimations,
+                        )
+                        val hapticsPreview = rememberJustTrackHaptics(enabledOverride = true)
+                        SettingSwitchRow(
+                            title = "UI Haptics",
+                            subtitle = "Tactile feedback on keypad, buttons & drags",
+                            checked = prefs.hapticsEnabled,
+                            onCheckedChange = { enabled ->
+                                onToggleHaptics(enabled)
+                                if (enabled) hapticsPreview.confirm()
+                            },
+                        )
+                    }
+                }
+
+                // 3. Budgets, Currency & Hours of Life Card
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(14.dp),
+                    ) {
                         Text(
-                            text = "Currency",
+                            text = "Budgets, Currency & Life Hours",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        )
+                        Text(
+                            text = "Default Currency",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -736,6 +843,13 @@ private fun ThemesTabContent(
                             ) { Text("Set") }
                         }
 
+                        SettingSwitchRow(
+                            title = "Exclude Rent / Outliers in Avg",
+                            subtitle = "Keeps daily pace & avg realistic when paying rent",
+                            checked = prefs.excludeOutliersFromDailyAvg,
+                            onCheckedChange = onToggleExcludeOutliersAvg,
+                        )
+
                         Text(
                             text = "Monthly Income (Hours of Life Converter)",
                             style = MaterialTheme.typography.labelMedium,
@@ -766,9 +880,65 @@ private fun ThemesTabContent(
                             ) { Text("Set") }
                         }
 
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                            modifier = Modifier.padding(vertical = 4.dp),
+                        Text(
+                            text = "Monthly Work Hours (${prefs.monthlyWorkHours} hrs/mo)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            OutlinedTextField(
+                                value = workHoursDraft,
+                                onValueChange = { workHoursDraft = it.filter { ch -> ch.isDigit() } },
+                                placeholder = { Text("e.g., 160") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Button(
+                                onClick = {
+                                    val hrs = workHoursDraft.toIntOrNull()?.coerceIn(1, 744) ?: 160
+                                    onSetMonthlyWorkHours(hrs)
+                                },
+                            ) { Text("Set") }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(120, 160, 180, 200).forEach { preset ->
+                                FilterChip(
+                                    selected = prefs.monthlyWorkHours == preset,
+                                    onClick = {
+                                        workHoursDraft = preset.toString()
+                                        onSetMonthlyWorkHours(preset)
+                                    },
+                                    label = { Text("${preset}h") },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 4. Reminders & Security Card
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(14.dp),
+                    ) {
+                        Text(
+                            text = "Reminders & Security",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        )
+                        SettingSwitchRow(
+                            title = "Fingerprint / Biometric Lock",
+                            subtitle = "Require device unlock when opening just.track",
+                            checked = prefs.biometricLockEnabled,
+                            onCheckedChange = onToggleBiometricLock,
                         )
                         val hour12 = if (prefs.reminderHour % 12 == 0) 12 else prefs.reminderHour % 12
                         val amPm = if (prefs.reminderHour < 12) "AM" else "PM"
@@ -823,90 +993,6 @@ private fun ThemesTabContent(
                                 shape = RoundedCornerShape(12.dp),
                             ) {
                                 Text("Test", maxLines = 1)
-                            }
-                        }
-                    }
-                }
-
-                Text(
-                    text = "Appearance",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    ThemeAppearanceMode.entries.forEachIndexed { idx, mode ->
-                        SegmentedButton(
-                            selected = prefs.appearanceMode == mode,
-                            onClick = { onSelectAppearanceMode(mode) },
-                            shape = SegmentedButtonDefaults.itemShape(idx, ThemeAppearanceMode.entries.size),
-                        ) {
-                            Text(mode.label, maxLines = 1)
-                        }
-                    }
-                }
-                Text(
-                    text = "Theme (${uiState.preferences.themeStyle.displayName})",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(bottom = 8.dp),
-                ) {
-                    AppThemeStyle.entries.forEach { style ->
-                        val selected = uiState.preferences.themeStyle == style
-                        val swatches = themePreviewSwatches(style)
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            },
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .border(
-                                    width = if (selected) 1.8.dp else 0.dp,
-                                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                    shape = RoundedCornerShape(14.dp),
-                                )
-                                .clickable { onSelectThemeStyle(style) },
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                            ) {
-                                Row(horizontalArrangement = Arrangement.spacedBy((-5).dp)) {
-                                    swatches.take(3).forEach { c ->
-                                        Box(
-                                            modifier = Modifier
-                                                .size(16.dp)
-                                                .clip(CircleShape)
-                                                .background(c)
-                                                .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape),
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = style.displayName,
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    ),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                                if (selected) {
-                                    Icon(
-                                        Icons.Rounded.CheckCircle,
-                                        contentDescription = "Selected",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(15.dp),
-                                    )
-                                }
                             }
                         }
                     }

@@ -284,21 +284,47 @@ fun HomeScreen(
                         PeriodFilter.ALL to Icons.Rounded.Timelapse,
                         PeriodFilter.CUSTOM to Icons.Rounded.DateRange,
                     )
-                    intervalItems.forEach { (filter, icon) ->
-                        NavigationDrawerItem(
-                            label = { Text(if (filter == PeriodFilter.CUSTOM) "Custom (From – To)" else filter.label) },
-                            selected = uiState.period.filter == filter,
-                            onClick = {
-                                scope.launch { drawerState.close() }
-                                if (filter == PeriodFilter.CUSTOM) {
-                                    showCustomDatePicker = true
-                                } else {
-                                    onSelectPeriodFilter(filter)
-                                }
-                            },
-                            icon = { Icon(icon, contentDescription = null) },
-                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
-                        )
+                    var intervalExpanded by remember { mutableStateOf(false) }
+                    val currentIntervalIcon = intervalItems.firstOrNull { it.first == uiState.period.filter }?.second
+                        ?: Icons.Rounded.CalendarMonth
+                    val currentIntervalLabel = if (uiState.period.filter == PeriodFilter.CUSTOM) {
+                        "Custom (From – To)"
+                    } else {
+                        uiState.period.filter.label
+                    }
+                    NavigationDrawerItem(
+                        label = { Text("Period: $currentIntervalLabel") },
+                        selected = true,
+                        onClick = { intervalExpanded = !intervalExpanded },
+                        icon = { Icon(currentIntervalIcon, contentDescription = null) },
+                        badge = {
+                            Icon(
+                                imageVector = if (intervalExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                contentDescription = if (intervalExpanded) "Collapse" else "Expand",
+                            )
+                        },
+                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                    )
+                    AnimatedVisibility(visible = intervalExpanded) {
+                        Column(modifier = Modifier.padding(start = 12.dp)) {
+                            intervalItems.forEach { (filter, icon) ->
+                                NavigationDrawerItem(
+                                    label = { Text(if (filter == PeriodFilter.CUSTOM) "Custom (From – To)" else filter.label) },
+                                    selected = uiState.period.filter == filter,
+                                    onClick = {
+                                        intervalExpanded = false
+                                        scope.launch { drawerState.close() }
+                                        if (filter == PeriodFilter.CUSTOM) {
+                                            showCustomDatePicker = true
+                                        } else {
+                                            onSelectPeriodFilter(filter)
+                                        }
+                                    },
+                                    icon = { Icon(icon, contentDescription = null) },
+                                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                                )
+                            }
+                        }
                     }
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
@@ -343,7 +369,7 @@ fun HomeScreen(
                         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                     )
                     NavigationDrawerItem(
-                        label = { Text("Wishlist (Cool-Down)") },
+                        label = { Text("Wishlist") },
                         selected = false,
                         onClick = {
                             scope.launch { drawerState.close() }

@@ -146,9 +146,9 @@ fun WishlistScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("Wishlist & Cool-Down")
+                        Text("Wishlist")
                         Text(
-                            text = "100% offline • Share from Amazon/Flipkart or paste link",
+                            text = "${items.count { it.status == WishlistStatus.WAITING }} saved • ${MoneyFormat.formatCompact(waitingTotal, currency, masked = privacyBlur)} total",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -284,7 +284,7 @@ fun WishlistScreen(
                                 modifier = Modifier.size(38.dp),
                             )
                             Text(
-                                text = "Tap + to paste any Amazon/Flipkart link—or use Share → just.track directly from any shopping app.",
+                                text = "Tap + to add something you want to buy, or share a product link directly to just.track.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -335,8 +335,13 @@ fun WishlistScreen(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     val storePart = item.storeName.takeIf { it.isNotBlank() }?.let { "$it • " } ?: ""
+                                    val priorityLabel = when (item.coolDownDays) {
+                                        1 -> "Must Have"
+                                        3 -> "Later"
+                                        else -> "Nice to Have"
+                                    }
                                     val statusPart = when (item.status) {
-                                        WishlistStatus.WAITING -> "${daysWaiting}d in cool-down"
+                                        WishlistStatus.WAITING -> "$priorityLabel • ${daysWaiting}d ago"
                                         WishlistStatus.BOUGHT -> "Bought"
                                         WishlistStatus.SKIPPED -> "Skipped!"
                                     }
@@ -345,6 +350,15 @@ fun WishlistScreen(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
+                                    if (item.notes.isNotBlank()) {
+                                        Text(
+                                            text = item.notes,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text(
@@ -431,6 +445,15 @@ private fun WishlistEditorDialog(
     var title by remember { mutableStateOf(initial?.title ?: sharedPrefill?.title ?: "") }
     var storeName by remember { mutableStateOf(initial?.storeName ?: sharedPrefill?.storeName ?: "") }
     var url by remember { mutableStateOf(initial?.url ?: sharedPrefill?.url ?: "") }
+    var priorityCode by remember {
+        mutableStateOf(
+            when (initial?.coolDownDays) {
+                1, 2, 3 -> initial.coolDownDays
+                else -> 2
+            },
+        )
+    }
+    var notes by remember { mutableStateOf(initial?.notes ?: "") }
     var priceText by remember {
         mutableStateOf(
             initial?.let { MoneyFormat.formatPlainNumber(it.priceMinor) }
@@ -476,7 +499,7 @@ private fun WishlistEditorDialog(
                             if (parsed.priceMinor != null) priceText = MoneyFormat.formatPlainNumber(parsed.priceMinor)
                         },
                         label = { Text("Paste Link / Share Text (optional)") },
-                        placeholder = { Text("Paste Amazon/Flipkart share link...") },
+                        placeholder = { Text("Paste product link or share text...") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -485,7 +508,7 @@ private fun WishlistEditorDialog(
                     value = title,
                     onValueChange = { title = it },
                     label = { Text("Product Name") },
-                    placeholder = { Text("e.g., Sony WH-1000XM5") },
+                    placeholder = { Text("e.g., Headphones, Backpack") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -493,7 +516,7 @@ private fun WishlistEditorDialog(
                     value = storeName,
                     onValueChange = { storeName = it },
                     label = { Text("Store (optional)") },
-                    placeholder = { Text("e.g., Amazon, Flipkart") },
+                    placeholder = { Text("e.g., Store or website") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -503,6 +526,30 @@ private fun WishlistEditorDialog(
                     label = { Text("Price (${MoneyFormat.symbolFor(currency)})") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                ) {
+                    listOf(
+                        1 to "Must Have",
+                        2 to "Nice to Have",
+                        3 to "Later",
+                    ).forEach { (code, label) ->
+                        FilterChip(
+                            selected = priorityCode == code,
+                            onClick = { priorityCode = code },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = { Text("Notes (optional)") },
+                    placeholder = { Text("Why you want this or details") },
+                    maxLines = 2,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (hoursPreview != null) {
@@ -530,6 +577,8 @@ private fun WishlistEditorDialog(
                             url = url.trim(),
                             priceMinor = parsedPriceMinor,
                             currency = currency,
+                            coolDownDays = priorityCode,
+                            notes = notes.trim(),
                         ),
                     )
                 },

@@ -437,7 +437,7 @@ private fun MonefyWidgetContent(
                 snapshot.quickCategories.take(5).forEachIndexed { idx, cat ->
                     if (idx > 0) Spacer(GlanceModifier.width(6.dp))
                     val catIntent = entryIntent(context, TransactionType.EXPENSE, cat.id.takeIf { it > 0L })
-                    val catColor = ColorProvider(Color(cat.colorHex))
+                    val catColor = ColorProvider(Color(cat.colorHex or 0xFF000000L))
                     Column(
                         modifier = GlanceModifier
                             .defaultWeight()
@@ -481,7 +481,7 @@ class MonefyWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 class PaceWidget : GlanceAppWidget() {
-    override val sizeMode: SizeMode = SizeMode.Exact
+    override val sizeMode: SizeMode = SizeMode.Single
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val snapshot = loadWidgetSnapshot(context)
@@ -569,56 +569,70 @@ class PaceWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 class QuickCategoriesWidget : GlanceAppWidget() {
-    override val sizeMode: SizeMode = SizeMode.Exact
+    override val sizeMode: SizeMode = SizeMode.Single
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val snapshot = loadWidgetSnapshot(context)
         provideContent {
             GlanceTheme {
                 val colors = resolveWidgetColors(snapshot.widgetStyle)
+                val cats = snapshot.quickCategories.take(4)
                 Row(
                     modifier = GlanceModifier
                         .fillMaxSize()
                         .background(colors.cardBg)
                         .cornerRadius(20.dp)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    snapshot.quickCategories.take(4).forEachIndexed { idx, cat ->
-                        if (idx > 0) Spacer(GlanceModifier.width(6.dp))
-                        val catIntent = entryIntent(context, TransactionType.EXPENSE, cat.id.takeIf { it > 0L })
-                        val catColor = ColorProvider(Color(cat.colorHex))
-                        Column(
-                            modifier = GlanceModifier
-                                .defaultWeight()
-                                .background(colors.pillBg)
-                                .cornerRadius(14.dp)
-                                .clickable(actionStartActivity(catIntent))
-                                .padding(vertical = 5.dp, horizontal = 4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
+                    if (cats.isEmpty()) {
+                        Text(
+                            text = "just.track • Quick Categories",
+                            style = TextStyle(color = colors.textMuted, fontSize = 12.sp),
+                            modifier = GlanceModifier.clickable(actionStartActivity(openAppIntent(context))),
+                        )
+                    } else {
+                        cats.forEach { cat ->
+                            val catIntent = entryIntent(context, TransactionType.EXPENSE, cat.id.takeIf { it > 0L })
+                            val catColor = ColorProvider(Color(cat.colorHex or 0xFF000000L))
                             Box(
                                 modifier = GlanceModifier
-                                    .size(22.dp)
-                                    .background(catColor)
-                                    .cornerRadius(11.dp),
-                                contentAlignment = Alignment.Center,
+                                    .defaultWeight()
+                                    .padding(horizontal = 3.dp),
                             ) {
-                                Text(
-                                    text = cat.name.take(1).uppercase(),
-                                    style = TextStyle(
-                                        color = ColorProvider(Color.White),
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                )
+                                Column(
+                                    modifier = GlanceModifier
+                                        .fillMaxWidth()
+                                        .background(colors.pillBg)
+                                        .cornerRadius(14.dp)
+                                        .clickable(actionStartActivity(catIntent))
+                                        .padding(vertical = 5.dp, horizontal = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Box(
+                                        modifier = GlanceModifier
+                                            .size(22.dp)
+                                            .background(catColor)
+                                            .cornerRadius(11.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = cat.name.take(1).uppercase(),
+                                            style = TextStyle(
+                                                color = ColorProvider(Color.White),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                            ),
+                                        )
+                                    }
+                                    Spacer(GlanceModifier.height(3.dp))
+                                    Text(
+                                        text = cat.name.take(8),
+                                        style = TextStyle(color = colors.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Medium),
+                                        maxLines = 1,
+                                    )
+                                }
                             }
-                            Spacer(GlanceModifier.height(3.dp))
-                            Text(
-                                text = cat.name.take(8),
-                                style = TextStyle(color = colors.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Medium),
-                                maxLines = 1,
-                            )
                         }
                     }
                 }
@@ -632,7 +646,7 @@ class QuickCategoriesWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 class TodayPulseWidget : GlanceAppWidget() {
-    override val sizeMode: SizeMode = SizeMode.Exact
+    override val sizeMode: SizeMode = SizeMode.Single
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val snapshot = loadWidgetSnapshot(context)
@@ -721,7 +735,7 @@ class TodayPulseWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 class BudgetBarWidget : GlanceAppWidget() {
-    override val sizeMode: SizeMode = SizeMode.Exact
+    override val sizeMode: SizeMode = SizeMode.Single
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val snapshot = loadWidgetSnapshot(context)
@@ -776,12 +790,28 @@ class BudgetBarWidget : GlanceAppWidget() {
                         }
                         if (pace != null) {
                             Spacer(GlanceModifier.height(6.dp))
-                            LinearProgressIndicator(
-                                progress = progress,
+                            val barColor = if (pace.remainingMinor < 0L) colors.expenseColor else colors.incomeColor
+                            val filledSegments = (progress * 8f).roundToInt().coerceIn(0, 8)
+                            Row(
                                 modifier = GlanceModifier.fillMaxWidth().height(8.dp),
-                                color = if (pace.remainingMinor < 0L) colors.expenseColor else colors.incomeColor,
-                                backgroundColor = colors.pillBg,
-                            )
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                for (seg in 0 until 8) {
+                                    Box(
+                                        modifier = GlanceModifier
+                                            .defaultWeight()
+                                            .height(8.dp)
+                                            .padding(end = if (seg < 7) 3.dp else 0.dp),
+                                    ) {
+                                        Box(
+                                            modifier = GlanceModifier
+                                                .fillMaxSize()
+                                                .background(if (seg < filledSegments) barColor else colors.pillBg)
+                                                .cornerRadius(4.dp),
+                                        ) {}
+                                    }
+                                }
+                            }
                         }
                     }
                     Spacer(GlanceModifier.height(8.dp))
@@ -789,37 +819,42 @@ class BudgetBarWidget : GlanceAppWidget() {
                         modifier = GlanceModifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        snapshot.quickCategories.take(3).forEachIndexed { idx, cat ->
-                            if (idx > 0) Spacer(GlanceModifier.width(6.dp))
+                        snapshot.quickCategories.take(3).forEach { cat ->
                             val catIntent = entryIntent(context, TransactionType.EXPENSE, cat.id.takeIf { it > 0L })
-                            val catColor = ColorProvider(Color(cat.colorHex))
-                            Row(
+                            val catColor = ColorProvider(Color(cat.colorHex or 0xFF000000L))
+                            Box(
                                 modifier = GlanceModifier
                                     .defaultWeight()
-                                    .background(colors.pillBg)
-                                    .cornerRadius(12.dp)
-                                    .clickable(actionStartActivity(catIntent))
-                                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                                    .padding(horizontal = 3.dp),
                             ) {
-                                Box(
+                                Row(
                                     modifier = GlanceModifier
-                                        .size(16.dp)
-                                        .background(catColor)
-                                        .cornerRadius(8.dp),
-                                    contentAlignment = Alignment.Center,
+                                        .fillMaxWidth()
+                                        .background(colors.pillBg)
+                                        .cornerRadius(12.dp)
+                                        .clickable(actionStartActivity(catIntent))
+                                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
+                                    Box(
+                                        modifier = GlanceModifier
+                                            .size(16.dp)
+                                            .background(catColor)
+                                            .cornerRadius(8.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = cat.name.take(1).uppercase(),
+                                            style = TextStyle(color = ColorProvider(Color.White), fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                        )
+                                    }
+                                    Spacer(GlanceModifier.width(4.dp))
                                     Text(
-                                        text = cat.name.take(1).uppercase(),
-                                        style = TextStyle(color = ColorProvider(Color.White), fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                        text = cat.name.take(7),
+                                        style = TextStyle(color = colors.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Medium),
+                                        maxLines = 1,
                                     )
                                 }
-                                Spacer(GlanceModifier.width(4.dp))
-                                Text(
-                                    text = cat.name.take(7),
-                                    style = TextStyle(color = colors.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Medium),
-                                    maxLines = 1,
-                                )
                             }
                         }
                     }

@@ -218,7 +218,6 @@ class TrackerRepository(
             "uber" to "Transport",
             "ola" to "Transport",
             "train" to "Transport",
-            "sourav" to if (type == TransactionType.INCOME) "Sourav(recieve)" else "Sourav",
             "friend" to if (type == TransactionType.INCOME) "Friends(recieve)" else "Friends",
             "book" to "Ts.Books",
             "college" to "College works",

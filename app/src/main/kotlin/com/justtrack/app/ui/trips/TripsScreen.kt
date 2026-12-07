@@ -548,7 +548,7 @@ internal fun TripEditorDialog(
                     value = membersText,
                     onValueChange = { membersText = it },
                     label = { Text("Trip Members (comma-separated)") },
-                    placeholder = { Text("e.g., Sourav, Rahul, Ananya") },
+                    placeholder = { Text("e.g., Rahul, Priya, Ananya") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )

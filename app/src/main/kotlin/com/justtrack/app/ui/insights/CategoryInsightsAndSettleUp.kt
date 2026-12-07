@@ -331,7 +331,7 @@ fun SettleUpScreen(
     people: List<SettleUpPerson>,
     currency: String,
     onBack: () -> Unit,
-    onRecordFriendEntry: (personName: String, amountMinor: Long, currency: String, iPaidForThem: Boolean, note: String) -> Unit = { _, _, _, _, _ -> },
+    onRecordFriendEntry: (personName: String, amountMinor: Long, currency: String, iPaidForThem: Boolean, iOweThem: Boolean, note: String) -> Unit = { _, _, _, _, _, _ -> },
     onEditTransaction: (TransactionDetailRow) -> Unit = {},
 ) {
     val trackerColors = LocalTrackerColors.current
@@ -339,6 +339,11 @@ fun SettleUpScreen(
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
     var settleTarget by remember { mutableStateOf<SettleUpPerson?>(null) }
     var showAddIouDialog by remember { mutableStateOf(false) }
+    var showSettled by remember { mutableStateOf(false) }
+
+    val displayedPeople = remember(people, showSettled) {
+        if (showSettled) people else people.filter { it.netOwedToYouMinor != 0L }
+    }
 
     val totalOwedToYou = remember(people) { people.filter { it.netOwedToYouMinor > 0L }.sumOf { it.netOwedToYouMinor } }
     val totalYouOwe = remember(people) { people.filter { it.netOwedToYouMinor < 0L }.sumOf { -it.netOwedToYouMinor } }
@@ -387,7 +392,7 @@ fun SettleUpScreen(
                 Button(
                     enabled = minor > 0L,
                     onClick = {
-                        onRecordFriendEntry(target.personName, minor, currency, !receiving, noteDraft)
+                        onRecordFriendEntry(target.personName, minor, currency, !receiving, false, noteDraft)
                         settleTarget = null
                     },
                 ) { Text("Confirm") }
@@ -402,30 +407,35 @@ fun SettleUpScreen(
         var nameDraft by remember { mutableStateOf("") }
         var amountDraft by remember { mutableStateOf("") }
         var noteDraft by remember { mutableStateOf("") }
-        var iPaid by remember { mutableStateOf(true) }
+        var entryMode by remember { mutableStateOf(0) } // 0 = They owe me, 1 = I owe them, 2 = Received back
 
         AlertDialog(
             onDismissRequest = { showAddIouDialog = false },
             title = { Text("Add Friend Entry") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(
-                            selected = iPaid,
-                            onClick = { iPaid = true },
-                            label = { Text("They owe me") },
+                            selected = entryMode == 0,
+                            onClick = { entryMode = 0 },
+                            label = { Text("They owe") },
                         )
                         FilterChip(
-                            selected = !iPaid,
-                            onClick = { iPaid = false },
-                            label = { Text("Received back") },
+                            selected = entryMode == 1,
+                            onClick = { entryMode = 1 },
+                            label = { Text("I owe") },
+                        )
+                        FilterChip(
+                            selected = entryMode == 2,
+                            onClick = { entryMode = 2 },
+                            label = { Text("Received") },
                         )
                     }
                     OutlinedTextField(
                         value = nameDraft,
                         onValueChange = { nameDraft = it },
                         label = { Text("Friend Name") },
-                        placeholder = { Text("e.g., Rahul, Sourav") },
+                        placeholder = { Text("e.g., Rahul, Priya") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -452,7 +462,14 @@ fun SettleUpScreen(
                 Button(
                     enabled = nameDraft.trim().isNotEmpty() && minor > 0L,
                     onClick = {
-                        onRecordFriendEntry(nameDraft.trim(), minor, currency, iPaid, noteDraft)
+                        onRecordFriendEntry(
+                            nameDraft.trim(),
+                            minor,
+                            currency,
+                            entryMode == 0,
+                            entryMode == 1,
+                            noteDraft,
+                        )
                         showAddIouDialog = false
                     },
                 ) { Text("Save") }
@@ -559,7 +576,25 @@ fun SettleUpScreen(
                     }
                 }
 
-                items(people, key = { it.personName }) { person ->
+                item {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        FilterChip(
+                            selected = !showSettled,
+                            onClick = { showSettled = false },
+                            label = { Text("Unsettled (${people.count { it.netOwedToYouMinor != 0L }})") },
+                        )
+                        FilterChip(
+                            selected = showSettled,
+                            onClick = { showSettled = true },
+                            label = { Text("All (${people.size})") },
+                        )
+                    }
+                }
+
+                items(displayedPeople, key = { it.personName }) { person ->
                     val isExpanded = expanded[person.personName] == true
                     val net = person.netOwedToYouMinor
                     val netLabel = when {
@@ -568,8 +603,8 @@ fun SettleUpScreen(
                         else -> "All settled"
                     }
                     val netColor = when {
-                        net > 0L -> trackerColors.expense
-                        net < 0L -> trackerColors.income
+                        net > 0L -> trackerColors.income
+                        net < 0L -> trackerColors.expense
                         else -> MaterialTheme.colorScheme.primary
                     }
 
