@@ -46,7 +46,7 @@ val LocalTrackerColors = staticCompositionLocalOf {
 
 @Composable
 fun JustTrackTheme(
-    themeStyle: AppThemeStyle = AppThemeStyle.CLASSIC_MONEFY,
+    themeStyle: AppThemeStyle = AppThemeStyle.JUST_TRACK_CORE,
     appearanceMode: ThemeAppearanceMode = ThemeAppearanceMode.SYSTEM,
     animationsEnabled: Boolean = true,
     hapticsEnabled: Boolean = true,
@@ -70,7 +70,7 @@ fun JustTrackTheme(
                 if (useDark) MidnightDarkScheme else MidnightLightScheme
             }
         }
-        AppThemeStyle.CLASSIC_MONEFY -> if (useDark) ClassicDarkScheme else ClassicLightScheme
+        AppThemeStyle.JUST_TRACK_CORE -> if (useDark) ClassicDarkScheme else ClassicLightScheme
         AppThemeStyle.AMOLED_BLACK -> if (useDark) AmoledDarkScheme else AmoledLightFallbackScheme
         AppThemeStyle.MIDNIGHT_INDIGO -> if (useDark) MidnightDarkScheme else MidnightLightScheme
         AppThemeStyle.FOREST_MINT -> if (useDark) ForestDarkScheme else ForestLightScheme
@@ -123,7 +123,7 @@ fun JustTrackTheme(
 
 fun themePreviewSwatches(style: AppThemeStyle): List<Color> = when (style) {
     AppThemeStyle.MATERIAL_YOU -> listOf(Color(0xFF6750A4), Color(0xFFD0BCFF), Color(0xFF625B71))
-    AppThemeStyle.CLASSIC_MONEFY -> listOf(Color(0xFF1F8A5B), Color(0xFFE05252), Color(0xFFF6F8F7))
+    AppThemeStyle.JUST_TRACK_CORE -> listOf(Color(0xFF1F8A5B), Color(0xFFE05252), Color(0xFFF6F8F7))
     AppThemeStyle.AMOLED_BLACK -> listOf(Color(0xFF000000), Color(0xFF4CE5A5), Color(0xFFFF6E7F))
     AppThemeStyle.MIDNIGHT_INDIGO -> listOf(Color(0xFF4355B9), Color(0xFFBAC3FF), Color(0xFF0E101C))
     AppThemeStyle.FOREST_MINT -> listOf(Color(0xFF146C4D), Color(0xFF89D5B2), Color(0xFFF5FBF6))

@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 enum class AppThemeStyle(val displayName: String, val subtitle: String) {
     MATERIAL_YOU("Material You", "Dynamic wallpaper colors (Android 12+)"),
-    CLASSIC_MONEFY("just.track Core", "Crisp emerald, coral & clean canvas"),
+    JUST_TRACK_CORE("just.track Core", "Crisp emerald, coral & clean canvas"),
     AMOLED_BLACK("AMOLED Black", "Pure pitch-black for OLED screens"),
     MIDNIGHT_INDIGO("Midnight Indigo", "Deep slate & electric violet-blue"),
     FOREST_MINT("Forest Mint", "Calm sage & botanical green"),
@@ -51,7 +51,7 @@ enum class MainLayoutStyle(val displayName: String, val subtitle: String) {
 }
 
 data class UserPreferences(
-    val themeStyle: AppThemeStyle = AppThemeStyle.CLASSIC_MONEFY,
+    val themeStyle: AppThemeStyle = AppThemeStyle.JUST_TRACK_CORE,
     val appearanceMode: ThemeAppearanceMode = ThemeAppearanceMode.SYSTEM,
     val defaultCurrency: String = "INR",
     val widgetPeriod: String = "MONTH",
@@ -91,7 +91,7 @@ class AppPreferences(context: Context) {
     val state: StateFlow<UserPreferences> = _state.asStateFlow()
 
     private fun load(): UserPreferences {
-        val styleName = prefs.getString(KEY_THEME_STYLE, AppThemeStyle.CLASSIC_MONEFY.name)
+        val styleName = prefs.getString(KEY_THEME_STYLE, AppThemeStyle.JUST_TRACK_CORE.name)
         val modeName = prefs.getString(KEY_APPEARANCE_MODE, ThemeAppearanceMode.SYSTEM.name)
         val currency = prefs.getString(KEY_CURRENCY, "INR") ?: "INR"
         val widgetPeriod = prefs.getString(KEY_WIDGET_PERIOD, "MONTH") ?: "MONTH"
@@ -105,7 +105,7 @@ class AppPreferences(context: Context) {
 
         return UserPreferences(
             themeStyle = AppThemeStyle.entries.firstOrNull { it.name == styleName }
-                ?: AppThemeStyle.CLASSIC_MONEFY,
+                ?: AppThemeStyle.JUST_TRACK_CORE,
             appearanceMode = ThemeAppearanceMode.entries.firstOrNull { it.name == modeName }
                 ?: ThemeAppearanceMode.SYSTEM,
             defaultCurrency = currency,

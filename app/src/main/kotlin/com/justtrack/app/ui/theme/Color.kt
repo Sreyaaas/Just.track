@@ -5,7 +5,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
-// --- Classic Monefy ---
+// --- just.track Core ---
 val ClassicLightScheme: ColorScheme = lightColorScheme(
     primary = Color(0xFF1F8A5B),
     onPrimary = Color.White,

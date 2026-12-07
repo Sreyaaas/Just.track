@@ -47,7 +47,7 @@ import com.justtrack.app.data.local.AppThemeStyle
 import com.justtrack.app.data.local.ThemeAppearanceMode
 import com.justtrack.app.ui.TrackerViewModel
 import com.justtrack.app.ui.theme.JustTrackTheme
-import com.justtrack.app.widget.MonefyWidgetUpdater
+import com.justtrack.app.widget.JustTrackWidgetUpdater
 
 class MainActivity : FragmentActivity() {
     private val viewModel: TrackerViewModel by viewModels()
@@ -224,6 +224,6 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        MonefyWidgetUpdater.refreshAllAsync(applicationContext)
+        JustTrackWidgetUpdater.refreshAllAsync(applicationContext)
     }
 }

@@ -63,7 +63,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-object MonefyWidgetUpdater {
+object JustTrackWidgetUpdater {
     private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun refreshAllAsync(context: Context) {
@@ -76,7 +76,7 @@ object MonefyWidgetUpdater {
     suspend fun refreshAll(context: Context) {
         val appContext = context.applicationContext
         withContext(NonCancellable) {
-            runCatching { MonefyWidget().updateAll(appContext) }
+            runCatching { JustTrackWidget().updateAll(appContext) }
             runCatching { PaceWidget().updateAll(appContext) }
             runCatching { QuickCategoriesWidget().updateAll(appContext) }
             runCatching { TodayPulseWidget().updateAll(appContext) }
@@ -290,7 +290,7 @@ private fun resolveWidgetColors(style: WidgetStyle): WidgetColors {
     )
 }
 
-class MonefyWidget : GlanceAppWidget() {
+class JustTrackWidget : GlanceAppWidget() {
 
     override val sizeMode: SizeMode = SizeMode.Exact
 
@@ -298,14 +298,14 @@ class MonefyWidget : GlanceAppWidget() {
         val snapshot = loadWidgetSnapshot(context)
         provideContent {
             GlanceTheme {
-                MonefyWidgetContent(context = context, snapshot = snapshot)
+                JustTrackWidgetContent(context = context, snapshot = snapshot)
             }
         }
     }
 }
 
 @Composable
-private fun MonefyWidgetContent(
+private fun JustTrackWidgetContent(
     context: Context,
     snapshot: WidgetSnapshot,
 ) {
@@ -478,8 +478,8 @@ private fun MonefyWidgetContent(
     }
 }
 
-class MonefyWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget: GlanceAppWidget = MonefyWidget()
+class JustTrackWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = JustTrackWidget()
 }
 
 class PaceWidget : GlanceAppWidget() {

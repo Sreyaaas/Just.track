@@ -1066,7 +1066,7 @@ fun QuickEntrySheet(
                     )
                 }
 
-                // Big Bold Monefy-Style Amount Bar
+                // Big Bold Amount Bar
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = accentColor,

@@ -28,7 +28,7 @@ import com.justtrack.app.data.transfer.MonefyCsvParser
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.PeriodFilter
 import com.justtrack.app.domain.PeriodWindow
-import com.justtrack.app.widget.MonefyWidgetUpdater
+import com.justtrack.app.widget.JustTrackWidgetUpdater
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -159,7 +159,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     private val appContext = application.applicationContext
     private val prefs = AppPreferences(appContext)
     private val repository = TrackerRepository(appContext).apply {
-        onDataChanged = { MonefyWidgetUpdater.refreshAll(appContext) }
+        onDataChanged = { JustTrackWidgetUpdater.refreshAll(appContext) }
     }
 
     private val periodFlow = MutableStateFlow(
@@ -188,7 +188,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.ensureSeeded()
             readyFlow.value = true
-            MonefyWidgetUpdater.refreshAll(appContext)
+            JustTrackWidgetUpdater.refreshAll(appContext)
             checkAndRunWeeklyAutoBackup()
         }
     }
@@ -1133,37 +1133,37 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     fun setThemeStyle(style: AppThemeStyle) {
         prefs.setThemeStyle(style)
-        MonefyWidgetUpdater.refreshAllAsync(appContext)
+        JustTrackWidgetUpdater.refreshAllAsync(appContext)
     }
 
     fun setAppearanceMode(mode: ThemeAppearanceMode) {
         prefs.setAppearanceMode(mode)
-        MonefyWidgetUpdater.refreshAllAsync(appContext)
+        JustTrackWidgetUpdater.refreshAllAsync(appContext)
     }
 
     fun setWidgetPeriod(filter: PeriodFilter) {
         prefs.setWidgetPeriod(filter.name)
-        MonefyWidgetUpdater.refreshAllAsync(appContext)
+        JustTrackWidgetUpdater.refreshAllAsync(appContext)
     }
 
     fun setWidgetStyle(style: WidgetStyle) {
         prefs.setWidgetStyle(style)
-        MonefyWidgetUpdater.refreshAllAsync(appContext)
+        JustTrackWidgetUpdater.refreshAllAsync(appContext)
     }
 
     fun setWidgetAccountId(accountId: Long?) {
         prefs.setWidgetAccountId(accountId)
-        MonefyWidgetUpdater.refreshAllAsync(appContext)
+        JustTrackWidgetUpdater.refreshAllAsync(appContext)
     }
 
     fun setWidgetDisplayMetric(metric: WidgetDisplayMetric) {
         prefs.setWidgetDisplayMetric(metric)
-        MonefyWidgetUpdater.refreshAllAsync(appContext)
+        JustTrackWidgetUpdater.refreshAllAsync(appContext)
     }
 
     fun setWidgetHideAmounts(hide: Boolean) {
         prefs.setWidgetHideAmounts(hide)
-        MonefyWidgetUpdater.refreshAllAsync(appContext)
+        JustTrackWidgetUpdater.refreshAllAsync(appContext)
     }
 
     fun setAnimationsEnabled(enabled: Boolean) {
@@ -1184,7 +1184,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     fun setExcludeOutliersFromDailyAvg(exclude: Boolean) {
         prefs.setExcludeOutliersFromDailyAvg(exclude)
-        MonefyWidgetUpdater.refreshAllAsync(appContext)
+        JustTrackWidgetUpdater.refreshAllAsync(appContext)
     }
 
     fun setShowBottomCategoryStrip(show: Boolean) {
@@ -1205,7 +1205,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     fun setDefaultCurrency(currency: String) {
         prefs.setDefaultCurrency(currency)
-        viewModelScope.launch { MonefyWidgetUpdater.refreshAll(appContext) }
+        viewModelScope.launch { JustTrackWidgetUpdater.refreshAll(appContext) }
     }
 
     fun setHapticsEnabled(enabled: Boolean) {
@@ -1222,7 +1222,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     fun setMonthlyBudgetMinor(amountMinor: Long) {
         prefs.setMonthlyBudgetMinor(amountMinor)
-        MonefyWidgetUpdater.refreshAllAsync(appContext)
+        JustTrackWidgetUpdater.refreshAllAsync(appContext)
     }
 
     fun setMonthlyIncomeMinor(amountMinor: Long) {
