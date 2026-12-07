@@ -2,8 +2,10 @@ package com.justtrack.app.domain
 
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
+import com.justtrack.app.ui.TripMemberBalance
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -71,6 +73,28 @@ class TripSplitAndAnalysisTest {
         assertEquals(85.0, rate, 0.01)
         val inrMinor = CurrencyConverter.convertMinor(1000L, rate) // $10.00 -> ₹850.00
         assertEquals(85000L, inrMinor)
+    }
+
+    @Test
+    fun `life hours helper translates purchases into work hours`() {
+        // ₹80,000 / 160 hrs = ₹500/hr; ₹10,000 = 20.0 hrs of work
+        val label = LifeHoursHelper.formatWorkHours(amountMinor = 1000000L, monthlyIncomeMinor = 8000000L, monthlyWorkHours = 160)
+        assertTrue(label?.contains("20.0 hrs") == true)
+        // Small ₹50 purchase (< 0.5 hrs) returns null
+        assertNull(LifeHoursHelper.formatWorkHours(amountMinor = 5000L, monthlyIncomeMinor = 8000000L, monthlyWorkHours = 160))
+    }
+
+    @Test
+    fun `trip debt simplifier minimizes multi-person transfers`() {
+        val balances = listOf(
+            TripMemberBalance("Rahul", owedByMemberMinor = 40000L, paidBackMinor = 0L, entries = emptyList()), // Rahul owes You 400
+            TripMemberBalance("Ananya", owedByMemberMinor = 0L, paidBackMinor = 40000L, entries = emptyList()), // You owe Ananya 400
+        )
+        val transfers = TripDebtSimplifier.simplify(balances)
+        assertEquals(1, transfers.size)
+        assertEquals("Rahul", transfers[0].from)
+        assertEquals("Ananya", transfers[0].to)
+        assertEquals(40000L, transfers[0].amountMinor)
     }
 
     @Test

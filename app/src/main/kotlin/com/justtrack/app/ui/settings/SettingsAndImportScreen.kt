@@ -54,6 +54,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -145,6 +146,9 @@ fun SettingsAndImportScreen(
     onToggleHaptics: (Boolean) -> Unit,
     onToggleBiometricLock: (Boolean) -> Unit,
     onSetMonthlyBudgetMinor: (Long) -> Unit,
+    onSetMonthlyIncomeMinor: (Long) -> Unit,
+    onToggleAutoBackup: (Boolean) -> Unit,
+    onRunAutoBackupNow: () -> Unit,
     onSelectMainLayoutStyle: (MainLayoutStyle) -> Unit,
     onToggleExcludeOutliersAvg: (Boolean) -> Unit,
     onSelectWidgetPeriod: (PeriodFilter) -> Unit,
@@ -425,6 +429,7 @@ fun SettingsAndImportScreen(
                     onToggleHaptics = onToggleHaptics,
                     onToggleBiometricLock = onToggleBiometricLock,
                     onSetMonthlyBudgetMinor = onSetMonthlyBudgetMinor,
+                    onSetMonthlyIncomeMinor = onSetMonthlyIncomeMinor,
                     onSelectMainLayoutStyle = onSelectMainLayoutStyle,
                     onToggleExcludeOutliersAvg = onToggleExcludeOutliersAvg,
                 )
@@ -461,6 +466,8 @@ fun SettingsAndImportScreen(
                         val stamp = LocalDate.now().format(DateTimeFormatter.ofPattern("dd-MM-yy"))
                         csvExportLauncher.launch("JustTrack.Data.$stamp.csv")
                     },
+                    onToggleAutoBackup = onToggleAutoBackup,
+                    onRunAutoBackupNow = onRunAutoBackupNow,
                     onRestoreJson = { jsonRestoreLauncher.launch(arrayOf("application/json", "*/*")) },
                     onAddAccount = {
                         editingAccount = null
@@ -493,6 +500,7 @@ private fun ThemesTabContent(
     onToggleHaptics: (Boolean) -> Unit,
     onToggleBiometricLock: (Boolean) -> Unit,
     onSetMonthlyBudgetMinor: (Long) -> Unit,
+    onSetMonthlyIncomeMinor: (Long) -> Unit,
     onSelectMainLayoutStyle: (MainLayoutStyle) -> Unit,
     onToggleExcludeOutliersAvg: (Boolean) -> Unit,
 ) {
@@ -500,6 +508,11 @@ private fun ThemesTabContent(
     var budgetDraft by remember(prefs.monthlyBudgetMinor) {
         mutableStateOf(
             if (prefs.monthlyBudgetMinor > 0L) MoneyFormat.formatPlainNumber(prefs.monthlyBudgetMinor) else "",
+        )
+    }
+    var incomeDraft by remember(prefs.monthlyIncomeMinor) {
+        mutableStateOf(
+            if (prefs.monthlyIncomeMinor > 0L) MoneyFormat.formatPlainNumber(prefs.monthlyIncomeMinor) else "",
         )
     }
     LazyVerticalGrid(
@@ -672,6 +685,36 @@ private fun ThemesTabContent(
                                         ?.toLong()
                                         ?: 0L
                                     onSetMonthlyBudgetMinor(minor)
+                                },
+                            ) { Text("Set") }
+                        }
+
+                        Text(
+                            text = "Monthly Income (Hours of Life Converter)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            OutlinedTextField(
+                                value = incomeDraft,
+                                onValueChange = { incomeDraft = it },
+                                placeholder = { Text("e.g., 50000 (0 = Off)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Button(
+                                onClick = {
+                                    val minor = incomeDraft.trim().replace(",", "").toBigDecimalOrNull()
+                                        ?.multiply(BigDecimal(100))
+                                        ?.setScale(0, RoundingMode.HALF_UP)
+                                        ?.toLong()
+                                        ?: 0L
+                                    onSetMonthlyIncomeMinor(minor)
                                 },
                             ) { Text("Set") }
                         }
@@ -1131,6 +1174,8 @@ private fun DataAndAccountsTab(
     onPickCsv: () -> Unit,
     onExportJson: () -> Unit,
     onExportCsv: () -> Unit,
+    onToggleAutoBackup: (Boolean) -> Unit,
+    onRunAutoBackupNow: () -> Unit,
     onRestoreJson: () -> Unit,
     onAddAccount: () -> Unit,
     onEditAccount: (AccountBalanceRow) -> Unit,
@@ -1186,6 +1231,32 @@ private fun DataAndAccountsTab(
                     modifier = Modifier.align(Alignment.End),
                 ) {
                     Text("Restore from just.track JSON")
+                }
+
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                    modifier = Modifier.padding(vertical = 6.dp),
+                )
+                SettingSwitchRow(
+                    title = "Weekly Auto-Backup",
+                    subtitle = if (uiState.preferences.lastAutoBackupEpochDay > 0L) {
+                        val d = LocalDate.ofEpochDay(uiState.preferences.lastAutoBackupEpochDay)
+                            .format(DateTimeFormatter.ofPattern("dd MMM yyyy"))
+                        "Saves to Downloads/JustTrack • Last: $d"
+                    } else {
+                        "Silently saves JSON to Downloads/JustTrack every 7 days"
+                    },
+                    checked = uiState.preferences.autoBackupEnabled,
+                    onCheckedChange = onToggleAutoBackup,
+                )
+                OutlinedButton(
+                    onClick = onRunAutoBackupNow,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                ) {
+                    Text("Run Auto-Backup Now")
                 }
             }
         }

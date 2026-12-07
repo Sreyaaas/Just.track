@@ -74,6 +74,10 @@ data class UserPreferences(
     val privacyBlurEnabled: Boolean = false,
     val mainLayoutStyle: MainLayoutStyle = MainLayoutStyle.DONUT_RING,
     val excludeOutliersFromDailyAvg: Boolean = true,
+    val monthlyIncomeMinor: Long = 0L,
+    val monthlyWorkHours: Int = 160,
+    val autoBackupEnabled: Boolean = true,
+    val lastAutoBackupEpochDay: Long = 0L,
 )
 
 class AppPreferences(context: Context) {
@@ -125,6 +129,10 @@ class AppPreferences(context: Context) {
                 it.name == prefs.getString(KEY_MAIN_LAYOUT_STYLE, MainLayoutStyle.DONUT_RING.name)
             } ?: MainLayoutStyle.DONUT_RING,
             excludeOutliersFromDailyAvg = prefs.getBoolean(KEY_EXCLUDE_OUTLIERS_AVG, true),
+            monthlyIncomeMinor = prefs.getLong(KEY_MONTHLY_INCOME_MINOR, 0L),
+            monthlyWorkHours = prefs.getInt(KEY_MONTHLY_WORK_HOURS, 160).coerceIn(1, 744),
+            autoBackupEnabled = prefs.getBoolean(KEY_AUTO_BACKUP_ENABLED, true),
+            lastAutoBackupEpochDay = prefs.getLong(KEY_LAST_AUTO_BACKUP_DAY, 0L),
         )
     }
 
@@ -239,6 +247,28 @@ class AppPreferences(context: Context) {
         _state.value = _state.value.copy(excludeOutliersFromDailyAvg = exclude)
     }
 
+    fun setMonthlyIncomeMinor(amountMinor: Long) {
+        val safe = amountMinor.coerceAtLeast(0L)
+        prefs.edit().putLong(KEY_MONTHLY_INCOME_MINOR, safe).apply()
+        _state.value = _state.value.copy(monthlyIncomeMinor = safe)
+    }
+
+    fun setMonthlyWorkHours(hours: Int) {
+        val safe = hours.coerceIn(1, 744)
+        prefs.edit().putInt(KEY_MONTHLY_WORK_HOURS, safe).apply()
+        _state.value = _state.value.copy(monthlyWorkHours = safe)
+    }
+
+    fun setAutoBackupEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_BACKUP_ENABLED, enabled).apply()
+        _state.value = _state.value.copy(autoBackupEnabled = enabled)
+    }
+
+    fun setLastAutoBackupEpochDay(epochDay: Long) {
+        prefs.edit().putLong(KEY_LAST_AUTO_BACKUP_DAY, epochDay).apply()
+        _state.value = _state.value.copy(lastAutoBackupEpochDay = epochDay)
+    }
+
     companion object {
         private const val KEY_THEME_STYLE = "theme_style"
         private const val KEY_APPEARANCE_MODE = "appearance_mode"
@@ -262,5 +292,9 @@ class AppPreferences(context: Context) {
         private const val KEY_PRIVACY_BLUR = "privacy_blur"
         private const val KEY_MAIN_LAYOUT_STYLE = "main_layout_style"
         private const val KEY_EXCLUDE_OUTLIERS_AVG = "exclude_outliers_avg"
+        private const val KEY_MONTHLY_INCOME_MINOR = "monthly_income_minor"
+        private const val KEY_MONTHLY_WORK_HOURS = "monthly_work_hours"
+        private const val KEY_AUTO_BACKUP_ENABLED = "auto_backup_enabled"
+        private const val KEY_LAST_AUTO_BACKUP_DAY = "last_auto_backup_epoch_day"
     }
 }

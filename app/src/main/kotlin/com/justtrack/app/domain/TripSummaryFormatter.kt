@@ -32,15 +32,15 @@ object TripSummaryFormatter {
             }
 
             if (trip.memberBalances.isNotEmpty()) {
+                val simplified = TripDebtSimplifier.simplify(trip.memberBalances)
                 appendLine()
-                appendLine("🤝 *Balances*")
-                trip.memberBalances.forEach { m ->
-                    val net = m.netOwedToYouMinor
-                    when {
-                        net > 0L -> appendLine("• ${m.memberName} owes you ${MoneyFormat.format(net, currency)}")
-                        net < 0L -> appendLine("• You owe ${m.memberName} ${MoneyFormat.format(-net, currency)}")
-                        else -> appendLine("• ${m.memberName}: All settled ✅")
+                if (simplified.isNotEmpty()) {
+                    appendLine("🤝 *Simplified Settlements*")
+                    simplified.forEach { t ->
+                        appendLine("• ${t.from} pays ${t.to} ${MoneyFormat.format(t.amountMinor, currency)}")
                     }
+                } else {
+                    appendLine("🤝 *Balances*: All settled ✅")
                 }
             }
             appendLine()

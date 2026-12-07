@@ -88,6 +88,7 @@ import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.data.local.TripEntity
 import com.justtrack.app.domain.MoneyFormat
+import com.justtrack.app.domain.TripDebtSimplifier
 import com.justtrack.app.domain.TripSummaryFormatter
 import com.justtrack.app.ui.TripCategoryBreakdown
 import com.justtrack.app.ui.TripMemberBalance
@@ -1296,6 +1297,9 @@ private fun TripMembersTab(
 ) {
     val trackerColors = LocalTrackerColors.current
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
+    val simplifiedTransfers = remember(trip.memberBalances) {
+        TripDebtSimplifier.simplify(trip.memberBalances)
+    }
 
     LazyColumn(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 96.dp),
@@ -1353,6 +1357,44 @@ private fun TripMembersTab(
                 }
             }
         } else {
+            if (simplifiedTransfers.isNotEmpty()) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(14.dp),
+                        ) {
+                            Text(
+                                text = "Simplified Settlements (${simplifiedTransfers.size})",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                            simplifiedTransfers.forEach { tr ->
+                                Row(
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = "${tr.from} → ${tr.to}",
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    )
+                                    Text(
+                                        text = MoneyFormat.format(tr.amountMinor, currency, masked = privacyBlur),
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             items(trip.memberBalances, key = { it.memberName }) { person ->
                 val isExpanded = expanded[person.memberName] == true
                 val net = person.netOwedToYouMinor

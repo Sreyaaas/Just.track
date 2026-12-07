@@ -99,6 +99,7 @@ import com.justtrack.app.data.local.CategoryType
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.domain.CalculatorEngine
 import com.justtrack.app.domain.CurrencyConverter
+import com.justtrack.app.domain.LifeHoursHelper
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.TripSplitCodec
 import com.justtrack.app.domain.TripSplitMode
@@ -124,6 +125,8 @@ fun QuickEntrySheet(
     activeTripTag: String? = null,
     existingTripNames: List<String> = emptyList(),
     tripMembersByTrip: Map<String, List<String>> = emptyMap(),
+    monthlyIncomeMinor: Long = 0L,
+    monthlyWorkHours: Int = 160,
     onSuggestCategoryForNote: suspend (TransactionType, String) -> Long?,
     onDismiss: () -> Unit,
     onSave: (
@@ -1098,6 +1101,19 @@ fun QuickEntrySheet(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = Color.White.copy(alpha = 0.9f),
                                 )
+                            } else if (txType == TransactionType.EXPENSE && evaluatedMinor != null) {
+                                val lifeHours = LifeHoursHelper.formatWorkHours(
+                                    amountMinor = computeEffectiveMinor(evaluatedMinor),
+                                    monthlyIncomeMinor = monthlyIncomeMinor,
+                                    monthlyWorkHours = monthlyWorkHours,
+                                )
+                                if (lifeHours != null) {
+                                    Text(
+                                        text = "≈ $lifeHours",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.88f),
+                                    )
+                                }
                             }
                         }
                         Box(

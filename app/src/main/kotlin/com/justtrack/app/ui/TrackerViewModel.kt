@@ -183,6 +183,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             repository.ensureSeeded()
             readyFlow.value = true
             MonefyWidgetUpdater.refreshAll(appContext)
+            checkAndRunWeeklyAutoBackup()
         }
     }
 
@@ -1124,6 +1125,44 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     fun setMonthlyBudgetMinor(amountMinor: Long) {
         prefs.setMonthlyBudgetMinor(amountMinor)
         MonefyWidgetUpdater.refreshAllAsync(appContext)
+    }
+
+    fun setMonthlyIncomeMinor(amountMinor: Long) {
+        prefs.setMonthlyIncomeMinor(amountMinor)
+    }
+
+    fun setMonthlyWorkHours(hours: Int) {
+        prefs.setMonthlyWorkHours(hours)
+    }
+
+    fun setAutoBackupEnabled(enabled: Boolean) {
+        prefs.setAutoBackupEnabled(enabled)
+    }
+
+    private suspend fun checkAndRunWeeklyAutoBackup() {
+        val currentPrefs = prefs.state.value
+        if (!currentPrefs.autoBackupEnabled) return
+        val todayEpoch = LocalDate.now().toEpochDay()
+        if (todayEpoch - currentPrefs.lastAutoBackupEpochDay < 7L) return
+        val json = repository.exportJsonBackup()
+        com.justtrack.app.data.transfer.AutoBackupManager.writeBackupToDownloads(appContext, json)
+            .onSuccess {
+                prefs.setLastAutoBackupEpochDay(todayEpoch)
+            }
+    }
+
+    fun runAutoBackupNow() {
+        viewModelScope.launch {
+            val json = repository.exportJsonBackup()
+            com.justtrack.app.data.transfer.AutoBackupManager.writeBackupToDownloads(appContext, json)
+                .onSuccess { path ->
+                    prefs.setLastAutoBackupEpochDay(LocalDate.now().toEpochDay())
+                    _statusMessage.value = "Saved to $path"
+                }
+                .onFailure { err ->
+                    _statusMessage.value = "Auto-backup failed: ${err.localizedMessage ?: "Error"}"
+                }
+        }
     }
 
     fun setActiveTripTag(tag: String?) {

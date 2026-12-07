@@ -63,6 +63,7 @@ import com.justtrack.app.data.local.CategoryEntity
 import com.justtrack.app.data.local.CategoryIconCatalog
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
+import com.justtrack.app.domain.LifeHoursHelper
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.SpendAnalysisHelper
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
@@ -102,6 +103,8 @@ fun AnalyticsScreen(
     allTransactions: List<TransactionDetailRow>,
     allCategories: List<CategoryEntity>,
     currency: String,
+    monthlyIncomeMinor: Long = 0L,
+    monthlyWorkHours: Int = 160,
     onBack: () -> Unit,
     onOpenCategoryInsights: (CategoryEntity) -> Unit,
     onEditTransaction: (TransactionDetailRow) -> Unit,
@@ -540,10 +543,18 @@ fun AnalyticsScreen(
                                     when (tile) {
                                         AnalyticsMetricTile.TOTAL_SPENT -> {
                                             val net = totalReceived - totalSpent
+                                            val totalHours = LifeHoursHelper.formatWorkHours(totalSpent, monthlyIncomeMinor, monthlyWorkHours)
                                             Text(
                                                 text = "Spent ${MoneyFormat.format(totalSpent, currency, masked = privacyBlur)} • Received ${MoneyFormat.format(totalReceived, currency, masked = privacyBlur)} • Net ${MoneyFormat.formatCompact(net, currency, masked = privacyBlur)}",
                                                 style = MaterialTheme.typography.bodySmall,
                                             )
+                                            if (totalHours != null) {
+                                                Text(
+                                                    text = "Time cost: $totalHours",
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
                                             Text(
                                                 text = "Core regular spend: ${MoneyFormat.format(dailyAvgSummary.coreTotalMinor, currency, masked = privacyBlur)} • Fixed/spikes: ${MoneyFormat.format(dailyAvgSummary.excludedMinor, currency, masked = privacyBlur)} • Avg entry: ${MoneyFormat.format(avgTxSize, currency, masked = privacyBlur)}",
                                                 style = MaterialTheme.typography.labelSmall,
