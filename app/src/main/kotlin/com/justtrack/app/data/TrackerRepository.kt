@@ -18,6 +18,7 @@ import com.justtrack.app.data.transfer.JsonBackupManager
 import com.justtrack.app.data.transfer.MonefyCsvParseResult
 import com.justtrack.app.data.transfer.MonefyCsvParser
 import com.justtrack.app.domain.PeriodWindow
+import com.justtrack.app.domain.TripSettlementEngine
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
@@ -268,8 +269,11 @@ class TrackerRepository(
         tripOwedMinor: Long = 0L,
         tripSplitShares: String? = null,
         tripPaidBy: String? = null,
+        tripSettledMinor: Long? = null,
+        tripSettledShares: String? = null,
     ) {
         ensureSeeded()
+        val existingRow = existingId?.takeIf { it > 0L }?.let { transactionDao.findById(it) }
         val cleanedTrip = tripTag?.trim()?.takeIf { it.isNotEmpty() }
         val cleanedPaidBy = if (cleanedTrip != null) tripPaidBy?.trim()?.takeIf { it.isNotEmpty() } else null
         val cleanedSplit = tripSplitWith?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()?.joinToString(",")?.takeIf { it.isNotEmpty() }
@@ -277,6 +281,16 @@ class TrackerRepository(
             tripSplitShares?.trim()?.takeIf { it.isNotEmpty() }
         } else {
             null
+        }
+        val effectiveSettledMinor = when {
+            cleanedTrip == null || (cleanedSplit == null && cleanedPaidBy == null) -> 0L
+            tripSettledMinor != null -> tripSettledMinor.coerceAtLeast(0L)
+            else -> existingRow?.tripSettledMinor ?: 0L
+        }
+        val effectiveSettledShares = when {
+            cleanedTrip == null || cleanedSplit == null -> null
+            tripSettledShares != null -> tripSettledShares.trim().takeIf { it.isNotEmpty() }
+            else -> existingRow?.tripSettledShares
         }
         if (cleanedTrip != null && tripDao.findByNameIgnoreCase(cleanedTrip) == null) {
             tripDao.insert(TripEntity(name = cleanedTrip))
@@ -290,7 +304,7 @@ class TrackerRepository(
             amountMinor = amountMinor,
             currency = currency,
             dateEpochDay = dateEpochDay,
-            createdAtMillis = existingId?.let { transactionDao.findById(it)?.createdAtMillis }
+            createdAtMillis = existingRow?.createdAtMillis
                 ?: System.currentTimeMillis(),
             description = description.trim(),
             tripTag = cleanedTrip,
@@ -299,6 +313,8 @@ class TrackerRepository(
             tripOwedMinor = if (cleanedSplit != null || cleanedPaidBy != null) tripOwedMinor.coerceAtLeast(0L) else 0L,
             tripSplitShares = cleanedShares,
             tripPaidBy = cleanedPaidBy,
+            tripSettledMinor = effectiveSettledMinor,
+            tripSettledShares = effectiveSettledShares,
         )
         if (existingId != null && existingId > 0L) {
             transactionDao.update(entity)
@@ -336,6 +352,85 @@ class TrackerRepository(
             accountDao.update(account)
         }
         notifyChanged()
+    }
+
+    suspend fun deleteAccountReassigning(account: AccountEntity, fallbackAccountId: Long) {
+        if (account.id == fallbackAccountId) return
+        db.withTransaction {
+            transactionDao.reassignAccount(account.id, fallbackAccountId)
+            transactionDao.reassignTransferAccount(account.id, fallbackAccountId)
+            accountDao.delete(account)
+        }
+        notifyChanged()
+    }
+
+    data class TripSettlementOutcome(
+        val appliedMinor: Long,
+        val preSettlementSnapshots: List<TransactionEntity>,
+    )
+
+    suspend fun settleTripMemberExpenseReduction(
+        tripName: String,
+        memberName: String,
+        amountMinor: Long,
+        targetTransactionId: Long? = null,
+    ): TripSettlementOutcome {
+        if (amountMinor <= 0L) return TripSettlementOutcome(0L, emptyList())
+        var applied = 0L
+        val snapshots = mutableListOf<TransactionEntity>()
+        db.withTransaction {
+            val allTripTxs = transactionDao.getForTripOrdered(tripName)
+            val candidateTxs = if (targetTransactionId != null) {
+                allTripTxs.filter { it.id == targetTransactionId }
+            } else {
+                allTripTxs
+            }
+            val result = TripSettlementEngine.applySettlementAllocation(
+                tripExpenses = candidateTxs,
+                memberName = memberName,
+                settleAmountMinor = amountMinor,
+            )
+            val beforeById = candidateTxs.associateBy { it.id }
+            result.updatedTransactions.forEach { updatedTx ->
+                beforeById[updatedTx.id]?.let { snapshots.add(it) }
+                transactionDao.update(updatedTx)
+            }
+            applied = result.appliedMinor
+        }
+        if (applied > 0L) {
+            notifyChanged()
+        }
+        return TripSettlementOutcome(appliedMinor = applied, preSettlementSnapshots = snapshots)
+    }
+
+    suspend fun restoreTransactionSnapshots(snapshots: List<TransactionEntity>) {
+        if (snapshots.isEmpty()) return
+        db.withTransaction {
+            snapshots.forEach { tx ->
+                transactionDao.update(tx)
+            }
+        }
+        notifyChanged()
+    }
+
+    suspend fun revertTripMemberExpenseSettlement(
+        tripName: String,
+        memberName: String,
+        transactionId: Long,
+    ): Boolean {
+        var reverted = false
+        db.withTransaction {
+            val tx = transactionDao.getForTripOrdered(tripName).firstOrNull { it.id == transactionId }
+                ?: return@withTransaction
+            val updated = TripSettlementEngine.revertMemberSettlement(tx, memberName)
+                ?: return@withTransaction
+            transactionDao.update(updated)
+            reverted = true
+        }
+        if (reverted) {
+            notifyChanged()
+        }
+        return reverted
     }
 
     suspend fun importMonefyCsv(
@@ -444,6 +539,25 @@ class TrackerRepository(
                 }
 
                 consumedIndices[i] = true
+                if (row.type == TransactionType.TRANSFER && !row.transferToAccountName.isNullOrBlank()) {
+                    val fromAcc = getOrCreateAccount(row.accountName, row.currency)
+                    val toAcc = getOrCreateAccount(row.transferToAccountName, row.currency)
+                    toInsert.add(
+                        TransactionEntity(
+                            accountId = fromAcc.id,
+                            categoryId = null,
+                            type = TransactionType.TRANSFER,
+                            transferAccountId = toAcc.id,
+                            amountMinor = row.amountMinor,
+                            currency = row.currency,
+                            dateEpochDay = row.date.toEpochDay(),
+                            createdAtMillis = row.timestampMillis ?: (baseMillis + i),
+                            description = row.description,
+                        ),
+                    )
+                    continue
+                }
+
                 val acc = getOrCreateAccount(row.accountName, row.currency)
                 val catType = MonefyCsvParser.inferCategoryType(row.type)
                 val cat = getOrCreateCategory(row.categoryName, catType)
@@ -456,7 +570,7 @@ class TrackerRepository(
                         amountMinor = row.amountMinor,
                         currency = row.currency,
                         dateEpochDay = row.date.toEpochDay(),
-                        createdAtMillis = baseMillis + i,
+                        createdAtMillis = row.timestampMillis ?: (baseMillis + i),
                         description = row.description,
                     ),
                 )
@@ -550,6 +664,10 @@ class TrackerRepository(
                     excludeFromBudget = dto.excludeFromBudget,
                     tripSplitWith = dto.tripSplitWith,
                     tripOwedMinor = dto.tripOwedMinor,
+                    tripSplitShares = dto.tripSplitShares,
+                    tripPaidBy = dto.tripPaidBy,
+                    tripSettledMinor = dto.tripSettledMinor,
+                    tripSettledShares = dto.tripSettledShares,
                 )
             }
             transactionDao.insertAll(txEntities)

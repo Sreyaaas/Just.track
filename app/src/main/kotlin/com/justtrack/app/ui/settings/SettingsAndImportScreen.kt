@@ -1,9 +1,11 @@
 package com.justtrack.app.ui.settings
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -51,6 +53,8 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
@@ -121,6 +125,7 @@ import com.justtrack.app.data.local.MainLayoutStyle
 import com.justtrack.app.data.local.ThemeAppearanceMode
 import com.justtrack.app.data.local.WidgetDisplayMetric
 import com.justtrack.app.data.local.WidgetStyle
+import com.justtrack.app.data.transfer.MigrationSource
 import com.justtrack.app.data.transfer.MonefyCsvParseResult
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.PeriodFilter
@@ -167,7 +172,8 @@ fun SettingsAndImportScreen(
     onSelectWidgetMetric: (WidgetDisplayMetric) -> Unit,
     onToggleWidgetHideAmounts: (Boolean) -> Unit,
     onParseMonefyCsv: (String) -> MonefyCsvParseResult,
-    onCommitMonefyCsv: (MonefyCsvParseResult, Boolean, (CsvImportSummary) -> Unit) -> Unit,
+    onParseImportCsv: (MigrationSource, String) -> MonefyCsvParseResult = { _, raw -> onParseMonefyCsv(raw) },
+    onCommitMonefyCsv: (MonefyCsvParseResult, Boolean, Boolean, (CsvImportSummary) -> Unit) -> Unit,
     onBuildJsonBackup: suspend () -> String,
     onBuildCsvExport: suspend () -> String,
     onRestoreJsonBackup: (String, (Result<Int>) -> Unit) -> Unit,
@@ -179,6 +185,9 @@ fun SettingsAndImportScreen(
     onOpenCategoryInsights: (CategoryEntity) -> Unit,
     onSaveAccount: (AccountEntity) -> Unit,
     onSetAccountBalance: (AccountBalanceRow, Long) -> Unit,
+    onToggleMultiAccountTransfer: (Boolean) -> Unit = {},
+    onDeleteAccount: (AccountBalanceRow) -> Unit = {},
+    onOpenTransfer: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -186,8 +195,10 @@ fun SettingsAndImportScreen(
     var selectedTab by remember { mutableIntStateOf(0) }
     val tabs = listOf("Customize", "Categories", "Widget", "Data")
 
+    var selectedMigrationSource by remember { mutableStateOf(MigrationSource.MONEFY) }
     var pendingCsvPreview by remember { mutableStateOf<MonefyCsvParseResult?>(null) }
     var replaceExistingOnImport by remember { mutableStateOf(true) }
+    var enableMultiAccountOnImport by remember { mutableStateOf(false) }
     var importSummaryDialog by remember { mutableStateOf<CsvImportSummary?>(null) }
     var editingCategory by remember { mutableStateOf<CategoryEntity?>(null) }
     var showCategoryEditor by remember { mutableStateOf(false) }
@@ -204,7 +215,9 @@ fun SettingsAndImportScreen(
                 ?.use { it.readText() }
                 .orEmpty()
             if (content.isNotBlank()) {
-                pendingCsvPreview = onParseMonefyCsv(content)
+                val parsed = onParseImportCsv(selectedMigrationSource, content)
+                enableMultiAccountOnImport = parsed.accountsFound.size > 1 || parsed.transfersCount > 0
+                pendingCsvPreview = parsed
             }
         }
     }
@@ -252,13 +265,18 @@ fun SettingsAndImportScreen(
     // CSV Import Preview Dialog
     pendingCsvPreview?.let { preview ->
         val dateFmt = DateTimeFormatter.ofPattern("dd MMM yyyy")
+        val hasMultiWallets = preview.accountsFound.size > 1 || preview.transfersCount > 0
         AlertDialog(
             onDismissRequest = { pendingCsvPreview = null },
-            title = { Text("CSV Ready to Import") },
+            title = { Text("${preview.sourceName} CSV Ready") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "${preview.rows.size} transactions detected (${preview.skippedRows} skipped).",
+                        text = buildString {
+                            append("${preview.rows.size} entries detected")
+                            if (preview.transfersCount > 0) append(" (${preview.transfersCount} transfers)")
+                            append(" • ${preview.skippedRows} skipped.")
+                        },
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                     )
                     if (preview.earliestDate != null && preview.latestDate != null) {
@@ -269,7 +287,7 @@ fun SettingsAndImportScreen(
                         )
                     }
                     Text(
-                        text = "Accounts: ${preview.accountsFound.joinToString(", ")}",
+                        text = "Wallets/Accounts: ${preview.accountsFound.joinToString(", ")}",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     val totalCats = preview.expenseCategoriesFound.size + preview.incomeCategoriesFound.size
@@ -294,6 +312,24 @@ fun SettingsAndImportScreen(
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
+                    if (hasMultiWallets) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { enableMultiAccountOnImport = !enableMultiAccountOnImport },
+                        ) {
+                            Checkbox(
+                                checked = enableMultiAccountOnImport,
+                                onCheckedChange = { enableMultiAccountOnImport = it },
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "Enable Multiple Accounts & Transfers",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -301,8 +337,9 @@ fun SettingsAndImportScreen(
                     enabled = preview.rows.isNotEmpty(),
                     onClick = {
                         val toImport = preview
+                        val turnOnMulti = hasMultiWallets && enableMultiAccountOnImport
                         pendingCsvPreview = null
-                        onCommitMonefyCsv(toImport, replaceExistingOnImport) { summary ->
+                        onCommitMonefyCsv(toImport, replaceExistingOnImport, turnOnMulti) { summary ->
                             importSummaryDialog = summary
                         }
                     },
@@ -376,6 +413,7 @@ fun SettingsAndImportScreen(
         AccountEditorDialog(
             initial = editingAccount,
             defaultCurrency = uiState.preferences.defaultCurrency,
+            canDelete = editingAccount != null && uiState.accounts.size > 1,
             onDismiss = { showAccountEditor = false },
             onSaveNew = { acc ->
                 onSaveAccount(acc)
@@ -387,6 +425,10 @@ fun SettingsAndImportScreen(
             },
             onRename = { acc ->
                 onSaveAccount(acc)
+                showAccountEditor = false
+            },
+            onDelete = { row ->
+                onDeleteAccount(row)
                 showAccountEditor = false
             },
         )
@@ -446,6 +488,7 @@ fun SettingsAndImportScreen(
                     onTestReminder = onTestReminder,
                     onSelectMainLayoutStyle = onSelectMainLayoutStyle,
                     onToggleExcludeOutliersAvg = onToggleExcludeOutliersAvg,
+                    onToggleMultiAccountTransfer = onToggleMultiAccountTransfer,
                 )
                 1 -> CategoriesDragGridTab(
                     allCategories = uiState.allCategories,
@@ -471,7 +514,10 @@ fun SettingsAndImportScreen(
                 )
                 3 -> DataAndAccountsTab(
                     uiState = uiState,
-                    onPickCsv = { csvPickerLauncher.launch(arrayOf("text/*", "*/*")) },
+                    onPickMigrationCsv = { source ->
+                        selectedMigrationSource = source
+                        csvPickerLauncher.launch(arrayOf("text/*", "*/*"))
+                    },
                     onExportJson = {
                         val stamp = LocalDate.now().format(DateTimeFormatter.ofPattern("dd-MM-yy"))
                         jsonExportLauncher.launch("JustTrack.Backup.$stamp.json")
@@ -492,6 +538,7 @@ fun SettingsAndImportScreen(
                         showAccountEditor = true
                     },
                     onResetAccountZero = { acc -> onSetAccountBalance(acc, 0L) },
+                    onOpenTransfer = onOpenTransfer,
                 )
             }
         }
@@ -522,6 +569,7 @@ private fun ThemesTabContent(
     onTestReminder: () -> Unit,
     onSelectMainLayoutStyle: (MainLayoutStyle) -> Unit,
     onToggleExcludeOutliersAvg: (Boolean) -> Unit,
+    onToggleMultiAccountTransfer: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val prefs = uiState.preferences
@@ -781,6 +829,12 @@ private fun ThemesTabContent(
                                 if (enabled) hapticsPreview.confirm()
                             },
                         )
+                        SettingSwitchRow(
+                            title = "Multiple Accounts & Transfers",
+                            subtitle = "Off by default. Enable separate wallets, account filter & transfers",
+                            checked = prefs.multiAccountAndTransferEnabled,
+                            onCheckedChange = onToggleMultiAccountTransfer,
+                        )
                     }
                 }
 
@@ -994,6 +1048,50 @@ private fun ThemesTabContent(
                             ) {
                                 Text("Test", maxLines = 1)
                             }
+                        }
+                    }
+                }
+
+                // 5. App & Updates Card
+                val versionLabel = remember(context) {
+                    runCatching {
+                        context.packageManager.getPackageInfo(context.packageName, 0).versionName
+                    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "1.0"
+                }
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(14.dp),
+                    ) {
+                        Text(
+                            text = "App & Updates",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        )
+                        Text(
+                            text = "Installed version: v$versionLabel • 100% offline (zero internet permission)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                val uri = Uri.parse("https://github.com/Sreyaaas/Just.track/releases/latest")
+                                val intent = Intent(Intent.ACTION_VIEW, uri)
+                                runCatching {
+                                    context.startActivity(intent)
+                                }.onFailure {
+                                    Toast.makeText(context, "No browser found to open GitHub Releases", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Rounded.SystemUpdateAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Check for Updates (GitHub Releases)", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -1364,7 +1462,7 @@ private fun WidgetTabContent(
 @Composable
 private fun DataAndAccountsTab(
     uiState: TrackerUiState,
-    onPickCsv: () -> Unit,
+    onPickMigrationCsv: (MigrationSource) -> Unit,
     onExportJson: () -> Unit,
     onExportCsv: () -> Unit,
     onToggleAutoBackup: (Boolean) -> Unit,
@@ -1373,28 +1471,169 @@ private fun DataAndAccountsTab(
     onAddAccount: () -> Unit,
     onEditAccount: (AccountBalanceRow) -> Unit,
     onResetAccountZero: (AccountBalanceRow) -> Unit,
+    onOpenTransfer: () -> Unit,
 ) {
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
+        if (uiState.preferences.multiAccountAndTransferEnabled) {
+            item {
+                SectionCard(
+                    title = "Accounts & Wallets",
+                    subtitle = "Manage multiple accounts & transfers",
+                    icon = Icons.Rounded.AccountBalanceWallet,
+                    trailingAction = {
+                        TextButton(onClick = onAddAccount) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Add")
+                        }
+                    },
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        uiState.accounts.forEach { acc ->
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { onEditAccount(acc) },
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(acc.colorHex).copy(alpha = 0.2f)),
+                                    ) {
+                                        Icon(
+                                            CategoryIconCatalog.iconFor(acc.iconKey),
+                                            contentDescription = null,
+                                            tint = Color(acc.colorHex),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = acc.name,
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = MoneyFormat.format(
+                                                acc.currentBalanceMinor,
+                                                acc.currency,
+                                                masked = uiState.preferences.privacyBlurEnabled,
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    IconButton(onClick = { onEditAccount(acc) }) {
+                                        Icon(Icons.Rounded.Edit, contentDescription = "Edit ${acc.name}", modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+                        }
+                        if (uiState.accounts.size >= 2) {
+                            OutlinedButton(
+                                onClick = onOpenTransfer,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(Icons.Rounded.SwapHoriz, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Transfer Between Accounts")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            SectionCard(
+                title = "Migrate From Another App",
+                subtitle = "Choose your previous budget app to import its CSV without losing data.",
+                icon = Icons.Rounded.FileUpload,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MigrationSource.entries.forEach { source ->
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable { onPickMigrationCsv(source) },
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                                ) {
+                                    Icon(
+                                        imageVector = if (source == MigrationSource.WALLET_MANAGER) {
+                                            Icons.Rounded.AccountBalanceWallet
+                                        } else {
+                                            Icons.Rounded.Restore
+                                        },
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = source.displayName,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    )
+                                    Text(
+                                        text = source.subtitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = { onPickMigrationCsv(source) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                ) {
+                                    Text("Import CSV", maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        text = "More budget apps coming soon.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            }
+        }
         item {
             SectionCard(
                 title = "Restore & Backups",
-                subtitle = "100% offline. Import CSV data or export open backups.",
+                subtitle = "100% offline. Export open JSON/CSV backups.",
                 icon = Icons.Rounded.Restore,
             ) {
-                Button(
-                    onClick = onPickCsv,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Import CSV Data")
-                }
-                Spacer(Modifier.height(8.dp))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth(),
@@ -1818,10 +2057,12 @@ private fun CategoryEditorDialog(
 private fun AccountEditorDialog(
     initial: AccountBalanceRow?,
     defaultCurrency: String,
+    canDelete: Boolean,
     onDismiss: () -> Unit,
     onSaveNew: (AccountEntity) -> Unit,
     onSetTargetBalance: (AccountBalanceRow, Long) -> Unit,
     onRename: (AccountEntity) -> Unit,
+    onDelete: (AccountBalanceRow) -> Unit,
 ) {
     var name by remember { mutableStateOf(initial?.name ?: "") }
     var targetBalanceText by remember {
@@ -1829,16 +2070,51 @@ private fun AccountEditorDialog(
             if (initial != null) MoneyFormat.formatPlainNumber(initial.currentBalanceMinor) else "0",
         )
     }
+    var iconKey by remember { mutableStateOf(initial?.iconKey ?: "bank") }
+    var colorHex by remember { mutableStateOf(initial?.colorHex ?: 0xFF2979FFL) }
+    val accountIcons = listOf(
+        "bank" to "Bank",
+        "wallet" to "Cash",
+        "card" to "Card",
+        "savings" to "Savings",
+        "phone" to "UPI",
+    )
+    val accountColors = listOf(
+        0xFF2979FFL,
+        0xFF2E9E5BL,
+        0xFFFF9800L,
+        0xFF9C27B0L,
+        0xFF00BCD4L,
+        0xFFE91E63L,
+    )
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "New Account" else "Edit ${initial.name}") },
+        title = {
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(if (initial == null) "New Account" else "Edit ${initial.name}")
+                if (initial != null && canDelete) {
+                    IconButton(onClick = { onDelete(initial) }) {
+                        Icon(
+                            Icons.Rounded.DeleteOutline,
+                            contentDescription = "Delete account",
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Account Name") },
+                    placeholder = { Text("e.g., HDFC Bank, Cash, UPI Wallet") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -1850,6 +2126,34 @@ private fun AccountEditorDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                ) {
+                    accountIcons.forEach { (key, label) ->
+                        FilterChip(
+                            selected = iconKey == key,
+                            onClick = { iconKey = key },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    accountColors.forEach { hex ->
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(Color(hex))
+                                .border(
+                                    width = if (colorHex == hex) 2.5.dp else 0.dp,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    shape = CircleShape,
+                                )
+                                .clickable { colorHex = hex },
+                        )
+                    }
+                }
                 if (initial != null) {
                     OutlinedButton(
                         onClick = { onSetTargetBalance(initial, 0L) },
@@ -1857,7 +2161,7 @@ private fun AccountEditorDialog(
                     ) {
                         Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Reset Balance to ₹0")
+                        Text("Reset Balance to ${MoneyFormat.symbolFor(initial.currency)}0")
                     }
                 }
             }
@@ -1875,18 +2179,20 @@ private fun AccountEditorDialog(
                                 name = name.trim(),
                                 initialBalanceMinor = targetMinor,
                                 currency = defaultCurrency,
+                                iconKey = iconKey,
+                                colorHex = colorHex,
                             ),
                         )
                     } else {
-                        if (name.trim() != initial.name) {
+                        if (name.trim() != initial.name || iconKey != initial.iconKey || colorHex != initial.colorHex) {
                             onRename(
                                 AccountEntity(
                                     id = initial.accountId,
                                     name = name.trim(),
                                     initialBalanceMinor = targetMinor - initial.netChangeMinor,
                                     currency = initial.currency,
-                                    iconKey = initial.iconKey,
-                                    colorHex = initial.colorHex,
+                                    iconKey = iconKey,
+                                    colorHex = colorHex,
                                 ),
                             )
                         } else {

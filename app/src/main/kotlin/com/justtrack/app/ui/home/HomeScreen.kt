@@ -71,6 +71,7 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Timelapse
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -105,6 +106,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -393,6 +395,78 @@ fun HomeScreen(
                                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                                 )
                             }
+                        }
+                    }
+
+                    if (uiState.preferences.multiAccountAndTransferEnabled) {
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+
+                        Text(
+                            text = "ACCOUNTS",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
+                        )
+                        NavigationDrawerItem(
+                            label = { Text("All Accounts") },
+                            selected = uiState.selectedAccountId == null,
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                onSelectAccount(null)
+                            },
+                            icon = { Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null) },
+                            badge = {
+                                Text(
+                                    text = MoneyFormat.formatCompact(
+                                        uiState.totalAllAccountsBalanceMinor,
+                                        uiState.preferences.defaultCurrency,
+                                        masked = privacyBlur,
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                )
+                            },
+                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                        )
+                        uiState.accounts.forEach { acc ->
+                            NavigationDrawerItem(
+                                label = { Text(acc.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                selected = uiState.selectedAccountId == acc.accountId,
+                                onClick = {
+                                    scope.launch { drawerState.close() }
+                                    onSelectAccount(acc.accountId)
+                                },
+                                icon = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(12.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(acc.colorHex)),
+                                    )
+                                },
+                                badge = {
+                                    Text(
+                                        text = MoneyFormat.formatCompact(
+                                            acc.currentBalanceMinor,
+                                            acc.currency,
+                                            masked = privacyBlur,
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                },
+                                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                            )
+                        }
+                        if (uiState.accounts.size >= 2) {
+                            NavigationDrawerItem(
+                                label = { Text("Transfer Between Accounts") },
+                                selected = false,
+                                onClick = {
+                                    scope.launch { drawerState.close() }
+                                    onOpenQuickEntry(TransactionType.TRANSFER, null)
+                                },
+                                icon = { Icon(Icons.Rounded.SwapHoriz, contentDescription = null) },
+                                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                            )
                         }
                     }
 
@@ -694,6 +768,29 @@ fun HomeScreen(
                             }
                         }
 
+                        if (uiState.preferences.multiAccountAndTransferEnabled && uiState.accounts.size >= 2) {
+                            Surface(
+                                onClick = {
+                                    haptics.click()
+                                    onOpenQuickEntry(TransactionType.TRANSFER, null)
+                                },
+                                shape = CircleShape,
+                                color = trackerColors.transfer.copy(alpha = 0.14f),
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .border(1.5.dp, trackerColors.transfer, CircleShape),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Rounded.SwapHoriz,
+                                        contentDescription = "Transfer",
+                                        tint = trackerColors.transfer,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                            }
+                        }
+
                         Surface(
                             onClick = {
                                 haptics.click()
@@ -932,13 +1029,10 @@ fun HomeScreen(
                                     periodExpenseMinor = uiState.periodExpenseMinor,
                                     currency = activeCurrency,
                                     privacyBlur = privacyBlur,
-                                    selectedSliceCategoryId = expandedPieCategory?.id,
+                                    ringSlotCount = uiState.preferences.chartRingSlots,
+                                    showRingPercentages = uiState.preferences.showRingPercentages,
                                     onCenterClick = onToggleBreakdownMode,
                                     onCategoryTap = onCategoryTap,
-                                    onSliceTap = { cat ->
-                                        haptics.tick()
-                                        expandedPieCategory = cat
-                                    },
                                     onEditTransaction = onEditTransaction,
                                     onOpenAllLedger = { showLedgerView = true },
                                 )
@@ -1538,10 +1632,10 @@ private fun HomePiePlusRecentView(
     periodExpenseMinor: Long,
     currency: String,
     privacyBlur: Boolean,
-    selectedSliceCategoryId: Long?,
+    ringSlotCount: Int,
+    showRingPercentages: Boolean,
     onCenterClick: () -> Unit,
     onCategoryTap: (CategoryEntity) -> Unit,
-    onSliceTap: (CategoryEntity?) -> Unit,
     onEditTransaction: (TransactionDetailRow) -> Unit,
     onOpenAllLedger: () -> Unit,
 ) {
@@ -1567,19 +1661,18 @@ private fun HomePiePlusRecentView(
             periodExpenseMinor = periodExpenseMinor,
             currency = currency,
             activeFilterCategoryId = activeSlice?.id,
-            selectedSliceCategoryId = activeSlice?.id ?: selectedSliceCategoryId,
-            ringSlotCount = 8,
-            showRingPercentages = false,
+            selectedSliceCategoryId = activeSlice?.id,
+            ringSlotCount = ringSlotCount,
+            showRingPercentages = showRingPercentages,
+            compact = true,
             onCenterClick = onCenterClick,
             onCategoryTap = onCategoryTap,
-            onSliceTap = { cat ->
-                activeSlice = cat
-                onSliceTap(cat)
-            },
+            onSliceTap = { cat -> activeSlice = cat },
             onOpenCategoryTransactions = { cat -> activeSlice = cat },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(275.dp),
+                .height(312.dp)
+                .clipToBounds(),
         )
 
         Row(

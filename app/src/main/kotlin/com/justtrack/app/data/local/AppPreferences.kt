@@ -81,6 +81,7 @@ data class UserPreferences(
     val reminderEnabled: Boolean = false,
     val reminderHour: Int = 21,
     val reminderMinute: Int = 0,
+    val multiAccountAndTransferEnabled: Boolean = false,
 )
 
 class AppPreferences(context: Context) {
@@ -139,6 +140,7 @@ class AppPreferences(context: Context) {
             reminderEnabled = prefs.getBoolean(KEY_REMINDER_ENABLED, false),
             reminderHour = prefs.getInt(KEY_REMINDER_HOUR, 21).coerceIn(0, 23),
             reminderMinute = prefs.getInt(KEY_REMINDER_MINUTE, 0).coerceIn(0, 59),
+            multiAccountAndTransferEnabled = prefs.getBoolean(KEY_MULTI_ACCOUNT_TRANSFER, false),
         )
     }
 
@@ -290,6 +292,11 @@ class AppPreferences(context: Context) {
         _state.value = _state.value.copy(reminderHour = h, reminderMinute = m)
     }
 
+    fun setMultiAccountAndTransferEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_MULTI_ACCOUNT_TRANSFER, enabled).apply()
+        _state.value = _state.value.copy(multiAccountAndTransferEnabled = enabled)
+    }
+
     companion object {
         private const val KEY_THEME_STYLE = "theme_style"
         private const val KEY_APPEARANCE_MODE = "appearance_mode"
@@ -320,5 +327,6 @@ class AppPreferences(context: Context) {
         private const val KEY_REMINDER_ENABLED = "reminder_enabled"
         private const val KEY_REMINDER_HOUR = "reminder_hour"
         private const val KEY_REMINDER_MINUTE = "reminder_minute"
+        private const val KEY_MULTI_ACCOUNT_TRANSFER = "multi_account_transfer"
     }
 }

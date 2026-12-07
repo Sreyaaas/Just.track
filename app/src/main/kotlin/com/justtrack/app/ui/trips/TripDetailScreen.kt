@@ -89,6 +89,7 @@ import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.data.local.TripEntity
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.TripDebtSimplifier
+import com.justtrack.app.domain.TripSettlementEngine
 import com.justtrack.app.domain.TripSummaryFormatter
 import com.justtrack.app.ui.TripCategoryBreakdown
 import com.justtrack.app.ui.TripMemberBalance
@@ -118,7 +119,8 @@ fun TripDetailScreen(
     onSaveTrip: (TripEntity, previousName: String?, activateTripMode: Boolean) -> Unit,
     onDeleteTrip: (TripEntity) -> Unit,
     onUpdateMembers: (TripEntity, List<String>) -> Unit,
-    onSettleMember: (tripName: String, memberName: String, amountMinor: Long, currency: String) -> Unit,
+    onSettleMember: (tripName: String, memberName: String, amountMinor: Long, currency: String, targetTransactionId: Long?) -> Unit,
+    onUndoMemberExpense: (tripName: String, memberName: String, transactionId: Long) -> Unit = { _, _, _ -> },
     onAssignPastPayments: (List<Long>, String) -> Unit,
     onAddTripExpense: (String) -> Unit,
     onEditTransaction: (TransactionDetailRow) -> Unit,
@@ -208,7 +210,7 @@ fun TripDetailScreen(
                 OutlinedTextField(
                     value = nameDraft,
                     onValueChange = { nameDraft = it },
-                    label = { Text("Friend's name (e.g. Sourav)") },
+                    label = { Text("Friend's name (e.g. Rahul)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -242,7 +244,7 @@ fun TripDetailScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Record how much ${member.memberName} paid you back for ${trip.tripName}.",
+                        text = "Record how much ${member.memberName} paid you back for ${trip.tripName}. This directly reduces the split expense(s) without adding a green income entry.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -267,7 +269,7 @@ fun TripDetailScreen(
                     enabled = minor > 0L,
                     onClick = {
                         haptics.confirm()
-                        onSettleMember(trip.tripName, member.memberName, minor, currency)
+                        onSettleMember(trip.tripName, member.memberName, minor, currency, null)
                         settleTarget = null
                     },
                 ) { Text("Record Payment") }
@@ -409,6 +411,14 @@ fun TripDetailScreen(
                         onUpdateMembers(trip.tripEntity, updated)
                     },
                     onSettleMember = { settleTarget = it },
+                    onSettleExpenseForMember = { memberName, txId, amountMinor ->
+                        haptics.confirm()
+                        onSettleMember(trip.tripName, memberName, amountMinor, currency, txId)
+                    },
+                    onUndoExpenseForMember = { memberName, txId ->
+                        haptics.tick()
+                        onUndoMemberExpense(trip.tripName, memberName, txId)
+                    },
                     onEditTransaction = onEditTransaction,
                 )
             }
@@ -452,7 +462,7 @@ private fun TripOverviewTab(
                     ) {
                         Column {
                             Text(
-                                text = "Total Trip Paid",
+                                text = if (trip.totalSettledBackMinor > 0L) "Trip Expense (After Settle)" else "Total Trip Paid",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
                             )
@@ -461,6 +471,13 @@ private fun TripOverviewTab(
                                 style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
+                            if (trip.totalSettledBackMinor > 0L) {
+                                Text(
+                                    text = "Paid ${MoneyFormat.formatCompact(trip.totalPaidGrossMinor, currency, masked = privacyBlur)} • ${MoneyFormat.formatCompact(trip.totalSettledBackMinor, currency, masked = privacyBlur)} settled back",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                                )
+                            }
                         }
                         if (trip.totalOwedToYouMinor > 0L) {
                             Surface(
@@ -1155,6 +1172,8 @@ private fun TripExpensesTab(
                                 catTxs.forEach { tx ->
                                     val d = LocalDate.ofEpochDay(tx.dateEpochDay)
                                     val splitNote = when {
+                                        tx.tripSettledMinor > 0L ->
+                                            " • Settled ${MoneyFormat.formatCompact(tx.tripSettledMinor, tx.currency, masked = privacyBlur)} of ${MoneyFormat.formatCompact(tx.amountMinor + tx.tripSettledMinor, tx.currency, masked = privacyBlur)}"
                                         !tx.tripPaidBy.isNullOrBlank() -> " • Paid by ${tx.tripPaidBy}"
                                         !tx.tripSplitWith.isNullOrBlank() && tx.type == TransactionType.INCOME -> " • Paid back"
                                         !tx.tripSplitWith.isNullOrBlank() -> " • Split: ${tx.tripSplitWith}"
@@ -1249,6 +1268,10 @@ private fun TripExpensesTab(
                             if (!tx.tripSplitWith.isNullOrBlank()) {
                                 val badgeText = if (isSettlement) {
                                     "Paid back by ${tx.tripSplitWith}"
+                                } else if (tx.tripSettledMinor > 0L && tx.tripOwedMinor == 0L) {
+                                    "Settled (${MoneyFormat.formatCompact(tx.tripSettledMinor, tx.currency, masked = privacyBlur)} back of ${MoneyFormat.formatCompact(tx.amountMinor + tx.tripSettledMinor, tx.currency, masked = privacyBlur)})"
+                                } else if (tx.tripSettledMinor > 0L) {
+                                    "For ${tx.tripSplitWith} • Settled ${MoneyFormat.formatCompact(tx.tripSettledMinor, tx.currency, masked = privacyBlur)} • Owes ${MoneyFormat.formatCompact(tx.tripOwedMinor, tx.currency, masked = privacyBlur)}"
                                 } else if (tx.tripOwedMinor > 0L) {
                                     "For ${tx.tripSplitWith} • Owes ${MoneyFormat.formatCompact(tx.tripOwedMinor, tx.currency, masked = privacyBlur)}"
                                 } else {
@@ -1293,12 +1316,51 @@ private fun TripMembersTab(
     onAddMember: () -> Unit,
     onRemoveMember: (String) -> Unit,
     onSettleMember: (TripMemberBalance) -> Unit,
+    onSettleExpenseForMember: (memberName: String, txId: Long, amountMinor: Long) -> Unit,
+    onUndoExpenseForMember: (memberName: String, txId: Long) -> Unit,
     onEditTransaction: (TransactionDetailRow) -> Unit,
 ) {
     val trackerColors = LocalTrackerColors.current
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
+    var actionTarget by remember { mutableStateOf<Triple<String, TransactionDetailRow, Long>?>(null) }
     val simplifiedTransfers = remember(trip.memberBalances) {
         TripDebtSimplifier.simplify(trip.memberBalances)
+    }
+
+    actionTarget?.let { (memberName, tx, remainingShare) ->
+        val label = tx.description.ifBlank { tx.categoryName ?: "Expense" }
+        AlertDialog(
+            onDismissRequest = { actionTarget = null },
+            title = { Text(label) },
+            text = {
+                Text(
+                    text = "$memberName owes ${MoneyFormat.format(remainingShare, tx.currency, masked = privacyBlur)} on this entry. Settle just this expense or edit it?",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onSettleExpenseForMember(memberName, tx.id, remainingShare)
+                        actionTarget = null
+                    },
+                ) {
+                    Text("Settle ${MoneyFormat.formatCompact(remainingShare, tx.currency, masked = privacyBlur)}")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        onClick = {
+                            actionTarget = null
+                            onEditTransaction(tx)
+                        },
+                    ) { Text("Edit") }
+                    TextButton(onClick = { actionTarget = null }) { Text("Cancel") }
+                }
+            },
+        )
     }
 
     LazyColumn(
@@ -1486,21 +1548,56 @@ private fun TripMembersTab(
                                 person.entries.forEach { tx ->
                                     val d = LocalDate.ofEpochDay(tx.dateEpochDay)
                                     val isBack = tx.type == TransactionType.INCOME
-                                    val explicitShares = com.justtrack.app.domain.TripSplitCodec.decodeShares(tx.tripSplitShares)
+                                    val initialShares = TripSettlementEngine.initialMemberShares(
+                                        type = tx.type,
+                                        tripOwedMinor = tx.tripOwedMinor,
+                                        tripSettledMinor = tx.tripSettledMinor,
+                                        tripSplitWith = tx.tripSplitWith,
+                                        tripSplitShares = tx.tripSplitShares,
+                                        tripPaidBy = tx.tripPaidBy,
+                                    )
+                                    val remainingShares = TripSettlementEngine.remainingMemberShares(
+                                        type = tx.type,
+                                        tripOwedMinor = tx.tripOwedMinor,
+                                        tripSettledMinor = tx.tripSettledMinor,
+                                        tripSplitWith = tx.tripSplitWith,
+                                        tripSplitShares = tx.tripSplitShares,
+                                        tripPaidBy = tx.tripPaidBy,
+                                        tripSettledShares = tx.tripSettledShares,
+                                    )
                                     val splitCount = tx.tripSplitWith?.split(",")?.count { it.isNotBlank() }?.coerceAtLeast(1) ?: 1
-                                    val memberShare = if (isBack) {
+                                    val initialShare = if (isBack) {
                                         (if (tx.tripOwedMinor > 0L) tx.tripOwedMinor else tx.amountMinor) / splitCount
                                     } else {
-                                        explicitShares.entries.firstOrNull { it.key.equals(person.memberName, ignoreCase = true) }?.value
-                                            ?: (tx.tripOwedMinor / splitCount)
+                                        initialShares.entries.firstOrNull { it.key.equals(person.memberName, ignoreCase = true) }?.value
+                                            ?: tx.tripOwedMinor.coerceIn(0L, tx.amountMinor)
+                                    }
+                                    val remainingShare = if (isBack || !tx.tripPaidBy.isNullOrBlank()) {
+                                        0L
+                                    } else {
+                                        remainingShares.entries.firstOrNull { it.key.equals(person.memberName, ignoreCase = true) }?.value ?: 0L
+                                    }
+                                    val settledShare = if (isBack || !tx.tripPaidBy.isNullOrBlank()) {
+                                        0L
+                                    } else {
+                                        TripSettlementEngine.settledMemberShares(tx.tripSettledShares)
+                                            .entries
+                                            .firstOrNull { it.key.equals(person.memberName, ignoreCase = true) }
+                                            ?.value ?: 0L
                                     }
                                     Row(
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(8.dp))
-                                            .clickable { onEditTransaction(tx) }
+                                            .clickable {
+                                                if (remainingShare > 0L) {
+                                                    actionTarget = Triple(person.memberName, tx, remainingShare)
+                                                } else {
+                                                    onEditTransaction(tx)
+                                                }
+                                            }
                                             .padding(vertical = 6.dp),
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
@@ -1516,11 +1613,38 @@ private fun TripMembersTab(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
                                         }
+                                        if (remainingShare > 0L) {
+                                            OutlinedButton(
+                                                onClick = { onSettleExpenseForMember(person.memberName, tx.id, remainingShare) },
+                                                shape = RoundedCornerShape(10.dp),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                modifier = Modifier.height(30.dp),
+                                            ) {
+                                                Text(
+                                                    text = "Settle ${MoneyFormat.formatCompact(remainingShare, tx.currency, masked = privacyBlur)}",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                        } else if (!isBack && tx.tripPaidBy.isNullOrBlank() && settledShare > 0L) {
+                                            OutlinedButton(
+                                                onClick = { onUndoExpenseForMember(person.memberName, tx.id) },
+                                                shape = RoundedCornerShape(10.dp),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                modifier = Modifier.height(30.dp),
+                                            ) {
+                                                Text(
+                                                    text = "Undo",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                        }
                                         Text(
                                             text = if (isBack) {
-                                                "+${MoneyFormat.format(memberShare, tx.currency, masked = privacyBlur)}"
+                                                "+${MoneyFormat.format(initialShare, tx.currency, masked = privacyBlur)}"
                                             } else {
-                                                MoneyFormat.format(memberShare, tx.currency, masked = privacyBlur)
+                                                MoneyFormat.format(initialShare, tx.currency, masked = privacyBlur)
                                             },
                                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                             color = if (isBack) trackerColors.income else trackerColors.expense,

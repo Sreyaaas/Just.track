@@ -109,8 +109,7 @@ object PresetCatalog {
         CategoryEntity(name = "Transport", type = CategoryType.EXPENSE, iconKey = "transport", colorHex = 0xFF2196F3L, pinnedForWidget = true, sortOrder = 1),
         CategoryEntity(name = "Petrol", type = CategoryType.EXPENSE, iconKey = "petrol", colorHex = 0xFFFF9800L, isCustom = true, pinnedForWidget = true, sortOrder = 2),
         CategoryEntity(name = "Friends", type = CategoryType.EXPENSE, iconKey = "friends", colorHex = 0xFF9C27B0L, isCustom = true, pinnedForWidget = true, sortOrder = 3),
-        CategoryEntity(name = "Sourav", type = CategoryType.EXPENSE, iconKey = "person", colorHex = 0xFF00BCD4L, isCustom = true, pinnedForWidget = true, sortOrder = 4),
-        CategoryEntity(name = "House", type = CategoryType.EXPENSE, iconKey = "house", colorHex = 0xFF795548L, sortOrder = 5),
+        CategoryEntity(name = "House", type = CategoryType.EXPENSE, iconKey = "house", colorHex = 0xFF795548L, sortOrder = 4),
         CategoryEntity(name = "Car", type = CategoryType.EXPENSE, iconKey = "car", colorHex = 0xFF3F51B5L, sortOrder = 6),
         CategoryEntity(name = "Health", type = CategoryType.EXPENSE, iconKey = "health", colorHex = 0xFFF44336L, sortOrder = 7),
         CategoryEntity(name = "Sports", type = CategoryType.EXPENSE, iconKey = "sports", colorHex = 0xFF009688L, sortOrder = 8),
@@ -133,7 +132,6 @@ object PresetCatalog {
         CategoryEntity(name = "Deposits", type = CategoryType.INCOME, iconKey = "bank", colorHex = 0xFF00897BL, sortOrder = 1),
         CategoryEntity(name = "Savings", type = CategoryType.INCOME, iconKey = "savings", colorHex = 0xFF43A047L, sortOrder = 2),
         CategoryEntity(name = "Friends(recieve)", type = CategoryType.INCOME, iconKey = "receive", colorHex = 0xFF7CB342L, isCustom = true, sortOrder = 3),
-        CategoryEntity(name = "Sourav(recieve)", type = CategoryType.INCOME, iconKey = "receive", colorHex = 0xFF26C6DAL, isCustom = true, sortOrder = 4),
     )
 
     private val dynamicPalette = listOf(
@@ -164,16 +162,14 @@ object PresetCatalog {
             "taxi" in lower || "cab" in lower || "auto" in lower -> "taxi"
             "transport" in lower || "bus" in lower || "metro" in lower -> "transport"
             "friend" in lower && "rec" in lower -> "receive"
-            "sourav" in lower && "rec" in lower -> "receive"
             "friend" in lower -> "friends"
-            "sourav" in lower -> "person"
             "book" in lower -> "books"
             "college" in lower || "school" in lower || "study" in lower -> "school"
             "tech" in lower || "laptop" in lower -> "tech"
             "trip" in lower || "travel" in lower -> "trip"
             "gift" in lower -> "gifts"
-            "house" in lower || "rent" in lower || "home" in lower -> "house"
-            "sport" in lower || "gym" in lower || "football" in lower -> "sports"
+            "house" in lower || "rent" in lower || "home" in lower || "furniture" in lower -> "house"
+            "sport" in lower || "gym" in lower || "football" in lower || "fitness" in lower -> "sports"
             "health" in lower || "med" in lower -> "health"
             "entertain" in lower || "movie" in lower -> "entertainment"
             "toilet" in lower || "soap" in lower -> "toiletry"
@@ -181,7 +177,7 @@ object PresetCatalog {
             "cloth" in lower || "shop" in lower -> "clothes"
             "phone" in lower || "comm" in lower -> "phone"
             "pet" in lower -> "pets"
-            "salary" in lower -> "work"
+            "salary" in lower || "allowance" in lower || "tip" in lower -> "work"
             "saving" in lower -> "savings"
             type == CategoryType.INCOME -> "receive"
             else -> "star"

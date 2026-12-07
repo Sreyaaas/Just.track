@@ -85,6 +85,7 @@ fun RadialDonutDashboard(
     selectedSliceCategoryId: Long? = null,
     ringSlotCount: Int = 8,
     showRingPercentages: Boolean = true,
+    compact: Boolean = false,
     onCenterClick: () -> Unit,
     onCategoryTap: (CategoryEntity) -> Unit,
     onSliceTap: ((CategoryEntity?) -> Unit)? = null,
@@ -153,9 +154,9 @@ fun RadialDonutDashboard(
     ) {
         val density = LocalDensity.current
         val minDimPx = with(density) { minOf(maxWidth, maxHeight).toPx() }
-        val donutDiameterPx = minDimPx * 0.61f
-        val baseStrokePx = donutDiameterPx * 0.21f
-        val ringRadiusPx = minDimPx * 0.42f
+        val donutDiameterPx = minDimPx * (if (compact) 0.54f else 0.61f)
+        val baseStrokePx = donutDiameterPx * (if (compact) 0.19f else 0.21f)
+        val ringRadiusPx = minDimPx * (if (compact) 0.39f else 0.42f)
 
         // Interactive Donut Canvas (tap any colored slice to pop it out & inspect/open!)
         Canvas(
@@ -252,7 +253,9 @@ fun RadialDonutDashboard(
         }
 
         // Center Hub: Animated between Overview (Spend-first!) and Selected Slice Spotlight
-        val hubDiameterDp = with(density) { ((donutDiameterPx - baseStrokePx * 2.2f) * 0.90f).toDp() }
+        val hubDiameterDp = with(density) {
+            ((donutDiameterPx - baseStrokePx * (if (compact) 2.0f else 2.2f)) * (if (compact) 0.94f else 0.90f)).toDp()
+        }
         Surface(
             onClick = {
                 if (selectedSlice != null) {
@@ -379,8 +382,12 @@ fun RadialDonutDashboard(
             }
         }
 
-        // Surrounding Category Icon Ring (slightly bigger 44.dp circles + 22.dp icons)
+        // Surrounding Category Icon Ring
         val nodeCount = ringItems.size
+        val circleDp = if (compact) 34.dp else 44.dp
+        val iconDp = if (compact) 17.dp else 22.dp
+        val labelSp = if (compact) 9.5.sp else 10.5.sp
+        val pctSp = if (compact) 9.sp else 10.sp
         ringItems.forEachIndexed { index, node ->
             val angleRad = (-PI / 2.0) + (2.0 * PI * index / nodeCount.coerceAtLeast(1))
             val offsetX = (ringRadiusPx * cos(angleRad)).roundToInt()
@@ -392,18 +399,18 @@ fun RadialDonutDashboard(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .offset { IntOffset(offsetX, offsetY) }
-                    .widthIn(max = 72.dp)
+                    .widthIn(max = if (compact) 62.dp else 72.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .combinedClickable(
                         onClick = { onCategoryTap(node.category) },
                         onLongClick = { onOpenCategoryTransactions(node.category) },
                     )
-                    .padding(horizontal = 3.dp, vertical = 2.dp),
+                    .padding(horizontal = if (compact) 2.dp else 3.dp, vertical = 2.dp),
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(circleDp)
                         .clip(CircleShape)
                         .background(
                             if (isFiltered) catColor else catColor.copy(alpha = 0.16f),
@@ -418,13 +425,13 @@ fun RadialDonutDashboard(
                         imageVector = CategoryIconCatalog.iconFor(node.category.iconKey),
                         contentDescription = node.category.name,
                         tint = if (isFiltered) Color.White else catColor,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(iconDp),
                     )
                 }
                 Text(
                     text = node.category.name,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.5.sp,
+                        fontSize = labelSp,
                         fontWeight = if (node.amountMinor > 0L) FontWeight.SemiBold else FontWeight.Normal,
                     ),
                     color = MaterialTheme.colorScheme.onSurface,
@@ -435,7 +442,7 @@ fun RadialDonutDashboard(
                     Text(
                         text = "${(node.percentage * 100f).roundToInt()}%",
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
+                            fontSize = pctSp,
                             fontWeight = FontWeight.Bold,
                         ),
                         color = catColor,

@@ -487,7 +487,7 @@ fun SettleUpScreen(
                     Column {
                         Text("Friend Settle-Up")
                         Text(
-                            text = "Trips + Friend IOUs unified",
+                            text = "Personal friend IOUs (separate from Trips)",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -523,7 +523,7 @@ fun SettleUpScreen(
                     )
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Split expenses in Trips or tap + to track what friends owe you or what you owe them.",
+                        text = "Tap + to track what friends owe you or what you owe them. Trip splits stay inside each Trip.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,

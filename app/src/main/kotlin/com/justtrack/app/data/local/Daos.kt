@@ -30,6 +30,8 @@ data class TransactionDetailRow(
     val tripOwedMinor: Long = 0L,
     val tripSplitShares: String? = null,
     val tripPaidBy: String? = null,
+    val tripSettledMinor: Long = 0L,
+    val tripSettledShares: String? = null,
 )
 
 data class AccountBalanceRow(
@@ -190,7 +192,9 @@ interface TransactionDao {
             t.tripSplitWith AS tripSplitWith,
             t.tripOwedMinor AS tripOwedMinor,
             t.tripSplitShares AS tripSplitShares,
-            t.tripPaidBy AS tripPaidBy
+            t.tripPaidBy AS tripPaidBy,
+            t.tripSettledMinor AS tripSettledMinor,
+            t.tripSettledShares AS tripSettledShares
         FROM transactions t
         INNER JOIN accounts a ON t.accountId = a.id
         LEFT JOIN categories c ON t.categoryId = c.id
@@ -229,7 +233,9 @@ interface TransactionDao {
             t.tripSplitWith AS tripSplitWith,
             t.tripOwedMinor AS tripOwedMinor,
             t.tripSplitShares AS tripSplitShares,
-            t.tripPaidBy AS tripPaidBy
+            t.tripPaidBy AS tripPaidBy,
+            t.tripSettledMinor AS tripSettledMinor,
+            t.tripSettledShares AS tripSettledShares
         FROM transactions t
         INNER JOIN accounts a ON t.accountId = a.id
         LEFT JOIN categories c ON t.categoryId = c.id
@@ -289,6 +295,15 @@ interface TransactionDao {
 
     @Query("UPDATE transactions SET tripTag = NULL, excludeFromBudget = 0 WHERE LOWER(tripTag) = LOWER(:tripName)")
     suspend fun clearTripTag(tripName: String)
+
+    @Query("SELECT * FROM transactions WHERE LOWER(tripTag) = LOWER(:tripName) ORDER BY dateEpochDay ASC, createdAtMillis ASC, id ASC")
+    suspend fun getForTripOrdered(tripName: String): List<TransactionEntity>
+
+    @Query("UPDATE transactions SET accountId = :fallbackId WHERE accountId = :oldId")
+    suspend fun reassignAccount(oldId: Long, fallbackId: Long)
+
+    @Query("UPDATE transactions SET transferAccountId = :fallbackId WHERE transferAccountId = :oldId")
+    suspend fun reassignTransferAccount(oldId: Long, fallbackId: Long)
 
     @Query(
         """

@@ -1,8 +1,11 @@
 package com.justtrack.app.ui.trips
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,11 +16,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -25,12 +30,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FlightTakeoff
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Handshake
+import androidx.compose.material.icons.rounded.LocalOffer
+import androidx.compose.material.icons.rounded.Luggage
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -64,11 +74,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.math.BigDecimal
 import java.math.RoundingMode
 import com.justtrack.app.data.local.CategoryIconCatalog
@@ -98,15 +113,20 @@ fun TripsScreen(
     onSaveTrip: (TripEntity, previousName: String?, activateTripMode: Boolean) -> Unit,
     onDeleteTrip: (TripEntity) -> Unit,
     onAssignPastPayments: (List<Long>, String) -> Unit,
+    onAddTripExpense: (String) -> Unit,
     onEditTransaction: (TransactionDetailRow) -> Unit,
 ) {
     val trackerColors = LocalTrackerColors.current
     val privacyBlur = LocalPrivacyBlur.current
-    val expandedTrips = remember { mutableStateMapOf<String, Boolean>() }
-    val expandedCategories = remember { mutableStateMapOf<String, Boolean>() }
     var editingTrip by remember { mutableStateOf<TripEntity?>(null) }
     var showTripEditor by remember { mutableStateOf(false) }
     var bulkTagTargetTrip by remember { mutableStateOf<TripSummary?>(null) }
+
+    val activeTripSummary = remember(trips, activeTripTag) {
+        activeTripTag?.let { tag -> trips.firstOrNull { it.tripName.equals(tag, ignoreCase = true) } }
+    }
+    val lifetimeTripSpend = remember(trips) { trips.sumOf { it.yourNetSpentMinor } }
+    val totalOwedAcrossTrips = remember(trips) { trips.sumOf { it.totalOwedToYouMinor } }
 
     if (showTripEditor) {
         TripEditorDialog(
@@ -131,7 +151,6 @@ fun TripsScreen(
             onDismiss = { bulkTagTargetTrip = null },
             onAssign = { selectedIds ->
                 onAssignPastPayments(selectedIds, targetTrip.tripName)
-                expandedTrips[targetTrip.tripName] = true
                 bulkTagTargetTrip = null
             },
         )
@@ -144,7 +163,7 @@ fun TripsScreen(
                     Column {
                         Text("Trips")
                         Text(
-                            text = "Add current or past trips & track category spend",
+                            text = "Track trips, category spend & split settlements",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -155,16 +174,32 @@ fun TripsScreen(
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
                 },
+                actions = {
+                    TextButton(
+                        onClick = {
+                            editingTrip = null
+                            showTripEditor = true
+                        },
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("New Trip")
+                    }
+                },
             )
         },
         floatingActionButton = {
             FloatingActionButton(
                 onClick = {
-                    editingTrip = null
-                    showTripEditor = true
+                    if (activeTripTag != null) {
+                        onAddTripExpense(activeTripTag)
+                    } else {
+                        editingTrip = null
+                        showTripEditor = true
+                    }
                 },
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Add Trip")
+                Icon(Icons.Rounded.Add, contentDescription = if (activeTripTag != null) "Log Trip Expense" else "Add Trip")
             }
         },
     ) { innerPadding ->
@@ -173,67 +208,184 @@ fun TripsScreen(
                 start = 16.dp,
                 end = 16.dp,
                 top = innerPadding.calculateTopPadding() + 8.dp,
-                bottom = innerPadding.calculateBottomPadding() + 88.dp,
+                bottom = innerPadding.calculateBottomPadding() + 92.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            // Active Trip Mode Banner
+            // Active Trip / Quick Launch Hero
             item {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = if (activeTripTag != null) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerLow
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(16.dp),
+                if (activeTripTag != null) {
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(16.dp),
                         ) {
-                            Icon(
-                                Icons.Rounded.FlightTakeoff,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (activeTripTag != null) "Active: $activeTripTag" else "Trip Mode is Off",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            )
-                            Text(
-                                text = if (activeTripTag != null) {
-                                    "New expenses auto-tag to this trip"
-                                } else {
-                                    "Tap + to add a live or past trip"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (activeTripTag != null) {
-                            OutlinedButton(onClick = { onSetActiveTrip(null) }) {
-                                Text("End")
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.FlightTakeoff,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "LIVE TRIP MODE",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp),
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Text(
+                                        text = activeTripTag,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (activeTripSummary != null) {
+                                    Text(
+                                        text = MoneyFormat.formatCompact(activeTripSummary.yourNetSpentMinor, currency, masked = privacyBlur),
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                }
                             }
-                        } else {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Button(
+                                    onClick = { onAddTripExpense(activeTripTag) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Log Spend", maxLines = 1)
+                                }
+                                OutlinedButton(
+                                    onClick = { onOpenTrip(activeTripTag, null, 0) },
+                                    shape = RoundedCornerShape(12.dp),
+                                ) {
+                                    Text("Open", maxLines = 1)
+                                }
+                                OutlinedButton(
+                                    onClick = { onSetActiveTrip(null) },
+                                    shape = RoundedCornerShape(12.dp),
+                                ) {
+                                    Text("End", maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(16.dp),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Luggage,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Ready for a new trip?",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                )
+                                Text(
+                                    text = "Create a trip to auto-tag expenses & split with friends",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
                             Button(
                                 onClick = {
                                     editingTrip = null
                                     showTripEditor = true
                                 },
+                                shape = RoundedCornerShape(12.dp),
                             ) {
-                                Text("New Trip")
+                                Text("Create", maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Lifetime Summary Strip
+            if (trips.isNotEmpty()) {
+                item {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                Text("Trips", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("${trips.size}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.weight(1.4f),
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                Text("Your Total Share", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    text = MoneyFormat.formatCompact(lifetimeTripSpend, currency, masked = privacyBlur),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = trackerColors.expense,
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (totalOwedAcrossTrips > 0L) trackerColors.incomeContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.weight(1.2f),
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                Text(
+                                    text = "To Collect",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (totalOwedAcrossTrips > 0L) trackerColors.onIncomeContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = MoneyFormat.formatCompact(totalOwedAcrossTrips, currency, masked = privacyBlur),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (totalOwedAcrossTrips > 0L) trackerColors.income else MaterialTheme.colorScheme.onSurface,
+                                )
                             }
                         }
                     }
@@ -243,219 +395,491 @@ fun TripsScreen(
             if (trips.isEmpty()) {
                 item {
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(22.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.padding(28.dp),
                         ) {
-                            Text(
-                                text = "No trips yet.\nTap + to create a trip (live or past) and tag expenses to see where your money went.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            Icon(
+                                Icons.Rounded.FlightTakeoff,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(44.dp),
                             )
+                            Text(
+                                text = "No trips recorded yet",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            )
+                            Text(
+                                text = "Create a live or past trip to turn every getaway into a clean memory card with category breakdowns and effortless split settlements.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+                            Button(
+                                onClick = {
+                                    editingTrip = null
+                                    showTripEditor = true
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Add Your First Trip")
+                            }
                         }
                     }
                 }
             } else {
                 items(trips, key = { it.tripName }) { trip ->
-                    val isExpanded = expandedTrips[trip.tripName] ?: (trip.tripName == activeTripTag)
-                    val isActive = trip.tripName.equals(activeTripTag, ignoreCase = true)
-                    val fmt = DateTimeFormatter.ofPattern("dd MMM yy")
+                    MemorableTripCard(
+                        trip = trip,
+                        isActive = trip.tripName.equals(activeTripTag, ignoreCase = true),
+                        currency = currency,
+                        privacyBlur = privacyBlur,
+                        onOpenOverview = { onOpenTrip(trip.tripName, null, 0) },
+                        onOpenMembers = { onOpenTrip(trip.tripName, null, 2) },
+                        onLogExpense = { onAddTripExpense(trip.tripName) },
+                        onTagPast = { bulkTagTargetTrip = trip },
+                        onToggleActive = {
+                            onSetActiveTrip(if (trip.tripName.equals(activeTripTag, ignoreCase = true)) null else trip.tripName)
+                        },
+                        onEdit = {
+                            editingTrip = trip.tripEntity
+                            showTripEditor = true
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
 
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.fillMaxWidth(),
+@Composable
+private fun MemorableTripCard(
+    trip: TripSummary,
+    isActive: Boolean,
+    currency: String,
+    privacyBlur: Boolean,
+    onOpenOverview: () -> Unit,
+    onOpenMembers: () -> Unit,
+    onLogExpense: () -> Unit,
+    onTagPast: () -> Unit,
+    onToggleActive: () -> Unit,
+    onEdit: () -> Unit,
+) {
+    val trackerColors = LocalTrackerColors.current
+    val tripAccents = remember {
+        listOf(
+            Color(0xFF2979FF),
+            Color(0xFF00897B),
+            Color(0xFFE65100),
+            Color(0xFF7B1FA2),
+            Color(0xFF2E7D32),
+            Color(0xFFC2185B),
+        )
+    }
+    val accent = tripAccents[kotlin.math.abs(trip.tripName.lowercase().hashCode()) % tripAccents.size]
+    val today = remember { LocalDate.now() }
+    val fmt = remember { DateTimeFormatter.ofPattern("dd MMM yy") }
+    val daySpan = if (trip.startDate != null && trip.endDate != null) {
+        (trip.endDate.toEpochDay() - trip.startDate.toEpochDay() + 1L).coerceAtLeast(1L)
+    } else null
+    val statusLabel: String? = when {
+        isActive -> "LIVE"
+        trip.startDate != null && trip.startDate.isAfter(today) -> "UPCOMING"
+        trip.endDate != null && !trip.endDate.isBefore(today) -> "ONGOING"
+        else -> null
+    }
+    val dateLine = buildString {
+        when {
+            trip.startDate != null && trip.endDate != null -> {
+                append("${trip.startDate.format(fmt)} – ${trip.endDate.format(fmt)}")
+                if (daySpan != null) append(" • ${daySpan}d")
+            }
+            trip.startDate != null -> append("From ${trip.startDate.format(fmt)}")
+            else -> append("${trip.entryCount} ${if (trip.entryCount == 1) "entry" else "entries"}")
+        }
+    }
+
+    val unsettledOwedToYou = trip.totalOwedToYouMinor
+    val unsettledYouOwe = trip.memberBalances.filter { it.netOwedToYouMinor < 0L }.sumOf { -it.netOwedToYouMinor }
+    val hasUnsettled = unsettledOwedToYou > 0L || unsettledYouOwe > 0L
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = if (isActive) 3.dp else 1.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (isActive) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(24.dp))
+                else Modifier,
+            )
+            .clip(RoundedCornerShape(24.dp))
+            .clickable(onClick = onOpenOverview),
+    ) {
+        Column {
+            // Postcard Accent Header Band
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                accent.copy(alpha = 0.22f),
+                                accent.copy(alpha = 0.08f),
+                            ),
+                        ),
+                    )
+                    .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 12.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(accent.copy(alpha = 0.2f)),
                     ) {
-                        Column {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onOpenTrip(trip.tripName, null, 0) }
-                                    .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
-                            ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                        Icon(
+                            Icons.Rounded.FlightTakeoff,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = trip.tripName,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (statusLabel != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = if (isActive) MaterialTheme.colorScheme.primary else accent.copy(alpha = 0.2f),
                                 ) {
-                                    Icon(
-                                        Icons.Rounded.FlightTakeoff,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = trip.tripName,
-                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false),
-                                        )
-                                        if (isActive) {
-                                            Spacer(Modifier.width(6.dp))
-                                            Surface(
-                                                shape = RoundedCornerShape(50),
-                                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                            ) {
-                                                Text(
-                                                    text = "Active",
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                    maxLines = 1,
-                                                    softWrap = false,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                                )
-                                            }
-                                        }
-                                    }
-                                    val dateText = when {
-                                        trip.startDate != null && trip.endDate != null ->
-                                            "${trip.startDate.format(fmt)} – ${trip.endDate.format(fmt)} • "
-                                        trip.startDate != null -> "${trip.startDate.format(fmt)} • "
-                                        else -> ""
-                                    }
                                     Text(
-                                        text = "$dateText${trip.entryCount} ${if (trip.entryCount == 1) "entry" else "entries"}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        text = statusLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 9.5.sp,
+                                        ),
+                                        color = if (isActive) MaterialTheme.colorScheme.onPrimary else accent,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                     )
-                                }
-                                Text(
-                                    text = MoneyFormat.format(trip.totalSpentMinor, currency, masked = privacyBlur),
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = trackerColors.expense,
-                                )
-                                IconButton(
-                                    onClick = {
-                                        editingTrip = trip.tripEntity
-                                        showTripEditor = true
-                                    },
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.Edit,
-                                        contentDescription = "Edit trip",
-                                        modifier = Modifier.size(18.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Icon(
-                                    if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                    contentDescription = null,
-                                )
-                            }
-
-                            AnimatedVisibility(visible = isExpanded) {
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
-                                ) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Button(
-                                            onClick = { bulkTagTargetTrip = trip },
-                                            shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier.weight(1f),
-                                        ) {
-                                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text("Tag Past Payments", maxLines = 1)
-                                        }
-                                        OutlinedButton(
-                                            onClick = { onSetActiveTrip(if (isActive) null else trip.tripName) },
-                                            shape = RoundedCornerShape(12.dp),
-                                        ) {
-                                            Text(if (isActive) "Deactivate" else "Set Active", maxLines = 1, softWrap = false)
-                                        }
-                                    }
-
-                                    if (trip.categories.isNotEmpty()) {
-                                        Text(
-                                            text = "Where your money went",
-                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-
-                                        trip.categories.forEach { cat ->
-                                            val catKey = "${trip.tripName}::${cat.categoryName}"
-                                            val isCatExpanded = expandedCategories[catKey] == true
-                                            val categoryTxs = remember(trip.transactions, cat.categoryName) {
-                                                trip.transactions.filter { tx ->
-                                                    tx.type == TransactionType.EXPENSE &&
-                                                        (tx.categoryName ?: "Uncategorized").equals(cat.categoryName, ignoreCase = true)
-                                                }
-                                            }
-                                            TripCategoryBreakdownItem(
-                                                category = cat,
-                                                transactions = categoryTxs,
-                                                currency = currency,
-                                                privacyBlur = privacyBlur,
-                                                expanded = isCatExpanded,
-                                                onToggleExpand = {
-                                                    expandedCategories[catKey] = !isCatExpanded
-                                                },
-                                                onOpenCategoryPage = { onOpenTrip(trip.tripName, cat.categoryName, 1) },
-                                                onEditTransaction = onEditTransaction,
-                                                compact = true,
-                                            )
-                                        }
-
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-                                        trip.transactions.forEach { tx ->
-                                            val d = LocalDate.ofEpochDay(tx.dateEpochDay)
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .clickable { onEditTransaction(tx) }
-                                                    .padding(vertical = 4.dp, horizontal = 4.dp),
-                                            ) {
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(
-                                                        text = tx.description.ifBlank { tx.categoryName ?: "Expense" },
-                                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
-                                                    Text(
-                                                        text = "${d.format(DateTimeFormatter.ofPattern("dd MMM yy"))} • ${tx.categoryName ?: ""}",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    )
-                                                }
-                                                Text(
-                                                    text = MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur),
-                                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                                    color = trackerColors.expense,
-                                                )
-                                            }
-                                        }
-                                    } else {
-                                        Text(
-                                            text = "No payments tagged yet. Tap 'Tag Past Payments' above or select '${trip.tripName}' in any expense.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
                                 }
                             }
                         }
+                        Text(
+                            text = dateLine,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    IconButton(onClick = onEdit) {
+                        Icon(
+                            Icons.Rounded.Edit,
+                            contentDescription = "Edit ${trip.tripName}",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+
+            // Boarding-Pass Dashed Divider
+            val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .padding(horizontal = 16.dp),
+            ) {
+                drawLine(
+                    color = dividerColor,
+                    start = Offset(0f, 0f),
+                    end = Offset(size.width, 0f),
+                    strokeWidth = 2f,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f),
+                )
+            }
+
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(16.dp),
+            ) {
+                // 3-Metric Row
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.weight(1.2f)) {
+                        Text(
+                            text = "Your Share",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = MoneyFormat.format(trip.yourNetSpentMinor, currency, masked = privacyBlur),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = trackerColors.expense,
+                            maxLines = 1,
+                        )
+                        if (trip.totalSettledBackMinor > 0L) {
+                            Text(
+                                text = "Settled ${MoneyFormat.formatCompact(trip.totalSettledBackMinor, currency, masked = privacyBlur)}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = trackerColors.income,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+
+                    Column(modifier = Modifier.weight(1.1f)) {
+                        Text(
+                            text = if (unsettledYouOwe > 0L && unsettledOwedToYou == 0L) "You Owe" else "Owed Back",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        when {
+                            unsettledOwedToYou > 0L -> {
+                                Text(
+                                    text = MoneyFormat.formatCompact(unsettledOwedToYou, currency, masked = privacyBlur),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = trackerColors.income,
+                                    maxLines = 1,
+                                )
+                            }
+                            unsettledYouOwe > 0L -> {
+                                Text(
+                                    text = MoneyFormat.formatCompact(unsettledYouOwe, currency, masked = privacyBlur),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = trackerColors.expense,
+                                    maxLines = 1,
+                                )
+                            }
+                            trip.members.isNotEmpty() -> {
+                                Text(
+                                    text = "Settled",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            else -> {
+                                Text(
+                                    text = "Solo",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        modifier = Modifier.weight(0.9f),
+                    ) {
+                        Text(
+                            text = "Daily Avg",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = "${MoneyFormat.formatCompact(trip.dailyAverageMinor, currency, masked = privacyBlur)}/d",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            maxLines = 1,
+                        )
+                    }
+                }
+
+                // Category Proportion Bar + Top 3 Pills
+                if (trip.categories.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(7.dp)
+                                .clip(RoundedCornerShape(4.dp)),
+                        ) {
+                            trip.categories.take(5).forEach { cat ->
+                                val w = cat.percentage.coerceAtLeast(0.04f)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(w)
+                                        .height(7.dp)
+                                        .background(Color(cat.colorHex)),
+                                )
+                            }
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                        ) {
+                            trip.categories.take(3).forEach { cat ->
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = Color(cat.colorHex).copy(alpha = 0.14f),
+                                ) {
+                                    Text(
+                                        text = "${cat.categoryName} ${(cat.percentage * 100f).roundToInt()}%",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                        color = Color(cat.colorHex),
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Budget Bar (if set)
+                val budget = trip.budgetMinor
+                if (budget != null && budget > 0L) {
+                    val ratio = (trip.yourNetSpentMinor.toFloat() / budget.toFloat()).coerceIn(0f, 1f)
+                    val pct = ((trip.yourNetSpentMinor.toFloat() / budget.toFloat()) * 100f).roundToInt()
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "Budget ${MoneyFormat.formatCompact(budget, currency, masked = privacyBlur)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "$pct%",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (pct > 100) trackerColors.expense else MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { ratio },
+                            color = if (pct > 100) trackerColors.expense else accent,
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(3.dp)),
+                        )
+                    }
+                }
+
+                // Crew Avatars & Top Highlight
+                if (trip.members.isNotEmpty() || trip.biggestExpense != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (trip.members.isNotEmpty()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                trip.members.take(4).forEachIndexed { idx, name ->
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .offset(x = (-6 * idx).dp)
+                                            .size(26.dp)
+                                            .clip(CircleShape)
+                                            .background(accent.copy(alpha = 0.22f))
+                                            .border(1.5.dp, MaterialTheme.colorScheme.surfaceContainerLow, CircleShape),
+                                    ) {
+                                        Text(
+                                            text = name.firstOrNull()?.uppercase() ?: "?",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = accent,
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "${trip.members.size} ${if (trip.members.size == 1) "friend" else "friends"}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 2.dp),
+                                )
+                            }
+                        }
+                        trip.biggestExpense?.let { big ->
+                            Text(
+                                text = "Top: ${big.description.ifBlank { big.categoryName ?: "Spend" }}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
+                // One-Tap Card CTAs
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Button(
+                        onClick = onLogExpense,
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Log", maxLines = 1)
+                    }
+
+                    if (hasUnsettled) {
+                        OutlinedButton(
+                            onClick = onOpenMembers,
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1.1f),
+                        ) {
+                            Icon(Icons.Rounded.Handshake, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Settle", maxLines = 1)
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = onTagPast,
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1.1f),
+                        ) {
+                            Icon(Icons.Rounded.LocalOffer, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Tag Past", maxLines = 1)
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = onToggleActive,
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    ) {
+                        Text(if (isActive) "End" else "Activate", maxLines = 1, softWrap = false)
                     }
                 }
             }

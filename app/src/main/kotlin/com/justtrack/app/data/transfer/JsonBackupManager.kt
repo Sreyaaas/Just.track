@@ -54,6 +54,10 @@ data class BackupTransactionDto(
     val excludeFromBudget: Boolean = false,
     val tripSplitWith: String? = null,
     val tripOwedMinor: Long = 0L,
+    val tripSplitShares: String? = null,
+    val tripPaidBy: String? = null,
+    val tripSettledMinor: Long = 0L,
+    val tripSettledShares: String? = null,
 )
 
 @Serializable
@@ -148,6 +152,10 @@ object JsonBackupManager {
                     excludeFromBudget = it.excludeFromBudget,
                     tripSplitWith = it.tripSplitWith,
                     tripOwedMinor = it.tripOwedMinor,
+                    tripSplitShares = it.tripSplitShares,
+                    tripPaidBy = it.tripPaidBy,
+                    tripSettledMinor = it.tripSettledMinor,
+                    tripSettledShares = it.tripSettledShares,
                 )
             },
             investments = investments.map {

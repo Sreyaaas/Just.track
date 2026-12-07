@@ -23,11 +23,14 @@ import com.justtrack.app.data.local.WishlistItemEntity
 import com.justtrack.app.data.local.WishlistStatus
 import com.justtrack.app.data.local.WidgetDisplayMetric
 import com.justtrack.app.data.local.WidgetStyle
+import com.justtrack.app.data.transfer.ExternalAppCsvImporter
+import com.justtrack.app.data.transfer.MigrationSource
 import com.justtrack.app.data.transfer.MonefyCsvParseResult
 import com.justtrack.app.data.transfer.MonefyCsvParser
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.PeriodFilter
 import com.justtrack.app.domain.PeriodWindow
+import com.justtrack.app.domain.TripSettlementEngine
 import com.justtrack.app.widget.JustTrackWidgetUpdater
 import java.time.LocalDate
 import java.time.YearMonth
@@ -95,6 +98,8 @@ data class TripSummary(
     val tripEntity: TripEntity,
     val tripName: String,
     val totalSpentMinor: Long,
+    val totalPaidGrossMinor: Long = totalSpentMinor,
+    val totalSettledBackMinor: Long = 0L,
     val yourNetSpentMinor: Long,
     val totalOwedToYouMinor: Long,
     val dailyAverageMinor: Long,
@@ -183,6 +188,11 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage
+
+    private val _lastSettlementUndoState = MutableStateFlow<Pair<String, List<com.justtrack.app.data.local.TransactionEntity>>?>(null)
+    val canUndoLastSettlement: StateFlow<Boolean> = _lastSettlementUndoState
+        .map { it != null }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     init {
         viewModelScope.launch {
@@ -286,29 +296,36 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                     return@forEach
                 }
 
-                val explicitShares = com.justtrack.app.domain.TripSplitCodec.decodeShares(tx.tripSplitShares)
-                val splitList = tx.tripSplitWith
-                    ?.split(",")
-                    ?.map { it.trim() }
-                    ?.filter { it.isNotEmpty() }
-                    .orEmpty()
-                if (tx.type == TransactionType.EXPENSE && explicitShares.isNotEmpty()) {
-                    explicitShares.forEach { (rawName, share) ->
-                        val member = canonicalMember(rawName)
-                        owedByMember[member] = (owedByMember[member] ?: 0L) + share
-                        entriesByMember.getOrPut(member) { mutableListOf() }.add(tx)
-                    }
-                } else if (splitList.isNotEmpty()) {
-                    if (tx.type == TransactionType.EXPENSE && tx.tripOwedMinor > 0L) {
-                        val perPerson = tx.tripOwedMinor / splitList.size
-                        val rem = tx.tripOwedMinor % splitList.size
-                        splitList.forEachIndexed { idx, rawName ->
+                if (tx.type == TransactionType.EXPENSE) {
+                    val initialShares = TripSettlementEngine.initialMemberShares(
+                        type = tx.type,
+                        tripOwedMinor = tx.tripOwedMinor,
+                        tripSettledMinor = tx.tripSettledMinor,
+                        tripSplitWith = tx.tripSplitWith,
+                        tripSplitShares = tx.tripSplitShares,
+                        tripPaidBy = tx.tripPaidBy,
+                    )
+                    if (initialShares.isNotEmpty()) {
+                        val settledShares = TripSettlementEngine.settledMemberShares(tx.tripSettledShares)
+                        initialShares.forEach { (rawName, initialShare) ->
                             val member = canonicalMember(rawName)
-                            val share = perPerson + if (idx == 0) rem else 0L
-                            owedByMember[member] = (owedByMember[member] ?: 0L) + share
+                            owedByMember[member] = (owedByMember[member] ?: 0L) + initialShare
+                            val settledAmt = settledShares.entries
+                                .firstOrNull { it.key.equals(rawName, ignoreCase = true) }
+                                ?.value ?: 0L
+                            if (settledAmt > 0L) {
+                                paidBackByMember[member] = (paidBackByMember[member] ?: 0L) + settledAmt
+                            }
                             entriesByMember.getOrPut(member) { mutableListOf() }.add(tx)
                         }
-                    } else if (tx.type == TransactionType.INCOME) {
+                    }
+                } else if (tx.type == TransactionType.INCOME) {
+                    val splitList = tx.tripSplitWith
+                        ?.split(",")
+                        ?.map { it.trim() }
+                        ?.filter { it.isNotEmpty() }
+                        .orEmpty()
+                    if (splitList.isNotEmpty()) {
                         val backMinor = if (tx.tripOwedMinor > 0L) tx.tripOwedMinor else tx.amountMinor
                         val perPerson = backMinor / splitList.size
                         val rem = backMinor % splitList.size
@@ -333,12 +350,14 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 )
             }.sortedByDescending { it.netOwedToYouMinor }
 
-            val totalOwedGross = expenses
+            val totalPaidGross = expenses.sumOf { it.amountMinor + it.tripSettledMinor }
+            val totalSettledBack = expenses.sumOf { it.tripSettledMinor }
+            val remainingOwedFromExpenses = expenses
                 .filter { it.tripPaidBy.isNullOrBlank() }
                 .sumOf { it.tripOwedMinor.coerceAtMost(it.amountMinor) }
-            val totalPaidBack = list.filter { it.type == TransactionType.INCOME && !it.tripSplitWith.isNullOrBlank() }
+            val totalPaidBackLegacy = list.filter { it.type == TransactionType.INCOME && !it.tripSplitWith.isNullOrBlank() }
                 .sumOf { if (it.tripOwedMinor > 0L) it.tripOwedMinor else it.amountMinor }
-            val totalOwedToYou = (totalOwedGross - totalPaidBack).coerceAtLeast(0L)
+            val totalOwedToYou = (remainingOwedFromExpenses - totalPaidBackLegacy).coerceAtLeast(0L)
             val yourNetSpent = expenses.sumOf { tx ->
                 if (!tx.tripPaidBy.isNullOrBlank()) {
                     tx.tripOwedMinor.coerceIn(0L, tx.amountMinor)
@@ -367,6 +386,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 tripEntity = entity,
                 tripName = entity.name,
                 totalSpentMinor = total,
+                totalPaidGrossMinor = totalPaidGross,
+                totalSettledBackMinor = totalSettledBack,
                 yourNetSpentMinor = yourNetSpent,
                 totalOwedToYouMinor = totalOwedToYou,
                 dailyAverageMinor = dailyAverage,
@@ -459,7 +480,10 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 return existing ?: trimmed
             }
 
-            allTxs.forEach { tx ->
+            // Keep Friend Settle-Up strictly separate from Trips
+            allTxs
+                .filter { it.tripTag.isNullOrBlank() }
+                .forEach { tx ->
                 val payerRaw = tx.tripPaidBy?.trim()?.takeIf { it.isNotEmpty() }
                 if (tx.type == TransactionType.EXPENSE && payerRaw != null) {
                     val payer = canonicalPerson(payerRaw)
@@ -967,6 +991,27 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun deleteAccount(row: AccountBalanceRow) {
+        val fallback = uiState.value.accounts.firstOrNull { it.accountId != row.accountId } ?: return
+        viewModelScope.launch {
+            repository.deleteAccountReassigning(
+                account = AccountEntity(
+                    id = row.accountId,
+                    name = row.name,
+                    initialBalanceMinor = row.initialBalanceMinor,
+                    currency = row.currency,
+                    iconKey = row.iconKey,
+                    colorHex = row.colorHex,
+                ),
+                fallbackAccountId = fallback.accountId,
+            )
+            if (selectedAccountIdFlow.value == row.accountId) {
+                selectedAccountIdFlow.value = null
+            }
+            _statusMessage.value = "Removed ${row.name} (entries moved to ${fallback.name})"
+        }
+    }
+
     fun reorderCategories(orderedCategories: List<CategoryEntity>) {
         viewModelScope.launch {
             repository.updateCategoryOrders(orderedCategories)
@@ -1095,13 +1140,20 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     fun parseMonefyCsv(rawCsv: String): MonefyCsvParseResult = MonefyCsvParser.parse(rawCsv)
 
+    fun parseImportCsv(source: MigrationSource, rawCsv: String): MonefyCsvParseResult =
+        ExternalAppCsvImporter.parse(source, rawCsv)
+
     fun importMonefyCsv(
         parseResult: MonefyCsvParseResult,
         replaceExisting: Boolean,
+        enableMultiAccount: Boolean = false,
         onComplete: (CsvImportSummary) -> Unit,
     ) {
         viewModelScope.launch {
             val summary = repository.importMonefyCsv(parseResult, replaceExisting)
+            if (enableMultiAccount && !prefs.state.value.multiAccountAndTransferEnabled) {
+                prefs.setMultiAccountAndTransferEnabled(true)
+            }
             if (parseResult.latestDate != null) {
                 // Jump period anchor to the latest imported record month if current month has no imported data
                 val latest = parseResult.latestDate
@@ -1110,7 +1162,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                     periodFlow.value = PeriodWindow(PeriodFilter.MONTH, latest)
                 }
             }
-            _statusMessage.value = "Imported ${summary.importedCount} records"
+            _statusMessage.value = "Imported ${summary.importedCount} records from ${parseResult.sourceName}"
             onComplete(summary)
         }
     }
@@ -1260,6 +1312,18 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun setMultiAccountAndTransferEnabled(enabled: Boolean) {
+        prefs.setMultiAccountAndTransferEnabled(enabled)
+        if (!enabled) {
+            selectedAccountIdFlow.value = null
+        }
+        _statusMessage.value = if (enabled) {
+            "Multiple Accounts & Transfers enabled"
+        } else {
+            "Multiple Accounts & Transfers hidden"
+        }
+    }
+
     fun sendTestReminderNotification() {
         com.justtrack.app.notifications.ReminderScheduler.showNotification(appContext)
     }
@@ -1399,32 +1463,57 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         memberName: String,
         amountMinor: Long,
         currency: String,
+        targetTransactionId: Long? = null,
     ) {
         if (amountMinor <= 0L) return
         viewModelScope.launch {
-            val accId = uiState.value.selectedAccountId
-                ?: uiState.value.accounts.firstOrNull()?.accountId
-                ?: 1L
-            repository.saveTransaction(
-                existingId = null,
-                accountId = accId,
-                categoryId = null,
-                type = TransactionType.INCOME,
-                transferAccountId = null,
+            val outcome = repository.settleTripMemberExpenseReduction(
+                tripName = tripName,
+                memberName = memberName,
                 amountMinor = amountMinor,
-                currency = currency,
-                dateEpochDay = LocalDate.now().toEpochDay(),
-                description = "Trip settle-up from $memberName",
-                tripTag = tripName,
-                excludeFromBudget = true,
-                tripSplitWith = memberName,
-                tripOwedMinor = amountMinor,
+                targetTransactionId = targetTransactionId,
             )
-            _statusMessage.value = "Settled $memberName for $tripName"
+            if (outcome.appliedMinor > 0L) {
+                _lastSettlementUndoState.value = tripName to outcome.preSettlementSnapshots
+                _statusMessage.value = "Settled ${MoneyFormat.formatCompact(outcome.appliedMinor, currency)} with $memberName"
+            } else {
+                _statusMessage.value = "No unsettled split expenses found for $memberName"
+            }
+        }
+    }
+
+    fun undoLastTripSettlement() {
+        val pending = _lastSettlementUndoState.value ?: return
+        _lastSettlementUndoState.value = null
+        viewModelScope.launch {
+            repository.restoreTransactionSnapshots(pending.second)
+            _statusMessage.value = "Undid settlement for ${pending.first}"
+        }
+    }
+
+    fun undoTripExpenseSettlement(
+        tripName: String,
+        memberName: String,
+        transactionId: Long,
+    ) {
+        viewModelScope.launch {
+            val ok = repository.revertTripMemberExpenseSettlement(
+                tripName = tripName,
+                memberName = memberName,
+                transactionId = transactionId,
+            )
+            if (ok) {
+                _lastSettlementUndoState.value = null
+                _statusMessage.value = "Restored $memberName's expense in $tripName"
+            }
         }
     }
 
     fun clearStatusMessage() {
         _statusMessage.value = null
+    }
+
+    fun clearSettlementUndo() {
+        _lastSettlementUndoState.value = null
     }
 }

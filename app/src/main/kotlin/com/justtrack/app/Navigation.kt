@@ -60,6 +60,7 @@ fun MainNavigation(viewModel: TrackerViewModel) {
     val settleUpPeople by viewModel.settleUpPeople.collectAsStateWithLifecycle()
     val entryRequest by viewModel.entryRequest.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
+    val canUndoLastSettlement by viewModel.canUndoLastSettlement.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -77,9 +78,22 @@ fun MainNavigation(viewModel: TrackerViewModel) {
         }
     }
 
-    LaunchedEffect(statusMessage) {
+    LaunchedEffect(statusMessage, canUndoLastSettlement) {
         statusMessage?.let { msg ->
-            snackbarHostState.showSnackbar(msg)
+            if (canUndoLastSettlement && msg.startsWith("Settled ")) {
+                val res = snackbarHostState.showSnackbar(
+                    message = msg,
+                    actionLabel = "Undo",
+                    withDismissAction = true,
+                )
+                if (res == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                    viewModel.undoLastTripSettlement()
+                } else {
+                    viewModel.clearSettlementUndo()
+                }
+            } else {
+                snackbarHostState.showSnackbar(msg)
+            }
             viewModel.clearStatusMessage()
         }
     }
@@ -212,6 +226,7 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onSelectWidgetMetric = viewModel::setWidgetDisplayMetric,
                             onToggleWidgetHideAmounts = viewModel::setWidgetHideAmounts,
                             onParseMonefyCsv = viewModel::parseMonefyCsv,
+                            onParseImportCsv = viewModel::parseImportCsv,
                             onCommitMonefyCsv = viewModel::importMonefyCsv,
                             onBuildJsonBackup = viewModel::buildJsonBackup,
                             onBuildCsvExport = viewModel::buildMonefyCsvExport,
@@ -224,6 +239,11 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onOpenCategoryInsights = openCategoryInsights,
                             onSaveAccount = viewModel::saveAccount,
                             onSetAccountBalance = viewModel::setAccountBalance,
+                            onToggleMultiAccountTransfer = viewModel::setMultiAccountAndTransferEnabled,
+                            onDeleteAccount = viewModel::deleteAccount,
+                            onOpenTransfer = {
+                                viewModel.openQuickEntry(type = TransactionType.TRANSFER)
+                            },
                         )
                     }
                     entry<Investments> {
@@ -291,6 +311,10 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onSaveTrip = viewModel::saveTrip,
                             onDeleteTrip = viewModel::deleteTrip,
                             onAssignPastPayments = viewModel::assignTransactionsToTrip,
+                            onAddTripExpense = { tripName ->
+                                viewModel.setActiveTripTag(tripName)
+                                viewModel.openQuickEntry(type = TransactionType.EXPENSE)
+                            },
                             onEditTransaction = { tx -> viewModel.openQuickEntry(editing = tx) },
                         )
                     }
@@ -311,6 +335,7 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onDeleteTrip = viewModel::deleteTrip,
                             onUpdateMembers = viewModel::updateTripMembers,
                             onSettleMember = viewModel::settleTripMember,
+                            onUndoMemberExpense = viewModel::undoTripExpenseSettlement,
                             onAssignPastPayments = viewModel::assignTransactionsToTrip,
                             onAddTripExpense = { tripName ->
                                 viewModel.setActiveTripTag(tripName)
@@ -340,6 +365,7 @@ fun MainNavigation(viewModel: TrackerViewModel) {
             defaultCurrency = uiState.preferences.defaultCurrency,
             defaultAccountId = uiState.selectedAccountId,
             smartNoteEnabled = uiState.preferences.smartNoteAutoCategory,
+            multiAccountEnabled = uiState.preferences.multiAccountAndTransferEnabled,
             activeTripTag = uiState.preferences.activeTripTag,
             existingTripNames = trips.map { it.tripName },
             tripMembersByTrip = trips.associate { it.tripName.trim().lowercase() to it.members },

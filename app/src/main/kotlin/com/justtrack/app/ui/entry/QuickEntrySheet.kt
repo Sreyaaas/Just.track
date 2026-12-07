@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FlightTakeoff
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -122,6 +123,7 @@ fun QuickEntrySheet(
     defaultCurrency: String,
     defaultAccountId: Long?,
     smartNoteEnabled: Boolean = true,
+    multiAccountEnabled: Boolean = false,
     activeTripTag: String? = null,
     existingTripNames: List<String> = emptyList(),
     tripMembersByTrip: Map<String, List<String>> = emptyMap(),
@@ -161,7 +163,15 @@ fun QuickEntrySheet(
     val haptics = rememberJustTrackHaptics()
     val focusManager = LocalFocusManager.current
     val editing = request.editingTransaction
-    val txType = if (request.type == TransactionType.INCOME) TransactionType.INCOME else TransactionType.EXPENSE
+    var txType by remember(request.requestNonce) {
+        mutableStateOf(
+            when (request.type) {
+                TransactionType.INCOME -> TransactionType.INCOME
+                TransactionType.TRANSFER -> if (multiAccountEnabled) TransactionType.TRANSFER else TransactionType.EXPENSE
+                TransactionType.EXPENSE -> TransactionType.EXPENSE
+            },
+        )
+    }
 
     var expression by remember(request.requestNonce) {
         mutableStateOf(
@@ -187,6 +197,15 @@ fun QuickEntrySheet(
                 ?: 1L,
         )
     }
+    var transferToAccountId by remember(request.requestNonce) {
+        mutableLongStateOf(
+            editing?.transferAccountId
+                ?: accounts.firstOrNull { it.accountId != selectedAccountId }?.accountId
+                ?: accounts.firstOrNull()?.accountId
+                ?: 1L,
+        )
+    }
+    var showToAccountMenu by remember { mutableStateOf(false) }
     var selectedCategoryId by remember(request.requestNonce) {
         mutableStateOf(request.preselectedCategoryId)
     }
@@ -297,8 +316,8 @@ fun QuickEntrySheet(
         }
         return when (tripSplitMode) {
             TripSplitMode.EQUAL -> {
-                val (owed, _) = TripSplitCodec.computeEqualShares(totalMinor, selectedTripMembers, includeSelf = true)
-                TripSplitPayload(selectedTripMembers.joinToString(","), owed, null, null, true)
+                val (owed, shares) = TripSplitCodec.computeEqualShares(totalMinor, selectedTripMembers, includeSelf = true)
+                TripSplitPayload(selectedTripMembers.joinToString(","), owed, TripSplitCodec.encodeShares(shares), null, true)
             }
             TripSplitMode.FULL_FOR_THEM -> {
                 val (owed, shares) = TripSplitCodec.computeEqualShares(totalMinor, selectedTripMembers, includeSelf = false)
@@ -352,6 +371,9 @@ fun QuickEntrySheet(
     val activeCategory = filteredCategories.firstOrNull { it.id == selectedCategoryId }
     val suggestedCategory = filteredCategories.firstOrNull { it.id == suggestedCategoryId }
     val selectedAccount = accounts.firstOrNull { it.accountId == selectedAccountId } ?: accounts.firstOrNull()
+    val transferToAccount = accounts.firstOrNull { it.accountId == transferToAccountId }
+        ?: accounts.firstOrNull { it.accountId != selectedAccount?.accountId }
+        ?: selectedAccount
     val activeCurrency = selectedAccount?.currency ?: defaultCurrency
     var entryCurrency by remember(request.requestNonce, activeCurrency) { mutableStateOf(activeCurrency) }
     var showCurrencyMenu by remember { mutableStateOf(false) }
@@ -376,7 +398,11 @@ fun QuickEntrySheet(
 
     val evaluatedMinor = CalculatorEngine.evaluateMinor(expression)
     val hasExprOperator = CalculatorEngine.hasPendingOperator(expression)
-    val accentColor = if (txType == TransactionType.INCOME) trackerColors.income else trackerColors.expense
+    val accentColor = when (txType) {
+        TransactionType.INCOME -> trackerColors.income
+        TransactionType.TRANSFER -> trackerColors.transfer
+        TransactionType.EXPENSE -> trackerColors.expense
+    }
 
     if (showDatePicker) {
         val initialMillis = LocalDate.ofEpochDay(dateEpochDay)
@@ -671,8 +697,10 @@ fun QuickEntrySheet(
                     Text(
                         text = when {
                             editing != null && txType == TransactionType.INCOME -> "Edit Income"
+                            editing != null && txType == TransactionType.TRANSFER -> "Edit Transfer"
                             editing != null -> "Edit Expense"
                             txType == TransactionType.INCOME -> "New Income"
+                            txType == TransactionType.TRANSFER -> "New Transfer"
                             else -> "New Expense"
                         },
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
@@ -690,7 +718,36 @@ fun QuickEntrySheet(
                     }
                 }
 
-                // Date & Split Chips
+                if (multiAccountEnabled && editing == null && accounts.size >= 2) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        listOf(
+                            TransactionType.EXPENSE to "Expense",
+                            TransactionType.INCOME to "Income",
+                            TransactionType.TRANSFER to "Transfer",
+                        ).forEach { (typeOption, label) ->
+                            FilterChip(
+                                selected = txType == typeOption,
+                                onClick = {
+                                    haptics.tick()
+                                    txType = typeOption
+                                    if (typeOption != TransactionType.TRANSFER && selectedCategoryId != null) {
+                                        val belongs = categories.any {
+                                            it.id == selectedCategoryId &&
+                                                it.type == if (typeOption == TransactionType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
+                                        }
+                                        if (!belongs) selectedCategoryId = null
+                                    }
+                                },
+                                label = { Text(label, maxLines = 1) },
+                            )
+                        }
+                    }
+                }
+
+                // Date, Account & Split Chips
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -716,6 +773,33 @@ fun QuickEntrySheet(
                             Text(text)
                         },
                     )
+
+                    if (multiAccountEnabled && accounts.isNotEmpty() && txType != TransactionType.TRANSFER) {
+                        Box {
+                            FilterChip(
+                                selected = false,
+                                onClick = { showAccountMenu = true },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null, modifier = Modifier.size(16.dp))
+                                },
+                                label = { Text(selectedAccount?.name ?: "Account", maxLines = 1) },
+                            )
+                            DropdownMenu(
+                                expanded = showAccountMenu,
+                                onDismissRequest = { showAccountMenu = false },
+                            ) {
+                                accounts.forEach { acc ->
+                                    DropdownMenuItem(
+                                        text = { Text("${acc.name} (${MoneyFormat.formatCompact(acc.currentBalanceMinor, acc.currency)})") },
+                                        onClick = {
+                                            selectedAccountId = acc.accountId
+                                            showAccountMenu = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
 
                     if (txType == TransactionType.EXPENSE) {
                         FilterChip(
@@ -853,6 +937,97 @@ fun QuickEntrySheet(
                             TextButton(onClick = { showRateDialog = false }) { Text("Cancel") }
                         },
                     )
+                }
+
+                if (txType == TransactionType.TRANSFER && multiAccountEnabled) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = trackerColors.transfer.copy(alpha = 0.12f),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                OutlinedButton(
+                                    onClick = { showAccountMenu = true },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(selectedAccount?.name ?: "From", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                DropdownMenu(
+                                    expanded = showAccountMenu,
+                                    onDismissRequest = { showAccountMenu = false },
+                                ) {
+                                    accounts.forEach { acc ->
+                                        DropdownMenuItem(
+                                            text = { Text("${acc.name} (${MoneyFormat.formatCompact(acc.currentBalanceMinor, acc.currency)})") },
+                                            onClick = {
+                                                selectedAccountId = acc.accountId
+                                                if (transferToAccountId == acc.accountId) {
+                                                    transferToAccountId = accounts.firstOrNull { it.accountId != acc.accountId }?.accountId ?: acc.accountId
+                                                }
+                                                showAccountMenu = false
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                            IconButton(
+                                onClick = {
+                                    haptics.tick()
+                                    val oldFrom = selectedAccountId
+                                    val oldTo = transferToAccount?.accountId ?: oldFrom
+                                    selectedAccountId = oldTo
+                                    transferToAccountId = oldFrom
+                                },
+                            ) {
+                                Icon(Icons.Rounded.SwapHoriz, contentDescription = "Swap accounts", tint = trackerColors.transfer)
+                            }
+                            Box(modifier = Modifier.weight(1f)) {
+                                OutlinedButton(
+                                    onClick = { showToAccountMenu = true },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(transferToAccount?.name ?: "To", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                DropdownMenu(
+                                    expanded = showToAccountMenu,
+                                    onDismissRequest = { showToAccountMenu = false },
+                                ) {
+                                    accounts.forEach { acc ->
+                                        DropdownMenuItem(
+                                            text = { Text("${acc.name} (${MoneyFormat.formatCompact(acc.currentBalanceMinor, acc.currency)})") },
+                                            onClick = {
+                                                transferToAccountId = acc.accountId
+                                                showToAccountMenu = false
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (editing != null && editing.tripSettledMinor > 0L) {
+                    val originalPaid = editing.amountMinor + editing.tripSettledMinor
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "Originally paid ${MoneyFormat.format(originalPaid, activeCurrency)} • ${MoneyFormat.format(editing.tripSettledMinor, activeCurrency)} settled back",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
                 }
 
                 AnimatedVisibility(visible = txType == TransactionType.EXPENSE && tripTag != null && tripSplitEnabled) {
@@ -1040,7 +1215,7 @@ fun QuickEntrySheet(
                             OutlinedTextField(
                                 value = memberDraft,
                                 onValueChange = { memberDraft = it },
-                                label = { Text("Friend's name (e.g. Sourav)") },
+                                label = { Text("Friend's name (e.g. Rahul)") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -1233,9 +1408,55 @@ fun QuickEntrySheet(
 
                 Spacer(Modifier.height(4.dp))
 
-                // Bottom Action: CHOOSE CATEGORY or ADD TO <CATEGORY>
+                // Bottom Action: TRANSFER / CHOOSE CATEGORY / ADD TO <CATEGORY>
                 val hasValidAmount = evaluatedMinor != null && evaluatedMinor > 0L
-                if (activeCategory != null) {
+                if (txType == TransactionType.TRANSFER) {
+                    val fromId = selectedAccount?.accountId ?: 1L
+                    val toId = transferToAccount?.accountId ?: fromId
+                    Button(
+                        onClick = {
+                            val amt = evaluatedMinor ?: return@Button
+                            haptics.confirm()
+                            val effectiveAmt = computeEffectiveMinor(amt)
+                            val effectiveDesc = computeEffectiveDescription(description, amt)
+                            onSave(
+                                editing?.id,
+                                fromId,
+                                null,
+                                TransactionType.TRANSFER,
+                                toId,
+                                effectiveAmt,
+                                activeCurrency,
+                                dateEpochDay,
+                                effectiveDesc,
+                                null,
+                                false,
+                                null,
+                                0L,
+                                null,
+                                null,
+                            )
+                        },
+                        enabled = hasValidAmount && fromId != toId,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = accentColor,
+                            contentColor = Color.White,
+                        ),
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp),
+                    ) {
+                        Icon(Icons.Rounded.SwapHoriz, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (editing != null) "UPDATE TRANSFER" else "TRANSFER TO ${(transferToAccount?.name ?: "ACCOUNT").uppercase()}",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else if (activeCategory != null) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxWidth(),

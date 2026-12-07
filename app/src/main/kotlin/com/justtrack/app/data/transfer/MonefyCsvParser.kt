@@ -16,6 +16,8 @@ data class ParsedMonefyRow(
     val type: TransactionType,
     val currency: String,
     val description: String,
+    val transferToAccountName: String? = null,
+    val timestampMillis: Long? = null,
 )
 
 data class MonefyCsvParseResult(
@@ -27,6 +29,8 @@ data class MonefyCsvParseResult(
     val earliestDate: LocalDate?,
     val latestDate: LocalDate?,
     val warnings: List<String>,
+    val sourceName: String = "Monefy",
+    val transfersCount: Int = 0,
 )
 
 object MonefyCsvParser {
@@ -222,7 +226,7 @@ object MonefyCsvParser {
             .toLong()
     }
 
-    private fun detectDelimiter(headerLine: String): Char {
+    internal fun detectDelimiter(headerLine: String): Char {
         val commaCount = headerLine.count { it == ',' }
         val semiCount = headerLine.count { it == ';' }
         val tabCount = headerLine.count { it == '\t' }
@@ -233,7 +237,7 @@ object MonefyCsvParser {
         }
     }
 
-    private fun splitCsvRecords(content: String): List<String> {
+    internal fun splitCsvRecords(content: String): List<String> {
         val records = mutableListOf<String>()
         val current = StringBuilder()
         var inQuotes = false
