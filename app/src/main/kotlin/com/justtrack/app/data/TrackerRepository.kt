@@ -18,6 +18,7 @@ import com.justtrack.app.data.transfer.JsonBackupManager
 import com.justtrack.app.data.transfer.MonefyCsvParseResult
 import com.justtrack.app.data.transfer.MonefyCsvParser
 import com.justtrack.app.domain.PeriodWindow
+import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -74,7 +75,8 @@ class TrackerRepository(
 
     fun observeAccounts(): Flow<List<AccountEntity>> = accountDao.observeAll()
 
-    fun observeAccountBalances(): Flow<List<AccountBalanceRow>> = accountDao.observeAccountBalances()
+    fun observeAccountBalances(): Flow<List<AccountBalanceRow>> =
+        accountDao.observeAccountBalances(LocalDate.now().toEpochDay())
 
     fun observeActiveCategories(): Flow<List<CategoryEntity>> = categoryDao.observeActive()
 

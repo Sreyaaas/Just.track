@@ -114,7 +114,16 @@ fun WishlistScreen(
         items.filter { it.status == WishlistStatus.WAITING }.sumOf { it.priceMinor }
     }
     val filtered = remember(items, statusFilter) {
-        if (statusFilter == null) items else items.filter { it.status == statusFilter }
+        val base = if (statusFilter == null) items else items.filter { it.status == statusFilter }
+        base.sortedWith(
+            compareBy<WishlistItemEntity> {
+                when (it.coolDownDays) {
+                    1 -> 0
+                    3 -> 2
+                    else -> 1
+                }
+            }.thenByDescending { it.createdAtEpochDay }.thenByDescending { it.id },
+        )
     }
 
     if (showEditor) {

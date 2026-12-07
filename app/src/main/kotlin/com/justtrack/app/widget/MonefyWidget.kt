@@ -115,7 +115,9 @@ private suspend fun loadWidgetSnapshot(context: Context): WidgetSnapshot = withC
 
     runCatching {
         val db = JustTrackDatabase.getInstance(context)
-        val balances = db.accountDao().getAccountBalancesOnce()
+        val today = LocalDate.now()
+        val todayEpochDay = today.toEpochDay()
+        val balances = db.accountDao().getAccountBalancesOnce(todayEpochDay)
         val targetAcc = prefs.widgetAccountId?.let { idFilter ->
             balances.firstOrNull { it.accountId == idFilter }
         }
@@ -123,21 +125,21 @@ private suspend fun loadWidgetSnapshot(context: Context): WidgetSnapshot = withC
             ?: balances.sumOf { it.currentBalanceMinor }
         val periodFilter = PeriodFilter.entries.firstOrNull { it.name == prefs.widgetPeriod }
             ?: PeriodFilter.MONTH
-        val today = LocalDate.now()
         val window = PeriodWindow(periodFilter, today)
+        val cappedPeriodEnd = minOf(window.endEpochDay, todayEpochDay)
         val totals = db.transactionDao().getPeriodTotalsOnce(
             startEpochDay = window.startEpochDay,
-            endEpochDay = window.endEpochDay,
+            endEpochDay = cappedPeriodEnd,
             accountId = targetAcc?.accountId,
         )
         val todayTotals = db.transactionDao().getPeriodTotalsOnce(
-            startEpochDay = today.toEpochDay(),
-            endEpochDay = today.toEpochDay(),
+            startEpochDay = todayEpochDay,
+            endEpochDay = todayEpochDay,
             accountId = targetAcc?.accountId,
         )
         val ym = YearMonth.from(today)
         val monthStart = ym.atDay(1).toEpochDay()
-        val monthEnd = ym.atEndOfMonth().toEpochDay()
+        val monthEnd = minOf(ym.atEndOfMonth().toEpochDay(), todayEpochDay)
         val monthTotals = db.transactionDao().getPeriodTotalsOnce(
             startEpochDay = monthStart,
             endEpochDay = monthEnd,

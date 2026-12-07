@@ -90,13 +90,14 @@ interface AccountDao {
                     END
                 )
                 FROM transactions t
-                WHERE t.accountId = a.id OR t.transferAccountId = a.id
+                WHERE (t.accountId = a.id OR t.transferAccountId = a.id)
+                  AND t.dateEpochDay <= :maxEpochDay
             ), 0) AS netChangeMinor
         FROM accounts a
         ORDER BY a.sortOrder ASC, a.id ASC
         """,
     )
-    fun observeAccountBalances(): Flow<List<AccountBalanceRow>>
+    fun observeAccountBalances(maxEpochDay: Long): Flow<List<AccountBalanceRow>>
 
     @Query(
         """
@@ -118,13 +119,14 @@ interface AccountDao {
                     END
                 )
                 FROM transactions t
-                WHERE t.accountId = a.id OR t.transferAccountId = a.id
+                WHERE (t.accountId = a.id OR t.transferAccountId = a.id)
+                  AND t.dateEpochDay <= :maxEpochDay
             ), 0) AS netChangeMinor
         FROM accounts a
         ORDER BY a.sortOrder ASC, a.id ASC
         """,
     )
-    suspend fun getAccountBalancesOnce(): List<AccountBalanceRow>
+    suspend fun getAccountBalancesOnce(maxEpochDay: Long): List<AccountBalanceRow>
 }
 
 @Dao
