@@ -2,6 +2,7 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/budget_bar_widget_description"
     android:initialLayout="@layout/glance_default_loading_layout"
+    android:previewLayout="@layout/widget_preview_budget_bar"
     android:minWidth="250dp"
     android:minHeight="110dp"
     android:minResizeWidth="200dp"
