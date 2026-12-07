@@ -1139,6 +1139,33 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         prefs.setAutoBackupEnabled(enabled)
     }
 
+    fun setReminderEnabled(enabled: Boolean) {
+        prefs.setReminderEnabled(enabled)
+        val current = prefs.state.value
+        if (enabled) {
+            com.justtrack.app.notifications.ReminderScheduler.scheduleDaily(
+                appContext,
+                current.reminderHour,
+                current.reminderMinute,
+            )
+            _statusMessage.value = "Daily reminder scheduled"
+        } else {
+            com.justtrack.app.notifications.ReminderScheduler.cancel(appContext)
+            _statusMessage.value = "Daily reminder turned off"
+        }
+    }
+
+    fun setReminderTime(hour: Int, minute: Int) {
+        prefs.setReminderTime(hour, minute)
+        if (prefs.state.value.reminderEnabled) {
+            com.justtrack.app.notifications.ReminderScheduler.scheduleDaily(appContext, hour, minute)
+        }
+    }
+
+    fun sendTestReminderNotification() {
+        com.justtrack.app.notifications.ReminderScheduler.showNotification(appContext)
+    }
+
     private suspend fun checkAndRunWeeklyAutoBackup() {
         val currentPrefs = prefs.state.value
         if (!currentPrefs.autoBackupEnabled) return

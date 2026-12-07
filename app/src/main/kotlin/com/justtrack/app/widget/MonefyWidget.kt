@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
@@ -17,6 +16,7 @@ import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
@@ -44,6 +44,7 @@ import com.justtrack.app.R
 import com.justtrack.app.data.local.AppPreferences
 import com.justtrack.app.data.local.CategoryEntity
 import com.justtrack.app.data.local.JustTrackDatabase
+import com.justtrack.app.data.local.PresetCatalog
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.data.local.WidgetDisplayMetric
 import com.justtrack.app.data.local.WidgetStyle
@@ -53,6 +54,7 @@ import com.justtrack.app.domain.PeriodWindow
 import com.justtrack.app.domain.SpendAnalysisHelper
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -77,6 +79,8 @@ object MonefyWidgetUpdater {
             runCatching { MonefyWidget().updateAll(appContext) }
             runCatching { PaceWidget().updateAll(appContext) }
             runCatching { QuickCategoriesWidget().updateAll(appContext) }
+            runCatching { TodayPulseWidget().updateAll(appContext) }
+            runCatching { BudgetBarWidget().updateAll(appContext) }
         }
     }
 }
@@ -95,6 +99,7 @@ private data class WidgetSnapshot(
     val periodIncomeMinor: Long,
     val periodExpenseMinor: Long,
     val todayExpenseMinor: Long,
+    val monthExpenseMinor: Long,
     val periodLabel: String,
     val widgetStyle: WidgetStyle,
     val displayMetric: WidgetDisplayMetric,
@@ -105,75 +110,137 @@ private data class WidgetSnapshot(
 )
 
 private suspend fun loadWidgetSnapshot(context: Context): WidgetSnapshot = withContext(Dispatchers.IO) {
-    val db = JustTrackDatabase.getInstance(context)
-    val prefs = AppPreferences(context).state.value
-    val balances = db.accountDao().getAccountBalancesOnce()
-    val targetAcc = prefs.widgetAccountId?.let { idFilter ->
-        balances.firstOrNull { it.accountId == idFilter }
-    }
-    val totalBalance = targetAcc?.currentBalanceMinor
-        ?: balances.sumOf { it.currentBalanceMinor }
-    val periodFilter = PeriodFilter.entries.firstOrNull { it.name == prefs.widgetPeriod }
-        ?: PeriodFilter.MONTH
-    val today = LocalDate.now()
-    val window = PeriodWindow(periodFilter, today)
-    val totals = db.transactionDao().getPeriodTotalsOnce(
-        startEpochDay = window.startEpochDay,
-        endEpochDay = window.endEpochDay,
-        accountId = targetAcc?.accountId,
-    )
-    val todayTotals = db.transactionDao().getPeriodTotalsOnce(
-        startEpochDay = today.toEpochDay(),
-        endEpochDay = today.toEpochDay(),
-        accountId = targetAcc?.accountId,
-    )
-    val quickCategories = db.categoryDao().getWidgetCategories(limit = 5)
-    val currency = targetAcc?.currency
-        ?: balances.firstOrNull()?.currency
-        ?: prefs.defaultCurrency
+    val prefs = runCatching { AppPreferences(context).state.value }.getOrNull()
+        ?: return@withContext fallbackSnapshot()
 
-    val pace = if (prefs.monthlyBudgetMinor > 0L) {
+    runCatching {
+        val db = JustTrackDatabase.getInstance(context)
+        val balances = db.accountDao().getAccountBalancesOnce()
+        val targetAcc = prefs.widgetAccountId?.let { idFilter ->
+            balances.firstOrNull { it.accountId == idFilter }
+        }
+        val totalBalance = targetAcc?.currentBalanceMinor
+            ?: balances.sumOf { it.currentBalanceMinor }
+        val periodFilter = PeriodFilter.entries.firstOrNull { it.name == prefs.widgetPeriod }
+            ?: PeriodFilter.MONTH
+        val today = LocalDate.now()
+        val window = PeriodWindow(periodFilter, today)
+        val totals = db.transactionDao().getPeriodTotalsOnce(
+            startEpochDay = window.startEpochDay,
+            endEpochDay = window.endEpochDay,
+            accountId = targetAcc?.accountId,
+        )
+        val todayTotals = db.transactionDao().getPeriodTotalsOnce(
+            startEpochDay = today.toEpochDay(),
+            endEpochDay = today.toEpochDay(),
+            accountId = targetAcc?.accountId,
+        )
         val ym = YearMonth.from(today)
         val monthStart = ym.atDay(1).toEpochDay()
         val monthEnd = ym.atEndOfMonth().toEpochDay()
-        val monthTxs = db.transactionDao()
-            .observeInPeriod(monthStart, monthEnd, targetAcc?.accountId)
-            .first()
-        val regularSpent = monthTxs
-            .filter {
-                it.type == TransactionType.EXPENSE &&
-                    !it.excludeFromBudget &&
-                    (!prefs.excludeOutliersFromDailyAvg || !SpendAnalysisHelper.isFixedCategoryName(it.categoryName))
-            }
-            .sumOf { it.amountMinor }
-        val remaining = prefs.monthlyBudgetMinor - regularSpent
-        val daysRemaining = (ym.lengthOfMonth() - today.dayOfMonth + 1).coerceAtLeast(1)
-        val safePerDay = if (remaining > 0L) remaining / daysRemaining else 0L
-        WidgetPaceInfo(
-            budgetMinor = prefs.monthlyBudgetMinor,
-            spentMinor = regularSpent,
-            remainingMinor = remaining,
-            safePerDayMinor = safePerDay,
-            daysRemaining = daysRemaining,
+        val monthTotals = db.transactionDao().getPeriodTotalsOnce(
+            startEpochDay = monthStart,
+            endEpochDay = monthEnd,
+            accountId = targetAcc?.accountId,
         )
-    } else {
-        null
-    }
+        var quickCategories = db.categoryDao().getWidgetCategories(limit = 5)
+        if (quickCategories.isEmpty()) {
+            quickCategories = PresetCatalog.defaultCategories
+                .filter { !it.isArchived }
+                .take(5)
+        }
+        val currency = targetAcc?.currency
+            ?: balances.firstOrNull()?.currency
+            ?: prefs.defaultCurrency
 
-    WidgetSnapshot(
-        accountLabel = targetAcc?.name ?: "All",
-        balanceMinor = totalBalance,
-        periodIncomeMinor = totals.incomeMinor,
-        periodExpenseMinor = totals.expenseMinor,
-        todayExpenseMinor = todayTotals.expenseMinor,
-        periodLabel = periodFilter.label,
-        widgetStyle = prefs.widgetStyle,
-        displayMetric = prefs.widgetDisplayMetric,
-        hideAmounts = prefs.widgetHideAmounts,
-        currency = currency,
-        quickCategories = quickCategories,
-        pace = pace,
-    )
+        val pace = if (prefs.monthlyBudgetMinor > 0L) {
+            val monthTxs = db.transactionDao()
+                .observeInPeriod(monthStart, monthEnd, targetAcc?.accountId)
+                .first()
+            val regularSpent = monthTxs
+                .filter {
+                    it.type == TransactionType.EXPENSE &&
+                        !it.excludeFromBudget &&
+                        (!prefs.excludeOutliersFromDailyAvg || !SpendAnalysisHelper.isFixedCategoryName(it.categoryName))
+                }
+                .sumOf { it.amountMinor }
+            val remaining = prefs.monthlyBudgetMinor - regularSpent
+            val daysRemaining = (ym.lengthOfMonth() - today.dayOfMonth + 1).coerceAtLeast(1)
+            val safePerDay = if (remaining > 0L) remaining / daysRemaining else 0L
+            WidgetPaceInfo(
+                budgetMinor = prefs.monthlyBudgetMinor,
+                spentMinor = regularSpent,
+                remainingMinor = remaining,
+                safePerDayMinor = safePerDay,
+                daysRemaining = daysRemaining,
+            )
+        } else {
+            null
+        }
+
+        WidgetSnapshot(
+            accountLabel = targetAcc?.name ?: "All",
+            balanceMinor = totalBalance,
+            periodIncomeMinor = totals.incomeMinor,
+            periodExpenseMinor = totals.expenseMinor,
+            todayExpenseMinor = todayTotals.expenseMinor,
+            monthExpenseMinor = monthTotals.expenseMinor,
+            periodLabel = periodFilter.label,
+            widgetStyle = prefs.widgetStyle,
+            displayMetric = prefs.widgetDisplayMetric,
+            hideAmounts = prefs.widgetHideAmounts,
+            currency = currency,
+            quickCategories = quickCategories,
+            pace = pace,
+        )
+    }.getOrElse {
+        fallbackSnapshot(
+            widgetStyle = prefs.widgetStyle,
+            displayMetric = prefs.widgetDisplayMetric,
+            hideAmounts = prefs.widgetHideAmounts,
+            currency = prefs.defaultCurrency,
+        )
+    }
+}
+
+private fun fallbackSnapshot(
+    widgetStyle: WidgetStyle = WidgetStyle.CLASSIC,
+    displayMetric: WidgetDisplayMetric = WidgetDisplayMetric.SPENT_AND_RECEIVED,
+    hideAmounts: Boolean = false,
+    currency: String = "INR",
+): WidgetSnapshot = WidgetSnapshot(
+    accountLabel = "All",
+    balanceMinor = 0L,
+    periodIncomeMinor = 0L,
+    periodExpenseMinor = 0L,
+    todayExpenseMinor = 0L,
+    monthExpenseMinor = 0L,
+    periodLabel = "Month",
+    widgetStyle = widgetStyle,
+    displayMetric = displayMetric,
+    hideAmounts = hideAmounts,
+    currency = currency,
+    quickCategories = PresetCatalog.defaultCategories.take(5),
+    pace = null,
+)
+
+private fun openAppIntent(context: Context): Intent = Intent(context, MainActivity::class.java).apply {
+    setPackage(context.packageName)
+    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+}
+
+private fun entryIntent(context: Context, type: TransactionType, categoryId: Long? = null): Intent {
+    val uriStr = if (categoryId != null && categoryId > 0L) {
+        "justtrack://entry?type=${type.name}&categoryId=$categoryId"
+    } else {
+        "justtrack://entry?type=${type.name}"
+    }
+    return Intent(context, MainActivity::class.java).apply {
+        action = Intent.ACTION_VIEW
+        data = uriStr.toUri()
+        setPackage(context.packageName)
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+    }
 }
 
 private data class WidgetColors(
@@ -223,12 +290,7 @@ private fun resolveWidgetColors(style: WidgetStyle): WidgetColors {
 
 class MonefyWidget : GlanceAppWidget() {
 
-    override val sizeMode: SizeMode = SizeMode.Responsive(
-        setOf(
-            DpSize(220.dp, 56.dp),
-            DpSize(260.dp, 120.dp),
-        ),
-    )
+    override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val snapshot = loadWidgetSnapshot(context)
@@ -246,22 +308,12 @@ private fun MonefyWidgetContent(
     snapshot: WidgetSnapshot,
 ) {
     val size = LocalSize.current
-    val showShortcuts = snapshot.widgetStyle != WidgetStyle.COMPACT && size.height >= 100.dp
+    val showShortcuts = snapshot.widgetStyle != WidgetStyle.COMPACT && size.height >= 96.dp
     val colors = resolveWidgetColors(snapshot.widgetStyle)
 
-    val expenseIntent = Intent(context, MainActivity::class.java).apply {
-        action = Intent.ACTION_VIEW
-        data = "justtrack://entry?type=${TransactionType.EXPENSE.name}".toUri()
-        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-    }
-    val incomeIntent = Intent(context, MainActivity::class.java).apply {
-        action = Intent.ACTION_VIEW
-        data = "justtrack://entry?type=${TransactionType.INCOME.name}".toUri()
-        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-    }
-    val openAppIntent = Intent(context, MainActivity::class.java).apply {
-        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-    }
+    val expenseIntent = entryIntent(context, TransactionType.EXPENSE)
+    val incomeIntent = entryIntent(context, TransactionType.INCOME)
+    val appIntent = openAppIntent(context)
 
     val headlineValue = when (snapshot.displayMetric) {
         WidgetDisplayMetric.SPENT_AND_RECEIVED, WidgetDisplayMetric.SPENT_ONLY ->
@@ -290,7 +342,7 @@ private fun MonefyWidgetContent(
             .fillMaxSize()
             .background(colors.cardBg)
             .cornerRadius(22.dp)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -300,7 +352,7 @@ private fun MonefyWidgetContent(
             Column(
                 modifier = GlanceModifier
                     .defaultWeight()
-                    .clickable(actionStartActivity(openAppIntent)),
+                    .clickable(actionStartActivity(appIntent)),
             ) {
                 Text(
                     text = "just.track • ${snapshot.periodLabel}",
@@ -313,8 +365,9 @@ private fun MonefyWidgetContent(
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                     ),
+                    maxLines = 1,
                 )
-                if (size.height >= 72.dp && snapshot.displayMetric != WidgetDisplayMetric.SPENT_ONLY) {
+                if (size.height >= 64.dp && snapshot.displayMetric != WidgetDisplayMetric.SPENT_ONLY) {
                     val incStr = if (snapshot.hideAmounts) "••••" else "+${MoneyFormat.formatCompact(snapshot.periodIncomeMinor, snapshot.currency)}"
                     val expStr = if (snapshot.hideAmounts) "••••" else "-${MoneyFormat.formatCompact(snapshot.periodExpenseMinor, snapshot.currency)}"
                     val paceStr = snapshot.pace?.let { p ->
@@ -376,18 +429,14 @@ private fun MonefyWidgetContent(
         }
 
         if (showShortcuts && snapshot.quickCategories.isNotEmpty()) {
-            Spacer(GlanceModifier.height(10.dp))
+            Spacer(GlanceModifier.height(8.dp))
             Row(
                 modifier = GlanceModifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 snapshot.quickCategories.take(5).forEachIndexed { idx, cat ->
                     if (idx > 0) Spacer(GlanceModifier.width(6.dp))
-                    val catIntent = Intent(context, MainActivity::class.java).apply {
-                        action = Intent.ACTION_VIEW
-                        data = "justtrack://entry?type=${TransactionType.EXPENSE.name}&categoryId=${cat.id}".toUri()
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                    }
+                    val catIntent = entryIntent(context, TransactionType.EXPENSE, cat.id.takeIf { it > 0L })
                     val catColor = ColorProvider(Color(cat.colorHex))
                     Column(
                         modifier = GlanceModifier
@@ -395,21 +444,21 @@ private fun MonefyWidgetContent(
                             .background(colors.pillBg)
                             .cornerRadius(14.dp)
                             .clickable(actionStartActivity(catIntent))
-                            .padding(vertical = 6.dp, horizontal = 4.dp),
+                            .padding(vertical = 5.dp, horizontal = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Box(
                             modifier = GlanceModifier
-                                .size(24.dp)
+                                .size(22.dp)
                                 .background(catColor)
-                                .cornerRadius(12.dp),
+                                .cornerRadius(11.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = cat.name.take(1).uppercase(),
                                 style = TextStyle(
                                     color = ColorProvider(Color.White),
-                                    fontSize = 12.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                 ),
                             )
@@ -432,21 +481,15 @@ class MonefyWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 class PaceWidget : GlanceAppWidget() {
-    override val sizeMode: SizeMode = SizeMode.Single
+    override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val snapshot = loadWidgetSnapshot(context)
         provideContent {
             GlanceTheme {
                 val colors = resolveWidgetColors(snapshot.widgetStyle)
-                val openAppIntent = Intent(context, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                }
-                val expenseIntent = Intent(context, MainActivity::class.java).apply {
-                    action = Intent.ACTION_VIEW
-                    data = "justtrack://entry?type=${TransactionType.EXPENSE.name}".toUri()
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                }
+                val appIntent = openAppIntent(context)
+                val expenseIntent = entryIntent(context, TransactionType.EXPENSE)
                 val pace = snapshot.pace
 
                 Row(
@@ -454,13 +497,13 @@ class PaceWidget : GlanceAppWidget() {
                         .fillMaxSize()
                         .background(colors.cardBg)
                         .cornerRadius(20.dp)
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(
                         modifier = GlanceModifier
                             .defaultWeight()
-                            .clickable(actionStartActivity(openAppIntent)),
+                            .clickable(actionStartActivity(appIntent)),
                     ) {
                         Text(
                             text = "Daily Pace",
@@ -526,7 +569,7 @@ class PaceWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 class QuickCategoriesWidget : GlanceAppWidget() {
-    override val sizeMode: SizeMode = SizeMode.Single
+    override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val snapshot = loadWidgetSnapshot(context)
@@ -538,16 +581,12 @@ class QuickCategoriesWidget : GlanceAppWidget() {
                         .fillMaxSize()
                         .background(colors.cardBg)
                         .cornerRadius(20.dp)
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     snapshot.quickCategories.take(4).forEachIndexed { idx, cat ->
                         if (idx > 0) Spacer(GlanceModifier.width(6.dp))
-                        val catIntent = Intent(context, MainActivity::class.java).apply {
-                            action = Intent.ACTION_VIEW
-                            data = "justtrack://entry?type=${TransactionType.EXPENSE.name}&categoryId=${cat.id}".toUri()
-                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                        }
+                        val catIntent = entryIntent(context, TransactionType.EXPENSE, cat.id.takeIf { it > 0L })
                         val catColor = ColorProvider(Color(cat.colorHex))
                         Column(
                             modifier = GlanceModifier
@@ -569,12 +608,12 @@ class QuickCategoriesWidget : GlanceAppWidget() {
                                     text = cat.name.take(1).uppercase(),
                                     style = TextStyle(
                                         color = ColorProvider(Color.White),
-                                        fontSize = 12.sp,
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                     ),
                                 )
                             }
-                            Spacer(GlanceModifier.height(4.dp))
+                            Spacer(GlanceModifier.height(3.dp))
                             Text(
                                 text = cat.name.take(8),
                                 style = TextStyle(color = colors.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Medium),
@@ -590,4 +629,206 @@ class QuickCategoriesWidget : GlanceAppWidget() {
 
 class QuickCategoriesWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = QuickCategoriesWidget()
+}
+
+class TodayPulseWidget : GlanceAppWidget() {
+    override val sizeMode: SizeMode = SizeMode.Exact
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val snapshot = loadWidgetSnapshot(context)
+        provideContent {
+            GlanceTheme {
+                val colors = resolveWidgetColors(snapshot.widgetStyle)
+                val appIntent = openAppIntent(context)
+                val expenseIntent = entryIntent(context, TransactionType.EXPENSE)
+                val incomeIntent = entryIntent(context, TransactionType.INCOME)
+
+                Row(
+                    modifier = GlanceModifier
+                        .fillMaxSize()
+                        .background(colors.cardBg)
+                        .cornerRadius(20.dp)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = GlanceModifier
+                            .defaultWeight()
+                            .clickable(actionStartActivity(appIntent)),
+                    ) {
+                        Text(
+                            text = "Today",
+                            style = TextStyle(color = colors.textMuted, fontSize = 10.sp),
+                        )
+                        Text(
+                            text = if (snapshot.hideAmounts) "••••" else MoneyFormat.formatCompact(snapshot.todayExpenseMinor, snapshot.currency),
+                            style = TextStyle(color = colors.expenseColor, fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                            maxLines = 1,
+                        )
+                    }
+                    Column(
+                        modifier = GlanceModifier
+                            .defaultWeight()
+                            .clickable(actionStartActivity(appIntent)),
+                    ) {
+                        Text(
+                            text = "This Month",
+                            style = TextStyle(color = colors.textMuted, fontSize = 10.sp),
+                        )
+                        Text(
+                            text = if (snapshot.hideAmounts) "••••" else MoneyFormat.formatCompact(snapshot.monthExpenseMinor, snapshot.currency),
+                            style = TextStyle(color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                            maxLines = 1,
+                        )
+                    }
+                    Box(
+                        modifier = GlanceModifier
+                            .size(36.dp)
+                            .background(colors.expenseColor)
+                            .cornerRadius(18.dp)
+                            .clickable(actionStartActivity(expenseIntent)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            provider = ImageProvider(R.drawable.ic_widget_minus),
+                            contentDescription = "Add Expense",
+                            modifier = GlanceModifier.size(18.dp),
+                        )
+                    }
+                    Spacer(GlanceModifier.width(6.dp))
+                    Box(
+                        modifier = GlanceModifier
+                            .size(36.dp)
+                            .background(colors.incomeColor)
+                            .cornerRadius(18.dp)
+                            .clickable(actionStartActivity(incomeIntent)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            provider = ImageProvider(R.drawable.ic_widget_add),
+                            contentDescription = "Add Income",
+                            modifier = GlanceModifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+class TodayPulseWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = TodayPulseWidget()
+}
+
+class BudgetBarWidget : GlanceAppWidget() {
+    override val sizeMode: SizeMode = SizeMode.Exact
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val snapshot = loadWidgetSnapshot(context)
+        provideContent {
+            GlanceTheme {
+                val colors = resolveWidgetColors(snapshot.widgetStyle)
+                val appIntent = openAppIntent(context)
+                val pace = snapshot.pace
+                val progress = if (pace != null && pace.budgetMinor > 0L) {
+                    (pace.spentMinor.toFloat() / pace.budgetMinor.toFloat()).coerceIn(0f, 1f)
+                } else 0f
+                val pct = (progress * 100f).roundToInt()
+
+                Column(
+                    modifier = GlanceModifier
+                        .fillMaxSize()
+                        .background(colors.cardBg)
+                        .cornerRadius(22.dp)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = GlanceModifier
+                            .fillMaxWidth()
+                            .clickable(actionStartActivity(appIntent)),
+                    ) {
+                        Row(
+                            modifier = GlanceModifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = if (pace != null) {
+                                    if (snapshot.hideAmounts) "Monthly Budget ($pct%)"
+                                    else "Budget • ${MoneyFormat.formatCompact(pace.spentMinor, snapshot.currency)} / ${MoneyFormat.formatCompact(pace.budgetMinor, snapshot.currency)}"
+                                } else {
+                                    "Monthly Spend • ${MoneyFormat.formatCompact(snapshot.monthExpenseMinor, snapshot.currency)}"
+                                },
+                                style = TextStyle(color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                                modifier = GlanceModifier.defaultWeight(),
+                                maxLines = 1,
+                            )
+                            if (pace != null) {
+                                Text(
+                                    text = "$pct%",
+                                    style = TextStyle(
+                                        color = if (pace.remainingMinor < 0L) colors.expenseColor else colors.incomeColor,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                )
+                            }
+                        }
+                        if (pace != null) {
+                            Spacer(GlanceModifier.height(6.dp))
+                            LinearProgressIndicator(
+                                progress = progress,
+                                modifier = GlanceModifier.fillMaxWidth().height(8.dp),
+                                color = if (pace.remainingMinor < 0L) colors.expenseColor else colors.incomeColor,
+                                backgroundColor = colors.pillBg,
+                            )
+                        }
+                    }
+                    Spacer(GlanceModifier.height(8.dp))
+                    Row(
+                        modifier = GlanceModifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        snapshot.quickCategories.take(3).forEachIndexed { idx, cat ->
+                            if (idx > 0) Spacer(GlanceModifier.width(6.dp))
+                            val catIntent = entryIntent(context, TransactionType.EXPENSE, cat.id.takeIf { it > 0L })
+                            val catColor = ColorProvider(Color(cat.colorHex))
+                            Row(
+                                modifier = GlanceModifier
+                                    .defaultWeight()
+                                    .background(colors.pillBg)
+                                    .cornerRadius(12.dp)
+                                    .clickable(actionStartActivity(catIntent))
+                                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = GlanceModifier
+                                        .size(16.dp)
+                                        .background(catColor)
+                                        .cornerRadius(8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = cat.name.take(1).uppercase(),
+                                        style = TextStyle(color = ColorProvider(Color.White), fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                    )
+                                }
+                                Spacer(GlanceModifier.width(4.dp))
+                                Text(
+                                    text = cat.name.take(7),
+                                    style = TextStyle(color = colors.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Medium),
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+class BudgetBarWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = BudgetBarWidget()
 }

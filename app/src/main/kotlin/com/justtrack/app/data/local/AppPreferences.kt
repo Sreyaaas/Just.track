@@ -78,6 +78,9 @@ data class UserPreferences(
     val monthlyWorkHours: Int = 160,
     val autoBackupEnabled: Boolean = true,
     val lastAutoBackupEpochDay: Long = 0L,
+    val reminderEnabled: Boolean = false,
+    val reminderHour: Int = 21,
+    val reminderMinute: Int = 0,
 )
 
 class AppPreferences(context: Context) {
@@ -133,6 +136,9 @@ class AppPreferences(context: Context) {
             monthlyWorkHours = prefs.getInt(KEY_MONTHLY_WORK_HOURS, 160).coerceIn(1, 744),
             autoBackupEnabled = prefs.getBoolean(KEY_AUTO_BACKUP_ENABLED, true),
             lastAutoBackupEpochDay = prefs.getLong(KEY_LAST_AUTO_BACKUP_DAY, 0L),
+            reminderEnabled = prefs.getBoolean(KEY_REMINDER_ENABLED, false),
+            reminderHour = prefs.getInt(KEY_REMINDER_HOUR, 21).coerceIn(0, 23),
+            reminderMinute = prefs.getInt(KEY_REMINDER_MINUTE, 0).coerceIn(0, 59),
         )
     }
 
@@ -269,6 +275,21 @@ class AppPreferences(context: Context) {
         _state.value = _state.value.copy(lastAutoBackupEpochDay = epochDay)
     }
 
+    fun setReminderEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_REMINDER_ENABLED, enabled).apply()
+        _state.value = _state.value.copy(reminderEnabled = enabled)
+    }
+
+    fun setReminderTime(hour: Int, minute: Int) {
+        val h = hour.coerceIn(0, 23)
+        val m = minute.coerceIn(0, 59)
+        prefs.edit()
+            .putInt(KEY_REMINDER_HOUR, h)
+            .putInt(KEY_REMINDER_MINUTE, m)
+            .apply()
+        _state.value = _state.value.copy(reminderHour = h, reminderMinute = m)
+    }
+
     companion object {
         private const val KEY_THEME_STYLE = "theme_style"
         private const val KEY_APPEARANCE_MODE = "appearance_mode"
@@ -296,5 +317,8 @@ class AppPreferences(context: Context) {
         private const val KEY_MONTHLY_WORK_HOURS = "monthly_work_hours"
         private const val KEY_AUTO_BACKUP_ENABLED = "auto_backup_enabled"
         private const val KEY_LAST_AUTO_BACKUP_DAY = "last_auto_backup_epoch_day"
+        private const val KEY_REMINDER_ENABLED = "reminder_enabled"
+        private const val KEY_REMINDER_HOUR = "reminder_hour"
+        private const val KEY_REMINDER_MINUTE = "reminder_minute"
     }
 }

@@ -1,8 +1,12 @@
 package com.justtrack.app.ui.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -72,7 +76,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -147,6 +153,9 @@ fun SettingsAndImportScreen(
     onToggleBiometricLock: (Boolean) -> Unit,
     onSetMonthlyBudgetMinor: (Long) -> Unit,
     onSetMonthlyIncomeMinor: (Long) -> Unit,
+    onToggleReminder: (Boolean) -> Unit,
+    onSetReminderTime: (Int, Int) -> Unit,
+    onTestReminder: () -> Unit,
     onToggleAutoBackup: (Boolean) -> Unit,
     onRunAutoBackupNow: () -> Unit,
     onSelectMainLayoutStyle: (MainLayoutStyle) -> Unit,
@@ -430,6 +439,9 @@ fun SettingsAndImportScreen(
                     onToggleBiometricLock = onToggleBiometricLock,
                     onSetMonthlyBudgetMinor = onSetMonthlyBudgetMinor,
                     onSetMonthlyIncomeMinor = onSetMonthlyIncomeMinor,
+                    onToggleReminder = onToggleReminder,
+                    onSetReminderTime = onSetReminderTime,
+                    onTestReminder = onTestReminder,
                     onSelectMainLayoutStyle = onSelectMainLayoutStyle,
                     onToggleExcludeOutliersAvg = onToggleExcludeOutliersAvg,
                 )
@@ -484,6 +496,7 @@ fun SettingsAndImportScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ThemesTabContent(
     uiState: TrackerUiState,
@@ -501,10 +514,44 @@ private fun ThemesTabContent(
     onToggleBiometricLock: (Boolean) -> Unit,
     onSetMonthlyBudgetMinor: (Long) -> Unit,
     onSetMonthlyIncomeMinor: (Long) -> Unit,
+    onToggleReminder: (Boolean) -> Unit,
+    onSetReminderTime: (Int, Int) -> Unit,
+    onTestReminder: () -> Unit,
     onSelectMainLayoutStyle: (MainLayoutStyle) -> Unit,
     onToggleExcludeOutliersAvg: (Boolean) -> Unit,
 ) {
+    val context = LocalContext.current
     val prefs = uiState.preferences
+    var showReminderTimePicker by remember { mutableStateOf(false) }
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) onToggleReminder(true)
+    }
+
+    if (showReminderTimePicker) {
+        val timeState = rememberTimePickerState(
+            initialHour = prefs.reminderHour,
+            initialMinute = prefs.reminderMinute,
+            is24Hour = false,
+        )
+        AlertDialog(
+            onDismissRequest = { showReminderTimePicker = false },
+            title = { Text("Reminder Time") },
+            text = { TimePicker(state = timeState) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onSetReminderTime(timeState.hour, timeState.minute)
+                        showReminderTimePicker = false
+                    },
+                ) { Text("Set") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showReminderTimePicker = false }) { Text("Cancel") }
+            },
+        )
+    }
     var budgetDraft by remember(prefs.monthlyBudgetMinor) {
         mutableStateOf(
             if (prefs.monthlyBudgetMinor > 0L) MoneyFormat.formatPlainNumber(prefs.monthlyBudgetMinor) else "",
@@ -717,6 +764,66 @@ private fun ThemesTabContent(
                                     onSetMonthlyIncomeMinor(minor)
                                 },
                             ) { Text("Set") }
+                        }
+
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                            modifier = Modifier.padding(vertical = 4.dp),
+                        )
+                        val hour12 = if (prefs.reminderHour % 12 == 0) 12 else prefs.reminderHour % 12
+                        val amPm = if (prefs.reminderHour < 12) "AM" else "PM"
+                        val timeLabel = String.format("%d:%02d %s", hour12, prefs.reminderMinute, amPm)
+                        SettingSwitchRow(
+                            title = "Daily Tracking Reminder",
+                            subtitle = if (prefs.reminderEnabled) "Reminds you daily at $timeLabel" else "Get a daily nudge to log your spends",
+                            checked = prefs.reminderEnabled,
+                            onCheckedChange = { enabled ->
+                                if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    val hasPerm = ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.POST_NOTIFICATIONS,
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (hasPerm) {
+                                        onToggleReminder(true)
+                                    } else {
+                                        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                } else {
+                                    onToggleReminder(enabled)
+                                }
+                            },
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            OutlinedButton(
+                                onClick = { showReminderTimePicker = true },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text("Time: $timeLabel", maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        val hasPerm = ContextCompat.checkSelfPermission(
+                                            context,
+                                            Manifest.permission.POST_NOTIFICATIONS,
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                        if (hasPerm) {
+                                            onTestReminder()
+                                        } else {
+                                            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        }
+                                    } else {
+                                        onTestReminder()
+                                    }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Text("Test", maxLines = 1)
+                            }
                         }
                     }
                 }

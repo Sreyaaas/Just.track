@@ -4,6 +4,8 @@
     <!-- Zero INTERNET permission: 100% local & private by design -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:allowBackup="true"
@@ -61,6 +63,42 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/quick_categories_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TodayPulseWidgetReceiver"
+            android:exported="true"
+            android:label="Today &amp; Month Pulse">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/today_pulse_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.BudgetBarWidgetReceiver"
+            android:exported="true"
+            android:label="Budget Progress &amp; Quick Log">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/budget_bar_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".notifications.DailyReminderReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".notifications.BootCompletedReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
         </receiver>
     </application>
 
