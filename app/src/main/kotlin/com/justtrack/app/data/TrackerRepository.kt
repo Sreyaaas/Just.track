@@ -254,9 +254,11 @@ class TrackerRepository(
         tripSplitWith: String? = null,
         tripOwedMinor: Long = 0L,
         tripSplitShares: String? = null,
+        tripPaidBy: String? = null,
     ) {
         ensureSeeded()
         val cleanedTrip = tripTag?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanedPaidBy = if (cleanedTrip != null) tripPaidBy?.trim()?.takeIf { it.isNotEmpty() } else null
         val cleanedSplit = tripSplitWith?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()?.joinToString(",")?.takeIf { it.isNotEmpty() }
         val cleanedShares = if (cleanedSplit != null) {
             tripSplitShares?.trim()?.takeIf { it.isNotEmpty() }
@@ -281,8 +283,9 @@ class TrackerRepository(
             tripTag = cleanedTrip,
             excludeFromBudget = if (cleanedTrip != null) excludeFromBudget else false,
             tripSplitWith = cleanedSplit,
-            tripOwedMinor = if (cleanedSplit != null) tripOwedMinor.coerceAtLeast(0L) else 0L,
+            tripOwedMinor = if (cleanedSplit != null || cleanedPaidBy != null) tripOwedMinor.coerceAtLeast(0L) else 0L,
             tripSplitShares = cleanedShares,
+            tripPaidBy = cleanedPaidBy,
         )
         if (existingId != null && existingId > 0L) {
             transactionDao.update(entity)

@@ -29,6 +29,7 @@ data class TransactionDetailRow(
     val tripSplitWith: String? = null,
     val tripOwedMinor: Long = 0L,
     val tripSplitShares: String? = null,
+    val tripPaidBy: String? = null,
 )
 
 data class AccountBalanceRow(
@@ -82,7 +83,7 @@ interface AccountDao {
                 SELECT SUM(
                     CASE
                         WHEN t.accountId = a.id AND t.type = 'INCOME' THEN t.amountMinor
-                        WHEN t.accountId = a.id AND t.type = 'EXPENSE' THEN -t.amountMinor
+                        WHEN t.accountId = a.id AND t.type = 'EXPENSE' AND t.tripPaidBy IS NULL THEN -t.amountMinor
                         WHEN t.accountId = a.id AND t.type = 'TRANSFER' THEN -t.amountMinor
                         WHEN t.transferAccountId = a.id AND t.type = 'TRANSFER' THEN t.amountMinor
                         ELSE 0
@@ -110,7 +111,7 @@ interface AccountDao {
                 SELECT SUM(
                     CASE
                         WHEN t.accountId = a.id AND t.type = 'INCOME' THEN t.amountMinor
-                        WHEN t.accountId = a.id AND t.type = 'EXPENSE' THEN -t.amountMinor
+                        WHEN t.accountId = a.id AND t.type = 'EXPENSE' AND t.tripPaidBy IS NULL THEN -t.amountMinor
                         WHEN t.accountId = a.id AND t.type = 'TRANSFER' THEN -t.amountMinor
                         WHEN t.transferAccountId = a.id AND t.type = 'TRANSFER' THEN t.amountMinor
                         ELSE 0
@@ -186,7 +187,8 @@ interface TransactionDao {
             t.excludeFromBudget AS excludeFromBudget,
             t.tripSplitWith AS tripSplitWith,
             t.tripOwedMinor AS tripOwedMinor,
-            t.tripSplitShares AS tripSplitShares
+            t.tripSplitShares AS tripSplitShares,
+            t.tripPaidBy AS tripPaidBy
         FROM transactions t
         INNER JOIN accounts a ON t.accountId = a.id
         LEFT JOIN categories c ON t.categoryId = c.id
@@ -224,7 +226,8 @@ interface TransactionDao {
             t.excludeFromBudget AS excludeFromBudget,
             t.tripSplitWith AS tripSplitWith,
             t.tripOwedMinor AS tripOwedMinor,
-            t.tripSplitShares AS tripSplitShares
+            t.tripSplitShares AS tripSplitShares,
+            t.tripPaidBy AS tripPaidBy
         FROM transactions t
         INNER JOIN accounts a ON t.accountId = a.id
         LEFT JOIN categories c ON t.categoryId = c.id

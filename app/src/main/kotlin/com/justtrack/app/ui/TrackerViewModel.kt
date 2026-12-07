@@ -252,7 +252,9 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
             val txMembers = list
-                .flatMap { tx -> tx.tripSplitWith?.split(",").orEmpty() }
+                .flatMap { tx ->
+                    tx.tripSplitWith?.split(",").orEmpty() + listOfNotNull(tx.tripPaidBy)
+                }
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
             val allMembers = (configuredMembers + txMembers)
@@ -266,6 +268,17 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 allMembers.firstOrNull { it.equals(raw, ignoreCase = true) } ?: raw
 
             list.forEach { tx ->
+                val payerRaw = tx.tripPaidBy?.trim()?.takeIf { it.isNotEmpty() }
+                if (tx.type == TransactionType.EXPENSE && payerRaw != null) {
+                    val payer = canonicalMember(payerRaw)
+                    val yourShare = tx.tripOwedMinor.coerceIn(0L, tx.amountMinor)
+                    if (yourShare > 0L) {
+                        paidBackByMember[payer] = (paidBackByMember[payer] ?: 0L) + yourShare
+                    }
+                    entriesByMember.getOrPut(payer) { mutableListOf() }.add(tx)
+                    return@forEach
+                }
+
                 val explicitShares = com.justtrack.app.domain.TripSplitCodec.decodeShares(tx.tripSplitShares)
                 val splitList = tx.tripSplitWith
                     ?.split(",")
@@ -313,11 +326,19 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 )
             }.sortedByDescending { it.netOwedToYouMinor }
 
-            val totalOwedGross = expenses.sumOf { it.tripOwedMinor.coerceAtMost(it.amountMinor) }
+            val totalOwedGross = expenses
+                .filter { it.tripPaidBy.isNullOrBlank() }
+                .sumOf { it.tripOwedMinor.coerceAtMost(it.amountMinor) }
             val totalPaidBack = list.filter { it.type == TransactionType.INCOME && !it.tripSplitWith.isNullOrBlank() }
                 .sumOf { if (it.tripOwedMinor > 0L) it.tripOwedMinor else it.amountMinor }
             val totalOwedToYou = (totalOwedGross - totalPaidBack).coerceAtLeast(0L)
-            val yourNetSpent = (total - totalOwedGross).coerceAtLeast(0L)
+            val yourNetSpent = expenses.sumOf { tx ->
+                if (!tx.tripPaidBy.isNullOrBlank()) {
+                    tx.tripOwedMinor.coerceIn(0L, tx.amountMinor)
+                } else {
+                    (tx.amountMinor - tx.tripOwedMinor.coerceAtMost(tx.amountMinor)).coerceAtLeast(0L)
+                }
+            }
 
             val dayCount = if (startDate != null && endDate != null) {
                 (endDate.toEpochDay() - startDate.toEpochDay() + 1L).coerceAtLeast(1L)
@@ -422,6 +443,17 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             }
 
             allTxs.forEach { tx ->
+                val payerRaw = tx.tripPaidBy?.trim()?.takeIf { it.isNotEmpty() }
+                if (tx.type == TransactionType.EXPENSE && payerRaw != null) {
+                    val payer = canonicalPerson(payerRaw)
+                    val yourShare = tx.tripOwedMinor.coerceIn(0L, tx.amountMinor)
+                    if (yourShare > 0L) {
+                        receivedMap[payer] = (receivedMap[payer] ?: 0L) + yourShare
+                    }
+                    entriesMap.getOrPut(payer) { mutableListOf() }.add(tx)
+                    return@forEach
+                }
+
                 val explicitShares = com.justtrack.app.domain.TripSplitCodec.decodeShares(tx.tripSplitShares)
                 val splitList = tx.tripSplitWith
                     ?.split(",")
@@ -763,6 +795,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         tripSplitWith: String? = null,
         tripOwedMinor: Long = 0L,
         tripSplitShares: String? = null,
+        tripPaidBy: String? = null,
     ) {
         viewModelScope.launch {
             repository.saveTransaction(
@@ -780,6 +813,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 tripSplitWith = tripSplitWith,
                 tripOwedMinor = tripOwedMinor,
                 tripSplitShares = tripSplitShares,
+                tripPaidBy = tripPaidBy,
             )
             _entryRequest.value = null
             _statusMessage.value = if (existingId != null) "Record updated" else "Saved"

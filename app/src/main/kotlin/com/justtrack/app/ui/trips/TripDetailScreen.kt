@@ -1,5 +1,6 @@
 package com.justtrack.app.ui.trips
 
+import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.rounded.FlightTakeoff
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePickerDialog
@@ -75,6 +77,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,6 +88,7 @@ import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.data.local.TripEntity
 import com.justtrack.app.domain.MoneyFormat
+import com.justtrack.app.domain.TripSummaryFormatter
 import com.justtrack.app.ui.TripCategoryBreakdown
 import com.justtrack.app.ui.TripMemberBalance
 import com.justtrack.app.ui.TripSummary
@@ -146,6 +150,7 @@ fun TripDetailScreen(
     val trackerColors = LocalTrackerColors.current
     val privacyBlur = LocalPrivacyBlur.current
     val haptics = rememberJustTrackHaptics()
+    val context = LocalContext.current
 
     var selectedTab by remember(trip.tripName, initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
     var selectedCategoryFilter by remember(trip.tripName, initialCategory) { mutableStateOf(initialCategory) }
@@ -314,6 +319,19 @@ fun TripDetailScreen(
                             maxLines = 1,
                             softWrap = false,
                         )
+                    }
+                    IconButton(
+                        onClick = {
+                            haptics.tick()
+                            val summaryText = TripSummaryFormatter.buildWhatsAppSummary(trip, currency)
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, summaryText)
+                            }
+                            context.startActivity(Intent.createChooser(sendIntent, "Share ${trip.tripName} Summary"))
+                        },
+                    ) {
+                        Icon(Icons.Rounded.Share, contentDescription = "Share trip summary")
                     }
                     IconButton(onClick = { showEditTripDialog = true }) {
                         Icon(Icons.Rounded.Edit, contentDescription = "Edit trip")
@@ -1135,9 +1153,12 @@ private fun TripExpensesTab(
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                                 catTxs.forEach { tx ->
                                     val d = LocalDate.ofEpochDay(tx.dateEpochDay)
-                                    val splitNote = if (!tx.tripSplitWith.isNullOrBlank()) {
-                                        if (tx.type == TransactionType.INCOME) " • Paid back" else " • Split: ${tx.tripSplitWith}"
-                                    } else ""
+                                    val splitNote = when {
+                                        !tx.tripPaidBy.isNullOrBlank() -> " • Paid by ${tx.tripPaidBy}"
+                                        !tx.tripSplitWith.isNullOrBlank() && tx.type == TransactionType.INCOME -> " • Paid back"
+                                        !tx.tripSplitWith.isNullOrBlank() -> " • Split: ${tx.tripSplitWith}"
+                                        else -> ""
+                                    }
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier
@@ -1337,7 +1358,7 @@ private fun TripMembersTab(
                 val net = person.netOwedToYouMinor
                 val netLabel = when {
                     net > 0L -> "Owes you ${MoneyFormat.format(net, currency, masked = privacyBlur)}"
-                    net < 0L -> "Paid ${MoneyFormat.format(-net, currency, masked = privacyBlur)} extra"
+                    net < 0L -> "You owe ${MoneyFormat.format(-net, currency, masked = privacyBlur)}"
                     else -> "All settled"
                 }
                 val netColor = when {

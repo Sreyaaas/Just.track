@@ -307,7 +307,25 @@ fun MainNavigation(viewModel: TrackerViewModel) {
             tripMembersByTrip = trips.associate { it.tripName.trim().lowercase() to it.members },
             onSuggestCategoryForNote = viewModel::suggestCategoryForNote,
             onDismiss = viewModel::dismissQuickEntry,
-            onSave = viewModel::saveTransaction,
+            onSave = { existingId, accountId, categoryId, type, transferAccountId, amountMinor, currency, dateEpochDay, description, tripTag, excludeFromBudget, tripSplitWith, tripOwedMinor, tripSplitShares, tripPaidBy ->
+                viewModel.saveTransaction(
+                    existingId = existingId,
+                    accountId = accountId,
+                    categoryId = categoryId,
+                    type = type,
+                    transferAccountId = transferAccountId,
+                    amountMinor = amountMinor,
+                    currency = currency,
+                    dateEpochDay = dateEpochDay,
+                    description = description,
+                    tripTag = tripTag,
+                    excludeFromBudget = excludeFromBudget,
+                    tripSplitWith = tripSplitWith,
+                    tripOwedMinor = tripOwedMinor,
+                    tripSplitShares = tripSplitShares,
+                    tripPaidBy = tripPaidBy,
+                )
+            },
             onSaveSplitExpense = viewModel::saveSplitExpense,
             onDelete = viewModel::deleteTransaction,
         )

@@ -66,6 +66,14 @@ class TripSplitAndAnalysisTest {
     }
 
     @Test
+    fun `currency converter converts foreign minor amounts accurately`() {
+        val rate = CurrencyConverter.defaultRate("USD", "INR")
+        assertEquals(85.0, rate, 0.01)
+        val inrMinor = CurrencyConverter.convertMinor(1000L, rate) // $10.00 -> ₹850.00
+        assertEquals(85000L, inrMinor)
+    }
+
+    @Test
     fun `custom period window normalizes reversed dates and formats title`() {
         val start = LocalDate.of(2026, 4, 10)
         val end = LocalDate.of(2026, 4, 2)
