@@ -68,11 +68,13 @@ import androidx.compose.material.icons.rounded.Handshake
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Timelapse
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.DrawerValue
@@ -176,6 +178,7 @@ fun HomeScreen(
     var showLedgerView by remember { mutableStateOf(false) }
     var showGlobalSearch by remember { mutableStateOf(false) }
     var showCustomDatePicker by remember { mutableStateOf(false) }
+    var showScheduledDialog by remember { mutableStateOf(false) }
     var expandedPieCategory by remember(uiState.period, uiState.breakdownMode) { mutableStateOf<CategoryEntity?>(null) }
     var isDroplistFullScreen by remember(expandedPieCategory) { mutableStateOf(false) }
     var swipeDirection by remember { mutableIntStateOf(1) }
@@ -188,6 +191,72 @@ fun HomeScreen(
     val activeFilterCategory = uiState.allCategories.firstOrNull { it.id == uiState.selectedCategoryFilterId }
     val categoriesForRing = remember(uiState.activeCategories, uiState.breakdownMode) {
         uiState.activeCategories.filter { it.type == uiState.breakdownMode }
+    }
+
+    if (showScheduledDialog) {
+        val dateFmt = remember { DateTimeFormatter.ofPattern("dd MMM") }
+        AlertDialog(
+            onDismissRequest = { showScheduledDialog = false },
+            title = { Text("Scheduled Entries (${uiState.upcomingScheduled.size})") },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text(
+                        text = "Future-dated entries stay here and will appear automatically on their date.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    uiState.upcomingScheduled.forEach { tx ->
+                        val dateLabel = LocalDate.ofEpochDay(tx.dateEpochDay).format(dateFmt)
+                        val title = tx.description.takeIf { it.isNotBlank() }
+                            ?: tx.categoryName
+                            ?: tx.type.name.lowercase().replaceFirstChar { it.uppercase() }
+                        Surface(
+                            onClick = {
+                                showScheduledDialog = false
+                                onEditTransaction(tx)
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = title,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "$dateLabel • ${tx.accountName}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Text(
+                                    text = MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = if (tx.type == TransactionType.INCOME) trackerColors.income else trackerColors.expense,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showScheduledDialog = false }) { Text("Done") }
+            },
+        )
     }
 
     if (showCustomDatePicker) {
@@ -459,6 +528,32 @@ fun HomeScreen(
                             }
                         }
 
+                        if (uiState.upcomingScheduled.isNotEmpty()) {
+                            Surface(
+                                onClick = { showScheduledDialog = true },
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Schedule,
+                                        contentDescription = "Scheduled",
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = "${uiState.upcomingScheduled.size}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                }
+                            }
+                        }
+
                         IconButton(onClick = {
                             haptics.tick()
                             onTogglePrivacyBlur(!privacyBlur)
@@ -626,11 +721,13 @@ fun HomeScreen(
             val canSwipePeriod = !showLedgerView &&
                 uiState.period.filter != PeriodFilter.ALL &&
                 uiState.period.filter != PeriodFilter.CUSTOM
+            val canGoFuture = uiState.period.canShiftForward()
             val draggableState = rememberDraggableState { delta ->
                 if (canSwipePeriod) {
-                    val next = (dragOffsetPx + delta).coerceIn(-260f, 260f)
+                    val minDrag = if (canGoFuture) -260f else -24f
+                    val next = (dragOffsetPx + delta).coerceIn(minDrag, 260f)
                     dragOffsetPx = next
-                    if (!crossedThresholdHaptic && abs(next) > 90f) {
+                    if (!crossedThresholdHaptic && (next > 90f || (canGoFuture && next < -90f))) {
                         crossedThresholdHaptic = true
                         haptics.tick()
                     }
@@ -653,7 +750,7 @@ fun HomeScreen(
                             if (finalDrag > threshold) {
                                 swipeDirection = -1
                                 onShiftPeriod(-1L)
-                            } else if (finalDrag < -threshold) {
+                            } else if (finalDrag < -threshold && canGoFuture) {
                                 swipeDirection = 1
                                 onShiftPeriod(1L)
                             }

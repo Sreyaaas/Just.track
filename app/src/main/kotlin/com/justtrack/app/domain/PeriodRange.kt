@@ -52,7 +52,17 @@ data class PeriodWindow(
     val startEpochDay: Long get() = startDate.toEpochDay()
     val endEpochDay: Long get() = endDate.toEpochDay()
 
+    fun canShiftForward(today: LocalDate = LocalDate.now()): Boolean = when (filter) {
+        PeriodFilter.DAY -> anchorDate.isBefore(today)
+        PeriodFilter.WEEK -> startDate.plusWeeks(1) <= today
+        PeriodFilter.MONTH -> YearMonth.from(anchorDate) < YearMonth.from(today)
+        PeriodFilter.YEAR -> anchorDate.year < today.year
+        PeriodFilter.ALL, PeriodFilter.CUSTOM -> false
+    }
+
     fun shift(delta: Long): PeriodWindow {
+        val today = LocalDate.now()
+        if (delta > 0L && !canShiftForward(today)) return this
         val next = when (filter) {
             PeriodFilter.DAY -> anchorDate.plusDays(delta)
             PeriodFilter.WEEK -> anchorDate.plusWeeks(delta)
@@ -60,7 +70,8 @@ data class PeriodWindow(
             PeriodFilter.YEAR -> anchorDate.plusYears(delta)
             PeriodFilter.ALL, PeriodFilter.CUSTOM -> anchorDate
         }
-        return copy(anchorDate = next)
+        val clamped = if (delta > 0L && next.isAfter(today)) today else next
+        return copy(anchorDate = clamped)
     }
 
     fun formattedTitle(today: LocalDate = LocalDate.now()): String = when (filter) {

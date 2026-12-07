@@ -706,9 +706,11 @@ fun QuickEntrySheet(
                         label = {
                             val d = LocalDate.ofEpochDay(dateEpochDay)
                             val today = LocalDate.now()
-                            val text = when (d) {
-                                today -> "Today"
-                                today.minusDays(1) -> "Yesterday"
+                            val text = when {
+                                d == today -> "Today"
+                                d == today.minusDays(1) -> "Yesterday"
+                                d == today.plusDays(1) -> "Scheduled • Tomorrow"
+                                d.isAfter(today) -> "Scheduled • ${d.format(DateTimeFormatter.ofPattern("dd MMM"))}"
                                 else -> d.format(DateTimeFormatter.ofPattern("dd MMM yyyy"))
                             }
                             Text(text)

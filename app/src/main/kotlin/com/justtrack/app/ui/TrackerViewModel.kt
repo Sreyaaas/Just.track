@@ -150,6 +150,7 @@ data class TrackerUiState(
     val periodIncomeMinor: Long = 0L,
     val periodExpenseMinor: Long = 0L,
     val totalAllAccountsBalanceMinor: Long = 0L,
+    val upcomingScheduled: List<TransactionDetailRow> = emptyList(),
     val preferences: UserPreferences = UserPreferences(),
 )
 
@@ -601,6 +602,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         val activeCategories: List<CategoryEntity>,
         val allCategories: List<CategoryEntity>,
         val transactions: List<TransactionDetailRow>,
+        val allTransactions: List<TransactionDetailRow>,
         val preferences: UserPreferences,
     )
 
@@ -611,13 +613,21 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         repository.observeAllCategories(),
         transactionsFlow,
     ) { ready, accounts, activeCats, allCats, txs ->
-        DataInputs(ready, accounts, activeCats, allCats, txs, prefs.state.value)
+        DataInputs(ready, accounts, activeCats, allCats, txs, emptyList(), prefs.state.value)
+    }.combine(allTransactionsFlow) { data, allTxs ->
+        data.copy(allTransactions = allTxs)
     }.combine(prefs.state) { data, userPrefs ->
         data.copy(preferences = userPrefs)
     }
 
     val uiState: StateFlow<TrackerUiState> = combine(filterInputsFlow, dataInputsFlow) { filters, data ->
-        val periodIncome = data.transactions
+        val todayEpochDay = LocalDate.now().toEpochDay()
+        val visiblePeriodTxs = data.transactions.filter { it.dateEpochDay <= todayEpochDay }
+        val upcomingScheduled = data.allTransactions
+            .filter { it.dateEpochDay > todayEpochDay }
+            .sortedWith(compareBy<TransactionDetailRow> { it.dateEpochDay }.thenBy { it.createdAtMillis })
+
+        val periodIncome = visiblePeriodTxs
             .filter { tx ->
                 when (tx.type) {
                     TransactionType.INCOME -> true
@@ -627,7 +637,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             }
             .sumOf { it.amountMinor }
 
-        val periodExpense = data.transactions
+        val periodExpense = visiblePeriodTxs
             .filter { tx ->
                 when (tx.type) {
                     TransactionType.EXPENSE -> true
@@ -643,7 +653,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             TransactionType.INCOME
         }
 
-        val amountByCategoryId = data.transactions
+        val amountByCategoryId = visiblePeriodTxs
             .filter { it.type == targetTxType && it.categoryId != null }
             .groupBy { it.categoryId!! }
             .mapValues { (_, list) -> list.sumOf { it.amountMinor } }
@@ -659,7 +669,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             }
             .sortedByDescending { it.amountMinor }
 
-        val filteredTransactions = data.transactions.filter { tx ->
+        val filteredTransactions = visiblePeriodTxs.filter { tx ->
             val matchesCat = filters.categoryFilterId == null || tx.categoryId == filters.categoryFilterId
             val q = filters.searchQuery.trim()
             val matchesQuery = q.isEmpty() ||
@@ -705,6 +715,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             periodIncomeMinor = periodIncome,
             periodExpenseMinor = periodExpense,
             totalAllAccountsBalanceMinor = data.accounts.sumOf { it.currentBalanceMinor },
+            upcomingScheduled = upcomingScheduled,
             preferences = data.preferences,
         )
     }.stateIn(
@@ -729,6 +740,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun shiftPeriod(delta: Long) {
+        if (delta > 0L && !periodFlow.value.canShiftForward()) return
         periodFlow.value = periodFlow.value.shift(delta)
     }
 
@@ -894,7 +906,16 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 tripPaidBy = tripPaidBy,
             )
             _entryRequest.value = null
-            _statusMessage.value = if (existingId != null) "Record updated" else "Saved"
+            val todayEpochDay = LocalDate.now().toEpochDay()
+            _statusMessage.value = when {
+                dateEpochDay > todayEpochDay -> {
+                    val dateLabel = LocalDate.ofEpochDay(dateEpochDay)
+                        .format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))
+                    "Scheduled for $dateLabel — will appear on that date"
+                }
+                existingId != null -> "Record updated"
+                else -> "Saved"
+            }
         }
     }
 
