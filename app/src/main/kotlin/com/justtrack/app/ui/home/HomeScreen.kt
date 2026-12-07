@@ -54,6 +54,7 @@ import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.CalendarViewWeek
@@ -160,6 +161,7 @@ fun HomeScreen(
     onOpenAnalytics: () -> Unit,
     onOpenTrips: () -> Unit,
     onOpenInvestments: () -> Unit,
+    onOpenWishlist: () -> Unit,
     onOpenSettleUp: () -> Unit,
     onOpenSettings: () -> Unit,
     onTogglePrivacyBlur: (Boolean) -> Unit,
@@ -338,6 +340,16 @@ fun HomeScreen(
                             onOpenInvestments()
                         },
                         icon = { Icon(Icons.AutoMirrored.Rounded.TrendingUp, contentDescription = null) },
+                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("Wishlist (Cool-Down)") },
+                        selected = false,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            onOpenWishlist()
+                        },
+                        icon = { Icon(Icons.Rounded.BookmarkAdded, contentDescription = null) },
                         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                     )
                     NavigationDrawerItem(

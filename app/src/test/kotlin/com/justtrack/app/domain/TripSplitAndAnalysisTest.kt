@@ -98,6 +98,16 @@ class TripSplitAndAnalysisTest {
     }
 
     @Test
+    fun `wishlist share parser extracts store, title, price, and url offline`() {
+        val raw = "Check out Sony WH-1000XM5 Wireless Headphones ₹24,990 https://www.amazon.in/dp/B09XS7JWHH on Amazon."
+        val parsed = WishlistShareParser.parse(raw)
+        assertEquals("Amazon", parsed.storeName)
+        assertEquals("https://www.amazon.in/dp/B09XS7JWHH", parsed.url)
+        assertEquals(2499000L, parsed.priceMinor)
+        assertTrue(parsed.title.contains("Sony WH-1000XM5"))
+    }
+
+    @Test
     fun `custom period window normalizes reversed dates and formats title`() {
         val start = LocalDate.of(2026, 4, 10)
         val end = LocalDate.of(2026, 4, 2)

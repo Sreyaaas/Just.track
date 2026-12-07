@@ -19,6 +19,8 @@ import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.data.local.TripEntity
 import com.justtrack.app.data.local.UserPreferences
+import com.justtrack.app.data.local.WishlistItemEntity
+import com.justtrack.app.data.local.WishlistStatus
 import com.justtrack.app.data.local.WidgetDisplayMetric
 import com.justtrack.app.data.local.WidgetStyle
 import com.justtrack.app.data.transfer.MonefyCsvParseResult
@@ -34,6 +36,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -126,6 +129,8 @@ data class EntrySheetRequest(
     val type: TransactionType = TransactionType.EXPENSE,
     val preselectedCategoryId: Long? = null,
     val editingTransaction: TransactionDetailRow? = null,
+    val initialAmountMinor: Long? = null,
+    val initialDescription: String? = null,
     val requestNonce: Long = System.currentTimeMillis(),
 )
 
@@ -428,6 +433,16 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = emptyList(),
         )
+
+    val wishlistItems: StateFlow<List<WishlistItemEntity>> = repository.observeWishlist()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
+
+    private val _pendingSharedWishlist = MutableStateFlow<com.justtrack.app.domain.ParsedWishlistShare?>(null)
+    val pendingSharedWishlist: StateFlow<com.justtrack.app.domain.ParsedWishlistShare?> = _pendingSharedWishlist.asStateFlow()
 
     val settleUpPeople: StateFlow<List<SettleUpPerson>> = repository.observeAllTransactions(null)
         .map { allTxs ->
@@ -758,11 +773,15 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         type: TransactionType = TransactionType.EXPENSE,
         categoryId: Long? = null,
         editing: TransactionDetailRow? = null,
+        initialAmountMinor: Long? = null,
+        initialDescription: String? = null,
     ) {
         _entryRequest.value = EntrySheetRequest(
             type = editing?.type ?: type,
             preselectedCategoryId = editing?.categoryId ?: categoryId,
             editingTransaction = editing,
+            initialAmountMinor = initialAmountMinor,
+            initialDescription = initialDescription,
         )
     }
 
@@ -771,13 +790,72 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun handleLaunchIntent(intent: Intent?) {
-        val data = intent?.data ?: return
+        if (intent == null) return
+        if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+            val sharedSubject = intent.getStringExtra(Intent.EXTRA_SUBJECT)
+            if (sharedText.isNotBlank() || !sharedSubject.isNullOrBlank()) {
+                _pendingSharedWishlist.value = com.justtrack.app.domain.WishlistShareParser.parse(sharedText, sharedSubject)
+                intent.action = null
+            }
+            return
+        }
+        val data = intent.data ?: return
         if (data.scheme == "justtrack" && data.host == "entry") {
             val typeStr = data.getQueryParameter("type")
             val catId = data.getQueryParameter("categoryId")?.toLongOrNull()
             val txType = TransactionType.entries.firstOrNull { it.name == typeStr } ?: TransactionType.EXPENSE
             openQuickEntry(type = txType, categoryId = catId)
             intent.data = null
+        }
+    }
+
+    fun clearPendingSharedWishlist() {
+        _pendingSharedWishlist.value = null
+    }
+
+    fun saveWishlistItem(item: WishlistItemEntity) {
+        viewModelScope.launch {
+            repository.upsertWishlistItem(item)
+            _statusMessage.value = "Saved to Wishlist"
+        }
+    }
+
+    fun markWishlistSkipped(item: WishlistItemEntity) {
+        viewModelScope.launch {
+            repository.upsertWishlistItem(
+                item.copy(
+                    status = WishlistStatus.SKIPPED,
+                    resolvedAtEpochDay = LocalDate.now().toEpochDay(),
+                ),
+            )
+            _statusMessage.value = "Nice! Skipped ${item.title}"
+        }
+    }
+
+    fun markWishlistBoughtAndLog(item: WishlistItemEntity) {
+        viewModelScope.launch {
+            repository.upsertWishlistItem(
+                item.copy(
+                    status = WishlistStatus.BOUGHT,
+                    resolvedAtEpochDay = LocalDate.now().toEpochDay(),
+                ),
+            )
+            val shopCatId = uiState.value.activeCategories
+                .firstOrNull { it.type == CategoryType.EXPENSE && it.name.equals("Shopping", ignoreCase = true) }?.id
+            openQuickEntry(
+                type = TransactionType.EXPENSE,
+                categoryId = shopCatId,
+                initialAmountMinor = item.priceMinor,
+                initialDescription = item.title,
+            )
+        }
+    }
+
+    fun deleteWishlistItem(id: Long) {
+        viewModelScope.launch {
+            repository.deleteWishlistItem(id)
+            _statusMessage.value = "Wishlist item removed"
         }
     }
 

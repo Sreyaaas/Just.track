@@ -15,8 +15,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TransactionEntity::class,
         InvestmentEntity::class,
         TripEntity::class,
+        WishlistItemEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = false,
 )
 @TypeConverters(RoomConverters::class)
@@ -26,6 +27,7 @@ abstract class JustTrackDatabase : RoomDatabase() {
     abstract fun transactionDao(): TransactionDao
     abstract fun investmentDao(): InvestmentDao
     abstract fun tripDao(): TripDao
+    abstract fun wishlistDao(): WishlistDao
 
     companion object {
         @Volatile
@@ -97,6 +99,28 @@ abstract class JustTrackDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `wishlist_items` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `storeName` TEXT NOT NULL,
+                        `url` TEXT NOT NULL,
+                        `priceMinor` INTEGER NOT NULL,
+                        `currency` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `coolDownDays` INTEGER NOT NULL,
+                        `createdAtEpochDay` INTEGER NOT NULL,
+                        `resolvedAtEpochDay` INTEGER,
+                        `notes` TEXT NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
         fun getInstance(context: Context): JustTrackDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -104,7 +128,7 @@ abstract class JustTrackDatabase : RoomDatabase() {
                     JustTrackDatabase::class.java,
                     "just_track.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .build()
                     .also { instance = it }
             }

@@ -4,9 +4,9 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- "j" tittle (emerald mint) -->
+    <!-- "j" tittle -->
     <path
-        android:fillColor="#34D399"
+        android:fillColor="#F8FAFC"
         android:pathData="M40.5,35.5 A3.5,3.5 0 1,1 40.5,42.5 A3.5,3.5 0 1,1 40.5,35.5 Z" />
 
     <!-- "j" stem & curve (crisp white) -->
@@ -18,9 +18,9 @@
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
 
-    <!-- Signature "." dot of just.track (emerald mint) -->
+    <!-- Signature "." dot of just.track -->
     <path
-        android:fillColor="#34D399"
+        android:fillColor="#F8FAFC"
         android:pathData="M51.5,61.5 A3.3,3.3 0 1,1 51.5,68.1 A3.3,3.3 0 1,1 51.5,61.5 Z" />
 
     <!-- "t" stem & curve (crisp white) -->

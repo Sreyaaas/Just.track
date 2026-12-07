@@ -122,6 +122,27 @@ data class TripEntity(
     val createdAtMillis: Long = System.currentTimeMillis(),
 )
 
+enum class WishlistStatus(val label: String) {
+    WAITING("Thinking"),
+    BOUGHT("Bought"),
+    SKIPPED("Skipped"),
+}
+
+@Entity(tableName = "wishlist_items")
+data class WishlistItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val title: String,
+    val storeName: String = "",
+    val url: String = "",
+    val priceMinor: Long,
+    val currency: String = "INR",
+    val status: WishlistStatus = WishlistStatus.WAITING,
+    val coolDownDays: Int = 7,
+    val createdAtEpochDay: Long,
+    val resolvedAtEpochDay: Long? = null,
+    val notes: String = "",
+)
+
 class RoomConverters {
     @TypeConverter
     fun fromCategoryType(value: CategoryType): String = value.name
@@ -140,4 +161,10 @@ class RoomConverters {
 
     @TypeConverter
     fun toInvestmentKind(value: String): InvestmentKind = InvestmentKind.valueOf(value)
+
+    @TypeConverter
+    fun fromWishlistStatus(value: WishlistStatus): String = value.name
+
+    @TypeConverter
+    fun toWishlistStatus(value: String): WishlistStatus = WishlistStatus.valueOf(value)
 }

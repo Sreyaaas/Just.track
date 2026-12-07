@@ -13,6 +13,7 @@ import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionEntity
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.data.local.TripEntity
+import com.justtrack.app.data.local.WishlistItemEntity
 import com.justtrack.app.data.transfer.JsonBackupManager
 import com.justtrack.app.data.transfer.MonefyCsvParseResult
 import com.justtrack.app.data.transfer.MonefyCsvParser
@@ -37,6 +38,7 @@ class TrackerRepository(
     private val transactionDao = db.transactionDao()
     private val investmentDao = db.investmentDao()
     private val tripDao = db.tripDao()
+    private val wishlistDao = db.wishlistDao()
     private val seedMutex = Mutex()
     @Volatile
     private var seeded = false
@@ -87,6 +89,8 @@ class TrackerRepository(
     fun observeInvestments(): Flow<List<InvestmentEntity>> = investmentDao.observeAll()
 
     fun observeTrips(): Flow<List<TripEntity>> = tripDao.observeAll()
+
+    fun observeWishlist(): Flow<List<WishlistItemEntity>> = wishlistDao.observeAll()
 
     suspend fun upsertTrip(trip: TripEntity, previousName: String? = null) {
         ensureSeeded()
@@ -149,6 +153,14 @@ class TrackerRepository(
 
     suspend fun deleteInvestment(id: Long) {
         investmentDao.deleteById(id)
+    }
+
+    suspend fun upsertWishlistItem(item: WishlistItemEntity) {
+        wishlistDao.upsert(item)
+    }
+
+    suspend fun deleteWishlistItem(id: Long) {
+        wishlistDao.deleteById(id)
     }
 
     suspend fun updateCategoryOrders(orderedCategories: List<CategoryEntity>) {

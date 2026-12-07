@@ -42,6 +42,7 @@ import com.justtrack.app.ui.settings.SettingsAndImportScreen
 import com.justtrack.app.ui.theme.LocalAnimationsEnabled
 import com.justtrack.app.ui.trips.TripDetailScreen
 import com.justtrack.app.ui.trips.TripsScreen
+import com.justtrack.app.ui.wishlist.WishlistScreen
 import kotlinx.coroutines.launch
 
 @Composable
@@ -54,6 +55,8 @@ fun MainNavigation(viewModel: TrackerViewModel) {
     val trips by viewModel.trips.collectAsStateWithLifecycle()
     val monthlyPace by viewModel.monthlyPace.collectAsStateWithLifecycle()
     val investments by viewModel.investments.collectAsStateWithLifecycle()
+    val wishlistItems by viewModel.wishlistItems.collectAsStateWithLifecycle()
+    val pendingSharedWishlist by viewModel.pendingSharedWishlist.collectAsStateWithLifecycle()
     val settleUpPeople by viewModel.settleUpPeople.collectAsStateWithLifecycle()
     val entryRequest by viewModel.entryRequest.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
@@ -65,6 +68,12 @@ fun MainNavigation(viewModel: TrackerViewModel) {
     val openCategoryInsights: (CategoryEntity) -> Unit = { cat ->
         scope.launch {
             activeCategoryInsights = viewModel.loadCategoryInsights(cat)
+        }
+    }
+
+    LaunchedEffect(pendingSharedWishlist) {
+        if (pendingSharedWishlist != null && backStack.lastOrNull() != Wishlist) {
+            backStack.add(Wishlist)
         }
     }
 
@@ -154,6 +163,11 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                                     backStack.add(Investments)
                                 }
                             },
+                            onOpenWishlist = {
+                                if (backStack.lastOrNull() != Wishlist) {
+                                    backStack.add(Wishlist)
+                                }
+                            },
                             onOpenSettleUp = {
                                 if (backStack.lastOrNull() != SettleUp) {
                                     backStack.add(SettleUp)
@@ -218,6 +232,21 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onBack = { backStack.removeLastOrNull() },
                             onSaveInvestment = viewModel::saveInvestment,
                             onDeleteInvestment = viewModel::deleteInvestment,
+                        )
+                    }
+                    entry<Wishlist> {
+                        WishlistScreen(
+                            items = wishlistItems,
+                            pendingShared = pendingSharedWishlist,
+                            currency = uiState.preferences.defaultCurrency,
+                            monthlyIncomeMinor = uiState.preferences.monthlyIncomeMinor,
+                            monthlyWorkHours = uiState.preferences.monthlyWorkHours,
+                            onBack = { backStack.removeLastOrNull() },
+                            onClearPendingShared = viewModel::clearPendingSharedWishlist,
+                            onSaveItem = viewModel::saveWishlistItem,
+                            onSkipItem = viewModel::markWishlistSkipped,
+                            onBuyAndLogItem = viewModel::markWishlistBoughtAndLog,
+                            onDeleteItem = viewModel::deleteWishlistItem,
                         )
                     }
                     entry<SettleUp> {

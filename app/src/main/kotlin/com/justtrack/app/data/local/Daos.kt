@@ -355,6 +355,18 @@ interface TripDao {
     suspend fun deleteAll()
 }
 
+@Dao
+interface WishlistDao {
+    @Query("SELECT * FROM wishlist_items ORDER BY CASE status WHEN 'WAITING' THEN 0 WHEN 'BOUGHT' THEN 1 ELSE 2 END, createdAtEpochDay DESC, id DESC")
+    fun observeAll(): Flow<List<WishlistItemEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: WishlistItemEntity): Long
+
+    @Query("DELETE FROM wishlist_items WHERE id = :id")
+    suspend fun deleteById(id: Long)
+}
+
 data class PeriodTotalsTuple(
     val incomeMinor: Long,
     val expenseMinor: Long,

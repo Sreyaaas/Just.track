@@ -165,11 +165,16 @@ fun QuickEntrySheet(
 
     var expression by remember(request.requestNonce) {
         mutableStateOf(
-            if (editing != null) MoneyFormat.formatPlainNumber(editing.amountMinor) else "",
+            when {
+                editing != null -> MoneyFormat.formatPlainNumber(editing.amountMinor)
+                request.initialAmountMinor != null && request.initialAmountMinor > 0L ->
+                    MoneyFormat.formatPlainNumber(request.initialAmountMinor)
+                else -> ""
+            },
         )
     }
     var description by remember(request.requestNonce) {
-        mutableStateOf(editing?.description ?: "")
+        mutableStateOf(editing?.description ?: request.initialDescription.orEmpty())
     }
     var dateEpochDay by remember(request.requestNonce) {
         mutableLongStateOf(editing?.dateEpochDay ?: LocalDate.now().toEpochDay())
