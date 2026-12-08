@@ -813,6 +813,9 @@ class TrackerRepository(
             transactions = transactionDao.getAll(),
             investments = investmentDao.getAll(),
             trips = tripDao.getAll(),
+            recurringBills = recurringBillDao.getAll(),
+            wishlist = wishlistDao.getAll(),
+            savedNotes = savedItemPresetDao.getAll(),
         )
     }
 
@@ -827,6 +830,8 @@ class TrackerRepository(
 
     suspend fun restoreJsonBackup(rawJson: String): Int {
         val payload = JsonBackupManager.decodeBackup(rawJson)
+        // A backup always has at least one account; an empty one would wipe the phone for nothing.
+        require(payload.accounts.isNotEmpty()) { "This backup has no accounts in it" }
         var restoredTx = 0
         db.withTransaction {
             transactionDao.deleteAll()
@@ -918,6 +923,65 @@ class TrackerRepository(
                         createdAtMillis = dto.createdAtMillis,
                     ),
                 )
+            }
+            payload.recurringBills?.let { bills ->
+                recurringBillDao.deleteAll()
+                bills.forEach { dto ->
+                    recurringBillDao.upsert(
+                        RecurringBillEntity(
+                            name = dto.name,
+                            kind = JsonBackupManager.parseBillKind(dto.kind),
+                            amountMinor = dto.amountMinor,
+                            currency = dto.currency,
+                            categoryId = dto.categoryId?.let { catIdMap[it] },
+                            accountId = accIdMap[dto.accountId] ?: accIdMap.values.firstOrNull() ?: 1L,
+                            billingCycle = JsonBackupManager.parseBillingCycle(dto.billingCycle),
+                            nextDueEpochDay = dto.nextDueEpochDay,
+                            lastPaidEpochDay = dto.lastPaidEpochDay,
+                            reminderDaysBefore = dto.reminderDaysBefore,
+                            isActive = dto.isActive,
+                            notes = dto.notes,
+                            createdAtMillis = dto.createdAtMillis,
+                        ),
+                    )
+                }
+            }
+            payload.wishlist?.let { items ->
+                wishlistDao.deleteAll()
+                items.forEach { dto ->
+                    wishlistDao.upsert(
+                        WishlistItemEntity(
+                            title = dto.title,
+                            storeName = dto.storeName,
+                            url = dto.url,
+                            priceMinor = dto.priceMinor,
+                            currency = dto.currency,
+                            status = JsonBackupManager.parseWishlistStatus(dto.status),
+                            coolDownDays = dto.coolDownDays,
+                            createdAtEpochDay = dto.createdAtEpochDay,
+                            resolvedAtEpochDay = dto.resolvedAtEpochDay,
+                            notes = dto.notes,
+                        ),
+                    )
+                }
+            }
+            payload.savedNotes?.let { notes ->
+                savedItemPresetDao.deleteAll()
+                notes.distinctBy { it.normalizedKey }.forEach { dto ->
+                    savedItemPresetDao.upsert(
+                        SavedItemPresetEntity(
+                            title = dto.title,
+                            normalizedKey = dto.normalizedKey,
+                            categoryId = dto.categoryId?.let { catIdMap[it] },
+                            txType = JsonBackupManager.parseTransactionType(dto.txType),
+                            defaultAmountMinor = dto.defaultAmountMinor,
+                            currency = dto.currency,
+                            useCount = dto.useCount,
+                            isPinned = dto.isPinned,
+                            lastUsedMillis = dto.lastUsedMillis,
+                        ),
+                    )
+                }
             }
             restoredTx = txEntities.size
         }

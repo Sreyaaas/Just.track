@@ -1,6 +1,12 @@
 package com.justtrack.app.data.transfer
 
 import com.justtrack.app.data.local.AccountEntity
+import com.justtrack.app.data.local.BillingCycle
+import com.justtrack.app.data.local.RecurringBillEntity
+import com.justtrack.app.data.local.RecurringBillKind
+import com.justtrack.app.data.local.SavedItemPresetEntity
+import com.justtrack.app.data.local.WishlistItemEntity
+import com.justtrack.app.data.local.WishlistStatus
 import com.justtrack.app.data.local.CategoryEntity
 import com.justtrack.app.data.local.CategoryType
 import com.justtrack.app.data.local.InvestmentEntity
@@ -86,14 +92,66 @@ data class BackupTripDto(
 )
 
 @Serializable
+data class BackupRecurringBillDto(
+    val id: Long,
+    val name: String,
+    val kind: String,
+    val amountMinor: Long,
+    val currency: String,
+    val categoryId: Long? = null,
+    val accountId: Long,
+    val billingCycle: String,
+    val nextDueEpochDay: Long,
+    val lastPaidEpochDay: Long? = null,
+    val reminderDaysBefore: Int = 2,
+    val isActive: Boolean = true,
+    val notes: String = "",
+    val createdAtMillis: Long = System.currentTimeMillis(),
+)
+
+@Serializable
+data class BackupWishlistItemDto(
+    val title: String,
+    val storeName: String = "",
+    val url: String = "",
+    val priceMinor: Long,
+    val currency: String = "INR",
+    val status: String = "WAITING",
+    val coolDownDays: Int = 7,
+    val createdAtEpochDay: Long,
+    val resolvedAtEpochDay: Long? = null,
+    val notes: String = "",
+)
+
+@Serializable
+data class BackupSavedNoteDto(
+    val title: String,
+    val normalizedKey: String,
+    val categoryId: Long? = null,
+    val txType: String = "EXPENSE",
+    val defaultAmountMinor: Long = 0L,
+    val currency: String = "INR",
+    val useCount: Int = 1,
+    val isPinned: Boolean = false,
+    val lastUsedMillis: Long = 0L,
+)
+
+/**
+ * Version 5 added bills, wishlist and saved notes. They are null in older backups, which then
+ * leave the phone's current ones untouched on restore.
+ */
+@Serializable
 data class JustTrackBackupPayload(
-    val version: Int = 4,
+    val version: Int = 5,
     val exportedAtMillis: Long = System.currentTimeMillis(),
     val accounts: List<BackupAccountDto>,
     val categories: List<BackupCategoryDto>,
     val transactions: List<BackupTransactionDto>,
     val investments: List<BackupInvestmentDto> = emptyList(),
     val trips: List<BackupTripDto> = emptyList(),
+    val recurringBills: List<BackupRecurringBillDto>? = null,
+    val wishlist: List<BackupWishlistItemDto>? = null,
+    val savedNotes: List<BackupSavedNoteDto>? = null,
 )
 
 object JsonBackupManager {
@@ -110,6 +168,9 @@ object JsonBackupManager {
         transactions: List<TransactionEntity>,
         investments: List<InvestmentEntity> = emptyList(),
         trips: List<TripEntity> = emptyList(),
+        recurringBills: List<RecurringBillEntity> = emptyList(),
+        wishlist: List<WishlistItemEntity> = emptyList(),
+        savedNotes: List<SavedItemPresetEntity> = emptyList(),
     ): String {
         val payload = JustTrackBackupPayload(
             accounts = accounts.map {
@@ -183,6 +244,51 @@ object JsonBackupManager {
                     createdAtMillis = it.createdAtMillis,
                 )
             },
+            recurringBills = recurringBills.map {
+                BackupRecurringBillDto(
+                    id = it.id,
+                    name = it.name,
+                    kind = it.kind.name,
+                    amountMinor = it.amountMinor,
+                    currency = it.currency,
+                    categoryId = it.categoryId,
+                    accountId = it.accountId,
+                    billingCycle = it.billingCycle.name,
+                    nextDueEpochDay = it.nextDueEpochDay,
+                    lastPaidEpochDay = it.lastPaidEpochDay,
+                    reminderDaysBefore = it.reminderDaysBefore,
+                    isActive = it.isActive,
+                    notes = it.notes,
+                    createdAtMillis = it.createdAtMillis,
+                )
+            },
+            wishlist = wishlist.map {
+                BackupWishlistItemDto(
+                    title = it.title,
+                    storeName = it.storeName,
+                    url = it.url,
+                    priceMinor = it.priceMinor,
+                    currency = it.currency,
+                    status = it.status.name,
+                    coolDownDays = it.coolDownDays,
+                    createdAtEpochDay = it.createdAtEpochDay,
+                    resolvedAtEpochDay = it.resolvedAtEpochDay,
+                    notes = it.notes,
+                )
+            },
+            savedNotes = savedNotes.map {
+                BackupSavedNoteDto(
+                    title = it.title,
+                    normalizedKey = it.normalizedKey,
+                    categoryId = it.categoryId,
+                    txType = it.txType.name,
+                    defaultAmountMinor = it.defaultAmountMinor,
+                    currency = it.currency,
+                    useCount = it.useCount,
+                    isPinned = it.isPinned,
+                    lastUsedMillis = it.lastUsedMillis,
+                )
+            },
         )
         return json.encodeToString(payload)
     }
@@ -252,4 +358,13 @@ object JsonBackupManager {
 
     fun parseInvestmentKind(raw: String): InvestmentKind =
         InvestmentKind.entries.firstOrNull { it.name == raw } ?: InvestmentKind.MUTUAL_FUND
+
+    fun parseBillKind(raw: String): RecurringBillKind =
+        RecurringBillKind.entries.firstOrNull { it.name == raw } ?: RecurringBillKind.SUBSCRIPTION
+
+    fun parseBillingCycle(raw: String): BillingCycle =
+        BillingCycle.entries.firstOrNull { it.name == raw } ?: BillingCycle.MONTHLY
+
+    fun parseWishlistStatus(raw: String): WishlistStatus =
+        WishlistStatus.entries.firstOrNull { it.name == raw } ?: WishlistStatus.WAITING
 }

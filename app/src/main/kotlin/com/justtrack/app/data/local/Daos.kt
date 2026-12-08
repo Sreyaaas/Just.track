@@ -388,11 +388,17 @@ interface WishlistDao {
     @Query("SELECT * FROM wishlist_items ORDER BY CASE status WHEN 'WAITING' THEN 0 WHEN 'BOUGHT' THEN 1 ELSE 2 END, createdAtEpochDay DESC, id DESC")
     fun observeAll(): Flow<List<WishlistItemEntity>>
 
+    @Query("SELECT * FROM wishlist_items ORDER BY id ASC")
+    suspend fun getAll(): List<WishlistItemEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: WishlistItemEntity): Long
 
     @Query("DELETE FROM wishlist_items WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM wishlist_items")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -423,6 +429,9 @@ interface RecurringBillDao {
 
     @Query("SELECT * FROM recurring_bills WHERE isActive = 1 ORDER BY nextDueEpochDay ASC, id ASC")
     suspend fun getActive(): List<RecurringBillEntity>
+
+    @Query("SELECT * FROM recurring_bills ORDER BY id ASC")
+    suspend fun getAll(): List<RecurringBillEntity>
 
     @Query("SELECT * FROM recurring_bills WHERE id = :id LIMIT 1")
     suspend fun findById(id: Long): RecurringBillEntity?

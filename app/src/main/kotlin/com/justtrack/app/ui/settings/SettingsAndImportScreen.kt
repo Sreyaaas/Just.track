@@ -1,5 +1,7 @@
 package com.justtrack.app.ui.settings
 
+import com.justtrack.app.domain.BackupCrypto
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.justtrack.app.domain.SettingsSearch
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -205,7 +207,10 @@ fun SettingsAndImportScreen(
     onParseMonefyCsv: (String) -> MonefyCsvParseResult,
     onParseImportCsv: (MigrationSource, String) -> MonefyCsvParseResult = { _, raw -> onParseMonefyCsv(raw) },
     onCommitMonefyCsv: (MonefyCsvParseResult, Boolean, Boolean, (CsvImportSummary) -> Unit) -> Unit,
-    onBuildJsonBackup: suspend () -> String,
+    onBuildJsonBackup: suspend (password: String?) -> String,
+    autoBackupLocked: Boolean = false,
+    onSetAutoBackupPassword: (String?) -> Unit = {},
+    onDecryptBackup: (content: String, password: String, (Result<String>) -> Unit) -> Unit = { _, _, _ -> },
     onBuildCsvExport: suspend () -> String,
     onRestoreJsonBackup: (String, (Result<Int>) -> Unit) -> Unit,
     onSaveCategory: (CategoryEntity) -> Unit,
@@ -262,6 +267,13 @@ fun SettingsAndImportScreen(
         }
     }
 
+    var showExportDialog by remember { mutableStateOf(false) }
+    var exportPassword by remember { mutableStateOf<String?>(null) }
+    var showAutoLockDialog by remember { mutableStateOf(false) }
+    var lockedRestoreContent by remember { mutableStateOf<String?>(null) }
+    var pendingRestoreContent by remember { mutableStateOf<String?>(null) }
+    var restoreError by remember { mutableStateOf<String?>(null) }
+
     val jsonRestoreLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? ->
@@ -271,7 +283,12 @@ fun SettingsAndImportScreen(
                 ?.use { it.readText() }
                 .orEmpty()
             if (content.isNotBlank()) {
-                onRestoreJsonBackup(content) {}
+                if (BackupCrypto.isEncrypted(content)) {
+                    restoreError = null
+                    lockedRestoreContent = content
+                } else {
+                    pendingRestoreContent = content
+                }
             }
         }
     }
@@ -279,14 +296,145 @@ fun SettingsAndImportScreen(
     val jsonExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
     ) { uri: Uri? ->
+        val password = exportPassword
+        exportPassword = null
         if (uri != null) {
             scope.launch {
-                val payload = onBuildJsonBackup()
+                val payload = onBuildJsonBackup(password)
                 context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
                     it.write(payload)
                 }
             }
         }
+    }
+
+    if (showExportDialog) {
+        BackupPasswordDialog(
+            title = "Save a backup",
+            message = "Add a password to lock the file, so nobody can read it if it ends up in Drive, WhatsApp or email. Leave it empty for an unlocked backup.",
+            optional = true,
+            confirmLabel = { hasPassword -> if (hasPassword) "Save locked" else "Save without password" },
+            onConfirm = { password ->
+                showExportDialog = false
+                exportPassword = password
+                val stamp = LocalDate.now().format(DateTimeFormatter.ofPattern("dd-MM-yy"))
+                jsonExportLauncher.launch("JustTrack.Backup.$stamp.json")
+            },
+            onDismiss = { showExportDialog = false },
+        )
+    }
+
+    if (showAutoLockDialog) {
+        BackupPasswordDialog(
+            title = "Lock auto-backups",
+            message = "Weekly backups in Downloads/JustTrack will be locked with this password. It's saved securely on this phone so backups keep running on their own.",
+            optional = false,
+            confirmLabel = { "Lock backups" },
+            onConfirm = { password ->
+                showAutoLockDialog = false
+                onSetAutoBackupPassword(password)
+            },
+            onDismiss = { showAutoLockDialog = false },
+        )
+    }
+
+    lockedRestoreContent?.let { content ->
+        var password by remember(content) { mutableStateOf("") }
+        var busy by remember(content) { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { if (!busy) lockedRestoreContent = null },
+            title = { Text("This backup is locked") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Enter the password it was saved with.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = {
+                            password = it
+                            restoreError = null
+                        },
+                        label = { Text("Password") },
+                        singleLine = true,
+                        isError = restoreError != null,
+                        supportingText = restoreError?.let { msg -> { Text(msg) } },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = password.isNotEmpty() && !busy,
+                    onClick = {
+                        busy = true
+                        onDecryptBackup(content, password) { result ->
+                            busy = false
+                            result.onSuccess { plain ->
+                                lockedRestoreContent = null
+                                pendingRestoreContent = plain
+                            }.onFailure { err ->
+                                restoreError = if (err is BackupCrypto.WrongPasswordException) {
+                                    "Wrong password"
+                                } else {
+                                    err.localizedMessage ?: "Couldn't open this backup"
+                                }
+                            }
+                        }
+                    },
+                ) { Text(if (busy) "Unlocking…" else "Unlock") }
+            },
+            dismissButton = {
+                TextButton(enabled = !busy, onClick = { lockedRestoreContent = null }) { Text("Cancel") }
+            },
+        )
+    }
+
+    pendingRestoreContent?.let { content ->
+        val summary = remember(content) {
+            runCatching { com.justtrack.app.data.transfer.JsonBackupManager.decodeBackup(content) }.getOrNull()
+        }
+        AlertDialog(
+            onDismissRequest = { pendingRestoreContent = null },
+            title = { Text(if (summary != null) "Replace everything with this backup?" else "Can't restore this file") },
+            text = {
+                if (summary == null || summary.accounts.isEmpty()) {
+                    Text("This file isn't a just.track backup, or it's damaged. Nothing was changed.")
+                } else {
+                    val saved = java.time.Instant.ofEpochMilli(summary.exportedAtMillis)
+                        .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                        .format(DateTimeFormatter.ofPattern("d MMM yyyy"))
+                    val extras = buildList {
+                        summary.recurringBills?.let { add("${it.size} bills") }
+                        summary.wishlist?.let { add("${it.size} wishlist items") }
+                        add("${summary.trips.size} trips")
+                    }.joinToString(", ")
+                    Text(
+                        "Saved on $saved, with ${summary.transactions.size} records, $extras.\n\n" +
+                            "Everything currently on this phone is replaced. This can't be undone, so save a backup of the current data first if you might need it.",
+                    )
+                }
+            },
+            confirmButton = {
+                if (summary != null && summary.accounts.isNotEmpty()) {
+                    Button(onClick = {
+                        pendingRestoreContent = null
+                        onRestoreJsonBackup(content) {}
+                    }) { Text("Replace") }
+                } else {
+                    TextButton(onClick = { pendingRestoreContent = null }) { Text("OK") }
+                }
+            },
+            dismissButton = if (summary != null && summary.accounts.isNotEmpty()) {
+                { TextButton(onClick = { pendingRestoreContent = null }) { Text("Cancel") } }
+            } else {
+                null
+            },
+        )
     }
 
     val csvExportLauncher = rememberLauncherForActivityResult(
@@ -525,16 +673,17 @@ fun SettingsAndImportScreen(
                         selectedMigrationSource = source
                         csvPickerLauncher.launch(arrayOf("text/*", "*/*"))
                     },
-                    onExportJson = {
-                        val stamp = LocalDate.now().format(DateTimeFormatter.ofPattern("dd-MM-yy"))
-                        jsonExportLauncher.launch("JustTrack.Backup.$stamp.json")
-                    },
+                    onExportJson = { showExportDialog = true },
                     onExportCsv = {
                         val stamp = LocalDate.now().format(DateTimeFormatter.ofPattern("dd-MM-yy"))
                         csvExportLauncher.launch("JustTrack.Data.$stamp.csv")
                     },
                     onToggleAutoBackup = onToggleAutoBackup,
                     onRunAutoBackupNow = onRunAutoBackupNow,
+                    autoBackupLocked = autoBackupLocked,
+                    onToggleAutoBackupLock = { lock ->
+                        if (lock) showAutoLockDialog = true else onSetAutoBackupPassword(null)
+                    },
                     onRestoreJson = { jsonRestoreLauncher.launch(arrayOf("application/json", "*/*")) },
                     onAddAccount = {
                         editingAccount = null
@@ -1830,6 +1979,8 @@ private fun DataAndAccountsTab(
     onExportCsv: () -> Unit,
     onToggleAutoBackup: (Boolean) -> Unit,
     onRunAutoBackupNow: () -> Unit,
+    autoBackupLocked: Boolean,
+    onToggleAutoBackupLock: (Boolean) -> Unit,
     onRestoreJson: () -> Unit,
     onAddAccount: () -> Unit,
     onEditAccount: (AccountBalanceRow) -> Unit,
@@ -2043,6 +2194,16 @@ private fun DataAndAccountsTab(
                     },
                     checked = uiState.preferences.autoBackupEnabled,
                     onCheckedChange = onToggleAutoBackup,
+                )
+                SettingSwitchRow(
+                    title = "Lock auto-backups with a password",
+                    subtitle = if (autoBackupLocked) {
+                        "On. Locked files need the password to restore"
+                    } else {
+                        "Off. Anyone with the file can read it"
+                    },
+                    checked = autoBackupLocked,
+                    onCheckedChange = onToggleAutoBackupLock,
                 )
                 OutlinedButton(
                     onClick = onRunAutoBackupNow,
@@ -2568,5 +2729,74 @@ private fun AccountEditorDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }
         },
+    )
+}
+
+/** Asks for a new password twice. With [optional], an empty password means "no password". */
+@Composable
+private fun BackupPasswordDialog(
+    title: String,
+    message: String,
+    optional: Boolean,
+    confirmLabel: (hasPassword: Boolean) -> String,
+    onConfirm: (String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var password by remember { mutableStateOf("") }
+    var repeat by remember { mutableStateOf("") }
+    val tooShort = password.isNotEmpty() && password.length < BackupCrypto.MIN_PASSWORD_LENGTH
+    val mismatch = repeat.isNotEmpty() && repeat != password
+    val valid = if (password.isEmpty()) optional else !tooShort && repeat == password
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text(if (optional) "Password (optional)" else "Password") },
+                    singleLine = true,
+                    isError = tooShort,
+                    supportingText = if (tooShort) {
+                        { Text("At least ${BackupCrypto.MIN_PASSWORD_LENGTH} characters") }
+                    } else {
+                        null
+                    },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (password.isNotEmpty()) {
+                    OutlinedTextField(
+                        value = repeat,
+                        onValueChange = { repeat = it },
+                        label = { Text("Type it again") },
+                        singleLine = true,
+                        isError = mismatch,
+                        supportingText = if (mismatch) {
+                            { Text("Doesn't match") }
+                        } else {
+                            null
+                        },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        "If you forget it, the backup can't be opened. Nobody can recover it.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(enabled = valid, onClick = { onConfirm(password.ifEmpty { null }) }) {
+                Text(confirmLabel(password.isNotEmpty()))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

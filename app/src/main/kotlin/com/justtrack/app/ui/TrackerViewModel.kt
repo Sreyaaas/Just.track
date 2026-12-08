@@ -212,6 +212,11 @@ data class TrackerUiState(
 class TrackerViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
     private val prefs = AppPreferences(appContext)
+    private val backupPasswordStore = com.justtrack.app.data.local.BackupPasswordStore(appContext)
+    private val _autoBackupLocked = MutableStateFlow(backupPasswordStore.hasPassword())
+
+    /** True when weekly auto-backups are encrypted with a saved password. */
+    val autoBackupLocked: StateFlow<Boolean> = _autoBackupLocked
     private val repository = TrackerRepository(appContext).apply {
         onDataChanged = { JustTrackWidgetUpdater.refreshAll(appContext) }
     }
@@ -1286,7 +1291,40 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    suspend fun buildJsonBackup(): String = repository.exportJsonBackup()
+    /** The backup file's contents, encrypted with [password] when one is given. */
+    suspend fun buildJsonBackup(password: String?): String {
+        val json = repository.exportJsonBackup()
+        if (password.isNullOrEmpty()) return json
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            com.justtrack.app.domain.BackupCrypto.encrypt(json, password)
+        }
+    }
+
+    fun decryptBackup(content: String, password: String, onResult: (Result<String>) -> Unit) {
+        viewModelScope.launch {
+            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                runCatching { com.justtrack.app.domain.BackupCrypto.decrypt(content, password) }
+            }
+            onResult(result)
+        }
+    }
+
+    /** Saves (or with null, forgets) the password weekly auto-backups are encrypted with. */
+    fun setAutoBackupPassword(password: String?) {
+        if (password.isNullOrEmpty()) backupPasswordStore.clear() else backupPasswordStore.set(password)
+        _autoBackupLocked.value = backupPasswordStore.hasPassword()
+        _statusMessage.value = if (password.isNullOrEmpty()) "Auto-backups are no longer locked" else "Auto-backups will be locked with your password"
+    }
+
+    private suspend fun autoBackupContents(): String {
+        val json = repository.exportJsonBackup()
+        if (!backupPasswordStore.hasPassword()) return json
+        // If the saved password can't be read (e.g. keystore reset), don't write an unlocked file.
+        val password = backupPasswordStore.get() ?: error("The auto-backup password needs to be set again")
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            com.justtrack.app.domain.BackupCrypto.encrypt(json, password)
+        }
+    }
 
     suspend fun buildMonefyCsvExport(): String = repository.exportMonefyCsv()
 
@@ -1636,7 +1674,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         if (!currentPrefs.autoBackupEnabled) return
         val todayEpoch = LocalDate.now().toEpochDay()
         if (todayEpoch - currentPrefs.lastAutoBackupEpochDay < 7L) return
-        val json = repository.exportJsonBackup()
+        val json = runCatching { autoBackupContents() }.getOrElse { return }
         com.justtrack.app.data.transfer.AutoBackupManager.writeBackupToDownloads(appContext, json)
             .onSuccess {
                 prefs.setLastAutoBackupEpochDay(todayEpoch)
@@ -1645,7 +1683,10 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     fun runAutoBackupNow() {
         viewModelScope.launch {
-            val json = repository.exportJsonBackup()
+            val json = runCatching { autoBackupContents() }.getOrElse { err ->
+                _statusMessage.value = "Auto-backup failed: ${err.localizedMessage ?: "Error"}"
+                return@launch
+            }
             com.justtrack.app.data.transfer.AutoBackupManager.writeBackupToDownloads(appContext, json)
                 .onSuccess { path ->
                     prefs.setLastAutoBackupEpochDay(LocalDate.now().toEpochDay())

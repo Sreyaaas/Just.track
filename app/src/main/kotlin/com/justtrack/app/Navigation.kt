@@ -62,6 +62,7 @@ fun MainNavigation(viewModel: TrackerViewModel) {
     val backStack = rememberNavBackStack(Main)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val globalSearchQuery by viewModel.globalSearchQuery.collectAsStateWithLifecycle()
+    val autoBackupLocked by viewModel.autoBackupLocked.collectAsStateWithLifecycle()
     val globalSearchResults by viewModel.globalSearchResults.collectAsStateWithLifecycle()
     val allTransactionsForAnalysis by viewModel.allTransactionsForAnalysis.collectAsStateWithLifecycle()
     val trips by viewModel.trips.collectAsStateWithLifecycle()
@@ -312,6 +313,9 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onParseImportCsv = viewModel::parseImportCsv,
                             onCommitMonefyCsv = viewModel::importMonefyCsv,
                             onBuildJsonBackup = viewModel::buildJsonBackup,
+                            autoBackupLocked = autoBackupLocked,
+                            onSetAutoBackupPassword = viewModel::setAutoBackupPassword,
+                            onDecryptBackup = viewModel::decryptBackup,
                             onBuildCsvExport = viewModel::buildMonefyCsvExport,
                             onRestoreJsonBackup = viewModel::restoreJsonBackup,
                             onSaveCategory = viewModel::saveCategory,
