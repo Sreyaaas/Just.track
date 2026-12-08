@@ -421,6 +421,7 @@ fun MainNavigation(viewModel: TrackerViewModel) {
             defaultCurrency = uiState.preferences.defaultCurrency,
             defaultAccountId = uiState.selectedAccountId,
             smartNoteEnabled = uiState.preferences.smartNoteAutoCategory,
+            keypadCalculatorLayout = uiState.preferences.keypadCalculatorLayout,
             multiAccountEnabled = uiState.preferences.multiAccountAndTransferEnabled,
             activeTripTag = uiState.preferences.activeTripTag,
             existingTripNames = trips.map { it.tripName },
@@ -429,6 +430,7 @@ fun MainNavigation(viewModel: TrackerViewModel) {
             monthlyWorkHours = uiState.preferences.monthlyWorkHours,
             itemSuggestions = itemSuggestions,
             onPinItemPreset = viewModel::pinItemPreset,
+            onUnpinItemPreset = viewModel::unpinItemPreset,
             onSuggestCategoryForNote = viewModel::suggestCategoryForNote,
             onDismiss = viewModel::dismissQuickEntry,
             onSave = { existingId, accountId, categoryId, type, transferAccountId, amountMinor, currency, dateEpochDay, description, tripTag, excludeFromBudget, tripSplitWith, tripOwedMinor, tripSplitShares, tripPaidBy ->

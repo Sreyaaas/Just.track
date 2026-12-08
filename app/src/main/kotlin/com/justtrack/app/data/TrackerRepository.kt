@@ -218,6 +218,13 @@ class TrackerRepository(
         }
     }
 
+    /** Pins or unpins a saved item without counting it as a use. Returns false if it doesn't exist. */
+    suspend fun setSavedItemPinned(title: String, pinned: Boolean): Boolean {
+        val existing = savedItemPresetDao.findByNormalizedKey(ItemPresetMatcher.normalizeKey(title.trim())) ?: return false
+        if (existing.isPinned != pinned) savedItemPresetDao.upsert(existing.copy(isPinned = pinned))
+        return true
+    }
+
     suspend fun deleteSavedItemPreset(id: Long) {
         savedItemPresetDao.deleteById(id)
     }

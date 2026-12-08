@@ -1450,6 +1450,14 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun unpinItemPreset(title: String) {
+        viewModelScope.launch {
+            if (repository.setSavedItemPinned(title, pinned = false)) {
+                _statusMessage.value = "Removed '${title.trim()}' from saved items"
+            }
+        }
+    }
+
     fun saveRecurringBill(bill: RecurringBillEntity) {
         viewModelScope.launch {
             repository.upsertRecurringBill(bill)

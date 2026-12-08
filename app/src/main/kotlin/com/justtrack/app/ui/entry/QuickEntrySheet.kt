@@ -1,5 +1,16 @@
 package com.justtrack.app.ui.entry
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.layout.offset
+import kotlin.math.roundToInt
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.InputChip
@@ -140,6 +151,7 @@ fun QuickEntrySheet(
     defaultCurrency: String,
     defaultAccountId: Long?,
     smartNoteEnabled: Boolean = true,
+    keypadCalculatorLayout: Boolean = false,
     multiAccountEnabled: Boolean = false,
     activeTripTag: String? = null,
     existingTripNames: List<String> = emptyList(),
@@ -148,6 +160,7 @@ fun QuickEntrySheet(
     monthlyWorkHours: Int = 160,
     itemSuggestions: List<ItemSuggestion> = emptyList(),
     onPinItemPreset: (title: String, categoryId: Long?, txType: TransactionType, amountMinor: Long, currency: String) -> Unit = { _, _, _, _, _ -> },
+    onUnpinItemPreset: (title: String) -> Unit = {},
     onSuggestCategoryForNote: suspend (TransactionType, String) -> Long?,
     onDismiss: () -> Unit,
     onSave: (
@@ -174,6 +187,7 @@ fun QuickEntrySheet(
     val trackerColors = LocalTrackerColors.current
     val haptics = rememberJustTrackHaptics()
     val focusManager = LocalFocusManager.current
+    val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val editing = request.editingTransaction
     var txType by remember(request.requestNonce) {
         mutableStateOf(
@@ -717,6 +731,35 @@ fun QuickEntrySheet(
         }
     }
 
+    var noteFieldFocused by remember { mutableStateOf(false) }
+    val noteKey = remember(description) { ItemPresetMatcher.normalizeKey(description) }
+    val alreadyPinnedExact = remember(noteKey, itemSuggestions) {
+        noteKey.isNotEmpty() && itemSuggestions.any { it.isPinned && it.normalizedKey == noteKey }
+    }
+    val fuzzyMatches = remember(description, itemSuggestions, txType) {
+        if (txType == TransactionType.TRANSFER) {
+            emptyList()
+        } else {
+            ItemPresetMatcher.suggestMatches(
+                query = description,
+                candidates = itemSuggestions.filter { it.txType == txType },
+                limit = 5,
+            ).filterNot {
+                description.trim().equals(it.title.trim(), ignoreCase = true)
+            }
+        }
+    }
+    // Shown only while the note field has focus, floating over the content below, so the
+    // keypad never moves and never needs a scroll.
+    // The note picked from the list; the list stays closed until the note is edited again.
+    var pickedSuggestion by remember { mutableStateOf<String?>(null) }
+    val showSuggestionsBox = txType != TransactionType.TRANSFER &&
+        fuzzyMatches.isNotEmpty() &&
+        noteFieldFocused &&
+        description != pickedSuggestion
+    var noteFieldBounds by remember { mutableStateOf<Rect?>(null) }
+    var entryRootOrigin by remember { mutableStateOf(Offset.Zero) }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -724,10 +767,16 @@ fun QuickEntrySheet(
             decorFitsSystemWindows = false,
         ),
     ) {
+        // The dialog is its own window: focus and the keyboard must be handled with its own instances.
+        @Suppress("NAME_SHADOWING")
+        val focusManager = LocalFocusManager.current
+        @Suppress("NAME_SHADOWING")
+        val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
         Surface(
             color = MaterialTheme.colorScheme.background,
             modifier = Modifier.fillMaxSize(),
         ) {
+            Box(modifier = Modifier.fillMaxSize().onGloballyPositioned { entryRootOrigin = it.positionInRoot() }) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1450,51 +1499,44 @@ fun QuickEntrySheet(
                 }
 
                 // Note Field + Pin Canonical Preset + Google-Style Fuzzy Suggestions
-                var noteFieldFocused by remember { mutableStateOf(false) }
-                val noteKey = remember(description) { ItemPresetMatcher.normalizeKey(description) }
-                val alreadyPinnedExact = remember(noteKey, itemSuggestions) {
-                    noteKey.isNotEmpty() && itemSuggestions.any { it.isPinned && it.normalizedKey == noteKey }
-                }
-                val fuzzyMatches = remember(description, itemSuggestions, txType) {
-                    if (txType == TransactionType.TRANSFER) {
-                        emptyList()
-                    } else {
-                        ItemPresetMatcher.suggestMatches(
-                            query = description,
-                            candidates = itemSuggestions.filter { it.txType == txType },
-                            limit = 5,
-                        ).filterNot {
-                            description.trim().equals(it.title.trim(), ignoreCase = true)
-                        }
-                    }
-                }
-                val showSuggestionsBox = txType != TransactionType.TRANSFER &&
-                    fuzzyMatches.isNotEmpty() &&
-                    (noteFieldFocused || description.trim().length >= 2)
 
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    placeholder = { Text("Add item or place (e.g., Chapathi & Egg Curry)...") },
+                    placeholder = {
+                        Text(
+                            when (txType) {
+                                TransactionType.INCOME -> "Note (e.g. Salary, Freelance project)"
+                                TransactionType.TRANSFER -> "Note (optional)"
+                                else -> "Note (e.g. Groceries, Uber to office)"
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
                     leadingIcon = { Icon(Icons.Rounded.EditNote, contentDescription = null) },
                     trailingIcon = {
                         if (txType != TransactionType.TRANSFER && description.trim().length >= 2) {
                             IconButton(
                                 onClick = {
                                     haptics.confirm()
-                                    val amt = computeEffectiveMinor(evaluatedMinor ?: 0L)
-                                    onPinItemPreset(
-                                        description.trim(),
-                                        selectedCategoryId,
-                                        txType,
-                                        amt,
-                                        activeCurrency,
-                                    )
+                                    if (alreadyPinnedExact) {
+                                        onUnpinItemPreset(description.trim())
+                                    } else {
+                                        val amt = computeEffectiveMinor(evaluatedMinor ?: 0L)
+                                        onPinItemPreset(
+                                            description.trim(),
+                                            selectedCategoryId,
+                                            txType,
+                                            amt,
+                                            activeCurrency,
+                                        )
+                                    }
                                 },
                             ) {
                                 Icon(
                                     imageVector = if (alreadyPinnedExact) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkAdd,
-                                    contentDescription = "Save common name",
+                                    contentDescription = if (alreadyPinnedExact) "Remove from saved items" else "Save as a common item",
                                     tint = if (alreadyPinnedExact) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -1506,83 +1548,10 @@ fun QuickEntrySheet(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .onGloballyPositioned { noteFieldBounds = it.boundsInRoot() }
                         .onFocusChanged { noteFieldFocused = it.isFocused },
                 )
 
-                AnimatedVisibility(visible = showSuggestionsBox) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        tonalElevation = 2.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            fuzzyMatches.forEachIndexed { idx, sug ->
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            haptics.tick()
-                                            description = sug.title
-                                            if (sug.categoryId != null) {
-                                                selectedCategoryId = sug.categoryId
-                                                userManuallyPickedCategory = true
-                                            }
-                                            focusManager.clearFocus()
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = when {
-                                            sug.isPinned -> Icons.Rounded.PushPin
-                                            description.isBlank() -> Icons.Rounded.History
-                                            else -> Icons.Rounded.Search
-                                        },
-                                        contentDescription = null,
-                                        tint = if (sug.isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = sug.title,
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        val meta = buildString {
-                                            sug.categoryName?.let { append(it) }
-                                            if (sug.useCount > 1) {
-                                                if (isNotEmpty()) append(" • ")
-                                                append("${sug.useCount}x")
-                                            }
-                                            if (sug.lastAmountMinor > 0L) {
-                                                if (isNotEmpty()) append(" • ")
-                                                append("last ~${MoneyFormat.formatCompact(sug.lastAmountMinor, sug.currency)}")
-                                            }
-                                        }
-                                        if (meta.isNotEmpty()) {
-                                            Text(
-                                                text = meta,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                }
-                                if (idx < fuzzyMatches.lastIndex) {
-                                    HorizontalDivider(
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                                        modifier = Modifier.padding(horizontal = 12.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
 
                 AnimatedVisibility(visible = suggestedCategory != null) {
                     suggestedCategory?.let { sug ->
@@ -1619,6 +1588,7 @@ fun QuickEntrySheet(
 
                 // Practical Fixed-Height Calculator Numpad
                 PracticalCalculatorNumpad(
+                    calculatorLayout = keypadCalculatorLayout,
                     onKey = { key ->
                         focusManager.clearFocus()
                         haptics.tick()
@@ -1794,6 +1764,117 @@ fun QuickEntrySheet(
                     }
                 }
             }
+                val overlayBounds = noteFieldBounds
+                if (showSuggestionsBox && overlayBounds != null) {
+                    val bounds = overlayBounds
+                    val density = LocalDensity.current
+                    val gapPx = with(density) { 4.dp.roundToPx() }
+                    Box(
+                        modifier = Modifier
+                            .zIndex(1f)
+                            .offset {
+                                IntOffset(
+                                    (bounds.left - entryRootOrigin.x).roundToInt(),
+                                    (bounds.bottom - entryRootOrigin.y).roundToInt() + gapPx,
+                                )
+                            },
+                    ) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        tonalElevation = 3.dp,
+                        shadowElevation = 6.dp,
+                        modifier = Modifier
+                            .width(with(density) { bounds.width.toDp() })
+                            .heightIn(max = 210.dp),
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                            fuzzyMatches.forEachIndexed { idx, sug ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            haptics.tick()
+                                            description = sug.title
+                                            pickedSuggestion = sug.title
+                                            keyboardController?.hide()
+                                            if (sug.categoryId != null) {
+                                                selectedCategoryId = sug.categoryId
+                                                userManuallyPickedCategory = true
+                                            }
+                                            focusManager.clearFocus(force = true)
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = when {
+                                            sug.isPinned -> Icons.Rounded.PushPin
+                                            description.isBlank() -> Icons.Rounded.History
+                                            else -> Icons.Rounded.Search
+                                        },
+                                        contentDescription = null,
+                                        tint = if (sug.isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = sug.title,
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        val meta = buildString {
+                                            sug.categoryName?.let { append(it) }
+                                            if (sug.useCount > 1) {
+                                                if (isNotEmpty()) append(" • ")
+                                                append("${sug.useCount}x")
+                                            }
+                                            if (sug.lastAmountMinor > 0L) {
+                                                if (isNotEmpty()) append(" • ")
+                                                append("last ~${MoneyFormat.formatCompact(sug.lastAmountMinor, sug.currency)}")
+                                            }
+                                        }
+                                        if (meta.isNotEmpty()) {
+                                            Text(
+                                                text = meta,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                    if (sug.isPinned) {
+                                        IconButton(
+                                            onClick = {
+                                                haptics.tick()
+                                                onUnpinItemPreset(sug.title)
+                                            },
+                                            modifier = Modifier.size(32.dp),
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.Close,
+                                                contentDescription = "Remove ${sug.title} from saved items",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                                if (idx < fuzzyMatches.lastIndex) {
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                        modifier = Modifier.padding(horizontal = 12.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    }
+                }
+            }
         }
     }
 }
@@ -1802,13 +1883,23 @@ fun QuickEntrySheet(
 private fun PracticalCalculatorNumpad(
     onKey: (String) -> Unit,
     modifier: Modifier = Modifier,
+    calculatorLayout: Boolean = false,
 ) {
-    val rows = listOf(
-        listOf("1", "2", "3", "/"),
-        listOf("4", "5", "6", "*"),
-        listOf("7", "8", "9", "-"),
-        listOf(".", "0", "=", "+"),
-    )
+    val rows = if (calculatorLayout) {
+        listOf(
+            listOf("7", "8", "9", "/"),
+            listOf("4", "5", "6", "*"),
+            listOf("1", "2", "3", "-"),
+            listOf(".", "0", "=", "+"),
+        )
+    } else {
+        listOf(
+            listOf("1", "2", "3", "/"),
+            listOf("4", "5", "6", "*"),
+            listOf("7", "8", "9", "-"),
+            listOf(".", "0", "=", "+"),
+        )
+    }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
