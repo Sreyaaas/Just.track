@@ -482,24 +482,27 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
                         )
+                        val balanceStyle = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum",
+                        )
+                        @Composable
+                        fun balanceText(minor: Long, currencyCode: String) {
+                            Text(
+                                text = MoneyFormat.formatCompact(minor, currencyCode, masked = privacyBlur),
+                                style = balanceStyle,
+                                color = if (minor < 0L && !privacyBlur) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         NavigationDrawerItem(
-                            label = { Text("All Accounts") },
+                            label = { Text("All accounts") },
                             selected = uiState.selectedAccountId == null,
                             onClick = {
                                 scope.launch { drawerState.close() }
                                 onSelectAccount(null)
                             },
                             icon = { Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null) },
-                            badge = {
-                                Text(
-                                    text = MoneyFormat.formatCompact(
-                                        uiState.totalAllAccountsBalanceMinor,
-                                        uiState.preferences.defaultCurrency,
-                                        masked = privacyBlur,
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                )
-                            },
+                            badge = { balanceText(uiState.totalAllAccountsBalanceMinor, uiState.preferences.defaultCurrency) },
                             modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                         )
                         uiState.accounts.forEach { acc ->
@@ -510,30 +513,14 @@ fun HomeScreen(
                                     scope.launch { drawerState.close() }
                                     onSelectAccount(acc.accountId)
                                 },
-                                icon = {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(12.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(acc.colorHex)),
-                                    )
-                                },
-                                badge = {
-                                    Text(
-                                        text = MoneyFormat.formatCompact(
-                                            acc.currentBalanceMinor,
-                                            acc.currency,
-                                            masked = privacyBlur,
-                                        ),
-                                        style = MaterialTheme.typography.labelSmall,
-                                    )
-                                },
+                                icon = { Icon(CategoryIconCatalog.iconFor(acc.iconKey), contentDescription = null) },
+                                badge = { balanceText(acc.currentBalanceMinor, acc.currency) },
                                 modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                             )
                         }
                         if (uiState.accounts.size >= 2) {
                             NavigationDrawerItem(
-                                label = { Text("Transfer Between Accounts") },
+                                label = { Text("Transfer") },
                                 selected = false,
                                 onClick = {
                                     scope.launch { drawerState.close() }
@@ -587,7 +574,7 @@ fun HomeScreen(
                         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                     )
                     NavigationDrawerItem(
-                        label = { Text("Friend Settle-Up") },
+                        label = { Text("Settle up") },
                         selected = false,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -598,7 +585,7 @@ fun HomeScreen(
                     )
                     if (uiState.preferences.subscriptionsAndRecurringEnabled) {
                         NavigationDrawerItem(
-                            label = { Text("Subscriptions & Bills") },
+                            label = { Text("Bills & subscriptions") },
                             selected = false,
                             onClick = {
                                 scope.launch { drawerState.close() }

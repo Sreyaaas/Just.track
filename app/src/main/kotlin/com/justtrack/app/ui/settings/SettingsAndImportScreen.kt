@@ -1995,8 +1995,8 @@ private fun DataAndAccountsTab(
         if (uiState.preferences.multiAccountAndTransferEnabled) {
             item {
                 SectionCard(
-                    title = "Accounts & Wallets",
-                    subtitle = "Manage multiple accounts & transfers",
+                    title = "Accounts",
+                    subtitle = "Balances and transfers",
                     icon = Icons.Rounded.AccountBalanceWallet,
                     trailingAction = {
                         TextButton(onClick = onAddAccount) {
@@ -2025,12 +2025,12 @@ private fun DataAndAccountsTab(
                                         modifier = Modifier
                                             .size(34.dp)
                                             .clip(CircleShape)
-                                            .background(Color(acc.colorHex).copy(alpha = 0.2f)),
+                                            .background(MaterialTheme.colorScheme.secondaryContainer),
                                     ) {
                                         Icon(
                                             CategoryIconCatalog.iconFor(acc.iconKey),
                                             contentDescription = null,
-                                            tint = Color(acc.colorHex),
+                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                             modifier = Modifier.size(18.dp),
                                         )
                                     }
@@ -2066,7 +2066,7 @@ private fun DataAndAccountsTab(
                             ) {
                                 Icon(Icons.Rounded.SwapHoriz, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Transfer Between Accounts")
+                                Text("Transfer")
                             }
                         }
                     }
@@ -2577,6 +2577,7 @@ private fun CategoryEditorDialog(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AccountEditorDialog(
     initial: AccountBalanceRow?,
@@ -2603,15 +2604,6 @@ private fun AccountEditorDialog(
         "savings" to "Savings",
         "phone" to "UPI",
     )
-    val accountColors = listOf(
-        0xFF2979FFL,
-        0xFF2E9E5BL,
-        0xFFFF9800L,
-        0xFF9C27B0L,
-        0xFF00BCD4L,
-        0xFFE91E63L,
-    )
-
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -2620,7 +2612,7 @@ private fun AccountEditorDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(if (initial == null) "New Account" else "Edit ${initial.name}")
+                Text(if (initial == null) "New account" else "Edit ${initial.name}")
                 if (initial != null && canDelete) {
                     IconButton(onClick = { onDelete(initial) }) {
                         Icon(
@@ -2637,44 +2629,32 @@ private fun AccountEditorDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Account Name") },
-                    placeholder = { Text("e.g., HDFC Bank, Cash, UPI Wallet") },
+                    label = { Text("Name") },
+                    placeholder = { Text("HDFC, Cash, Paytm") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = targetBalanceText,
                     onValueChange = { targetBalanceText = it },
-                    label = { Text("Current Balance (${MoneyFormat.symbolFor(initial?.currency ?: defaultCurrency)})") },
+                    label = { Text("Balance now (${MoneyFormat.symbolFor(initial?.currency ?: defaultCurrency)})") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(
+                Text("Type", style = MaterialTheme.typography.labelLarge)
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     accountIcons.forEach { (key, label) ->
                         FilterChip(
                             selected = iconKey == key,
                             onClick = { iconKey = key },
+                            leadingIcon = {
+                                Icon(CategoryIconCatalog.iconFor(key), contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
                             label = { Text(label) },
-                        )
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    accountColors.forEach { hex ->
-                        Box(
-                            modifier = Modifier
-                                .size(26.dp)
-                                .clip(CircleShape)
-                                .background(Color(hex))
-                                .border(
-                                    width = if (colorHex == hex) 2.5.dp else 0.dp,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    shape = CircleShape,
-                                )
-                                .clickable { colorHex = hex },
                         )
                     }
                 }
@@ -2685,7 +2665,7 @@ private fun AccountEditorDialog(
                     ) {
                         Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Reset Balance to ${MoneyFormat.symbolFor(initial.currency)}0")
+                        Text("Set balance to ${MoneyFormat.symbolFor(initial.currency)}0")
                     }
                 }
             }
