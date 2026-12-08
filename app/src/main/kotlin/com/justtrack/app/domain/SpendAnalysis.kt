@@ -13,6 +13,7 @@ import kotlin.math.roundToInt
 /** Numbers behind the spend analysis screen. Only expenses count; days after today are left out. */
 object SpendAnalysis {
     const val SMALL_SPEND_FLOOR_MINOR = 100_00L
+    const val MEANINGFUL_BASE_MINOR = 500_00L
 
     /**
      * A date range. [months] is set when the range is whole calendar months, so the previous
@@ -78,7 +79,10 @@ object SpendAnalysis {
     data class Headline(
         val totalMinor: Long,
         val previousMinor: Long,
+        /** Everything spent, spread over the days counted. */
         val dailyAvgMinor: Long,
+        /** The same, leaving out rent, bills and one-off spikes. */
+        val everydayDailyAvgMinor: Long,
         val savedPercent: Int?,
         val comparedSoFar: Boolean,
     ) {
@@ -97,13 +101,14 @@ object SpendAnalysis {
         val comparable = period.comparable(today)
         val previous = between(expenses, comparable.start, comparable.end).sumOf { it.amountMinor }
         val days = period.countedDays(today).coerceAtLeast(1L)
-        val dailyAvg = SpendAnalysisHelper.computeDailyAverage(current, days, excludeOutliers = true).coreDailyAvgMinor
+        val avg = SpendAnalysisHelper.computeDailyAverage(current, days, excludeOutliers = true)
         val income = incomeFor(period.start, period.countedEnd(today), monthlyIncomeMinor)
         val saved = if (income > 0.0) (((income - total) / income) * 100.0).roundToInt() else null
         return Headline(
             totalMinor = total,
             previousMinor = previous,
-            dailyAvgMinor = dailyAvg,
+            dailyAvgMinor = avg.rawDailyAvgMinor,
+            everydayDailyAvgMinor = avg.coreDailyAvgMinor,
             savedPercent = saved,
             comparedSoFar = period.isRunning(today),
         )
@@ -200,7 +205,15 @@ object SpendAnalysis {
         val previousMinor: Long,
     ) {
         val changeMinor: Long get() = currentMinor - previousMinor
-        val percent: Int? get() = if (previousMinor > 0L) ((changeMinor * 100.0) / previousMinor).roundToInt() else null
+        /**
+         * Change as a percent, only when it means something: null when the category is new, gone,
+         * started from under ₹500, or moved more than threefold.
+         */
+        val percent: Int? get() {
+            if (previousMinor < MEANINGFUL_BASE_MINOR || currentMinor == 0L) return null
+            val pct = ((changeMinor * 100.0) / previousMinor).roundToInt()
+            return pct.takeIf { abs(it) <= 300 }
+        }
     }
 
     data class Changes(val rose: List<CategoryChange>, val fell: List<CategoryChange>)

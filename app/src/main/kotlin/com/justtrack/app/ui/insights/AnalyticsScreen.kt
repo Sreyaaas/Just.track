@@ -381,7 +381,12 @@ fun AnalyticsScreen(
                     }
                     if (headline.totalMinor > 0L) {
                         Text(
-                            text = "${money(headline.dailyAvgMinor)} a day on average",
+                            text = buildString {
+                                append("${money(headline.dailyAvgMinor)} a day on average")
+                                if (headline.everydayDailyAvgMinor in 1 until headline.dailyAvgMinor * 9 / 10) {
+                                    append(" · ${money(headline.everydayDailyAvgMinor)} without rent, bills and one-offs")
+                                }
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -459,11 +464,15 @@ fun AnalyticsScreen(
 
             if (headline.hasPrevious && (changes.rose.isNotEmpty() || changes.fell.isNotEmpty())) {
                 item {
-                    Section(title = "What changed", subtitle = "Against $previousName") {
+                    Section(title = "What changed", subtitle = if (headline.comparedSoFar) "Against the same days of $previousName" else "Against $previousName") {
                         (changes.rose + changes.fell).forEach { c ->
                             val key = "c:${c.categoryId}"
                             val isSelected = selectedChange == key
-                            val pct = c.percent?.let { if (it > 0) "+$it%" else "$it%" } ?: "new"
+                            val pct = when {
+                                c.previousMinor == 0L -> " (new)"
+                                c.currentMinor == 0L -> if (headline.comparedSoFar) " (none yet)" else " (none)"
+                                else -> c.percent?.let { if (it > 0) " (+$it%)" else " ($it%)" } ?: ""
+                            }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
@@ -480,7 +489,7 @@ fun AnalyticsScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                                 Text(
-                                    text = "${MoneyFormat.format(c.changeMinor, currency, showPlus = true, masked = privacyBlur)} ($pct)",
+                                    text = "${MoneyFormat.format(c.changeMinor, currency, showPlus = true, masked = privacyBlur)}$pct",
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = if (c.changeMinor > 0L) trackerColors.expense else trackerColors.income,
                                 )

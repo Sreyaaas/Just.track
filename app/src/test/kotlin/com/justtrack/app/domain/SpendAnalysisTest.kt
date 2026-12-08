@@ -245,4 +245,15 @@ class SpendAnalysisTest {
         val current = (1..8).map { tx(it * 10L, d) }
         assertEquals(listOf(80_00L, 70_00L, 60_00L, 50_00L, 40_00L), SpendAnalysis.biggest(current).map { it.amountMinor })
     }
+
+    @Test
+    fun percentOnlyShownWhenItMeansSomething() {
+        fun change(now: Long, before: Long) = SpendAnalysis.CategoryChange(1L, "Food", now * 100, before * 100)
+        assertEquals(50, change(1_500, 1_000).percent)
+        assertNull(change(3_100, 57).percent) // tiny base
+        assertNull(change(5_000, 600).percent) // more than threefold
+        assertNull(change(0, 24_858).percent) // gone, shown as "none"
+        assertNull(change(300, 0).percent) // new
+        assertEquals(-84, change(800, 5_000).percent)
+    }
 }
