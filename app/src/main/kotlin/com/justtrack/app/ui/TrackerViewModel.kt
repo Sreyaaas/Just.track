@@ -1054,6 +1054,11 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         val data = intent.data ?: return
+        if (data.scheme == "justtrack" && data.host == "wishlist") {
+            _pendingSharedWishlist.value = com.justtrack.app.domain.ParsedWishlistShare(title = "", storeName = "", url = "", priceMinor = null)
+            intent.data = null
+            return
+        }
         if (data.scheme == "justtrack" && data.host == "entry") {
             val typeStr = data.getQueryParameter("type")
             val catId = data.getQueryParameter("categoryId")?.toLongOrNull()

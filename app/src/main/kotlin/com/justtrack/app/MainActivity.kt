@@ -62,6 +62,7 @@ class MainActivity : FragmentActivity() {
             )
         }
         viewModel.handleLaunchIntent(intent)
+        runCatching { publishWishlistShareTarget() }
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -221,6 +222,19 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+    }
+
+    /** Puts "Add to wishlist" in the top row of the system share sheet. */
+    private fun publishWishlistShareTarget() {
+        val shortcut = androidx.core.content.pm.ShortcutInfoCompat.Builder(this, "wishlist_share")
+            .setShortLabel("Wishlist")
+            .setLongLabel("Add to wishlist")
+            .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(this, R.mipmap.ic_launcher))
+            .setIntent(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("justtrack://wishlist"), this, MainActivity::class.java))
+            .setCategories(setOf("com.justtrack.app.category.WISHLIST"))
+            .setLongLived(true)
+            .build()
+        androidx.core.content.pm.ShortcutManagerCompat.pushDynamicShortcut(this, shortcut)
     }
 
     override fun onNewIntent(intent: Intent) {
