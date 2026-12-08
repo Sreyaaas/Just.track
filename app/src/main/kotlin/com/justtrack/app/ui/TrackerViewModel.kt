@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -76,6 +77,14 @@ data class CategoryInsightsData(
     val entryCountByMonth: Map<YearMonth, Int>,
     val targetMonth: YearMonth,
 )
+
+data class CatchUpState(
+    val days: List<LocalDate>,
+    val regulars: List<com.justtrack.app.domain.CatchUp.Regular>,
+    val added: List<Added> = emptyList(),
+) {
+    data class Added(val transactionId: Long, val name: String, val day: LocalDate)
+}
 
 data class SettleUpPerson(
     val personName: String,
@@ -1054,6 +1063,11 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         val data = intent.data ?: return
+        if (data.scheme == "justtrack" && data.host == "catchup") {
+            openCatchUp()
+            intent.data = null
+            return
+        }
         if (data.scheme == "justtrack" && data.host == "wishlist") {
             _pendingSharedWishlist.value = com.justtrack.app.domain.ParsedWishlistShare(title = "", storeName = "", url = "", priceMinor = null)
             intent.data = null
@@ -1066,6 +1080,50 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             openQuickEntry(type = txType, categoryId = catId)
             intent.data = null
         }
+    }
+
+    private val _catchUp = MutableStateFlow<CatchUpState?>(null)
+    val catchUp: StateFlow<CatchUpState?> = _catchUp.asStateFlow()
+
+    /** Opens the catch-up sheet for the days since anything was logged. */
+    fun openCatchUp() {
+        viewModelScope.launch {
+            repository.ensureSeeded()
+            val today = LocalDate.now()
+            val days = com.justtrack.app.domain.CatchUp.blankDays(repository.latestLoggedMillis(), today).ifEmpty { listOf(today) }
+            val rows = repository.observeAllTransactions(null).first()
+            _catchUp.value = CatchUpState(days = days, regulars = com.justtrack.app.domain.CatchUp.regulars(rows, today))
+        }
+    }
+
+    fun addCatchUpEntry(regular: com.justtrack.app.domain.CatchUp.Regular, day: LocalDate) {
+        viewModelScope.launch {
+            val accId = selectedAccountIdFlow.value ?: uiState.value.accounts.firstOrNull()?.accountId ?: 1L
+            val id = repository.saveTransaction(
+                accountId = accId,
+                categoryId = regular.categoryId,
+                type = TransactionType.EXPENSE,
+                amountMinor = regular.amountMinor,
+                currency = regular.currency,
+                dateEpochDay = day.toEpochDay(),
+                description = regular.name,
+            )
+            _catchUp.value = _catchUp.value?.let { it.copy(added = it.added + CatchUpState.Added(id, regular.name, day)) }
+        }
+    }
+
+    fun undoLastCatchUpEntry() {
+        val last = _catchUp.value?.added?.lastOrNull() ?: return
+        viewModelScope.launch {
+            repository.deleteTransaction(last.transactionId)
+            _catchUp.value = _catchUp.value?.let { it.copy(added = it.added.dropLast(1)) }
+        }
+    }
+
+    fun dismissCatchUp() {
+        val added = _catchUp.value?.added.orEmpty().size
+        _catchUp.value = null
+        if (added > 0) _statusMessage.value = "Added $added ${if (added == 1) "entry" else "entries"}"
     }
 
     fun clearPendingSharedWishlist() {

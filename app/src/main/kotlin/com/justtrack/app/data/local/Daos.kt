@@ -252,6 +252,10 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
     suspend fun findById(id: Long): TransactionEntity?
 
+    /** When the most recent entry was logged, or null when there are none. */
+    @Query("SELECT MAX(createdAtMillis) FROM transactions")
+    suspend fun latestCreatedAtMillis(): Long?
+
     @Query(
         """
         SELECT 

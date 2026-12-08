@@ -1549,6 +1549,7 @@ private fun SettingsPageContent(
 
             SettingsPage.FEATURES -> {
                 var paymentsOn by remember { mutableStateOf(PaymentStore.enabled(context)) }
+                var quietNudgeOn by remember { mutableStateOf(com.justtrack.app.data.local.NudgeStore.enabled(context)) }
                 SettingsGroup(null) {
                     SettingSwitchRow(
                         title = "Multiple accounts",
@@ -1569,6 +1570,15 @@ private fun SettingsPageContent(
                         onCheckedChange = {
                             PaymentStore.setEnabled(context, it)
                             paymentsOn = it
+                        },
+                    )
+                    SettingSwitchRow(
+                        title = "Quiet days nudge",
+                        subtitle = "One evening notification after 3 days with nothing logged, with your usual spends to catch up",
+                        checked = quietNudgeOn,
+                        onCheckedChange = {
+                            com.justtrack.app.data.local.NudgeStore.setEnabled(context, it)
+                            quietNudgeOn = it
                         },
                     )
                 }

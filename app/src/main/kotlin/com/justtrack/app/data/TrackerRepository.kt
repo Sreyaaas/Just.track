@@ -101,6 +101,8 @@ class TrackerRepository(
     fun observeAllTransactions(accountId: Long?): Flow<List<TransactionDetailRow>> =
         transactionDao.observeAllDetails(accountId)
 
+    suspend fun latestLoggedMillis(): Long? = transactionDao.latestCreatedAtMillis()
+
     fun observeInvestments(): Flow<List<InvestmentEntity>> = investmentDao.observeAll()
 
     fun observeTrips(): Flow<List<TripEntity>> = tripDao.observeAll()

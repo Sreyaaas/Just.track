@@ -63,6 +63,7 @@ class MainActivity : FragmentActivity() {
         }
         viewModel.handleLaunchIntent(intent)
         runCatching { publishWishlistShareTarget() }
+        runCatching { com.justtrack.app.notifications.DailyChecks.schedule(applicationContext) }
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()

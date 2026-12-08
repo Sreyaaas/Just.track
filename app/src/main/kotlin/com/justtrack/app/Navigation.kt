@@ -73,6 +73,7 @@ fun MainNavigation(viewModel: TrackerViewModel) {
     val wishlistItems by viewModel.wishlistItems.collectAsStateWithLifecycle()
     val pendingSharedWishlist by viewModel.pendingSharedWishlist.collectAsStateWithLifecycle()
     val pendingTripImport by viewModel.pendingTripImport.collectAsStateWithLifecycle()
+    val catchUp by viewModel.catchUp.collectAsStateWithLifecycle()
     val settleUpPeople by viewModel.settleUpPeople.collectAsStateWithLifecycle()
     val savedItemPresets by viewModel.savedItemPresets.collectAsStateWithLifecycle()
     val recurringBills by viewModel.recurringBills.collectAsStateWithLifecycle()
@@ -126,6 +127,19 @@ fun MainNavigation(viewModel: TrackerViewModel) {
         scope.launch {
             activeCategoryInsights = viewModel.loadCategoryInsights(cat)
         }
+    }
+
+    catchUp?.let { state ->
+        com.justtrack.app.ui.home.CatchUpSheet(
+            state = state,
+            onAdd = viewModel::addCatchUpEntry,
+            onUndoLast = viewModel::undoLastCatchUpEntry,
+            onSomethingElse = {
+                viewModel.dismissCatchUp()
+                viewModel.openQuickEntry()
+            },
+            onDismiss = viewModel::dismissCatchUp,
+        )
     }
 
     pendingTripImport?.let { importState ->
