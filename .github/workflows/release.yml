@@ -50,10 +50,17 @@ jobs:
           TAG_NAME="${{ github.event.inputs.tag || github.ref_name }}"
           cp app/build/outputs/apk/release/app-release.apk "just-track-${TAG_NAME}.apk"
 
+      - name: Release notes from CHANGELOG.md
+        run: |
+          TAG_NAME="${{ github.event.inputs.tag || github.ref_name }}"
+          awk -v tag="## ${TAG_NAME}" '$0==tag{found=1;next} found&&/^## /{exit} found{print}' CHANGELOG.md > release_notes.md
+          if [ ! -s release_notes.md ]; then echo "See CHANGELOG.md" > release_notes.md; fi
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
           name: "just.track ${{ github.event.inputs.tag || github.ref_name }}"
+          body_path: release_notes.md
           generate_release_notes: true
           files: just-track-*.apk
