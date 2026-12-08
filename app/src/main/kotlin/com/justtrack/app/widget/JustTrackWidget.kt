@@ -196,7 +196,7 @@ private suspend fun loadWidgetSnapshot(context: Context): WidgetSnapshot = withC
             ?: balances.sumOf { it.currentBalanceMinor }
         val periodFilter = PeriodFilter.entries.firstOrNull { it.name == prefs.widgetPeriod }
             ?: PeriodFilter.MONTH
-        val window = PeriodWindow(periodFilter, today)
+        val window = PeriodWindow(periodFilter, today, weekStart = prefs.weekStart)
         val cappedPeriodEnd = minOf(window.endEpochDay, todayEpochDay)
         val totals = db.transactionDao().getPeriodTotalsOnce(
             startEpochDay = window.startEpochDay,

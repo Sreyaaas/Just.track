@@ -109,7 +109,15 @@ data class UserPreferences(
     val subscriptionRenewalAlertsEnabled: Boolean = true,
     /** Monthly budget per category, "categoryId:amountMinor,…" (see CategoryBudgetCodec). */
     val categoryBudgetsCsv: String = "",
+    val weekStartsOnSunday: Boolean = false,
+    /** Keypad with 7 8 9 on the top row, like a desk calculator (default is 1 2 3 on top, like a phone). */
+    val keypadCalculatorLayout: Boolean = false,
+    val showMonthStrip: Boolean = true,
+    val showBudgetRings: Boolean = true,
 ) {
+    val weekStart: java.time.DayOfWeek
+        get() = if (weekStartsOnSunday) java.time.DayOfWeek.SUNDAY else java.time.DayOfWeek.MONDAY
+
     val categoryBudgets: Map<Long, Long>
         get() = com.justtrack.app.domain.CategoryBudgetCodec.decode(categoryBudgetsCsv)
 
@@ -212,6 +220,10 @@ class AppPreferences(context: Context) {
             subscriptionsAndRecurringEnabled = prefs.getBoolean(KEY_SUBSCRIPTIONS_RECURRING, true),
             subscriptionRenewalAlertsEnabled = prefs.getBoolean(KEY_SUBSCRIPTION_ALERTS, true),
             categoryBudgetsCsv = prefs.getString(KEY_CATEGORY_BUDGETS, "").orEmpty(),
+            weekStartsOnSunday = prefs.getBoolean(KEY_WEEK_STARTS_SUNDAY, false),
+            keypadCalculatorLayout = prefs.getBoolean(KEY_KEYPAD_CALCULATOR, false),
+            showMonthStrip = prefs.getBoolean(KEY_SHOW_MONTH_STRIP, true),
+            showBudgetRings = prefs.getBoolean(KEY_SHOW_BUDGET_RINGS, true),
         )
     }
 
@@ -432,6 +444,26 @@ class AppPreferences(context: Context) {
         _state.value = _state.value.copy(categoryBudgetsCsv = csv)
     }
 
+    fun setWeekStartsOnSunday(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_WEEK_STARTS_SUNDAY, enabled).apply()
+        _state.value = _state.value.copy(weekStartsOnSunday = enabled)
+    }
+
+    fun setKeypadCalculatorLayout(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_KEYPAD_CALCULATOR, enabled).apply()
+        _state.value = _state.value.copy(keypadCalculatorLayout = enabled)
+    }
+
+    fun setShowMonthStrip(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOW_MONTH_STRIP, enabled).apply()
+        _state.value = _state.value.copy(showMonthStrip = enabled)
+    }
+
+    fun setShowBudgetRings(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOW_BUDGET_RINGS, enabled).apply()
+        _state.value = _state.value.copy(showBudgetRings = enabled)
+    }
+
     companion object {
         private const val KEY_THEME_STYLE = "theme_style"
         private const val KEY_APPEARANCE_MODE = "appearance_mode"
@@ -470,5 +502,9 @@ class AppPreferences(context: Context) {
         private const val KEY_SUBSCRIPTIONS_RECURRING = "subscriptions_recurring_enabled"
         private const val KEY_SUBSCRIPTION_ALERTS = "subscription_renewal_alerts_enabled"
         private const val KEY_CATEGORY_BUDGETS = "category_budgets"
+        private const val KEY_WEEK_STARTS_SUNDAY = "week_starts_sunday"
+        private const val KEY_KEYPAD_CALCULATOR = "keypad_calculator_layout"
+        private const val KEY_SHOW_MONTH_STRIP = "show_month_strip"
+        private const val KEY_SHOW_BUDGET_RINGS = "show_budget_rings"
     }
 }

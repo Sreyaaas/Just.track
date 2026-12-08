@@ -20,11 +20,12 @@ data class PeriodWindow(
     val anchorDate: LocalDate,
     val customStartDate: LocalDate? = null,
     val customEndDate: LocalDate? = null,
+    val weekStart: DayOfWeek = DayOfWeek.MONDAY,
 ) {
     val startDate: LocalDate
         get() = when (filter) {
             PeriodFilter.DAY -> anchorDate
-            PeriodFilter.WEEK -> anchorDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            PeriodFilter.WEEK -> anchorDate.with(TemporalAdjusters.previousOrSame(weekStart))
             PeriodFilter.MONTH -> anchorDate.withDayOfMonth(1)
             PeriodFilter.YEAR -> anchorDate.withDayOfYear(1)
             PeriodFilter.ALL -> LocalDate.of(1970, 1, 1)

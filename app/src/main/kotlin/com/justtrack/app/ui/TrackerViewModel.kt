@@ -215,6 +215,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             filter = PeriodFilter.entries.firstOrNull { it.name == prefs.state.value.defaultPeriod }
                 ?: PeriodFilter.MONTH,
             anchorDate = LocalDate.now(),
+            weekStart = prefs.state.value.weekStart,
         ),
     )
     private val selectedAccountIdFlow = MutableStateFlow<Long?>(null)
@@ -860,6 +861,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             anchorDate = e,
             customStartDate = s,
             customEndDate = e,
+            weekStart = prefs.state.value.weekStart,
         )
     }
 
@@ -1242,7 +1244,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 val latest = parseResult.latestDate
                 val now = LocalDate.now()
                 if (latest.year != now.year || latest.month != now.month) {
-                    periodFlow.value = PeriodWindow(PeriodFilter.MONTH, latest)
+                    periodFlow.value = PeriodWindow(PeriodFilter.MONTH, latest, weekStart = prefs.state.value.weekStart)
                 }
             }
             _statusMessage.value = "Imported ${summary.importedCount} records from ${parseResult.sourceName}"
@@ -1463,6 +1465,18 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** Opens the expense sheet pre-filled from [bill]; saving it logs the payment and advances the bill. */
+    fun setWeekStartsOnSunday(enabled: Boolean) {
+        prefs.setWeekStartsOnSunday(enabled)
+        periodFlow.value = periodFlow.value.copy(weekStart = prefs.state.value.weekStart)
+        JustTrackWidgetUpdater.refreshAllAsync(appContext)
+    }
+
+    fun setKeypadCalculatorLayout(enabled: Boolean) = prefs.setKeypadCalculatorLayout(enabled)
+
+    fun setShowMonthStrip(enabled: Boolean) = prefs.setShowMonthStrip(enabled)
+
+    fun setShowBudgetRings(enabled: Boolean) = prefs.setShowBudgetRings(enabled)
+
     fun setCategoryBudget(categoryId: Long, amountMinor: Long) {
         prefs.setCategoryBudget(categoryId, amountMinor)
     }
