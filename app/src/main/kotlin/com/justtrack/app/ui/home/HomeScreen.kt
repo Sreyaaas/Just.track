@@ -72,6 +72,7 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Timelapse
 import androidx.compose.material.icons.rounded.Visibility
@@ -626,6 +627,37 @@ fun HomeScreen(
                             onOpenSettings()
                         },
                         icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                    )
+                    val drawerContext = androidx.compose.ui.platform.LocalContext.current
+                    val installedVersion = remember(drawerContext) {
+                        runCatching {
+                            drawerContext.packageManager.getPackageInfo(drawerContext.packageName, 0).versionName
+                        }.getOrNull()?.takeIf { it.isNotBlank() }
+                    }
+                    NavigationDrawerItem(
+                        label = { Text("Check for updates") },
+                        badge = {
+                            installedVersion?.let {
+                                Text(
+                                    text = "v${it.removePrefix("v")}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        },
+                        selected = false,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            val intent = android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse("https://github.com/Sreyaaas/Just.track/releases/latest"),
+                            )
+                            runCatching { drawerContext.startActivity(intent) }.onFailure {
+                                android.widget.Toast.makeText(drawerContext, "No browser found", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        icon = { Icon(Icons.Rounded.SystemUpdateAlt, contentDescription = null) },
                         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                     )
                 }
