@@ -359,6 +359,9 @@ fun SettleUpScreen(
     onEditTransaction: (TransactionDetailRow) -> Unit = {},
     recentSettlements: List<com.justtrack.app.data.local.UndoEntry> = emptyList(),
     onUndoRecent: (Long) -> Unit = {},
+    recurringIous: List<com.justtrack.app.domain.RecurringIou> = emptyList(),
+    onAddRecurringIou: (personName: String, amountMinor: Long, currency: String, theyOweMe: Boolean, note: String) -> Unit = { _, _, _, _, _ -> },
+    onStopRecurringIou: (Long) -> Unit = {},
 ) {
     val trackerColors = LocalTrackerColors.current
     val privacyBlur = LocalPrivacyBlur.current
@@ -501,6 +504,8 @@ fun SettleUpScreen(
         var amountDraft by remember { mutableStateOf("") }
         var noteDraft by remember { mutableStateOf("") }
         var entryMode by remember { mutableStateOf(0) } // 0 = They owe me, 1 = I owe them, 2 = Received back
+        var repeatMonthly by remember { mutableStateOf(false) }
+        val todayDay = remember { java.time.LocalDate.now().dayOfMonth }
 
         AlertDialog(
             onDismissRequest = { showAddIouDialog = false },
@@ -521,7 +526,7 @@ fun SettleUpScreen(
                         FilterChip(
                             selected = entryMode == 2,
                             onClick = { entryMode = 2 },
-                            label = { Text("Received") },
+                            label = { Text("Repaid") },
                         )
                     }
                     OutlinedTextField(
@@ -544,9 +549,25 @@ fun SettleUpScreen(
                         value = noteDraft,
                         onValueChange = { noteDraft = it },
                         label = { Text("Note (optional)") },
+                        placeholder = { Text(if (repeatMonthly) "Wi-Fi, rent, Netflix" else "") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    if (entryMode != 2) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { repeatMonthly = !repeatMonthly },
+                        ) {
+                            androidx.compose.material3.Checkbox(checked = repeatMonthly, onCheckedChange = { repeatMonthly = it })
+                            Text(
+                                "Repeat every month on the ${com.justtrack.app.domain.RecurringIous.ordinal(todayDay)}",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -555,14 +576,18 @@ fun SettleUpScreen(
                 Button(
                     enabled = nameDraft.trim().isNotEmpty() && minor > 0L,
                     onClick = {
-                        onRecordFriendEntry(
-                            nameDraft.trim(),
-                            minor,
-                            currency,
-                            entryMode == 0,
-                            entryMode == 1,
-                            noteDraft,
-                        )
+                        if (repeatMonthly && entryMode != 2) {
+                            onAddRecurringIou(nameDraft.trim(), minor, currency, entryMode == 0, noteDraft)
+                        } else {
+                            onRecordFriendEntry(
+                                nameDraft.trim(),
+                                minor,
+                                currency,
+                                entryMode == 0,
+                                entryMode == 1,
+                                noteDraft,
+                            )
+                        }
                         showAddIouDialog = false
                     },
                 ) { Text("Save") }
@@ -575,6 +600,42 @@ fun SettleUpScreen(
 
     var showMoreMenu by remember { mutableStateOf(false) }
     var showRecentUndo by remember { mutableStateOf(false) }
+    var showRecurring by remember { mutableStateOf(false) }
+    if (showRecurring) {
+        AlertDialog(
+            onDismissRequest = { showRecurring = false },
+            title = { Text("Monthly entries") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (recurringIous.isEmpty()) {
+                        Text(
+                            "None yet. When adding an entry, tick Repeat every month.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    recurringIous.forEach { rule ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    rule.note.ifBlank { rule.friend },
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                )
+                                val amount = MoneyFormat.format(rule.amountMinor, rule.currency, masked = privacyBlur)
+                                Text(
+                                    (if (rule.theyOweMe) "${rule.friend} owes you $amount" else "You owe ${rule.friend} $amount") +
+                                        " · on the ${com.justtrack.app.domain.RecurringIous.ordinal(rule.dayOfMonth)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            TextButton(onClick = { onStopRecurringIou(rule.id) }) { Text("Stop") }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showRecurring = false }) { Text("Done") } },
+        )
+    }
     if (showRecentUndo) {
         AlertDialog(
             onDismissRequest = { showRecentUndo = false },
@@ -628,6 +689,15 @@ fun SettleUpScreen(
                                 onClick = {
                                     showMoreMenu = false
                                     showRecentUndo = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(if (recurringIous.isEmpty()) "Monthly entries" else "Monthly entries (${recurringIous.size})")
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    showRecurring = true
                                 },
                             )
                         }

@@ -74,6 +74,7 @@ fun MainNavigation(viewModel: TrackerViewModel) {
     val pendingSharedWishlist by viewModel.pendingSharedWishlist.collectAsStateWithLifecycle()
     val pendingTripImport by viewModel.pendingTripImport.collectAsStateWithLifecycle()
     val catchUp by viewModel.catchUp.collectAsStateWithLifecycle()
+    val recurringIous by viewModel.recurringIous.collectAsStateWithLifecycle()
     val settleUpPeople by viewModel.settleUpPeople.collectAsStateWithLifecycle()
     val savedItemPresets by viewModel.savedItemPresets.collectAsStateWithLifecycle()
     val recurringBills by viewModel.recurringBills.collectAsStateWithLifecycle()
@@ -422,6 +423,9 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onEditTransaction = { tx -> viewModel.openQuickEntry(editing = tx) },
                             recentSettlements = recentUndoables.filter { it.kind == UndoKind.FRIEND_SETTLEMENT },
                             onUndoRecent = viewModel::undoAction,
+                            recurringIous = recurringIous,
+                            onAddRecurringIou = viewModel::addRecurringIou,
+                            onStopRecurringIou = viewModel::stopRecurringIou,
                         )
                         }
                     }

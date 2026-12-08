@@ -255,6 +255,9 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     private val undoJournal = UndoJournal(appContext)
 
+    private val _recurringIous = MutableStateFlow<List<com.justtrack.app.domain.RecurringIou>>(emptyList())
+    val recurringIous: StateFlow<List<com.justtrack.app.domain.RecurringIou>> = _recurringIous.asStateFlow()
+
     /** Settle-ups and bill payments from the last 24h that can still be reverted. */
     val recentUndoables: StateFlow<List<UndoEntry>> = undoJournal.entries
 
@@ -270,6 +273,9 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             readyFlow.value = true
             JustTrackWidgetUpdater.refreshAll(appContext)
             checkAndRunWeeklyAutoBackup()
+            val added = runCatching { repository.applyRecurringIous() }.getOrDefault(0)
+            refreshRecurringIous()
+            if (added > 0) _statusMessage.value = "Added $added monthly settle-up ${if (added == 1) "entry" else "entries"}"
         }
     }
 
@@ -1932,31 +1938,51 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 return@launch
             }
             val accId = selectedAccountIdFlow.value ?: uiState.value.accounts.firstOrNull()?.accountId ?: 1L
-            val txType = TransactionType.EXPENSE
-            val cats = uiState.value.activeCategories
-            val catId = cats.firstOrNull { it.type == CategoryType.EXPENSE && it.name.equals("Friends", ignoreCase = true) }?.id
-                ?: cats.firstOrNull { it.type == CategoryType.EXPENSE }?.id
-            val desc = note.trim().ifEmpty {
-                if (iOweThem) "Owed to $cleanName" else "Paid for $cleanName"
-            }
-            val splitShares = if (iOweThem) null else com.justtrack.app.domain.TripSplitCodec.encodeShares(mapOf(cleanName to amountMinor))
-            repository.saveTransaction(
-                accountId = accId,
-                categoryId = catId,
-                type = txType,
+            repository.addFriendEntry(
+                personName = cleanName,
                 amountMinor = amountMinor,
                 currency = currency,
+                theyOweMe = !iOweThem,
+                note = note,
                 dateEpochDay = LocalDate.now().toEpochDay(),
-                description = desc,
-                tripTag = null,
-                excludeFromBudget = iOweThem,
-                tripSplitWith = if (iOweThem) null else cleanName,
-                tripPaidBy = if (iOweThem) cleanName else null,
-                tripOwedMinor = amountMinor,
-                tripSplitShares = splitShares,
+                accountId = accId,
             )
             _statusMessage.value = if (iOweThem) "Recorded you owe $cleanName" else "Recorded $cleanName owes you"
         }
+    }
+
+    private fun refreshRecurringIous() {
+        _recurringIous.value = com.justtrack.app.data.local.RecurringIouStore.all(appContext)
+    }
+
+    /** Records this month's entry now and repeats it on the same day every month. */
+    fun addRecurringIou(personName: String, amountMinor: Long, currency: String, theyOweMe: Boolean, note: String) {
+        val cleanName = personName.trim()
+        if (cleanName.isEmpty() || amountMinor <= 0L) return
+        val today = LocalDate.now()
+        val rule = com.justtrack.app.domain.RecurringIou(
+            id = System.currentTimeMillis(),
+            friend = cleanName,
+            amountMinor = amountMinor,
+            currency = currency,
+            theyOweMe = theyOweMe,
+            note = note.trim(),
+            dayOfMonth = today.dayOfMonth,
+            lastAddedMonth = java.time.YearMonth.from(today).toString(),
+        )
+        com.justtrack.app.data.local.RecurringIouStore.save(appContext, com.justtrack.app.data.local.RecurringIouStore.all(appContext) + rule)
+        refreshRecurringIous()
+        recordFriendEntry(cleanName, amountMinor, currency, iPaidForThem = theyOweMe, iOweThem = !theyOweMe, note = note)
+    }
+
+    /** Stops future entries; ones already added stay. */
+    fun stopRecurringIou(id: Long) {
+        com.justtrack.app.data.local.RecurringIouStore.save(
+            appContext,
+            com.justtrack.app.data.local.RecurringIouStore.all(appContext).filterNot { it.id == id },
+        )
+        refreshRecurringIous()
+        _statusMessage.value = "Stopped. Entries already added stay."
     }
 
     fun settleFriendMember(

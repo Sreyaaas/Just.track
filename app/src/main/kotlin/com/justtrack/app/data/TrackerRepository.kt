@@ -41,6 +41,8 @@ data class CsvImportSummary(
     val createdCategories: List<String>,
 )
 
+private val recurringIouMutex = Mutex()
+
 class TrackerRepository(
     private val context: Context,
     private val db: JustTrackDatabase = JustTrackDatabase.getInstance(context),
@@ -102,6 +104,67 @@ class TrackerRepository(
         transactionDao.observeAllDetails(accountId)
 
     suspend fun latestLoggedMillis(): Long? = transactionDao.latestCreatedAtMillis()
+
+    /**
+     * A settle-up entry outside trips. When [theyOweMe], you paid [amountMinor] for [personName];
+     * otherwise they paid and you owe them, which leaves your balance and budget alone.
+     */
+    suspend fun addFriendEntry(
+        personName: String,
+        amountMinor: Long,
+        currency: String,
+        theyOweMe: Boolean,
+        note: String,
+        dateEpochDay: Long,
+        accountId: Long? = null,
+    ): Long {
+        ensureSeeded()
+        val name = personName.trim()
+        val accId = accountId ?: accountDao.getAll().firstOrNull()?.id ?: 1L
+        val categories = categoryDao.getAll()
+        val catId = categories.firstOrNull { it.type == CategoryType.EXPENSE && it.name.equals("Friends", ignoreCase = true) }?.id
+            ?: categories.firstOrNull { it.type == CategoryType.EXPENSE }?.id
+        return saveTransaction(
+            accountId = accId,
+            categoryId = catId,
+            type = TransactionType.EXPENSE,
+            amountMinor = amountMinor,
+            currency = currency,
+            dateEpochDay = dateEpochDay,
+            description = note.trim().ifEmpty { if (theyOweMe) "Paid for $name" else "Owed to $name" },
+            tripTag = null,
+            excludeFromBudget = !theyOweMe,
+            tripSplitWith = if (theyOweMe) name else null,
+            tripPaidBy = if (theyOweMe) null else name,
+            tripOwedMinor = amountMinor,
+            tripSplitShares = if (theyOweMe) com.justtrack.app.domain.TripSplitCodec.encodeShares(mapOf(name to amountMinor)) else null,
+        )
+    }
+
+    /** Adds any monthly settle-up entries that have come due. Returns how many were added. */
+    suspend fun applyRecurringIous(today: java.time.LocalDate = java.time.LocalDate.now()): Int = recurringIouMutex.withLock {
+        val rules = com.justtrack.app.data.local.RecurringIouStore.all(context)
+        var added = 0
+        val updated = rules.map { rule ->
+            val due = com.justtrack.app.domain.RecurringIous.dueDates(rule, today)
+            if (due.isEmpty()) return@map rule
+            due.forEach { date ->
+                addFriendEntry(rule.friend, rule.amountMinor, rule.currency, rule.theyOweMe, rule.note, date.toEpochDay())
+                added++
+            }
+            rule.copy(lastAddedMonth = java.time.YearMonth.from(due.last()).toString())
+        }
+        if (added > 0) {
+            // Re-read so a rule added or stopped meanwhile isn't lost.
+            val progress = updated.associate { it.id to it.lastAddedMonth }
+            val current = com.justtrack.app.data.local.RecurringIouStore.all(context)
+            com.justtrack.app.data.local.RecurringIouStore.save(
+                context,
+                current.map { rule -> progress[rule.id]?.let { rule.copy(lastAddedMonth = it) } ?: rule },
+            )
+        }
+        added
+    }
 
     fun observeInvestments(): Flow<List<InvestmentEntity>> = investmentDao.observeAll()
 
