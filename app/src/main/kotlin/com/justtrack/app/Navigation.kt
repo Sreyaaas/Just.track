@@ -305,6 +305,10 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onOpenTransfer = {
                                 viewModel.openQuickEntry(type = TransactionType.TRANSFER)
                             },
+                            onToggleWeekStartsSunday = viewModel::setWeekStartsOnSunday,
+                            onToggleKeypadCalculator = viewModel::setKeypadCalculatorLayout,
+                            onToggleShowMonthStrip = viewModel::setShowMonthStrip,
+                            onToggleShowBudgetRings = viewModel::setShowBudgetRings,
                         )
                     }
                     entry<Investments> {

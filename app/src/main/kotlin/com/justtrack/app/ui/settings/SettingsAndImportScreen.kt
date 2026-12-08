@@ -1,5 +1,24 @@
 package com.justtrack.app.ui.settings
 
+import com.justtrack.app.domain.SettingsSearch
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import com.justtrack.app.diagnostics.ReportBugSheet
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -200,12 +219,21 @@ fun SettingsAndImportScreen(
     onToggleMultiAccountTransfer: (Boolean) -> Unit = {},
     onDeleteAccount: (AccountBalanceRow) -> Unit = {},
     onOpenTransfer: () -> Unit = {},
+    onToggleWeekStartsSunday: (Boolean) -> Unit = {},
+    onToggleKeypadCalculator: (Boolean) -> Unit = {},
+    onToggleShowMonthStrip: (Boolean) -> Unit = {},
+    onToggleShowBudgetRings: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Customize", "Categories", "Widget", "Data")
+    var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    var showReportBug by remember { mutableStateOf(false) }
+    BackHandler(enabled = page != null) { page = null }
+
+    if (showReportBug) {
+        ReportBugSheet(preferences = uiState.preferences, onDismiss = { showReportBug = false })
+    }
 
     var selectedMigrationSource by remember { mutableStateOf(MigrationSource.MONEFY) }
     var pendingCsvPreview by remember { mutableStateOf<MonefyCsvParseResult?>(null) }
@@ -448,28 +476,14 @@ fun SettingsAndImportScreen(
 
     Scaffold(
         topBar = {
-            Column {
-                TopAppBar(
-                    title = { Text("Settings") },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                        }
-                    },
-                )
-                PrimaryScrollableTabRow(
-                    selectedTabIndex = selectedTab,
-                    edgePadding = 12.dp,
-                ) {
-                    tabs.forEachIndexed { idx, title ->
-                        Tab(
-                            selected = selectedTab == idx,
-                            onClick = { selectedTab = idx },
-                            text = { Text(title, maxLines = 1, softWrap = false) },
-                        )
+            TopAppBar(
+                title = { Text(page?.title ?: "Settings") },
+                navigationIcon = {
+                    IconButton(onClick = { if (page != null) page = null else onBack() }) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
-                }
-            }
+                },
+            )
         },
     ) { innerPadding ->
         Box(
@@ -477,9 +491,70 @@ fun SettingsAndImportScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            when (selectedTab) {
-                0 -> ThemesTabContent(
+            when (val current = page) {
+                null -> SettingsIndex(
                     uiState = uiState,
+                    onOpen = { page = it },
+                    onReportBug = { showReportBug = true },
+                )
+                SettingsPage.CATEGORIES -> CategoriesDragGridTab(
+                    allCategories = uiState.allCategories,
+                    categoryTab = categoryTab,
+                    onChangeType = { categoryTab = it },
+                    onReorder = onReorderCategories,
+                    onCategoryClick = { cat ->
+                        editingCategory = cat
+                        showCategoryEditor = true
+                    },
+                    onAddCategory = {
+                        editingCategory = null
+                        showCategoryEditor = true
+                    },
+                )
+                SettingsPage.WIDGET -> WidgetTabContent(
+                    uiState = uiState,
+                    onSelectWidgetPeriod = onSelectWidgetPeriod,
+                    onSelectWidgetAccount = onSelectWidgetAccount,
+                    onSelectWidgetMetric = onSelectWidgetMetric,
+                    onToggleWidgetHideAmounts = onToggleWidgetHideAmounts,
+                    onSelectWidgetStyle = onSelectWidgetStyle,
+                )
+                SettingsPage.DATA -> DataAndAccountsTab(
+                    uiState = uiState,
+                    onPickMigrationCsv = { source ->
+                        selectedMigrationSource = source
+                        csvPickerLauncher.launch(arrayOf("text/*", "*/*"))
+                    },
+                    onExportJson = {
+                        val stamp = LocalDate.now().format(DateTimeFormatter.ofPattern("dd-MM-yy"))
+                        jsonExportLauncher.launch("JustTrack.Backup.$stamp.json")
+                    },
+                    onExportCsv = {
+                        val stamp = LocalDate.now().format(DateTimeFormatter.ofPattern("dd-MM-yy"))
+                        csvExportLauncher.launch("JustTrack.Data.$stamp.csv")
+                    },
+                    onToggleAutoBackup = onToggleAutoBackup,
+                    onRunAutoBackupNow = onRunAutoBackupNow,
+                    onRestoreJson = { jsonRestoreLauncher.launch(arrayOf("application/json", "*/*")) },
+                    onAddAccount = {
+                        editingAccount = null
+                        showAccountEditor = true
+                    },
+                    onEditAccount = { acc ->
+                        editingAccount = acc
+                        showAccountEditor = true
+                    },
+                    onResetAccountZero = { acc -> onSetAccountBalance(acc, 0L) },
+                    onOpenTransfer = onOpenTransfer,
+                )
+                else -> SettingsPageContent(
+                    page = current,
+                    uiState = uiState,
+                    onToggleWeekStartsSunday = onToggleWeekStartsSunday,
+                    onToggleKeypadCalculator = onToggleKeypadCalculator,
+                    onToggleShowMonthStrip = onToggleShowMonthStrip,
+                    onToggleShowBudgetRings = onToggleShowBudgetRings,
+                    onReportBug = { showReportBug = true },
                     onSelectAppearanceMode = onSelectAppearanceMode,
                     onSelectThemeStyle = onSelectThemeStyle,
                     onToggleAnimations = onToggleAnimations,
@@ -509,65 +584,401 @@ fun SettingsAndImportScreen(
                     onToggleExcludeOutliersAvg = onToggleExcludeOutliersAvg,
                     onToggleMultiAccountTransfer = onToggleMultiAccountTransfer,
                 )
-                1 -> CategoriesDragGridTab(
-                    allCategories = uiState.allCategories,
-                    categoryTab = categoryTab,
-                    onChangeType = { categoryTab = it },
-                    onReorder = onReorderCategories,
-                    onCategoryClick = { cat ->
-                        editingCategory = cat
-                        showCategoryEditor = true
-                    },
-                    onAddCategory = {
-                        editingCategory = null
-                        showCategoryEditor = true
-                    },
+            }
+        }
+    }
+}
+
+internal enum class SettingsPage(val title: String, val subtitle: String) {
+    APPEARANCE("Appearance", "Colour theme, light or dark"),
+    HOME("Home screen", "Layout, background, chart, periods"),
+    LOGGING("Logging & feel", "Keypad, suggestions, animations, vibration"),
+    MONEY("Budget & money", "Currency, monthly budget, hours of work"),
+    REMINDERS("Reminders & lock", "Daily reminder, bill alerts, app lock"),
+    FEATURES("Features", "Multiple accounts, subscriptions"),
+    CATEGORIES("Categories", "Order, icons, colours, archive"),
+    WIDGET("Widgets", "Style, period and what they show"),
+    DATA("Backup & import", "Backups, restore, CSV import and export, accounts"),
+    HELP("Help & about", "Report a bug, version, updates"),
+}
+
+@Composable
+private fun SettingsIndex(
+    uiState: TrackerUiState,
+    onOpen: (SettingsPage) -> Unit,
+    onReportBug: () -> Unit,
+) {
+    val prefs = uiState.preferences
+    var query by rememberSaveable { mutableStateOf("") }
+    val groups = listOf(
+        "Look" to listOf(SettingsPage.APPEARANCE, SettingsPage.HOME),
+        "Everyday" to listOf(SettingsPage.LOGGING, SettingsPage.MONEY, SettingsPage.REMINDERS, SettingsPage.FEATURES),
+        "Organise" to listOf(SettingsPage.CATEGORIES, SettingsPage.WIDGET, SettingsPage.DATA),
+        "Support" to listOf(SettingsPage.HELP),
+    )
+    fun summary(page: SettingsPage): String = when (page) {
+        SettingsPage.APPEARANCE -> "${prefs.themeStyle.displayName} · ${prefs.appearanceMode.label}"
+        SettingsPage.HOME -> "${prefs.mainLayoutStyle.displayName} · ${prefs.homeBackdropStyle.displayName}"
+        SettingsPage.MONEY -> if (prefs.monthlyBudgetMinor > 0L) {
+            "Budget ${MoneyFormat.formatCompact(prefs.monthlyBudgetMinor, prefs.defaultCurrency, masked = prefs.privacyBlurEnabled)} · ${prefs.defaultCurrency}"
+        } else {
+            "No monthly budget · ${prefs.defaultCurrency}"
+        }
+        SettingsPage.REMINDERS -> listOf(
+            if (prefs.reminderEnabled) "Reminder on" else "Reminder off",
+            if (prefs.biometricLockEnabled) "Lock on" else "Lock off",
+        ).joinToString(" · ")
+        SettingsPage.CATEGORIES -> "${uiState.allCategories.count { !it.isArchived }} categories"
+        SettingsPage.WIDGET -> prefs.widgetStyle.displayName
+        else -> page.subtitle
+    }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp)
+            .padding(bottom = 24.dp),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(23.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.fillMaxWidth().height(46.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 14.dp, end = 4.dp)) {
+                Icon(
+                    Icons.Rounded.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
                 )
-                2 -> WidgetTabContent(
-                    uiState = uiState,
-                    onSelectWidgetPeriod = onSelectWidgetPeriod,
-                    onSelectWidgetAccount = onSelectWidgetAccount,
-                    onSelectWidgetMetric = onSelectWidgetMetric,
-                    onToggleWidgetHideAmounts = onToggleWidgetHideAmounts,
-                    onSelectWidgetStyle = onSelectWidgetStyle,
+                Box(modifier = Modifier.weight(1f).padding(start = 10.dp), contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) {
+                        Text(
+                            "Search settings",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { query = "" }, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Clear search", modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+        if (query.isNotBlank()) {
+            val results = remember(query) { SettingsSearch.search(query) }
+            if (results.isEmpty()) {
+                Text(
+                    text = "Nothing matches \"${query.trim()}\". Try another word, like theme, budget or backup.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
                 )
-                3 -> DataAndAccountsTab(
-                    uiState = uiState,
-                    onPickMigrationCsv = { source ->
-                        selectedMigrationSource = source
-                        csvPickerLauncher.launch(arrayOf("text/*", "*/*"))
-                    },
-                    onExportJson = {
-                        val stamp = LocalDate.now().format(DateTimeFormatter.ofPattern("dd-MM-yy"))
-                        jsonExportLauncher.launch("JustTrack.Backup.$stamp.json")
-                    },
-                    onExportCsv = {
-                        val stamp = LocalDate.now().format(DateTimeFormatter.ofPattern("dd-MM-yy"))
-                        csvExportLauncher.launch("JustTrack.Data.$stamp.csv")
-                    },
-                    onToggleAutoBackup = onToggleAutoBackup,
-                    onRunAutoBackupNow = onRunAutoBackupNow,
-                    onRestoreJson = { jsonRestoreLauncher.launch(arrayOf("application/json", "*/*")) },
-                    onAddAccount = {
-                        editingAccount = null
-                        showAccountEditor = true
-                    },
-                    onEditAccount = { acc ->
-                        editingAccount = acc
-                        showAccountEditor = true
-                    },
-                    onResetAccountZero = { acc -> onSetAccountBalance(acc, 0L) },
-                    onOpenTransfer = onOpenTransfer,
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column {
+                        results.forEachIndexed { index, result ->
+                            val page = runCatching { SettingsPage.valueOf(result.entry.pageKey) }.getOrNull()
+                                ?: return@forEachIndexed
+                            if (index > 0) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                    modifier = Modifier.padding(start = 60.dp),
+                                )
+                            }
+                            val isBugReport = result.entry.title == "Report a bug"
+                            SettingsIndexRow(
+                                icon = if (isBugReport) Icons.Rounded.BugReport else settingsPageIcon(page),
+                                title = result.entry.title,
+                                summary = result.entry.section,
+                                onClick = { if (isBugReport) onReportBug() else onOpen(page) },
+                            )
+                        }
+                    }
+                }
+            }
+            return@Column
+        }
+        groups.forEach { (title, pages) ->
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = 6.dp),
+            )
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column {
+                    pages.forEachIndexed { index, page ->
+                        if (index > 0) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                modifier = Modifier.padding(start = 60.dp),
+                            )
+                        }
+                        SettingsIndexRow(
+                            icon = settingsPageIcon(page),
+                            title = page.title,
+                            summary = summary(page),
+                            onClick = { onOpen(page) },
+                        )
+                    }
+                    if (title == "Support") {
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                            modifier = Modifier.padding(start = 60.dp),
+                        )
+                        SettingsIndexRow(
+                            icon = Icons.Rounded.BugReport,
+                            title = "Report a bug",
+                            summary = "Opens a pre-filled GitHub issue",
+                            onClick = onReportBug,
+                        )
+                    }
+                }
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        ) {
+            Text(
+                "Built by Sreyas",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Icon(
+                Icons.Rounded.Favorite,
+                contentDescription = "with love",
+                tint = Color(0xFFE53935),
+                modifier = Modifier.padding(start = 6.dp).size(16.dp),
+            )
+        }
+    }
+}
+
+private fun settingsPageIcon(page: SettingsPage): androidx.compose.ui.graphics.vector.ImageVector = when (page) {
+    SettingsPage.APPEARANCE -> Icons.Rounded.Palette
+    SettingsPage.HOME -> Icons.Rounded.Home
+    SettingsPage.LOGGING -> Icons.Rounded.Keyboard
+    SettingsPage.MONEY -> Icons.Rounded.AccountBalanceWallet
+    SettingsPage.REMINDERS -> Icons.Rounded.NotificationsActive
+    SettingsPage.FEATURES -> Icons.Rounded.Extension
+    SettingsPage.CATEGORIES -> Icons.Rounded.Category
+    SettingsPage.WIDGET -> Icons.Rounded.Widgets
+    SettingsPage.DATA -> Icons.Rounded.Backup
+    SettingsPage.HELP -> Icons.AutoMirrored.Rounded.HelpOutline
+}
+
+@Composable
+private fun SettingsIndexRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    summary: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer),
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(17.dp))
+        }
+        Column(modifier = Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
+            Text(
+                summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun SettingsGroup(title: String?, content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(16.dp),
+        ) {
+            if (title != null) {
+                Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun FieldLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp),
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun <T> ChoiceChips(
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    onSelect: (T) -> Unit,
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        options.forEach { option ->
+            FilterChip(
+                selected = option == selected,
+                onClick = { onSelect(option) },
+                label = { Text(label(option), maxLines = 1) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AmountField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    onSet: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = { Text(placeholder) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true,
+            modifier = Modifier.weight(1f),
+        )
+        Button(onClick = onSet) { Text("Set") }
+    }
+}
+
+private fun parseAmountMinor(text: String): Long =
+    text.trim().replace(",", "").toBigDecimalOrNull()
+        ?.takeIf { it.signum() >= 0 }
+        ?.multiply(BigDecimal(100))
+        ?.setScale(0, RoundingMode.HALF_UP)
+        ?.toLong()
+        ?: 0L
+
+@Composable
+private fun ThemeTile(
+    style: AppThemeStyle,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val swatches = themePreviewSwatches(style)
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .border(
+                width = if (selected) 1.8.dp else 0.dp,
+                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                shape = RoundedCornerShape(14.dp),
+            )
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy((-5).dp)) {
+                swatches.take(3).forEach { c ->
+                    Box(
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clip(CircleShape)
+                            .background(c)
+                            .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape),
+                    )
+                }
+            }
+            Text(
+                text = style.displayName,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (selected) {
+                Icon(
+                    Icons.Rounded.CheckCircle,
+                    contentDescription = "Selected",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(15.dp),
                 )
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun ThemesTabContent(
+private fun SettingsPageContent(
+    page: SettingsPage,
     uiState: TrackerUiState,
+    onToggleWeekStartsSunday: (Boolean) -> Unit,
+    onToggleKeypadCalculator: (Boolean) -> Unit,
+    onToggleShowMonthStrip: (Boolean) -> Unit,
+    onToggleShowBudgetRings: (Boolean) -> Unit,
+    onReportBug: () -> Unit,
     onSelectAppearanceMode: (ThemeAppearanceMode) -> Unit,
     onSelectThemeStyle: (AppThemeStyle) -> Unit,
     onToggleAnimations: (Boolean) -> Unit,
@@ -642,478 +1053,318 @@ private fun ThemesTabContent(
     var workHoursDraft by remember(prefs.monthlyWorkHours) {
         mutableStateOf(prefs.monthlyWorkHours.toString())
     }
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
-        contentPadding = PaddingValues(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.fillMaxSize(),
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp)
+            .padding(bottom = 24.dp),
     ) {
-        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(2) }) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // 1. Appearance & Theme Card
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.padding(14.dp),
-                    ) {
-                        Text(
-                            text = "Appearance & Theme",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        )
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            ThemeAppearanceMode.entries.forEachIndexed { idx, mode ->
-                                SegmentedButton(
-                                    selected = prefs.appearanceMode == mode,
-                                    onClick = { onSelectAppearanceMode(mode) },
-                                    shape = SegmentedButtonDefaults.itemShape(idx, ThemeAppearanceMode.entries.size),
-                                ) {
-                                    Text(mode.label, maxLines = 1)
-                                }
-                            }
-                        }
-                        Text(
-                            text = "Color Palette (${uiState.preferences.themeStyle.displayName})",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                        ) {
-                            AppThemeStyle.entries.forEach { style ->
-                                val selected = uiState.preferences.themeStyle == style
-                                val swatches = themePreviewSwatches(style)
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainer
-                                    },
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .border(
-                                            width = if (selected) 1.8.dp else 0.dp,
-                                            color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                            shape = RoundedCornerShape(14.dp),
-                                        )
-                                        .clickable { onSelectThemeStyle(style) },
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    ) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy((-5).dp)) {
-                                            swatches.take(3).forEach { c ->
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(16.dp)
-                                                        .clip(CircleShape)
-                                                        .background(c)
-                                                        .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape),
-                                                )
-                                            }
-                                        }
-                                        Text(
-                                            text = style.displayName,
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            ),
-                                            maxLines = 1,
-                                            softWrap = false,
-                                        )
-                                        if (selected) {
-                                            Icon(
-                                                Icons.Rounded.CheckCircle,
-                                                contentDescription = "Selected",
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(15.dp),
-                                            )
-                                        }
-                                    }
-                                }
+        when (page) {
+            SettingsPage.APPEARANCE -> {
+                SettingsGroup("Light or dark") {
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        ThemeAppearanceMode.entries.forEachIndexed { idx, mode ->
+                            SegmentedButton(
+                                selected = prefs.appearanceMode == mode,
+                                onClick = { onSelectAppearanceMode(mode) },
+                                shape = SegmentedButtonDefaults.itemShape(idx, ThemeAppearanceMode.entries.size),
+                            ) {
+                                Text(mode.label, maxLines = 1)
                             }
                         }
                     }
                 }
-
-                // 2. Main Screen & Behavior Card
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(14.dp),
-                    ) {
-                        Text(
-                            text = "Main Screen & Behavior",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        )
-                        Text(
-                            text = "Interface Style",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        ) {
-                            MainLayoutStyle.entries.forEach { layout ->
-                                FilterChip(
-                                    selected = prefs.mainLayoutStyle == layout,
-                                    onClick = { onSelectMainLayoutStyle(layout) },
-                                    label = { Text(layout.displayName, maxLines = 1) },
-                                )
-                            }
-                        }
-
-                        Text(
-                            text = "Home Background",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = prefs.homeBackdropStyle.subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        ) {
-                            HomeBackdropStyle.entries.forEach { style ->
-                                HomeBackdropPreviewTile(
+                SettingsGroup("Colour theme") {
+                    Text(
+                        text = prefs.themeStyle.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    AppThemeStyle.entries.chunked(2).forEach { pair ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            pair.forEach { style ->
+                                ThemeTile(
                                     style = style,
-                                    intensity = prefs.homeBackdropIntensity.factor,
-                                    selected = prefs.homeBackdropStyle == style,
-                                    onClick = { onSelectHomeBackdrop(style) },
+                                    selected = prefs.themeStyle == style,
+                                    onClick = { onSelectThemeStyle(style) },
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
-                        }
-                        if (prefs.homeBackdropStyle != HomeBackdropStyle.PLAIN) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                BackdropIntensity.entries.forEach { level ->
-                                    FilterChip(
-                                        selected = prefs.homeBackdropIntensity == level,
-                                        onClick = { onSelectBackdropIntensity(level) },
-                                        label = { Text(level.label) },
-                                    )
-                                }
-                            }
-                            SettingSwitchRow(
-                                title = "Animate Background",
-                                subtitle = if (prefs.animationsEnabled) {
-                                    "Slow ambient motion behind the chart"
-                                } else {
-                                    "Turn on Animations to enable motion"
-                                },
-                                checked = prefs.homeBackdropMotion,
-                                onCheckedChange = onToggleBackdropMotion,
-                            )
-                        }
-
-                        Text(
-                            text = "Chart Ring Icons",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(6, 8, 10, 12).forEach { slots ->
-                                FilterChip(
-                                    selected = prefs.chartRingSlots == slots,
-                                    onClick = { onSelectChartRingSlots(slots) },
-                                    label = { Text("$slots") },
-                                )
-                            }
-                        }
-
-                        Text(
-                            text = "Startup Period",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        ) {
-                            PeriodFilter.entries.forEach { p ->
-                                FilterChip(
-                                    selected = prefs.defaultPeriod == p.name,
-                                    onClick = { onSelectDefaultPeriod(p) },
-                                    label = { Text(p.label) },
-                                )
-                            }
-                        }
-
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-                            modifier = Modifier.padding(vertical = 2.dp),
-                        )
-
-                        SettingSwitchRow(
-                            title = "Show % on Chart Ring",
-                            subtitle = "Display percentage labels under ring icons",
-                            checked = prefs.showRingPercentages,
-                            onCheckedChange = onToggleShowRingPercentages,
-                        )
-                        SettingSwitchRow(
-                            title = "Bottom Category Strip",
-                            subtitle = "Show scrollable category pills below chart",
-                            checked = prefs.showBottomCategoryStrip,
-                            onCheckedChange = onToggleShowBottomStrip,
-                        )
-                        SettingSwitchRow(
-                            title = "Ledger Default: By Day",
-                            subtitle = "Off = grouped by expandable categories",
-                            checked = prefs.defaultLedgerByDay,
-                            onCheckedChange = onToggleDefaultLedgerByDay,
-                        )
-                        SettingSwitchRow(
-                            title = "Suggest Category From Note",
-                            subtitle = "Auto-suggest category as you type a note",
-                            checked = prefs.smartNoteAutoCategory,
-                            onCheckedChange = onToggleSmartNote,
-                        )
-                        SettingSwitchRow(
-                            title = "Enable Animations",
-                            subtitle = "Turn off to skip transition animations",
-                            checked = prefs.animationsEnabled,
-                            onCheckedChange = onToggleAnimations,
-                        )
-                        val hapticsPreview = rememberJustTrackHaptics(enabledOverride = true)
-                        SettingSwitchRow(
-                            title = "UI Haptics",
-                            subtitle = "Tactile feedback on keypad, buttons & drags",
-                            checked = prefs.hapticsEnabled,
-                            onCheckedChange = { enabled ->
-                                onToggleHaptics(enabled)
-                                if (enabled) hapticsPreview.confirm()
-                            },
-                        )
-                        SettingSwitchRow(
-                            title = "Multiple Accounts & Transfers",
-                            subtitle = "Separate wallets, an account filter and transfers",
-                            checked = prefs.multiAccountAndTransferEnabled,
-                            onCheckedChange = onToggleMultiAccountTransfer,
-                        )
-                        SettingSwitchRow(
-                            title = "Subscriptions & Recurring Bills",
-                            subtitle = "Show Subscriptions & Bills in the menu",
-                            checked = prefs.subscriptionsAndRecurringEnabled,
-                            onCheckedChange = onToggleSubscriptionsRecurring,
-                        )
-                    }
-                }
-
-                // 3. Budgets, Currency & Hours of Life Card
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(14.dp),
-                    ) {
-                        Text(
-                            text = "Budgets, Currency & Life Hours",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        )
-                        Text(
-                            text = "Default Currency",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("INR", "USD", "EUR", "GBP").forEach { cur ->
-                                FilterChip(
-                                    selected = prefs.defaultCurrency.equals(cur, ignoreCase = true),
-                                    onClick = { onSelectCurrency(cur) },
-                                    label = { Text("$cur ${MoneyFormat.symbolFor(cur)}") },
-                                )
-                            }
-                        }
-
-                        Text(
-                            text = "Monthly Pace Target (Safe to Spend Daily)",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            OutlinedTextField(
-                                value = budgetDraft,
-                                onValueChange = { budgetDraft = it },
-                                placeholder = { Text("e.g., 8000 (0 = Off)") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Button(
-                                onClick = {
-                                    val minor = budgetDraft.trim().replace(",", "").toBigDecimalOrNull()
-                                        ?.multiply(BigDecimal(100))
-                                        ?.setScale(0, RoundingMode.HALF_UP)
-                                        ?.toLong()
-                                        ?: 0L
-                                    onSetMonthlyBudgetMinor(minor)
-                                },
-                            ) { Text("Set") }
-                        }
-
-                        SettingSwitchRow(
-                            title = "Exclude Rent / Outliers in Avg",
-                            subtitle = "Keeps daily pace & avg realistic when paying rent",
-                            checked = prefs.excludeOutliersFromDailyAvg,
-                            onCheckedChange = onToggleExcludeOutliersAvg,
-                        )
-
-                        Text(
-                            text = "Monthly Income (Hours of Life Converter)",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            OutlinedTextField(
-                                value = incomeDraft,
-                                onValueChange = { incomeDraft = it },
-                                placeholder = { Text("e.g., 50000 (0 = Off)") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Button(
-                                onClick = {
-                                    val minor = incomeDraft.trim().replace(",", "").toBigDecimalOrNull()
-                                        ?.multiply(BigDecimal(100))
-                                        ?.setScale(0, RoundingMode.HALF_UP)
-                                        ?.toLong()
-                                        ?: 0L
-                                    onSetMonthlyIncomeMinor(minor)
-                                },
-                            ) { Text("Set") }
-                        }
-
-                        Text(
-                            text = "Monthly Work Hours (${prefs.monthlyWorkHours} hrs/mo)",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            OutlinedTextField(
-                                value = workHoursDraft,
-                                onValueChange = { workHoursDraft = it.filter { ch -> ch.isDigit() } },
-                                placeholder = { Text("e.g., 160") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Button(
-                                onClick = {
-                                    val hrs = workHoursDraft.toIntOrNull()?.coerceIn(1, 744) ?: 160
-                                    onSetMonthlyWorkHours(hrs)
-                                },
-                            ) { Text("Set") }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(120, 160, 180, 200).forEach { preset ->
-                                FilterChip(
-                                    selected = prefs.monthlyWorkHours == preset,
-                                    onClick = {
-                                        workHoursDraft = preset.toString()
-                                        onSetMonthlyWorkHours(preset)
-                                    },
-                                    label = { Text("${preset}h") },
-                                )
-                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
                 }
+            }
 
-                // 4. Reminders & Security Card
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(14.dp),
+            SettingsPage.HOME -> {
+                SettingsGroup("Layout") {
+                    Text(
+                        text = prefs.mainLayoutStyle.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ChoiceChips(
+                        options = MainLayoutStyle.entries,
+                        selected = prefs.mainLayoutStyle,
+                        label = { it.displayName },
+                        onSelect = onSelectMainLayoutStyle,
+                    )
+                }
+                SettingsGroup("Background") {
+                    Text(
+                        text = prefs.homeBackdropStyle.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
                     ) {
-                        Text(
-                            text = "Reminders & Security",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        )
-                        SettingSwitchRow(
-                            title = "Fingerprint / Biometric Lock",
-                            subtitle = "Require device unlock when opening just.track",
-                            checked = prefs.biometricLockEnabled,
-                            onCheckedChange = onToggleBiometricLock,
-                        )
-                        val reminderTimes = prefs.reminderTimes
-                        val formatTimeLabel: (Int, Int) -> String = { h, m ->
-                            val hour12 = if (h % 12 == 0) 12 else h % 12
-                            val amPm = if (h < 12) "AM" else "PM"
-                            String.format("%d:%02d %s", hour12, m, amPm)
+                        HomeBackdropStyle.entries.forEach { style ->
+                            HomeBackdropPreviewTile(
+                                style = style,
+                                intensity = prefs.homeBackdropIntensity.factor,
+                                selected = prefs.homeBackdropStyle == style,
+                                onClick = { onSelectHomeBackdrop(style) },
+                            )
                         }
+                    }
+                    if (prefs.homeBackdropStyle != HomeBackdropStyle.PLAIN) {
+                        FieldLabel("Strength")
+                        ChoiceChips(
+                            options = BackdropIntensity.entries,
+                            selected = prefs.homeBackdropIntensity,
+                            label = { it.label },
+                            onSelect = onSelectBackdropIntensity,
+                        )
                         SettingSwitchRow(
-                            title = "Daily Tracking Reminders",
-                            subtitle = if (prefs.reminderEnabled) {
-                                "Active at ${reminderTimes.joinToString(", ") { (h, m) -> formatTimeLabel(h, m) }}"
+                            title = "Animate background",
+                            subtitle = if (prefs.animationsEnabled) {
+                                "Slow motion behind the chart"
                             } else {
-                                "Set one or more daily nudges to log your spends"
+                                "Needs Animations turned on (Logging & feel)"
                             },
-                            checked = prefs.reminderEnabled,
-                            onCheckedChange = { enabled ->
-                                if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    val hasPerm = ContextCompat.checkSelfPermission(
-                                        context,
-                                        Manifest.permission.POST_NOTIFICATIONS,
-                                    ) == PackageManager.PERMISSION_GRANTED
-                                    if (hasPerm) {
-                                        onToggleReminder(true)
-                                    } else {
-                                        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    }
-                                } else {
-                                    onToggleReminder(enabled)
-                                }
-                            },
+                            checked = prefs.homeBackdropMotion,
+                            onCheckedChange = onToggleBackdropMotion,
                         )
-                        Row(
+                    }
+                }
+                SettingsGroup("Chart") {
+                    FieldLabel("Icons around the chart")
+                    ChoiceChips(
+                        options = listOf(6, 8, 10, 12),
+                        selected = prefs.chartRingSlots,
+                        label = { "$it" },
+                        onSelect = onSelectChartRingSlots,
+                    )
+                    SettingSwitchRow(
+                        title = "Show percentages",
+                        subtitle = "Share of the total under each icon",
+                        checked = prefs.showRingPercentages,
+                        onCheckedChange = onToggleShowRingPercentages,
+                    )
+                    SettingSwitchRow(
+                        title = "Budget rings",
+                        subtitle = "A ring around icons of categories with a monthly budget",
+                        checked = prefs.showBudgetRings,
+                        onCheckedChange = onToggleShowBudgetRings,
+                    )
+                    SettingSwitchRow(
+                        title = "Category strip",
+                        subtitle = "Scrollable category pills below the chart",
+                        checked = prefs.showBottomCategoryStrip,
+                        onCheckedChange = onToggleShowBottomStrip,
+                    )
+                }
+                SettingsGroup("Month summary") {
+                    SettingSwitchRow(
+                        title = "Show month strip",
+                        subtitle = "Daily pace, likely month-end spend and anything unusual, under the top bar",
+                        checked = prefs.showMonthStrip,
+                        onCheckedChange = onToggleShowMonthStrip,
+                    )
+                }
+                SettingsGroup("Periods") {
+                    FieldLabel("Open the app on")
+                    ChoiceChips(
+                        options = PeriodFilter.entries.filter { it != PeriodFilter.CUSTOM },
+                        selected = PeriodFilter.entries.firstOrNull { it.name == prefs.defaultPeriod } ?: PeriodFilter.MONTH,
+                        label = { it.label },
+                        onSelect = onSelectDefaultPeriod,
+                    )
+                    FieldLabel("Weeks start on")
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        listOf(false to "Monday", true to "Sunday").forEachIndexed { idx, (sunday, label) ->
+                            SegmentedButton(
+                                selected = prefs.weekStartsOnSunday == sunday,
+                                onClick = { onToggleWeekStartsSunday(sunday) },
+                                shape = SegmentedButtonDefaults.itemShape(idx, 2),
+                            ) { Text(label) }
+                        }
+                    }
+                    SettingSwitchRow(
+                        title = "List groups by day",
+                        subtitle = "Off groups the list by category",
+                        checked = prefs.defaultLedgerByDay,
+                        onCheckedChange = onToggleDefaultLedgerByDay,
+                    )
+                }
+            }
+
+            SettingsPage.LOGGING -> {
+                SettingsGroup("Keypad") {
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        listOf(false to "1 2 3 on top", true to "7 8 9 on top").forEachIndexed { idx, (calc, label) ->
+                            SegmentedButton(
+                                selected = prefs.keypadCalculatorLayout == calc,
+                                onClick = { onToggleKeypadCalculator(calc) },
+                                shape = SegmentedButtonDefaults.itemShape(idx, 2),
+                            ) { Text(label, maxLines = 1) }
+                        }
+                    }
+                    Text(
+                        text = if (prefs.keypadCalculatorLayout) "Like a desk calculator" else "Like a phone dialler",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                SettingsGroup("While typing") {
+                    SettingSwitchRow(
+                        title = "Suggest category from note",
+                        subtitle = "\"petrol\" picks Petrol, learned from your history",
+                        checked = prefs.smartNoteAutoCategory,
+                        onCheckedChange = onToggleSmartNote,
+                    )
+                }
+                SettingsGroup("Feel") {
+                    SettingSwitchRow(
+                        title = "Animations",
+                        subtitle = "Turn off for instant screen and period changes",
+                        checked = prefs.animationsEnabled,
+                        onCheckedChange = onToggleAnimations,
+                    )
+                    val hapticsPreview = rememberJustTrackHaptics(enabledOverride = true)
+                    SettingSwitchRow(
+                        title = "Vibration feedback",
+                        subtitle = "On the keypad, buttons and swipes",
+                        checked = prefs.hapticsEnabled,
+                        onCheckedChange = { enabled ->
+                            onToggleHaptics(enabled)
+                            if (enabled) hapticsPreview.confirm()
+                        },
+                    )
+                }
+            }
+
+            SettingsPage.MONEY -> {
+                SettingsGroup("Currency") {
+                    ChoiceChips(
+                        options = listOf("INR", "USD", "EUR", "GBP"),
+                        selected = prefs.defaultCurrency.uppercase(),
+                        label = { "$it ${MoneyFormat.symbolFor(it)}" },
+                        onSelect = onSelectCurrency,
+                    )
+                }
+                SettingsGroup("Monthly budget") {
+                    Text(
+                        text = "Sets the daily pace on Home. Leave empty or 0 to turn it off. Per-category budgets are under This month, in the menu or by tapping the month strip on Home.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    AmountField(
+                        value = budgetDraft,
+                        onValueChange = { budgetDraft = it },
+                        placeholder = "e.g. 25000",
+                        onSet = { onSetMonthlyBudgetMinor(parseAmountMinor(budgetDraft)) },
+                    )
+                    SettingSwitchRow(
+                        title = "Leave rent and EMIs out",
+                        subtitle = "Keeps the daily pace and averages realistic",
+                        checked = prefs.excludeOutliersFromDailyAvg,
+                        onCheckedChange = onToggleExcludeOutliersAvg,
+                    )
+                }
+                SettingsGroup("Cost in hours of work") {
+                    Text(
+                        text = "Shows how many hours of work an expense costs. Leave income empty to turn it off.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FieldLabel("Monthly income")
+                    AmountField(
+                        value = incomeDraft,
+                        onValueChange = { incomeDraft = it },
+                        placeholder = "e.g. 50000",
+                        onSet = { onSetMonthlyIncomeMinor(parseAmountMinor(incomeDraft)) },
+                    )
+                    FieldLabel("Hours worked per month (${prefs.monthlyWorkHours})")
+                    AmountField(
+                        value = workHoursDraft,
+                        onValueChange = { workHoursDraft = it.filter { ch -> ch.isDigit() } },
+                        placeholder = "e.g. 160",
+                        onSet = { onSetMonthlyWorkHours(workHoursDraft.toIntOrNull()?.coerceIn(1, 744) ?: 160) },
+                    )
+                    ChoiceChips(
+                        options = listOf(120, 160, 180, 200),
+                        selected = prefs.monthlyWorkHours,
+                        label = { "${it}h" },
+                        onSelect = { preset ->
+                            workHoursDraft = preset.toString()
+                            onSetMonthlyWorkHours(preset)
+                        },
+                    )
+                }
+            }
+
+            SettingsPage.REMINDERS -> {
+                SettingsGroup("App lock") {
+                    SettingSwitchRow(
+                        title = "Lock when opening",
+                        subtitle = "Fingerprint or the phone's screen lock",
+                        checked = prefs.biometricLockEnabled,
+                        onCheckedChange = onToggleBiometricLock,
+                    )
+                }
+                val reminderTimes = prefs.reminderTimes
+                val formatTimeLabel: (Int, Int) -> String = { h, m ->
+                    val hour12 = if (h % 12 == 0) 12 else h % 12
+                    val amPm = if (h < 12) "AM" else "PM"
+                    String.format(java.util.Locale.US, "%d:%02d %s", hour12, m, amPm)
+                }
+                fun withNotificationPermission(action: () -> Unit) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        action()
+                    }
+                }
+                SettingsGroup("Daily reminder") {
+                    SettingSwitchRow(
+                        title = "Remind me to log spends",
+                        subtitle = if (prefs.reminderEnabled) {
+                            "At ${reminderTimes.joinToString(", ") { (h, m) -> formatTimeLabel(h, m) }}"
+                        } else {
+                            "Off"
+                        },
+                        checked = prefs.reminderEnabled,
+                        onCheckedChange = { enabled ->
+                            if (enabled) withNotificationPermission { onToggleReminder(true) } else onToggleReminder(false)
+                        },
+                    )
+                    if (prefs.reminderEnabled) {
+                        FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
                             reminderTimes.forEach { (h, m) ->
                                 InputChip(
                                     selected = true,
                                     onClick = {
-                                        if (reminderTimes.size > 1) {
-                                            onRemoveReminderTime(h, m)
-                                        }
+                                        if (reminderTimes.size > 1) onRemoveReminderTime(h, m)
                                     },
                                     label = { Text(formatTimeLabel(h, m), maxLines = 1) },
                                     trailingIcon = if (reminderTimes.size > 1) {
@@ -1124,96 +1375,90 @@ private fun ThemesTabContent(
                             AssistChip(
                                 onClick = { showReminderTimePicker = true },
                                 leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                                label = { Text("Add Time") },
+                                label = { Text("Add time") },
                             )
                         }
-                        if (prefs.subscriptionsAndRecurringEnabled) {
-                            SettingSwitchRow(
-                                title = "Subscription & Bill Renewal Alerts",
-                                subtitle = "Notify when Netflix, Rent, or bills are due soon",
-                                checked = prefs.subscriptionRenewalAlertsEnabled,
-                                onCheckedChange = onToggleSubscriptionAlerts,
-                            )
-                        }
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            OutlinedButton(
-                                onClick = { showReminderTimePicker = true },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text("Add Reminder Time", maxLines = 1)
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                        val hasPerm = ContextCompat.checkSelfPermission(
-                                            context,
-                                            Manifest.permission.POST_NOTIFICATIONS,
-                                        ) == PackageManager.PERMISSION_GRANTED
-                                        if (hasPerm) {
-                                            onTestReminder()
-                                        } else {
-                                            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                        }
-                                    } else {
-                                        onTestReminder()
-                                    }
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                            ) {
-                                Text("Test", maxLines = 1)
-                            }
+                        TextButton(onClick = { withNotificationPermission(onTestReminder) }) {
+                            Text("Send a test reminder")
                         }
                     }
                 }
+                if (prefs.subscriptionsAndRecurringEnabled) {
+                    SettingsGroup("Bills") {
+                        SettingSwitchRow(
+                            title = "Renewal alerts",
+                            subtitle = "A notification before a subscription or bill is due",
+                            checked = prefs.subscriptionRenewalAlertsEnabled,
+                            onCheckedChange = { enabled ->
+                                if (enabled) withNotificationPermission { onToggleSubscriptionAlerts(true) } else onToggleSubscriptionAlerts(false)
+                            },
+                        )
+                    }
+                }
+            }
 
-                // 5. App & Updates Card
+            SettingsPage.FEATURES -> {
+                SettingsGroup(null) {
+                    SettingSwitchRow(
+                        title = "Multiple accounts",
+                        subtitle = "Separate wallets, an account filter and transfers",
+                        checked = prefs.multiAccountAndTransferEnabled,
+                        onCheckedChange = onToggleMultiAccountTransfer,
+                    )
+                    SettingSwitchRow(
+                        title = "Subscriptions & bills",
+                        subtitle = "Track renewals and pay them from the menu",
+                        checked = prefs.subscriptionsAndRecurringEnabled,
+                        onCheckedChange = onToggleSubscriptionsRecurring,
+                    )
+                }
+            }
+
+            SettingsPage.HELP -> {
                 val versionLabel = remember(context) {
                     runCatching {
                         context.packageManager.getPackageInfo(context.packageName, 0).versionName
                     }.getOrNull()?.takeIf { it.isNotBlank() } ?: "1.0"
                 }
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.padding(14.dp),
+                SettingsGroup("Something not working?") {
+                    Text(
+                        text = "Describe the problem and open a pre-filled issue on GitHub, with an optional diagnostic log.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(onClick = onReportBug, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Rounded.BugReport, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Report a bug")
+                    }
+                }
+                SettingsGroup("About") {
+                    Text(
+                        text = "just.track v$versionLabel",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    )
+                    Text(
+                        text = "Works offline. The app has no internet permission; links open in your browser.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Sreyaaas/Just.track/releases/latest"))
+                            runCatching { context.startActivity(intent) }.onFailure {
+                                Toast.makeText(context, "No browser found", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(
-                            text = "App & Updates",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        )
-                        Text(
-                            text = "Installed version: v$versionLabel • works offline, no internet permission",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        OutlinedButton(
-                            onClick = {
-                                val uri = Uri.parse("https://github.com/Sreyaaas/Just.track/releases/latest")
-                                val intent = Intent(Intent.ACTION_VIEW, uri)
-                                runCatching {
-                                    context.startActivity(intent)
-                                }.onFailure {
-                                    Toast.makeText(context, "No browser found to open GitHub Releases", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Icon(Icons.Rounded.SystemUpdateAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Check for Updates (GitHub Releases)", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+                        Icon(Icons.Rounded.SystemUpdateAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Check for updates")
                     }
                 }
             }
+
+            else -> Unit
         }
     }
 }
