@@ -75,6 +75,7 @@ fun MainNavigation(viewModel: TrackerViewModel) {
     val pendingTripImport by viewModel.pendingTripImport.collectAsStateWithLifecycle()
     val catchUp by viewModel.catchUp.collectAsStateWithLifecycle()
     val recurringIous by viewModel.recurringIous.collectAsStateWithLifecycle()
+    val giftPools by viewModel.giftPools.collectAsStateWithLifecycle()
     val settleUpPeople by viewModel.settleUpPeople.collectAsStateWithLifecycle()
     val savedItemPresets by viewModel.savedItemPresets.collectAsStateWithLifecycle()
     val recurringBills by viewModel.recurringBills.collectAsStateWithLifecycle()
@@ -426,6 +427,8 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             recurringIous = recurringIous,
                             onAddRecurringIou = viewModel::addRecurringIou,
                             onStopRecurringIou = viewModel::stopRecurringIou,
+                            giftPools = giftPools,
+                            onCreateGiftPool = viewModel::createGiftPool,
                         )
                         }
                     }

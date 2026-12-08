@@ -362,6 +362,8 @@ fun SettleUpScreen(
     recurringIous: List<com.justtrack.app.domain.RecurringIou> = emptyList(),
     onAddRecurringIou: (personName: String, amountMinor: Long, currency: String, theyOweMe: Boolean, note: String) -> Unit = { _, _, _, _, _ -> },
     onStopRecurringIou: (Long) -> Unit = {},
+    giftPools: List<com.justtrack.app.domain.GiftPool> = emptyList(),
+    onCreateGiftPool: (name: String, totalMinor: Long, currency: String, friends: List<String>, includeMe: Boolean) -> Unit = { _, _, _, _, _ -> },
 ) {
     val trackerColors = LocalTrackerColors.current
     val privacyBlur = LocalPrivacyBlur.current
@@ -601,6 +603,19 @@ fun SettleUpScreen(
     var showMoreMenu by remember { mutableStateOf(false) }
     var showRecentUndo by remember { mutableStateOf(false) }
     var showRecurring by remember { mutableStateOf(false) }
+    var showGiftPool by remember { mutableStateOf(false) }
+    var showFinishedPools by remember { mutableStateOf(false) }
+    if (showGiftPool) {
+        GiftPoolDialog(
+            currency = currency,
+            knownFriends = people.map { it.personName },
+            onDismiss = { showGiftPool = false },
+            onCreate = { name, totalMinor, friends, includeMe ->
+                onCreateGiftPool(name, totalMinor, currency, friends, includeMe)
+                showGiftPool = false
+            },
+        )
+    }
     if (showRecurring) {
         AlertDialog(
             onDismissRequest = { showRecurring = false },
@@ -700,6 +715,13 @@ fun SettleUpScreen(
                                     showRecurring = true
                                 },
                             )
+                            DropdownMenuItem(
+                                text = { Text("Start a gift pool") },
+                                onClick = {
+                                    showMoreMenu = false
+                                    showGiftPool = true
+                                },
+                            )
                         }
                     }
                 },
@@ -778,6 +800,29 @@ fun SettleUpScreen(
                                 )
                             }
                         }
+                    }
+                }
+
+                val openPools = giftPools.filter { !it.complete }
+                val finishedPools = giftPools.filter { it.complete }
+                if (openPools.isNotEmpty() || finishedPools.isNotEmpty()) {
+                    item {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Text("Gift pools", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f))
+                            if (finishedPools.isNotEmpty()) {
+                                TextButton(onClick = { showFinishedPools = !showFinishedPools }) {
+                                    Text(if (showFinishedPools) "Hide done" else "Done (${finishedPools.size})")
+                                }
+                            }
+                        }
+                    }
+                    val shownPools = if (showFinishedPools) openPools + finishedPools else openPools
+                    items(shownPools.size, key = { "pool-" + shownPools[it].transactionId }) { index ->
+                        val pool = shownPools[index]
+                        GiftPoolCard(
+                            pool = pool,
+                            onMarkPaid = { member -> onSettlePersonExpense(member.name, member.leftMinor, pool.currency, pool.transactionId) },
+                        )
                     }
                 }
 

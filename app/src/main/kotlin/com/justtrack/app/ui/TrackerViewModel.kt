@@ -656,6 +656,41 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             initialValue = emptyList(),
         )
 
+    /** Gift pools, newest first. */
+    val giftPools: StateFlow<List<com.justtrack.app.domain.GiftPool>> = repository.observeAllTransactions(null)
+        .map { rows ->
+            rows.mapNotNull { com.justtrack.app.domain.GiftPool.fromRow(it) }
+                .sortedWith(compareByDescending<com.justtrack.app.domain.GiftPool> { it.dateEpochDay }.thenByDescending { it.transactionId })
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Records the gift as paid by you and splits it between the friends chipping in. */
+    fun createGiftPool(name: String, totalMinor: Long, currency: String, friends: List<String>, includeMe: Boolean) {
+        val cleanName = name.trim()
+        val cleanFriends = friends.map { it.replace(",", " ").replace(";", " ").replace("=", " ").trim() }
+        val shares = com.justtrack.app.domain.GiftPool.split(totalMinor, cleanFriends, includeMe)
+        if (cleanName.isEmpty() || shares.isEmpty()) return
+        viewModelScope.launch {
+            val accId = selectedAccountIdFlow.value ?: uiState.value.accounts.firstOrNull()?.accountId ?: 1L
+            val cats = uiState.value.activeCategories.filter { it.type == CategoryType.EXPENSE }
+            val catId = (cats.firstOrNull { it.name.equals("Gifts", ignoreCase = true) }
+                ?: cats.firstOrNull { it.name.equals("Friends", ignoreCase = true) })?.id
+            repository.saveTransaction(
+                accountId = accId,
+                categoryId = catId,
+                type = TransactionType.EXPENSE,
+                amountMinor = totalMinor,
+                currency = currency,
+                dateEpochDay = LocalDate.now().toEpochDay(),
+                description = com.justtrack.app.domain.GiftPool.note(cleanName),
+                tripSplitWith = shares.keys.joinToString(","),
+                tripOwedMinor = shares.values.sum(),
+                tripSplitShares = com.justtrack.app.domain.TripSplitCodec.encodeShares(shares),
+            )
+            _statusMessage.value = "Started the pool for $cleanName"
+        }
+    }
+
     val savedItemPresets: StateFlow<List<SavedItemPresetEntity>> = repository.observeSavedItemPresets()
         .stateIn(
             scope = viewModelScope,
