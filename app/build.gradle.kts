@@ -107,6 +107,7 @@ dependencies {
 
   // Serialization
   implementation(libs.kotlinx.serialization.json)
+  implementation(libs.zxing.core)
 
   // Tooling
   debugImplementation(libs.androidx.compose.ui.tooling)

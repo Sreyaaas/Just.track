@@ -140,6 +140,7 @@ import androidx.compose.ui.zIndex
 import com.justtrack.app.data.CsvImportSummary
 import com.justtrack.app.data.local.AccountBalanceRow
 import com.justtrack.app.data.local.AccountEntity
+import com.justtrack.app.data.local.PaymentStore
 import com.justtrack.app.data.local.AppThemeStyle
 import com.justtrack.app.data.local.CategoryEntity
 import com.justtrack.app.data.local.CategoryIconCatalog
@@ -744,7 +745,7 @@ internal enum class SettingsPage(val title: String, val subtitle: String) {
     LOGGING("Logging & feel", "Keypad, suggestions, animations, vibration"),
     MONEY("Budget & money", "Currency, monthly budget, hours of work"),
     REMINDERS("Reminders & lock", "Daily reminder, bill alerts, app lock"),
-    FEATURES("Features", "Multiple accounts, subscriptions"),
+    FEATURES("Features", "Accounts, subscriptions, payment requests"),
     CATEGORIES("Categories", "Order, icons, colours, archive"),
     WIDGET("Widgets", "Style, period and what they show"),
     DATA("Backup & import", "Backups, restore, CSV import and export, accounts"),
@@ -1547,6 +1548,7 @@ private fun SettingsPageContent(
             }
 
             SettingsPage.FEATURES -> {
+                var paymentsOn by remember { mutableStateOf(PaymentStore.enabled(context)) }
                 SettingsGroup(null) {
                     SettingSwitchRow(
                         title = "Multiple accounts",
@@ -1560,6 +1562,18 @@ private fun SettingsPageContent(
                         checked = prefs.subscriptionsAndRecurringEnabled,
                         onCheckedChange = onToggleSubscriptionsRecurring,
                     )
+                    SettingSwitchRow(
+                        title = "Payment requests",
+                        subtitle = "When settling up, ask friends to pay with a QR code or link: UPI, PayPal, Venmo and others",
+                        checked = paymentsOn,
+                        onCheckedChange = {
+                            PaymentStore.setEnabled(context, it)
+                            paymentsOn = it
+                        },
+                    )
+                }
+                if (paymentsOn) {
+                    PaymentMethodGroup(currency = prefs.defaultCurrency)
                 }
             }
 
@@ -2779,4 +2793,41 @@ private fun BackupPasswordDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+@Composable
+private fun PaymentMethodGroup(currency: String) {
+    val context = LocalContext.current
+    var service by remember { mutableStateOf(PaymentStore.service(context)) }
+    var handle by remember { mutableStateOf(PaymentStore.handle(context)) }
+    var editing by remember { mutableStateOf(false) }
+    SettingsGroup("How friends pay you") {
+        val s = service
+        val h = handle
+        if (!editing && s != null && h != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(s.label, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
+                    Text(
+                        com.justtrack.app.domain.PayLink.cleanHandle(s, h),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = { editing = true }) { Text("Change") }
+            }
+        } else {
+            com.justtrack.app.ui.insights.PayMethodEditor(
+                currency = currency,
+                initialService = s,
+                initialHandle = h.orEmpty(),
+                onSave = { newService, newHandle ->
+                    PaymentStore.setMethod(context, newService, newHandle)
+                    service = newService
+                    handle = newHandle
+                    editing = false
+                },
+            )
+        }
+    }
 }

@@ -153,7 +153,7 @@ fun CategoryInsightsSheet(
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     )
                     Text(
-                        text = "6-Month Avg: ${MoneyFormat.format(avg, currency, masked = privacyBlur)}",
+                        text = "6-month average: ${MoneyFormat.format(avg, currency, masked = privacyBlur)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -185,7 +185,7 @@ fun CategoryInsightsSheet(
                     modifier = Modifier.padding(14.dp),
                 ) {
                     Text(
-                        text = "6-Month Trend (Tap a month)",
+                        text = "Last 6 months",
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     )
                     Row(
@@ -435,11 +435,24 @@ fun SettleUpScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = if (receiving) {
-                            "${target.personName} owes you ${MoneyFormat.format(net, currency, masked = privacyBlur)}. Record payment received:"
+                            "${target.personName} owes you ${MoneyFormat.format(net, currency, masked = privacyBlur)}."
                         } else {
-                            "You owe ${target.personName} ${MoneyFormat.format(-net, currency, masked = privacyBlur)}. Record payment sent:"
+                            "You owe ${target.personName} ${MoneyFormat.format(-net, currency, masked = privacyBlur)}."
                         },
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    val upiAmount = amountDraft.trim().replace(",", "").toBigDecimalOrNull()
+                        ?.multiply(BigDecimal(100))?.setScale(0, RoundingMode.HALF_UP)?.toLong() ?: 0L
+                    PaymentRequestAction(
+                        friend = target.personName,
+                        amountMinor = upiAmount,
+                        currency = currency,
+                        friendOwesYou = receiving,
+                        note = noteDraft,
+                    )
+                    Text(
+                        text = if (receiving) "Record what you received" else "Record what you paid",
+                        style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     OutlinedTextField(
@@ -488,7 +501,7 @@ fun SettleUpScreen(
 
         AlertDialog(
             onDismissRequest = { showAddIouDialog = false },
-            title = { Text("Add Friend Entry") },
+            title = { Text("Add an entry") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -511,8 +524,8 @@ fun SettleUpScreen(
                     OutlinedTextField(
                         value = nameDraft,
                         onValueChange = { nameDraft = it },
-                        label = { Text("Friend Name") },
-                        placeholder = { Text("e.g., Rahul, Priya") },
+                        label = { Text("Friend") },
+                        placeholder = { Text("Name") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -562,9 +575,9 @@ fun SettleUpScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("Friend Settle-Up")
+                        Text("Settle up")
                         Text(
-                            text = "Personal friend IOUs (separate from Trips)",
+                            text = "Money between you and friends, outside trips",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -600,7 +613,7 @@ fun SettleUpScreen(
                     )
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Tap + to track what friends owe you or what you owe them. Trip splits stay inside each Trip.",
+                        text = "Add what a friend owes you, or what you owe them. Trip splits stay in each trip.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -628,7 +641,7 @@ fun SettleUpScreen(
                             modifier = Modifier.weight(1f),
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
-                                Text("Owed to You", style = MaterialTheme.typography.labelSmall, color = trackerColors.onIncomeContainer)
+                                Text("Owed to you", style = MaterialTheme.typography.labelSmall, color = trackerColors.onIncomeContainer)
                                 Text(
                                     text = MoneyFormat.format(totalOwedToYou, currency, masked = privacyBlur),
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -642,7 +655,7 @@ fun SettleUpScreen(
                             modifier = Modifier.weight(1f),
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
-                                Text("You Owe", style = MaterialTheme.typography.labelSmall, color = trackerColors.onExpenseContainer)
+                                Text("You owe", style = MaterialTheme.typography.labelSmall, color = trackerColors.onExpenseContainer)
                                 Text(
                                     text = MoneyFormat.format(totalYouOwe, currency, masked = privacyBlur),
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),

@@ -111,7 +111,7 @@ object SettleUpReminders {
         val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle("Settle up with $name")
-            .setContentText("You asked to be reminded. Open Friend Settle-Up to see what's left.")
+            .setContentText("You asked to be reminded. Open Settle up to see what's left.")
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setContentIntent(open)
             .setAutoCancel(true)

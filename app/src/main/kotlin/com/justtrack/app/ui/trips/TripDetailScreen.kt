@@ -276,8 +276,20 @@ fun TripDetailScreen(
             title = { Text("Settle with ${member.memberName}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val upiAmount = runCatching {
+                        BigDecimal(amountInput.trim()).multiply(BigDecimal(100)).setScale(0, RoundingMode.HALF_UP).longValueExact()
+                    }.getOrNull() ?: 0L
+                    if (member.netOwedToYouMinor > 0L) {
+                        com.justtrack.app.ui.insights.PaymentRequestAction(
+                            friend = member.memberName,
+                            amountMinor = upiAmount,
+                            currency = currency,
+                            friendOwesYou = true,
+                            note = trip.tripName,
+                        )
+                    }
                     Text(
-                        text = "Record how much ${member.memberName} paid you back for ${trip.tripName}. This directly reduces the split expense(s) without adding a green income entry.",
+                        text = "Record what ${member.memberName} paid you back. It comes off their share of ${trip.tripName}.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -305,7 +317,7 @@ fun TripDetailScreen(
                         onSettleMember(trip.tripName, member.memberName, minor, currency, null)
                         settleTarget = null
                     },
-                ) { Text("Record Payment") }
+                ) { Text("Record") }
             },
             dismissButton = {
                 TextButton(onClick = { settleTarget = null }) { Text("Cancel") }
