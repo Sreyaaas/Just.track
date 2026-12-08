@@ -72,6 +72,43 @@ fun MainNavigation(viewModel: TrackerViewModel) {
 
     var activeCategoryInsights by remember { mutableStateOf<CategoryInsightsData?>(null) }
 
+    val topKey = backStack.lastOrNull()
+    LaunchedEffect(topKey) {
+        topKey?.let { com.justtrack.app.diagnostics.AppLog.i("Nav", "Open ${it::class.simpleName}") }
+    }
+
+    // After a crash, offer once to report it.
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    var showCrashFollowUp by remember { mutableStateOf(false) }
+    var showCrashReport by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        showCrashFollowUp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.justtrack.app.diagnostics.CrashLog.hasUnseenCrash(appContext)
+        }
+    }
+    if (showCrashFollowUp) {
+        com.justtrack.app.diagnostics.CrashFollowUpDialog(
+            onReport = {
+                showCrashFollowUp = false
+                showCrashReport = true
+            },
+            onDismiss = {
+                showCrashFollowUp = false
+                com.justtrack.app.diagnostics.CrashLog.markSeen(appContext)
+            },
+        )
+    }
+    if (showCrashReport) {
+        com.justtrack.app.diagnostics.ReportBugSheet(
+            preferences = uiState.preferences,
+            initialDescription = "The app closed unexpectedly while I was ",
+            onDismiss = {
+                showCrashReport = false
+                com.justtrack.app.diagnostics.CrashLog.markSeen(appContext)
+            },
+        )
+    }
+
     val openCategoryInsights: (CategoryEntity) -> Unit = { cat ->
         scope.launch {
             activeCategoryInsights = viewModel.loadCategoryInsights(cat)
