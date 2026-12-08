@@ -92,6 +92,7 @@ import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
@@ -216,8 +217,8 @@ fun HomeScreen(
         uiState.activeCategories.filter { it.type == uiState.breakdownMode }
     }
     // Category budgets are monthly, so their rings show only on a month's spending.
-    val budgetProgress = remember(uiState.chartSlices, uiState.preferences.categoryBudgetsCsv, uiState.period.filter, uiState.breakdownMode) {
-        if (uiState.period.filter != PeriodFilter.MONTH || uiState.breakdownMode != CategoryType.EXPENSE) {
+    val budgetProgress = remember(uiState.chartSlices, uiState.preferences.categoryBudgetsCsv, uiState.preferences.showBudgetRings, uiState.period.filter, uiState.breakdownMode) {
+        if (!uiState.preferences.showBudgetRings || uiState.period.filter != PeriodFilter.MONTH || uiState.breakdownMode != CategoryType.EXPENSE) {
             emptyMap()
         } else {
             val spent = uiState.chartSlices.associate { it.category.id to it.amountMinor }
@@ -388,7 +389,31 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    HorizontalDivider(modifier = Modifier.padding(bottom = 8.dp))
+                    NavigationDrawerItem(
+                        label = { Text("Hide amounts") },
+                        selected = false,
+                        onClick = {
+                            haptics.tick()
+                            onTogglePrivacyBlur(!privacyBlur)
+                        },
+                        icon = {
+                            Icon(
+                                if (privacyBlur) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = null,
+                            )
+                        },
+                        badge = {
+                            Switch(
+                                checked = privacyBlur,
+                                onCheckedChange = {
+                                    haptics.tick()
+                                    onTogglePrivacyBlur(it)
+                                },
+                            )
+                        },
+                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
                     Text(
                         text = "INTERVAL",
@@ -516,16 +541,6 @@ fun HomeScreen(
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
                     )
                     NavigationDrawerItem(
-                        label = { Text("Spend Analysis") },
-                        selected = false,
-                        onClick = {
-                            scope.launch { drawerState.close() }
-                            onOpenAnalytics()
-                        },
-                        icon = { Icon(Icons.Rounded.BarChart, contentDescription = null) },
-                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
-                    )
-                    NavigationDrawerItem(
                         label = {
                             val activeTrip = uiState.preferences.activeTripTag
                             Text(if (activeTrip != null) "Trips ($activeTrip)" else "Trips")
@@ -539,7 +554,7 @@ fun HomeScreen(
                         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                     )
                     NavigationDrawerItem(
-                        label = { Text("Investments (MF & Stocks)") },
+                        label = { Text("Investments") },
                         selected = false,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -598,7 +613,7 @@ fun HomeScreen(
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
                     NavigationDrawerItem(
-                        label = { Text("Themes, Categories & Backup") },
+                        label = { Text("Settings") },
                         selected = false,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -692,15 +707,6 @@ fun HomeScreen(
                             }
                         }
 
-                        IconButton(onClick = {
-                            haptics.tick()
-                            onTogglePrivacyBlur(!privacyBlur)
-                        }) {
-                            Icon(
-                                imageVector = if (privacyBlur) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                contentDescription = if (privacyBlur) "Show amounts" else "Hide amounts",
-                            )
-                        }
                         IconButton(onClick = { showGlobalSearch = true }) {
                             Icon(Icons.Rounded.Search, contentDescription = "Search transactions")
                         }
@@ -717,12 +723,9 @@ fun HomeScreen(
                                 contentDescription = if (showLedgerView) "Chart View" else "Transactions List",
                             )
                         }
-                        IconButton(onClick = onOpenSettings) {
-                            Icon(Icons.Rounded.Settings, contentDescription = "Settings")
-                        }
                     }
 
-                    MonthStrip(
+                    if (uiState.preferences.showMonthStrip) MonthStrip(
                         pace = monthlyPace,
                         insights = monthInsights,
                         currency = activeCurrency,
