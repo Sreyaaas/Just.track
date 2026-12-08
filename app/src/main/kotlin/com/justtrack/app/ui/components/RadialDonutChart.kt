@@ -386,16 +386,7 @@ fun RadialDonutDashboard(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 letterSpacing = 0.9.sp,
                             )
-                            Text(
-                                text = MoneyFormat.formatCompact(periodExpenseMinor, currency, masked = privacyBlur),
-                                style = MaterialTheme.typography.headlineSmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 20.sp,
-                                ),
-                                color = trackerColors.expense,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            HubAmountText(text = MoneyFormat.formatCompact(periodExpenseMinor, currency, masked = privacyBlur), color = trackerColors.expense)
                             if (periodIncomeMinor > 0L) {
                                 Text(
                                     text = "+${MoneyFormat.formatCompact(periodIncomeMinor, currency, masked = privacyBlur)}",
@@ -411,16 +402,7 @@ fun RadialDonutDashboard(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 letterSpacing = 0.9.sp,
                             )
-                            Text(
-                                text = MoneyFormat.formatCompact(periodIncomeMinor, currency, masked = privacyBlur),
-                                style = MaterialTheme.typography.headlineSmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 20.sp,
-                                ),
-                                color = trackerColors.income,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            HubAmountText(text = MoneyFormat.formatCompact(periodIncomeMinor, currency, masked = privacyBlur), color = trackerColors.income)
                             Text(
                                 text = "-${MoneyFormat.formatCompact(periodExpenseMinor, currency, masked = privacyBlur)}",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -562,3 +544,18 @@ private data class RingNode(
     val percentage: Float,
     val amountMinor: Long,
 )
+
+/** The total in the middle of the chart: shrinks to fit a small chart instead of being cut off. */
+@Composable
+private fun HubAmountText(text: String, color: Color) {
+    androidx.compose.foundation.text.BasicText(
+        text = text,
+        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold, color = color),
+        maxLines = 1,
+        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
+            minFontSize = 11.sp,
+            maxFontSize = 20.sp,
+            stepSize = 0.5.sp,
+        ),
+    )
+}

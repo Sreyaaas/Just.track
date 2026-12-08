@@ -1,5 +1,14 @@
 package com.justtrack.app.ui.entry
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import com.justtrack.app.ui.components.LocalWindowLayout
+
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
@@ -777,16 +786,8 @@ fun QuickEntrySheet(
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(modifier = Modifier.fillMaxSize().onGloballyPositioned { entryRootOrigin = it.positionInRoot() }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+            val entryLayout = LocalWindowLayout.current
+            val formContent: @Composable ColumnScope.() -> Unit = {
                 // Clean Header (No Expense/Income/Transfer clutter)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1584,7 +1585,9 @@ fun QuickEntrySheet(
                     }
                 }
 
-                Spacer(Modifier.weight(1f))
+            }
+            // fillHeight: the keypad stretches to the height it is given (side-by-side layout).
+            val keypadContent: @Composable ColumnScope.(Boolean) -> Unit = { fillHeight ->
 
                 // Practical Fixed-Height Calculator Numpad
                 PracticalCalculatorNumpad(
@@ -1621,7 +1624,8 @@ fun QuickEntrySheet(
                             }
                         }
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    keyHeight = if (fillHeight) null else 54.dp,
+                    modifier = if (fillHeight) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth(),
                 )
 
                 Spacer(Modifier.height(4.dp))
@@ -1764,6 +1768,55 @@ fun QuickEntrySheet(
                     }
                 }
             }
+            if (entryLayout.entrySideBySide) {
+                // Landscape and wide screens: form on the left, keypad and save button on the right.
+                val keypadWidth = (entryLayout.widthDp * 0.42f).coerceIn(300f, 440f).dp
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .imePadding()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        formContent()
+                    }
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .width(keypadWidth)
+                            .fillMaxHeight()
+                            .padding(top = 4.dp),
+                    ) {
+                        keypadContent(true)
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .imePadding()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    formContent()
+                    Spacer(Modifier.weight(1f))
+                    keypadContent(false)
+                }
+            }
                 val overlayBounds = noteFieldBounds
                 if (showSuggestionsBox && overlayBounds != null) {
                     val bounds = overlayBounds
@@ -1884,6 +1937,8 @@ private fun PracticalCalculatorNumpad(
     onKey: (String) -> Unit,
     modifier: Modifier = Modifier,
     calculatorLayout: Boolean = false,
+    /** Fixed key height; null lets the rows share the height the keypad is given. */
+    keyHeight: androidx.compose.ui.unit.Dp? = 54.dp,
 ) {
     val rows = if (calculatorLayout) {
         listOf(
@@ -1908,7 +1963,7 @@ private fun PracticalCalculatorNumpad(
         rows.forEach { rowKeys ->
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = if (keyHeight == null) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth(),
             ) {
                 rowKeys.forEach { key ->
                     val isOp = key in setOf("+", "-", "*", "/", "=")
@@ -1927,7 +1982,7 @@ private fun PracticalCalculatorNumpad(
                         },
                         modifier = Modifier
                             .weight(1f)
-                            .height(54.dp),
+                            .then(if (keyHeight == null) Modifier.fillMaxHeight() else Modifier.height(keyHeight)),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(

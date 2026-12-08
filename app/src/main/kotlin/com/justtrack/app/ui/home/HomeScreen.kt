@@ -1,5 +1,10 @@
 package com.justtrack.app.ui.home
 
+import com.justtrack.app.ui.components.LocalWindowLayout
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
+
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -202,6 +207,7 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
 
     var showLedgerView by remember { mutableStateOf(false) }
+    val windowLayout = LocalWindowLayout.current
     var showGlobalSearch by remember { mutableStateOf(false) }
     var showCustomDatePicker by remember { mutableStateOf(false) }
     var showScheduledDialog by remember { mutableStateOf(false) }
@@ -378,9 +384,9 @@ fun HomeScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
                         .statusBarsPadding()
-                        .navigationBarsPadding(),
+                        .navigationBarsPadding()
+                        .verticalScroll(rememberScrollState()),
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
@@ -664,6 +670,103 @@ fun HomeScreen(
             }
         },
     ) {
+        // Add expense, the spent pill, transfer and add income: a bottom bar or a side column.
+        val homeActions: @Composable () -> Unit = {
+                        Surface(
+                            onClick = {
+                                haptics.click()
+                                onOpenQuickEntry(TransactionType.EXPENSE, null)
+                            },
+                            shape = CircleShape,
+                            color = trackerColors.expenseContainer,
+                            modifier = Modifier
+                                .size(62.dp)
+                                .border(2.5.dp, trackerColors.expense, CircleShape),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Rounded.Remove,
+                                    contentDescription = "Add Expense",
+                                    tint = trackerColors.expense,
+                                    modifier = Modifier.size(32.dp),
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = {
+                                haptics.tick()
+                                showLedgerView = !showLedgerView
+                            },
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                            ) {
+                                Text(
+                                    text = "Spent ${MoneyFormat.formatCompact(uiState.periodExpenseMinor, activeCurrency, masked = privacyBlur)}",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                                Text(
+                                    text = if (showLedgerView) {
+                                        "Chart View"
+                                    } else {
+                                        "${uiState.transactions.size} records"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f),
+                                )
+                            }
+                        }
+
+                        if (uiState.preferences.multiAccountAndTransferEnabled && uiState.accounts.size >= 2) {
+                            Surface(
+                                onClick = {
+                                    haptics.click()
+                                    onOpenQuickEntry(TransactionType.TRANSFER, null)
+                                },
+                                shape = CircleShape,
+                                color = trackerColors.transfer.copy(alpha = 0.14f),
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .border(1.5.dp, trackerColors.transfer, CircleShape),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Rounded.SwapHoriz,
+                                        contentDescription = "Transfer",
+                                        tint = trackerColors.transfer,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        Surface(
+                            onClick = {
+                                haptics.click()
+                                onOpenQuickEntry(TransactionType.INCOME, null)
+                            },
+                            shape = CircleShape,
+                            color = trackerColors.incomeContainer,
+                            modifier = Modifier
+                                .size(62.dp)
+                                .border(2.5.dp, trackerColors.income, CircleShape),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Rounded.Add,
+                                    contentDescription = "Add Income",
+                                    tint = trackerColors.income,
+                                    modifier = Modifier.size(32.dp),
+                                )
+                            }
+                        }
+        }
+
         Scaffold(
             topBar = {
                 Column(
@@ -763,7 +866,7 @@ fun HomeScreen(
                         }
                     }
 
-                    if (uiState.preferences.showMonthStrip) MonthStrip(
+                    if (uiState.preferences.showMonthStrip && !windowLayout.twoPane) MonthStrip(
                         pace = monthlyPace,
                         insights = monthInsights,
                         currency = activeCurrency,
@@ -772,114 +875,30 @@ fun HomeScreen(
                 }
             },
             bottomBar = {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                    ) {
-                        Surface(
-                            onClick = {
-                                haptics.click()
-                                onOpenQuickEntry(TransactionType.EXPENSE, null)
-                            },
-                            shape = CircleShape,
-                            color = trackerColors.expenseContainer,
+                // A phone on its side gets the buttons in a column at the side instead.
+                if (!windowLayout.isShort) {
+                    Surface(color = MaterialTheme.colorScheme.surface) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceEvenly,
                             modifier = Modifier
-                                .size(62.dp)
-                                .border(2.5.dp, trackerColors.expense, CircleShape),
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .wrapContentWidth(Alignment.CenterHorizontally)
+                                .widthIn(max = 560.dp)
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Rounded.Remove,
-                                    contentDescription = "Add Expense",
-                                    tint = trackerColors.expense,
-                                    modifier = Modifier.size(32.dp),
-                                )
-                            }
-                        }
-
-                        Surface(
-                            onClick = {
-                                haptics.tick()
-                                showLedgerView = !showLedgerView
-                            },
-                            shape = RoundedCornerShape(24.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                            ) {
-                                Text(
-                                    text = "Spent ${MoneyFormat.formatCompact(uiState.periodExpenseMinor, activeCurrency, masked = privacyBlur)}",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                )
-                                Text(
-                                    text = if (showLedgerView) {
-                                        "Chart View"
-                                    } else {
-                                        "${uiState.transactions.size} records"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f),
-                                )
-                            }
-                        }
-
-                        if (uiState.preferences.multiAccountAndTransferEnabled && uiState.accounts.size >= 2) {
-                            Surface(
-                                onClick = {
-                                    haptics.click()
-                                    onOpenQuickEntry(TransactionType.TRANSFER, null)
-                                },
-                                shape = CircleShape,
-                                color = trackerColors.transfer.copy(alpha = 0.14f),
-                                modifier = Modifier
-                                    .size(46.dp)
-                                    .border(1.5.dp, trackerColors.transfer, CircleShape),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        Icons.Rounded.SwapHoriz,
-                                        contentDescription = "Transfer",
-                                        tint = trackerColors.transfer,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
-                            }
-                        }
-
-                        Surface(
-                            onClick = {
-                                haptics.click()
-                                onOpenQuickEntry(TransactionType.INCOME, null)
-                            },
-                            shape = CircleShape,
-                            color = trackerColors.incomeContainer,
-                            modifier = Modifier
-                                .size(62.dp)
-                                .border(2.5.dp, trackerColors.income, CircleShape),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Rounded.Add,
-                                    contentDescription = "Add Income",
-                                    tint = trackerColors.income,
-                                    modifier = Modifier.size(32.dp),
-                                )
-                            }
+                            homeActions()
                         }
                     }
                 }
             },
-        ) { innerPadding ->
+        ) { scaffoldPadding ->
+            Row(modifier = Modifier.fillMaxSize().padding(scaffoldPadding)) {
+            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+            // Two panes: a little room above and below so the icons around the chart aren't cut off.
+            val innerPadding = if (windowLayout.twoPane) PaddingValues(vertical = 12.dp) else PaddingValues(0.dp)
             val canSwipePeriod = uiState.period.filter != PeriodFilter.ALL &&
                 uiState.period.filter != PeriodFilter.CUSTOM
             val canGoFuture = uiState.period.canShiftForward()
@@ -1062,7 +1081,7 @@ fun HomeScreen(
                                     }
 
                                     AnimatedVisibility(
-                                        visible = expandedPieCategory != null,
+                                        visible = expandedPieCategory != null && !windowLayout.twoPane,
                                         enter = expandVertically(
                                             animationSpec = spring(
                                                 dampingRatio = Spring.DampingRatioLowBouncy,
@@ -1101,7 +1120,7 @@ fun HomeScreen(
                                         }
                                     }
 
-                                    if (expandedPieCategory == null && uiState.preferences.showBottomCategoryStrip && uiState.chartSlices.isNotEmpty()) {
+                                    if (!windowLayout.twoPane && expandedPieCategory == null && uiState.preferences.showBottomCategoryStrip && uiState.chartSlices.isNotEmpty()) {
                                         Row(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             modifier = Modifier
@@ -1204,6 +1223,78 @@ fun HomeScreen(
                             }
                         }
                     }
+                }
+            }
+            }
+            }
+            if (windowLayout.twoPane) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .width(windowLayout.sidePaneWidthDp.dp)
+                        .fillMaxHeight()
+                        .padding(end = 12.dp, top = 4.dp, bottom = 8.dp),
+                ) {
+                    if (uiState.preferences.showMonthStrip) {
+                        MonthStrip(
+                            pace = monthlyPace,
+                            insights = monthInsights,
+                            currency = activeCurrency,
+                            onClick = { showMonthInsights = true },
+                        )
+                    }
+                    val paneCategory = expandedPieCategory
+                    if (paneCategory != null && !showLedgerView) {
+                        val paneTxs = remember(uiState.transactions, paneCategory.id) {
+                            uiState.transactions.filter { it.categoryId == paneCategory.id }
+                        }
+                        val panePct = uiState.chartSlices.firstOrNull { it.category.id == paneCategory.id }?.percentage ?: 0f
+                        Box(modifier = Modifier.weight(1f)) {
+                            PieCategoryDroplistCard(
+                                category = paneCategory,
+                                percentage = panePct,
+                                transactions = paneTxs,
+                                currency = activeCurrency,
+                                privacyBlur = privacyBlur,
+                                isFullScreen = true,
+                                onSetFullScreen = { full -> if (!full) expandedPieCategory = null },
+                                onClose = { expandedPieCategory = null },
+                                onAddExpense = {
+                                    val txType = if (paneCategory.type == CategoryType.INCOME) TransactionType.INCOME else TransactionType.EXPENSE
+                                    onOpenQuickEntry(txType, paneCategory.id)
+                                },
+                                onEditTransaction = onEditTransaction,
+                            )
+                        }
+                    } else {
+                        SideCategoryList(
+                            slices = uiState.chartSlices,
+                            breakdownMode = uiState.breakdownMode,
+                            currency = activeCurrency,
+                            privacyBlur = privacyBlur,
+                            selectedCategoryId = expandedPieCategory?.id,
+                            onCategoryClick = { cat ->
+                                haptics.tick()
+                                if (showLedgerView || uiState.preferences.mainLayoutStyle != MainLayoutStyle.DONUT_RING) {
+                                    onOpenCategoryInsights(cat)
+                                } else {
+                                    expandedPieCategory = cat
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+            if (windowLayout.isShort) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
+                ) {
+                    homeActions()
                 }
             }
             }
@@ -2005,3 +2096,104 @@ private fun HomeDailyTimelineView(
         }
     }
 }
+
+/** Category totals for the side pane on wide screens, biggest first. */
+@Composable
+private fun SideCategoryList(
+    slices: List<CategorySlice>,
+    breakdownMode: CategoryType,
+    currency: String,
+    privacyBlur: Boolean,
+    selectedCategoryId: Long?,
+    onCategoryClick: (CategoryEntity) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Text(
+                text = if (breakdownMode == CategoryType.INCOME) "Income by category" else "Spending by category",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
+            )
+            if (slices.isEmpty()) {
+                Text(
+                    text = "Nothing logged in this period.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+            LazyColumn(
+                contentPadding = PaddingValues(bottom = 8.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                items(slices, key = { it.category.id }) { slice ->
+                    val color = Color(slice.category.colorHex)
+                    val selected = slice.category.id == selectedCategoryId
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onCategoryClick(slice.category) }
+                            .background(if (selected) color.copy(alpha = 0.12f) else Color.Transparent)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(color.copy(alpha = 0.16f)),
+                        ) {
+                            Icon(
+                                CategoryIconCatalog.iconFor(slice.category.iconKey),
+                                contentDescription = null,
+                                tint = color,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                            Text(
+                                slice.category.name,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(5.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(slice.percentage.coerceIn(0.02f, 1f))
+                                        .fillMaxHeight()
+                                        .background(color),
+                                )
+                            }
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                MoneyFormat.formatCompact(slice.amountMinor, currency, masked = privacyBlur),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                            )
+                            Text(
+                                "${(slice.percentage * 100f).roundToInt()}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

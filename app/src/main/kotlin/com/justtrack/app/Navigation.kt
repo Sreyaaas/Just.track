@@ -20,6 +20,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import com.justtrack.app.ui.components.LocalWindowLayout
+import com.justtrack.app.ui.components.ReadableWidthPage
+import com.justtrack.app.ui.components.WindowLayout
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -142,13 +152,21 @@ fun MainNavigation(viewModel: TrackerViewModel) {
         }
     }
 
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val windowLayout = remember(configuration.screenWidthDp, configuration.screenHeightDp) {
+        WindowLayout(widthDp = configuration.screenWidthDp, heightDp = configuration.screenHeightDp)
+    }
+    CompositionLocalProvider(LocalWindowLayout provides windowLayout) {
     Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     ) { outerPadding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = outerPadding.calculateBottomPadding() * 0f),
+                // Keep content clear of a camera cutout or side navigation bar in landscape.
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                // The closed sidebar sits just off the left edge; don't let it show in the cutout gap.
+                .clipToBounds(),
         ) {
             val animationsEnabled = LocalAnimationsEnabled.current
             NavDisplay(
@@ -252,6 +270,7 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                         )
                     }
                     entry<Settings> {
+                        ReadableWidthPage {
                         SettingsAndImportScreen(
                             uiState = uiState,
                             onBack = { backStack.removeLastOrNull() },
@@ -313,8 +332,10 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onToggleShowMonthStrip = viewModel::setShowMonthStrip,
                             onToggleShowBudgetRings = viewModel::setShowBudgetRings,
                         )
+                        }
                     }
                     entry<Investments> {
+                        ReadableWidthPage {
                         InvestmentsScreen(
                             investments = investments,
                             currency = uiState.preferences.defaultCurrency,
@@ -322,8 +343,10 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onSaveInvestment = viewModel::saveInvestment,
                             onDeleteInvestment = viewModel::deleteInvestment,
                         )
+                        }
                     }
                     entry<Wishlist> {
+                        ReadableWidthPage {
                         WishlistScreen(
                             items = wishlistItems,
                             pendingShared = pendingSharedWishlist,
@@ -337,8 +360,10 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onBuyAndLogItem = viewModel::markWishlistBoughtAndLog,
                             onDeleteItem = viewModel::deleteWishlistItem,
                         )
+                        }
                     }
                     entry<Subscriptions> {
+                        ReadableWidthPage {
                         androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.pruneUndoJournal() }
                         SubscriptionsScreen(
                             bills = recurringBills,
@@ -354,8 +379,10 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             recentActions = recentUndoables.filter { it.kind == UndoKind.BILL_PAYMENT || it.kind == UndoKind.BILL_SKIP },
                             onUndo = viewModel::undoAction,
                         )
+                        }
                     }
                     entry<SettleUp> {
+                        ReadableWidthPage {
                         androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.pruneUndoJournal() }
                         SettleUpScreen(
                             people = settleUpPeople,
@@ -368,8 +395,10 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             recentSettlements = recentUndoables.filter { it.kind == UndoKind.FRIEND_SETTLEMENT },
                             onUndoRecent = viewModel::undoAction,
                         )
+                        }
                     }
                     entry<Analytics> {
+                        ReadableWidthPage {
                         AnalyticsScreen(
                             allTransactions = allTransactionsForAnalysis,
                             allCategories = uiState.allCategories,
@@ -380,8 +409,10 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onOpenCategoryInsights = openCategoryInsights,
                             onEditTransaction = { tx -> viewModel.openQuickEntry(editing = tx) },
                         )
+                        }
                     }
                     entry<Trips> {
+                        ReadableWidthPage {
                         TripsScreen(
                             trips = trips,
                             allTransactions = allTransactionsForAnalysis,
@@ -407,8 +438,10 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             },
                             onEditTransaction = { tx -> viewModel.openQuickEntry(editing = tx) },
                         )
+                        }
                     }
                     entry<TripDetail> { key ->
+                        ReadableWidthPage {
                         val matchedTrip = trips.firstOrNull {
                             it.tripName.equals(key.tripName, ignoreCase = true)
                         }
@@ -435,6 +468,7 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             recentSettlements = recentUndoables.filter { it.kind == UndoKind.TRIP_SETTLEMENT },
                             onUndoRecent = viewModel::undoAction,
                         )
+                        }
                     }
                 },
             )
@@ -499,5 +533,6 @@ fun MainNavigation(viewModel: TrackerViewModel) {
             onDelete = viewModel::deleteTransaction,
             friendSuggestions = settleUpPeople.map { it.personName },
         )
+    }
     }
 }
