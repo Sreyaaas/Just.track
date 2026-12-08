@@ -57,6 +57,7 @@ fun MainNavigation(viewModel: TrackerViewModel) {
     val trips by viewModel.trips.collectAsStateWithLifecycle()
     val monthlyPace by viewModel.monthlyPace.collectAsStateWithLifecycle()
     val monthInsights by viewModel.monthInsights.collectAsStateWithLifecycle()
+    val sheetInsights by viewModel.sheetInsights.collectAsStateWithLifecycle()
     val investments by viewModel.investments.collectAsStateWithLifecycle()
     val wishlistItems by viewModel.wishlistItems.collectAsStateWithLifecycle()
     val pendingSharedWishlist by viewModel.pendingSharedWishlist.collectAsStateWithLifecycle()
@@ -179,6 +180,8 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             uiState = uiState,
                             monthlyPace = monthlyPace,
                             monthInsights = monthInsights,
+                            sheetInsights = sheetInsights,
+                            onShowInsightsMonth = viewModel::showInsightsMonth,
                             onSetCategoryBudget = viewModel::setCategoryBudget,
                             globalSearchQuery = globalSearchQuery,
                             globalSearchResults = globalSearchResults,

@@ -165,6 +165,8 @@ fun HomeScreen(
     uiState: TrackerUiState,
     monthlyPace: MonthlyPaceState?,
     monthInsights: com.justtrack.app.ui.MonthInsightsState?,
+    sheetInsights: com.justtrack.app.ui.MonthInsightsState? = monthInsights,
+    onShowInsightsMonth: (java.time.YearMonth?) -> Unit = {},
     onSetCategoryBudget: (Long, Long) -> Unit,
     globalSearchQuery: String,
     globalSearchResults: List<TransactionDetailRow>,
@@ -228,7 +230,8 @@ fun HomeScreen(
 
     if (showMonthInsights) {
         MonthInsightsSheet(
-            insights = monthInsights,
+            insights = sheetInsights,
+            onShowMonth = onShowInsightsMonth,
             pace = monthlyPace,
             expenseCategories = uiState.activeCategories.filter { it.type == CategoryType.EXPENSE },
             currency = activeCurrency,
@@ -241,7 +244,10 @@ fun HomeScreen(
                 showMonthInsights = false
                 onOpenSettings()
             },
-            onDismiss = { showMonthInsights = false },
+            onDismiss = {
+                showMonthInsights = false
+                onShowInsightsMonth(null)
+            },
         )
     }
 

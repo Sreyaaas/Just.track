@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -162,6 +163,11 @@ data class MonthInsightsState(
     val budgets: List<CategoryBudgetRow>,
     val upcomingBills: List<UpcomingBillRow>,
     val historyMonths: Int,
+    /** The month shown; [today] is its last day when it is a past month. */
+    val month: java.time.YearMonth = java.time.YearMonth.from(today),
+    val isPastMonth: Boolean = false,
+    /** First month with an expense, so the sheet knows how far back it can go. */
+    val earliestMonth: java.time.YearMonth = month,
 )
 
 data class DayTransactionGroup(
@@ -644,6 +650,34 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             initialValue = emptyList(),
         )
 
+    /** Month picked in the month sheet; null means the current month. */
+    private val _insightsMonth = MutableStateFlow<java.time.YearMonth?>(null)
+
+    fun showInsightsMonth(month: java.time.YearMonth?) {
+        val current = java.time.YearMonth.now()
+        _insightsMonth.value = month?.takeIf { it.isBefore(current) }
+    }
+
+    /** Insights for the month picked in the sheet (the current month unless the user went back). */
+    val sheetInsights: StateFlow<MonthInsightsState?> = combine(
+        allTransactionsForAnalysis,
+        repository.observeRecurringBills(),
+        repository.observeAllCategories(),
+        prefs.state,
+        _insightsMonth,
+    ) { allTxs, bills, categories, userPrefs, picked ->
+        val now = LocalDate.now()
+        if (picked == null || !picked.isBefore(java.time.YearMonth.from(now))) {
+            buildMonthInsights(allTxs, bills, categories, userPrefs, now)
+        } else {
+            buildMonthInsights(allTxs, emptyList(), categories, userPrefs, picked.atEndOfMonth(), isPastMonth = true)
+        }
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = null,
+    )
+
     val monthInsights: StateFlow<MonthInsightsState?> = combine(
         allTransactionsForAnalysis,
         repository.observeRecurringBills(),
@@ -651,7 +685,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         prefs.state,
     ) { allTxs, bills, categories, userPrefs ->
         buildMonthInsights(allTxs, bills, categories, userPrefs, LocalDate.now())
-    }.stateIn(
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = null,
@@ -1829,6 +1863,7 @@ internal fun buildMonthInsights(
     categories: List<CategoryEntity>,
     userPrefs: UserPreferences,
     today: LocalDate,
+    isPastMonth: Boolean = false,
 ): MonthInsightsState? {
     if (!allTxs.any { it.type == TransactionType.EXPENSE }) return null
     val categoryById = categories.associateBy { it.id }
@@ -1904,5 +1939,8 @@ internal fun buildMonthInsights(
         budgets = budgets,
         upcomingBills = upcoming,
         historyMonths = forecast?.historyMonths ?: insights.historyMonths(expenses, today).size,
+        month = month,
+        isPastMonth = isPastMonth,
+        earliestMonth = expenses.minOfOrNull { it.date }?.let { YearMonth.from(it) }?.takeIf { it.isBefore(month) } ?: month,
     )
 }

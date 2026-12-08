@@ -27,6 +27,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -213,6 +216,7 @@ fun MonthStrip(
 @Composable
 fun MonthInsightsSheet(
     insights: MonthInsightsState?,
+    onShowMonth: (java.time.YearMonth?) -> Unit,
     pace: MonthlyPaceState?,
     expenseCategories: List<CategoryEntity>,
     currency: String,
@@ -240,15 +244,71 @@ fun MonthInsightsSheet(
                 .navigationBarsPadding(),
         ) {
             val today = insights?.today ?: java.time.LocalDate.now()
-            Text(
-                text = "This month · ${today.format(DateTimeFormatter.ofPattern("MMMM"))}",
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-            )
+            val shownMonth = insights?.month ?: java.time.YearMonth.from(today)
+            val isPast = insights?.isPastMonth == true
+            val monthName = shownMonth.format(DateTimeFormatter.ofPattern("MMMM"))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isPast) "Month review" else "This month",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = shownMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy")),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    )
+                }
+                val canGoBack = insights != null && shownMonth.isAfter(insights.earliestMonth)
+                IconButton(enabled = canGoBack, onClick = { onShowMonth(shownMonth.minusMonths(1)) }) {
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Previous month")
+                }
+                IconButton(enabled = isPast, onClick = { onShowMonth(shownMonth.plusMonths(1)) }) {
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Next month")
+                }
+            }
 
             // Forecast
             val forecast = insights?.forecast
             SectionCard {
-                if (forecast == null) {
+                if (isPast && forecast != null) {
+                    Text("Spent in $monthName", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        text = money(forecast.spentSoFarMinor),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    )
+                    val budget = insights.budgetMinor
+                    val forBudget = insights.projectedForBudgetMinor
+                    if (budget > 0L && forBudget != null) {
+                        val gap = forBudget - budget
+                        Text(
+                            text = if (gap > 0L) {
+                                "${money(gap)} over the ${money(budget)} budget"
+                            } else {
+                                "${money(-gap)} under the ${money(budget)} budget"
+                            },
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (gap > 0L) trackerColors.expense else trackerColors.income,
+                        )
+                    }
+                    val usual = forecast.usualMonthMinor
+                    if (usual != null && usual > 0L) {
+                        val diff = forecast.spentSoFarMinor - usual
+                        Text(
+                            text = when {
+                                diff * 20L > usual -> "${money(roughly(diff))} more than a usual month (${money(roughly(usual))})"
+                                -diff * 20L > usual -> "${money(roughly(-diff))} less than a usual month (${money(roughly(usual))})"
+                                else -> "About the same as a usual month (${money(roughly(usual))})"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(
+                            text = "Usual is the middle of the ${forecast.historyMonths} month${if (forecast.historyMonths == 1) "" else "s"} before $monthName.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else if (forecast == null) {
                     Text(
                         "A month-end estimate appears after a week of entries, or right away once you have a past month logged.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -304,7 +364,7 @@ fun MonthInsightsSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (pace == null) {
+                if (pace == null && !isPast) {
                     TextButton(onClick = onOpenSettings, modifier = Modifier.padding(top = 2.dp)) {
                         Text("Set a monthly budget")
                     }
@@ -322,13 +382,13 @@ fun MonthInsightsSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     rows.isEmpty() -> Text(
-                        "Nothing out of the ordinary so far this month.",
+                        if (isPast) "Nothing out of the ordinary in $monthName." else "Nothing out of the ordinary so far this month.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     else -> rows.forEachIndexed { index, row ->
                         if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                        UsualRow(row, today.dayOfMonth, currency, onClick = { row.category?.let(onOpenCategory) })
+                        UsualRow(row, today.dayOfMonth, currency, wholeMonth = isPast, onClick = { row.category?.let(onOpenCategory) })
                     }
                 }
             }
@@ -486,7 +546,7 @@ private fun CategoryDot(category: CategoryEntity?) {
 }
 
 @Composable
-private fun UsualRow(row: CategoryUsualRow, dayOfMonth: Int, currency: String, onClick: () -> Unit) {
+private fun UsualRow(row: CategoryUsualRow, dayOfMonth: Int, currency: String, wholeMonth: Boolean = false, onClick: () -> Unit) {
     val masked = LocalPrivacyBlur.current
     val trackerColors = LocalTrackerColors.current
     val above = row.diffMinor > 0L
@@ -507,7 +567,10 @@ private fun UsualRow(row: CategoryUsualRow, dayOfMonth: Int, currency: String, o
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = if (row.usualMinor == 0L) {
+                text = if (wholeMonth) {
+                    val spentText = MoneyFormat.formatCompact(row.spentMinor, currency, masked = masked)
+                    if (row.usualMinor == 0L) "$spentText · usually nothing" else "$spentText · usually ${MoneyFormat.formatCompact(row.usualMinor, currency, masked = masked)}"
+                } else if (row.usualMinor == 0L) {
                     "${MoneyFormat.formatCompact(row.spentMinor, currency, masked = masked)} so far · usually nothing by the ${ordinal(dayOfMonth)}"
                 } else {
                     "${MoneyFormat.formatCompact(row.spentMinor, currency, masked = masked)} so far · usually ${MoneyFormat.formatCompact(row.usualMinor, currency, masked = masked)} by the ${ordinal(dayOfMonth)}"
