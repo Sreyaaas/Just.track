@@ -24,6 +24,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Check
@@ -97,6 +100,11 @@ fun TransactionsLedgerList(
     activeFilterCategory: CategoryEntity?,
     currency: String,
     defaultByDay: Boolean = false,
+    /** Current period label; with [onShiftPeriod] it adds a previous/next row above the list. */
+    periodTitle: String? = null,
+    canShiftPeriod: Boolean = false,
+    canShiftForward: Boolean = false,
+    onShiftPeriod: ((Long) -> Unit)? = null,
     onBackToChart: (() -> Unit)? = null,
     onClearCategoryFilter: () -> Unit,
     onTransactionClick: (TransactionDetailRow) -> Unit,
@@ -240,6 +248,30 @@ fun TransactionsLedgerList(
                             )
                         }
                     }
+                }
+            }
+        }
+
+        if (periodTitle != null && onShiftPeriod != null && canShiftPeriod) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp),
+            ) {
+                IconButton(onClick = { onShiftPeriod(-1L) }) {
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Previous period")
+                }
+                Text(
+                    text = periodTitle,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = { onShiftPeriod(1L) }, enabled = canShiftForward) {
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Next period")
                 }
             }
         }

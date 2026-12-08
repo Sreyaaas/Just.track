@@ -842,8 +842,7 @@ fun HomeScreen(
                 }
             },
         ) { innerPadding ->
-            val canSwipePeriod = !showLedgerView &&
-                uiState.period.filter != PeriodFilter.ALL &&
+            val canSwipePeriod = uiState.period.filter != PeriodFilter.ALL &&
                 uiState.period.filter != PeriodFilter.CUSTOM
             val canGoFuture = uiState.period.canShiftForward()
             // Thresholds were raw pixels (90px), so swiping felt hair-trigger on high-density phones
@@ -969,6 +968,14 @@ fun HomeScreen(
                             activeFilterCategory = activeFilterCategory,
                             currency = activeCurrency,
                             defaultByDay = uiState.preferences.defaultLedgerByDay,
+                            periodTitle = uiState.period.formattedTitle(),
+                            canShiftPeriod = uiState.period.filter != PeriodFilter.ALL &&
+                                uiState.period.filter != PeriodFilter.CUSTOM,
+                            canShiftForward = uiState.period.canShiftForward(),
+                            onShiftPeriod = { step ->
+                                haptics.tick()
+                                onShiftPeriod(step)
+                            },
                             onBackToChart = { showLedgerView = false },
                             onClearCategoryFilter = onClearCategoryFilter,
                             onTransactionClick = onEditTransaction,
