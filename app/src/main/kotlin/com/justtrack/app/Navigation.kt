@@ -39,6 +39,8 @@ import com.justtrack.app.ui.insights.CategoryInsightsSheet
 import com.justtrack.app.ui.insights.SettleUpScreen
 import com.justtrack.app.ui.investments.InvestmentsScreen
 import com.justtrack.app.ui.settings.SettingsAndImportScreen
+import com.justtrack.app.ui.subscriptions.SubscriptionsScreen
+import com.justtrack.app.data.local.UndoKind
 import com.justtrack.app.ui.theme.LocalAnimationsEnabled
 import com.justtrack.app.ui.trips.TripDetailScreen
 import com.justtrack.app.ui.trips.TripsScreen
@@ -58,9 +60,12 @@ fun MainNavigation(viewModel: TrackerViewModel) {
     val wishlistItems by viewModel.wishlistItems.collectAsStateWithLifecycle()
     val pendingSharedWishlist by viewModel.pendingSharedWishlist.collectAsStateWithLifecycle()
     val settleUpPeople by viewModel.settleUpPeople.collectAsStateWithLifecycle()
+    val savedItemPresets by viewModel.savedItemPresets.collectAsStateWithLifecycle()
+    val recurringBills by viewModel.recurringBills.collectAsStateWithLifecycle()
     val entryRequest by viewModel.entryRequest.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val canUndoLastSettlement by viewModel.canUndoLastSettlement.collectAsStateWithLifecycle()
+    val recentUndoables by viewModel.recentUndoables.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -187,6 +192,15 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                                     backStack.add(SettleUp)
                                 }
                             },
+                            onOpenSubscriptions = {
+                                if (backStack.lastOrNull() != Subscriptions) {
+                                    backStack.add(Subscriptions)
+                                }
+                            },
+                            dueSubscriptionsCount = remember(recurringBills) {
+                                val todayEpoch = java.time.LocalDate.now().toEpochDay()
+                                recurringBills.count { it.isActive && it.nextDueEpochDay <= todayEpoch + 7L }
+                            },
                             onOpenSettings = {
                                 if (backStack.lastOrNull() != Settings) {
                                     backStack.add(Settings)
@@ -215,10 +229,17 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onSetMonthlyWorkHours = viewModel::setMonthlyWorkHours,
                             onToggleReminder = viewModel::setReminderEnabled,
                             onSetReminderTime = viewModel::setReminderTime,
+                            onAddReminderTime = viewModel::addReminderTime,
+                            onRemoveReminderTime = viewModel::removeReminderTime,
+                            onToggleSubscriptionsRecurring = viewModel::setSubscriptionsAndRecurringEnabled,
+                            onToggleSubscriptionAlerts = viewModel::setSubscriptionRenewalAlertsEnabled,
                             onTestReminder = viewModel::sendTestReminderNotification,
                             onToggleAutoBackup = viewModel::setAutoBackupEnabled,
                             onRunAutoBackupNow = viewModel::runAutoBackupNow,
                             onSelectMainLayoutStyle = viewModel::setMainLayoutStyle,
+                            onSelectHomeBackdrop = viewModel::setHomeBackdropStyle,
+                            onSelectBackdropIntensity = viewModel::setHomeBackdropIntensity,
+                            onToggleBackdropMotion = viewModel::setHomeBackdropMotion,
                             onToggleExcludeOutliersAvg = viewModel::setExcludeOutliersFromDailyAvg,
                             onSelectWidgetPeriod = viewModel::setWidgetPeriod,
                             onSelectWidgetStyle = viewModel::setWidgetStyle,
@@ -270,13 +291,35 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onDeleteItem = viewModel::deleteWishlistItem,
                         )
                     }
+                    entry<Subscriptions> {
+                        androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.pruneUndoJournal() }
+                        SubscriptionsScreen(
+                            bills = recurringBills,
+                            categories = uiState.activeCategories,
+                            currency = uiState.preferences.defaultCurrency,
+                            defaultAccountId = uiState.selectedAccountId ?: uiState.accounts.firstOrNull()?.accountId ?: 1L,
+                            onBack = { backStack.removeLastOrNull() },
+                            onSaveBill = viewModel::saveRecurringBill,
+                            onDeleteBill = viewModel::deleteRecurringBill,
+                            onMarkPaid = viewModel::startBillPayment,
+                            onSkipCycle = viewModel::skipBillCycle,
+                            onSetActive = viewModel::setRecurringBillActive,
+                            recentActions = recentUndoables.filter { it.kind == UndoKind.BILL_PAYMENT || it.kind == UndoKind.BILL_SKIP },
+                            onUndo = viewModel::undoAction,
+                        )
+                    }
                     entry<SettleUp> {
+                        androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.pruneUndoJournal() }
                         SettleUpScreen(
                             people = settleUpPeople,
                             currency = uiState.preferences.defaultCurrency,
                             onBack = { backStack.removeLastOrNull() },
                             onRecordFriendEntry = viewModel::recordFriendEntry,
+                            onSettlePersonExpense = viewModel::settleFriendMember,
+                            onUndoPersonExpenseSettlement = viewModel::undoFriendExpenseSettlement,
                             onEditTransaction = { tx -> viewModel.openQuickEntry(editing = tx) },
+                            recentSettlements = recentUndoables.filter { it.kind == UndoKind.FRIEND_SETTLEMENT },
+                            onUndoRecent = viewModel::undoAction,
                         )
                     }
                     entry<Analytics> {
@@ -342,6 +385,8 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                                 viewModel.openQuickEntry(type = TransactionType.EXPENSE)
                             },
                             onEditTransaction = { tx -> viewModel.openQuickEntry(editing = tx) },
+                            recentSettlements = recentUndoables.filter { it.kind == UndoKind.TRIP_SETTLEMENT },
+                            onUndoRecent = viewModel::undoAction,
                         )
                     }
                 },
@@ -358,6 +403,14 @@ fun MainNavigation(viewModel: TrackerViewModel) {
     }
 
     entryRequest?.let { req ->
+        val itemSuggestions = remember(savedItemPresets, allTransactionsForAnalysis, uiState.allCategories, req.type) {
+            com.justtrack.app.domain.ItemPresetMatcher.buildCandidates(
+                savedPresets = savedItemPresets,
+                transactions = allTransactionsForAnalysis,
+                categories = uiState.allCategories,
+                txType = req.type,
+            )
+        }
         QuickEntrySheet(
             request = req,
             accounts = uiState.accounts,
@@ -371,6 +424,8 @@ fun MainNavigation(viewModel: TrackerViewModel) {
             tripMembersByTrip = trips.associate { it.tripName.trim().lowercase() to it.members },
             monthlyIncomeMinor = uiState.preferences.monthlyIncomeMinor,
             monthlyWorkHours = uiState.preferences.monthlyWorkHours,
+            itemSuggestions = itemSuggestions,
+            onPinItemPreset = viewModel::pinItemPreset,
             onSuggestCategoryForNote = viewModel::suggestCategoryForNote,
             onDismiss = viewModel::dismissQuickEntry,
             onSave = { existingId, accountId, categoryId, type, transferAccountId, amountMinor, currency, dateEpochDay, description, tripTag, excludeFromBudget, tripSplitWith, tripOwedMinor, tripSplitShares, tripPaidBy ->
@@ -392,8 +447,8 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                     tripPaidBy = tripPaidBy,
                 )
             },
-            onSaveSplitExpense = viewModel::saveSplitExpense,
             onDelete = viewModel::deleteTransaction,
+            friendSuggestions = settleUpPeople.map { it.personName },
         )
     }
 }

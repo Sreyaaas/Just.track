@@ -61,6 +61,7 @@ import androidx.compose.material.icons.rounded.CalendarViewWeek
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FlightTakeoff
@@ -96,6 +97,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -103,6 +108,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -113,7 +122,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.animation.core.animate
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
 import com.justtrack.app.data.local.CategoryEntity
 import com.justtrack.app.data.local.CategoryIconCatalog
 import com.justtrack.app.data.local.CategoryType
@@ -126,6 +137,9 @@ import com.justtrack.app.ui.CategorySlice
 import com.justtrack.app.ui.DayTransactionGroup
 import com.justtrack.app.ui.MonthlyPaceState
 import com.justtrack.app.ui.TrackerUiState
+import com.justtrack.app.ui.components.HomeBackdrop
+import com.justtrack.app.ui.components.HomeDecor
+import com.justtrack.app.ui.components.LocalHomeDecor
 import com.justtrack.app.ui.components.RadialDonutDashboard
 import com.justtrack.app.ui.ledger.GlobalSearchSheet
 import com.justtrack.app.ui.ledger.TransactionsLedgerList
@@ -140,9 +154,11 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     uiState: TrackerUiState,
@@ -167,6 +183,8 @@ fun HomeScreen(
     onOpenInvestments: () -> Unit,
     onOpenWishlist: () -> Unit,
     onOpenSettleUp: () -> Unit,
+    onOpenSubscriptions: () -> Unit = {},
+    dueSubscriptionsCount: Int = 0,
     onOpenSettings: () -> Unit,
     onTogglePrivacyBlur: (Boolean) -> Unit,
 ) {
@@ -183,7 +201,7 @@ fun HomeScreen(
     var showScheduledDialog by remember { mutableStateOf(false) }
     var expandedPieCategory by remember(uiState.period, uiState.breakdownMode) { mutableStateOf<CategoryEntity?>(null) }
     var isDroplistFullScreen by remember(expandedPieCategory) { mutableStateOf(false) }
-    var swipeDirection by remember { mutableIntStateOf(1) }
+    var swipeSettleJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var dragOffsetPx by remember { mutableFloatStateOf(0f) }
     var crossedThresholdHaptic by remember { mutableStateOf(false) }
 
@@ -334,7 +352,7 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.primary,
                         )
                         Text(
-                            text = "Local • Private • Effortless",
+                            text = "Offline expense tracker",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -355,46 +373,34 @@ fun HomeScreen(
                         PeriodFilter.ALL to Icons.Rounded.Timelapse,
                         PeriodFilter.CUSTOM to Icons.Rounded.DateRange,
                     )
-                    var intervalExpanded by remember { mutableStateOf(false) }
-                    val currentIntervalIcon = intervalItems.firstOrNull { it.first == uiState.period.filter }?.second
-                        ?: Icons.Rounded.CalendarMonth
-                    val currentIntervalLabel = if (uiState.period.filter == PeriodFilter.CUSTOM) {
-                        "Custom (From – To)"
-                    } else {
-                        uiState.period.filter.label
-                    }
-                    NavigationDrawerItem(
-                        label = { Text("Period: $currentIntervalLabel") },
-                        selected = true,
-                        onClick = { intervalExpanded = !intervalExpanded },
-                        icon = { Icon(currentIntervalIcon, contentDescription = null) },
-                        badge = {
-                            Icon(
-                                imageVector = if (intervalExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                contentDescription = if (intervalExpanded) "Collapse" else "Expand",
+                    // One row of chips: a single selected state (the old header pill + selected child
+                    // pill stacked two highlighted bars on top of each other).
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 2.dp),
+                    ) {
+                        intervalItems.forEach { (filter, icon) ->
+                            val isSelected = uiState.period.filter == filter
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = {
+                                    scope.launch { drawerState.close() }
+                                    if (filter == PeriodFilter.CUSTOM) {
+                                        showCustomDatePicker = true
+                                    } else {
+                                        onSelectPeriodFilter(filter)
+                                    }
+                                },
+                                leadingIcon = if (isSelected) {
+                                    { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                } else {
+                                    null
+                                },
+                                label = { Text(if (filter == PeriodFilter.CUSTOM) "Custom" else filter.label) },
                             )
-                        },
-                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
-                    )
-                    AnimatedVisibility(visible = intervalExpanded) {
-                        Column(modifier = Modifier.padding(start = 12.dp)) {
-                            intervalItems.forEach { (filter, icon) ->
-                                NavigationDrawerItem(
-                                    label = { Text(if (filter == PeriodFilter.CUSTOM) "Custom (From – To)" else filter.label) },
-                                    selected = uiState.period.filter == filter,
-                                    onClick = {
-                                        intervalExpanded = false
-                                        scope.launch { drawerState.close() }
-                                        if (filter == PeriodFilter.CUSTOM) {
-                                            showCustomDatePicker = true
-                                        } else {
-                                            onSelectPeriodFilter(filter)
-                                        }
-                                    },
-                                    icon = { Icon(icon, contentDescription = null) },
-                                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
-                                )
-                            }
                         }
                     }
 
@@ -531,6 +537,33 @@ fun HomeScreen(
                         icon = { Icon(Icons.Rounded.Handshake, contentDescription = null) },
                         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                     )
+                    if (uiState.preferences.subscriptionsAndRecurringEnabled) {
+                        NavigationDrawerItem(
+                            label = { Text("Subscriptions & Bills") },
+                            selected = false,
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                onOpenSubscriptions()
+                            },
+                            icon = { Icon(Icons.Rounded.EventRepeat, contentDescription = null) },
+                            badge = if (dueSubscriptionsCount > 0) {
+                                {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                    ) {
+                                        Text(
+                                            text = "$dueSubscriptionsCount",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+                            } else null,
+                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                        )
+                    }
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
                     NavigationDrawerItem(
@@ -819,12 +852,22 @@ fun HomeScreen(
                 uiState.period.filter != PeriodFilter.ALL &&
                 uiState.period.filter != PeriodFilter.CUSTOM
             val canGoFuture = uiState.period.canShiftForward()
+            // Thresholds were raw pixels (90px), so swiping felt hair-trigger on high-density phones
+            // and sluggish on low-density ones. Use dp so every device behaves the same.
+            val swipeDensity = LocalDensity.current
+            val swipeThresholdPx = with(swipeDensity) { 64.dp.toPx() }
+            val swipeMaxPx = with(swipeDensity) { 150.dp.toPx() }
+            val swipeFlingVelocity = with(swipeDensity) { 900.dp.toPx() }
+            var swipeWidthPx by remember { mutableFloatStateOf(0f) }
+            val latestPeriod by rememberUpdatedState(uiState.period)
             val draggableState = rememberDraggableState { delta ->
                 if (canSwipePeriod) {
-                    val minDrag = if (canGoFuture) -260f else -24f
-                    val next = (dragOffsetPx + delta).coerceIn(minDrag, 260f)
+                    // 1:1 with the finger; resistance only where there is nothing to swipe to (future).
+                    val resisted = if (!canGoFuture && dragOffsetPx + delta < 0f) delta * 0.25f else delta
+                    val minDrag = if (canGoFuture) -swipeMaxPx * 2f else -swipeThresholdPx * 0.5f
+                    val next = (dragOffsetPx + resisted).coerceIn(minDrag, swipeMaxPx * 2f)
                     dragOffsetPx = next
-                    if (!crossedThresholdHaptic && (next > 90f || (canGoFuture && next < -90f))) {
+                    if (!crossedThresholdHaptic && (next > swipeThresholdPx || (canGoFuture && next < -swipeThresholdPx))) {
                         crossedThresholdHaptic = true
                         haptics.tick()
                     }
@@ -833,56 +876,97 @@ fun HomeScreen(
             val swipeModifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .onSizeChanged { swipeWidthPx = it.width.toFloat() }
                 .draggable(
                     orientation = Orientation.Horizontal,
                     enabled = canSwipePeriod,
                     state = draggableState,
                     onDragStarted = {
+                        // A new touch takes over from any running settle animation without a jump.
+                        swipeSettleJob?.cancel()
                         crossedThresholdHaptic = false
                     },
-                    onDragStopped = {
+                    onDragStopped = { velocity ->
                         val finalDrag = dragOffsetPx
-                        if (canSwipePeriod) {
-                            val threshold = 90f
-                            if (finalDrag > threshold) {
-                                swipeDirection = -1
-                                onShiftPeriod(-1L)
-                            } else if (finalDrag < -threshold && canGoFuture) {
-                                swipeDirection = 1
-                                onShiftPeriod(1L)
+                        crossedThresholdHaptic = false
+                        val goBack = canSwipePeriod &&
+                            (finalDrag > swipeThresholdPx || (velocity > swipeFlingVelocity && finalDrag > 0f))
+                        val goForward = canSwipePeriod && canGoFuture &&
+                            (finalDrag < -swipeThresholdPx || (velocity < -swipeFlingVelocity && finalDrag < 0f))
+                        swipeSettleJob = scope.launch {
+                            if (!animationsEnabled) {
+                                dragOffsetPx = 0f
+                                if (goBack) onShiftPeriod(-1L) else if (goForward) onShiftPeriod(1L)
+                                return@launch
+                            }
+                            if (goBack || goForward) {
+                                val sign = if (goBack) 1f else -1f
+                                val width = swipeWidthPx.takeIf { it > 0f } ?: (swipeMaxPx * 3f)
+                                val exitTarget = sign * width * 0.6f
+                                // Keep the finger's momentum: duration comes from the remaining distance.
+                                val speed = maxOf(abs(velocity), with(swipeDensity) { 1800.dp.toPx() })
+                                val remaining = abs(exitTarget - finalDrag)
+                                val durationMs = (remaining / speed * 1000f).toInt().coerceIn(70, 180)
+                                animate(
+                                    initialValue = finalDrag,
+                                    targetValue = exitTarget,
+                                    animationSpec = tween(durationMs, easing = LinearEasing),
+                                ) { value, _ -> dragOffsetPx = value }
+                                val before = latestPeriod
+                                onShiftPeriod(if (goBack) -1L else 1L)
+                                // Wait (briefly) for the new period's data so the page slides in already filled.
+                                withTimeoutOrNull(220L) {
+                                    snapshotFlow { latestPeriod }.first { it != before }
+                                }
+                                dragOffsetPx = -sign * width * 0.35f
+                                animate(
+                                    initialValue = dragOffsetPx,
+                                    targetValue = 0f,
+                                    animationSpec = spring(dampingRatio = 0.92f, stiffness = Spring.StiffnessMediumLow),
+                                ) { value, _ -> dragOffsetPx = value }
+                            } else if (finalDrag != 0f) {
+                                animate(
+                                    initialValue = finalDrag,
+                                    targetValue = 0f,
+                                    initialVelocity = velocity,
+                                    animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium),
+                                ) { value, _ -> dragOffsetPx = value }
                             }
                         }
-                        crossedThresholdHaptic = false
-                        dragOffsetPx = 0f
                     },
                 )
 
+            val homeDecor = HomeDecor(
+                style = uiState.preferences.homeBackdropStyle,
+                intensity = uiState.preferences.homeBackdropIntensity.factor,
+                motion = uiState.preferences.homeBackdropMotion && animationsEnabled,
+            )
+            val decorAccents = remember(uiState.chartSlices) {
+                uiState.chartSlices.take(3).map { Color(it.category.colorHex) }
+            }
+            if (!showLedgerView) {
+                // Sits behind the swipe container so it stays put while periods slide.
+                HomeBackdrop(
+                    decor = homeDecor,
+                    accents = decorAccents,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                )
+            }
+
+            CompositionLocalProvider(LocalHomeDecor provides homeDecor) {
             Box(
                 modifier = swipeModifier.graphicsLayer {
                     val dx = dragOffsetPx
-                    if (animationsEnabled && dx != 0f) {
-                        translationX = dx * 0.30f
-                        val p = (abs(dx) / 260f).coerceIn(0f, 1f)
-                        alpha = 1f - 0.14f * p
+                    if (dx != 0f) {
+                        translationX = dx
+                        val w = if (swipeWidthPx > 0f) swipeWidthPx else swipeMaxPx * 3f
+                        alpha = 1f - 0.55f * (abs(dx) / w).coerceIn(0f, 1f)
                     }
                 },
             ) {
-                AnimatedContent(
-                    targetState = uiState.period,
-                    transitionSpec = {
-                        if (animationsEnabled) {
-                            val dir = swipeDirection
-                            (slideInHorizontally(tween(190, easing = FastOutSlowInEasing)) { width -> dir * (width / 3) } +
-                                fadeIn(tween(170))) togetherWith
-                                (slideOutHorizontally(tween(150, easing = FastOutSlowInEasing)) { width -> -dir * (width / 3) } +
-                                    fadeOut(tween(130))) using
-                                SizeTransform(clip = false)
-                        } else {
-                            EnterTransition.None togetherWith ExitTransition.None
-                        }
-                    },
-                    label = "periodSwipeTransition",
-                ) { _ ->
+                Box(modifier = Modifier.fillMaxSize()) {
                     if (showLedgerView) {
                         TransactionsLedgerList(
                             transactions = uiState.transactions,
@@ -1080,6 +1164,7 @@ fun HomeScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

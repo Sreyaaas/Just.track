@@ -54,6 +54,13 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Keep reminder / renewal alarms armed (they're lost on force-stop and some OEM task killers).
+        runCatching {
+            com.justtrack.app.notifications.ReminderScheduler.sync(
+                applicationContext,
+                com.justtrack.app.data.local.AppPreferences(applicationContext).state.value,
+            )
+        }
         viewModel.handleLaunchIntent(intent)
 
         setContent {

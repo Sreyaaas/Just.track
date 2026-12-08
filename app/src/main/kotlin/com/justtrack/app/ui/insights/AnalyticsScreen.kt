@@ -440,7 +440,7 @@ fun AnalyticsScreen(
                 }
             }
 
-            // Key Metrics 2x2 Grid (Tap any tile for deep breakdown!)
+            // Key metrics; each tile opens a breakdown.
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -682,7 +682,7 @@ fun AnalyticsScreen(
                 }
             }
 
-            // Monthly Spending Trend (Tap any bar to drill down!)
+            // Monthly trend; tap a bar for that month.
             item {
                 val maxBar = (monthlyBars.maxOfOrNull { it.third } ?: 1L).coerceAtLeast(1L)
                 Surface(
@@ -784,7 +784,7 @@ fun AnalyticsScreen(
                 }
             }
 
-            // Weekday Pattern (Tap any day to drill down!)
+            // Spend by weekday; tap a day for details.
             item {
                 val maxDay = (weekdayBars.maxOfOrNull { it.third } ?: 1L).coerceAtLeast(1L)
                 Surface(

@@ -2,11 +2,17 @@ package com.justtrack.app.widget
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
+import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
@@ -15,14 +21,16 @@ import androidx.glance.ImageProvider
 import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.updateAll
+import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.background
+import androidx.glance.currentState
 import androidx.glance.color.ColorProvider as DayNightColorProvider
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -61,10 +69,16 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+/** Bumped on every refresh; widgets watch it so a still-running Glance session reloads its data. */
+private val WidgetRefreshKey = longPreferencesKey("just_track_widget_refresh_stamp")
 
 object JustTrackWidgetUpdater {
     private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val refreshMutex = Mutex()
 
     fun refreshAllAsync(context: Context) {
         val appContext = context.applicationContext
@@ -75,17 +89,74 @@ object JustTrackWidgetUpdater {
 
     suspend fun refreshAll(context: Context) {
         val appContext = context.applicationContext
-        withContext(NonCancellable) {
-            runCatching { JustTrackWidget().updateAll(appContext) }
-            runCatching { PaceWidget().updateAll(appContext) }
-            runCatching { QuickCategoriesWidget().updateAll(appContext) }
-            runCatching { TodayPulseWidget().updateAll(appContext) }
-            runCatching { BudgetBarWidget().updateAll(appContext) }
+        withContext(NonCancellable + Dispatchers.IO) {
+            refreshMutex.withLock {
+                val manager = GlanceAppWidgetManager(appContext)
+                val stamp = System.currentTimeMillis()
+                val widgets: List<GlanceAppWidget> = listOf(
+                    JustTrackWidget(),
+                    PaceWidget(),
+                    QuickCategoriesWidget(),
+                    TodayPulseWidget(),
+                    BudgetBarWidget(),
+                )
+                widgets.forEach { widget ->
+                    runCatching {
+                        manager.getGlanceIds(widget.javaClass).forEach { glanceId ->
+                            runCatching {
+                                updateAppWidgetState(appContext, glanceId) { it[WidgetRefreshKey] = stamp }
+                                widget.update(appContext, glanceId)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
-private data class WidgetPaceInfo(
+/**
+ * Glance only calls provideGlance() when a session starts; later update() calls just recompose the
+ * running session. Loading data once outside the composition therefore showed stale numbers whenever a
+ * refresh landed while the session was alive (e.g. logging two expenses in a row). Data now reloads
+ * inside the composition, keyed on a refresh stamp stored in the widget's Glance state.
+ */
+internal abstract class SnapshotGlanceWidget : GlanceAppWidget() {
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val initial = loadWidgetSnapshot(context)
+        provideContent {
+            val stamp = currentState(WidgetRefreshKey) ?: 0L
+            val snapshot by produceState(initialValue = initial, stamp) {
+                value = loadWidgetSnapshot(context)
+            }
+            GlanceTheme {
+                Content(context, snapshot)
+            }
+        }
+    }
+
+    @Composable
+    abstract fun Content(context: Context, snapshot: WidgetSnapshot)
+}
+
+/**
+ * Rounded background that works on every Android version: Glance's cornerRadius() only applies on
+ * Android 12+, so older phones got square, edge-to-edge blocks. There we draw a tinted rounded shape.
+ */
+private fun GlanceModifier.roundedBg(color: ColorProvider, radius: Dp): GlanceModifier =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        background(color).cornerRadius(radius)
+    } else {
+        val shapeRes = when {
+            radius.value >= 18f -> R.drawable.widget_shape_r22
+            radius.value >= 10f -> R.drawable.widget_shape_r14
+            radius.value >= 6f -> R.drawable.widget_shape_r8
+            else -> R.drawable.widget_shape_r4
+        }
+        background(ImageProvider(shapeRes), colorFilter = ColorFilter.tint(color))
+    }
+
+internal data class WidgetPaceInfo(
     val budgetMinor: Long,
     val spentMinor: Long,
     val remainingMinor: Long,
@@ -93,7 +164,7 @@ private data class WidgetPaceInfo(
     val daysRemaining: Int,
 )
 
-private data class WidgetSnapshot(
+internal data class WidgetSnapshot(
     val accountLabel: String,
     val balanceMinor: Long,
     val periodIncomeMinor: Long,
@@ -245,7 +316,7 @@ private fun entryIntent(context: Context, type: TransactionType, categoryId: Lon
     }
 }
 
-private data class WidgetColors(
+internal data class WidgetColors(
     val cardBg: ColorProvider,
     val pillBg: ColorProvider,
     val textPrimary: ColorProvider,
@@ -290,17 +361,13 @@ private fun resolveWidgetColors(style: WidgetStyle): WidgetColors {
     )
 }
 
-class JustTrackWidget : GlanceAppWidget() {
+internal class JustTrackWidget : SnapshotGlanceWidget() {
 
     override val sizeMode: SizeMode = SizeMode.Exact
 
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snapshot = loadWidgetSnapshot(context)
-        provideContent {
-            GlanceTheme {
-                JustTrackWidgetContent(context = context, snapshot = snapshot)
-            }
-        }
+    @Composable
+    override fun Content(context: Context, snapshot: WidgetSnapshot) {
+        JustTrackWidgetContent(context = context, snapshot = snapshot)
     }
 }
 
@@ -342,8 +409,7 @@ private fun JustTrackWidgetContent(
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(colors.cardBg)
-            .cornerRadius(22.dp)
+            .roundedBg(colors.cardBg, 22.dp)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -402,8 +468,7 @@ private fun JustTrackWidgetContent(
             Box(
                 modifier = GlanceModifier
                     .size(40.dp)
-                    .background(colors.expenseColor)
-                    .cornerRadius(20.dp)
+                    .roundedBg(colors.expenseColor, 20.dp)
                     .clickable(actionStartActivity(expenseIntent)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -417,8 +482,7 @@ private fun JustTrackWidgetContent(
             Box(
                 modifier = GlanceModifier
                     .size(40.dp)
-                    .background(colors.incomeColor)
-                    .cornerRadius(20.dp)
+                    .roundedBg(colors.incomeColor, 20.dp)
                     .clickable(actionStartActivity(incomeIntent)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -443,8 +507,7 @@ private fun JustTrackWidgetContent(
                     Column(
                         modifier = GlanceModifier
                             .defaultWeight()
-                            .background(colors.pillBg)
-                            .cornerRadius(14.dp)
+                            .roundedBg(colors.pillBg, 14.dp)
                             .clickable(actionStartActivity(catIntent))
                             .padding(vertical = 5.dp, horizontal = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -452,8 +515,7 @@ private fun JustTrackWidgetContent(
                         Box(
                             modifier = GlanceModifier
                                 .size(22.dp)
-                                .background(catColor)
-                                .cornerRadius(11.dp),
+                                .roundedBg(catColor, 11.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -482,13 +544,11 @@ class JustTrackWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = JustTrackWidget()
 }
 
-class PaceWidget : GlanceAppWidget() {
+internal class PaceWidget : SnapshotGlanceWidget() {
     override val sizeMode: SizeMode = SizeMode.Single
 
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snapshot = loadWidgetSnapshot(context)
-        provideContent {
-            GlanceTheme {
+    @Composable
+    override fun Content(context: Context, snapshot: WidgetSnapshot) {
                 val colors = resolveWidgetColors(snapshot.widgetStyle)
                 val appIntent = openAppIntent(context)
                 val expenseIntent = entryIntent(context, TransactionType.EXPENSE)
@@ -497,8 +557,7 @@ class PaceWidget : GlanceAppWidget() {
                 Row(
                     modifier = GlanceModifier
                         .fillMaxSize()
-                        .background(colors.cardBg)
-                        .cornerRadius(20.dp)
+                        .roundedBg(colors.cardBg, 20.dp)
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -549,8 +608,7 @@ class PaceWidget : GlanceAppWidget() {
                     Box(
                         modifier = GlanceModifier
                             .size(38.dp)
-                            .background(colors.expenseColor)
-                            .cornerRadius(19.dp)
+                            .roundedBg(colors.expenseColor, 19.dp)
                             .clickable(actionStartActivity(expenseIntent)),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -561,8 +619,6 @@ class PaceWidget : GlanceAppWidget() {
                         )
                     }
                 }
-            }
-        }
     }
 }
 
@@ -570,20 +626,17 @@ class PaceWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = PaceWidget()
 }
 
-class QuickCategoriesWidget : GlanceAppWidget() {
+internal class QuickCategoriesWidget : SnapshotGlanceWidget() {
     override val sizeMode: SizeMode = SizeMode.Single
 
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snapshot = loadWidgetSnapshot(context)
-        provideContent {
-            GlanceTheme {
+    @Composable
+    override fun Content(context: Context, snapshot: WidgetSnapshot) {
                 val colors = resolveWidgetColors(snapshot.widgetStyle)
                 val cats = snapshot.quickCategories.take(4)
                 Row(
                     modifier = GlanceModifier
                         .fillMaxSize()
-                        .background(colors.cardBg)
-                        .cornerRadius(20.dp)
+                        .roundedBg(colors.cardBg, 20.dp)
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -605,8 +658,7 @@ class QuickCategoriesWidget : GlanceAppWidget() {
                                 Column(
                                     modifier = GlanceModifier
                                         .fillMaxWidth()
-                                        .background(colors.pillBg)
-                                        .cornerRadius(14.dp)
+                                        .roundedBg(colors.pillBg, 14.dp)
                                         .clickable(actionStartActivity(catIntent))
                                         .padding(vertical = 5.dp, horizontal = 4.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -614,8 +666,7 @@ class QuickCategoriesWidget : GlanceAppWidget() {
                                     Box(
                                         modifier = GlanceModifier
                                             .size(22.dp)
-                                            .background(catColor)
-                                            .cornerRadius(11.dp),
+                                            .roundedBg(catColor, 11.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
@@ -638,8 +689,6 @@ class QuickCategoriesWidget : GlanceAppWidget() {
                         }
                     }
                 }
-            }
-        }
     }
 }
 
@@ -647,13 +696,11 @@ class QuickCategoriesWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = QuickCategoriesWidget()
 }
 
-class TodayPulseWidget : GlanceAppWidget() {
+internal class TodayPulseWidget : SnapshotGlanceWidget() {
     override val sizeMode: SizeMode = SizeMode.Single
 
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snapshot = loadWidgetSnapshot(context)
-        provideContent {
-            GlanceTheme {
+    @Composable
+    override fun Content(context: Context, snapshot: WidgetSnapshot) {
                 val colors = resolveWidgetColors(snapshot.widgetStyle)
                 val appIntent = openAppIntent(context)
                 val expenseIntent = entryIntent(context, TransactionType.EXPENSE)
@@ -662,8 +709,7 @@ class TodayPulseWidget : GlanceAppWidget() {
                 Row(
                     modifier = GlanceModifier
                         .fillMaxSize()
-                        .background(colors.cardBg)
-                        .cornerRadius(20.dp)
+                        .roundedBg(colors.cardBg, 20.dp)
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -700,8 +746,7 @@ class TodayPulseWidget : GlanceAppWidget() {
                     Box(
                         modifier = GlanceModifier
                             .size(36.dp)
-                            .background(colors.expenseColor)
-                            .cornerRadius(18.dp)
+                            .roundedBg(colors.expenseColor, 18.dp)
                             .clickable(actionStartActivity(expenseIntent)),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -715,8 +760,7 @@ class TodayPulseWidget : GlanceAppWidget() {
                     Box(
                         modifier = GlanceModifier
                             .size(36.dp)
-                            .background(colors.incomeColor)
-                            .cornerRadius(18.dp)
+                            .roundedBg(colors.incomeColor, 18.dp)
                             .clickable(actionStartActivity(incomeIntent)),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -727,8 +771,6 @@ class TodayPulseWidget : GlanceAppWidget() {
                         )
                     }
                 }
-            }
-        }
     }
 }
 
@@ -736,13 +778,11 @@ class TodayPulseWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = TodayPulseWidget()
 }
 
-class BudgetBarWidget : GlanceAppWidget() {
+internal class BudgetBarWidget : SnapshotGlanceWidget() {
     override val sizeMode: SizeMode = SizeMode.Single
 
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snapshot = loadWidgetSnapshot(context)
-        provideContent {
-            GlanceTheme {
+    @Composable
+    override fun Content(context: Context, snapshot: WidgetSnapshot) {
                 val colors = resolveWidgetColors(snapshot.widgetStyle)
                 val appIntent = openAppIntent(context)
                 val pace = snapshot.pace
@@ -754,8 +794,7 @@ class BudgetBarWidget : GlanceAppWidget() {
                 Column(
                     modifier = GlanceModifier
                         .fillMaxSize()
-                        .background(colors.cardBg)
-                        .cornerRadius(22.dp)
+                        .roundedBg(colors.cardBg, 22.dp)
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -808,8 +847,7 @@ class BudgetBarWidget : GlanceAppWidget() {
                                         Box(
                                             modifier = GlanceModifier
                                                 .fillMaxSize()
-                                                .background(if (seg < filledSegments) barColor else colors.pillBg)
-                                                .cornerRadius(4.dp),
+                                                .roundedBg(if (seg < filledSegments) barColor else colors.pillBg, 4.dp),
                                         ) {}
                                     }
                                 }
@@ -832,8 +870,7 @@ class BudgetBarWidget : GlanceAppWidget() {
                                 Row(
                                     modifier = GlanceModifier
                                         .fillMaxWidth()
-                                        .background(colors.pillBg)
-                                        .cornerRadius(12.dp)
+                                        .roundedBg(colors.pillBg, 12.dp)
                                         .clickable(actionStartActivity(catIntent))
                                         .padding(horizontal = 6.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -841,8 +878,7 @@ class BudgetBarWidget : GlanceAppWidget() {
                                     Box(
                                         modifier = GlanceModifier
                                             .size(16.dp)
-                                            .background(catColor)
-                                            .cornerRadius(8.dp),
+                                            .roundedBg(catColor, 8.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
@@ -861,8 +897,6 @@ class BudgetBarWidget : GlanceAppWidget() {
                         }
                     }
                 }
-            }
-        }
     }
 }
 

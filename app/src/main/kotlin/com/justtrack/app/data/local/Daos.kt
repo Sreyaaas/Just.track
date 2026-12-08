@@ -328,6 +328,17 @@ interface TransactionDao {
         """,
     )
     suspend fun getForCategorySince(categoryId: Long, sinceEpochDay: Long): List<TransactionEntity>
+
+    @Query(
+        """
+        SELECT * FROM transactions
+        WHERE (tripTag IS NULL OR TRIM(tripTag) = '')
+          AND type = 'EXPENSE'
+          AND tripPaidBy IS NULL
+        ORDER BY dateEpochDay ASC, createdAtMillis ASC, id ASC
+        """,
+    )
+    suspend fun getFriendExpenseCandidatesOrdered(): List<TransactionEntity>
 }
 
 @Dao
@@ -382,6 +393,48 @@ interface WishlistDao {
 
     @Query("DELETE FROM wishlist_items WHERE id = :id")
     suspend fun deleteById(id: Long)
+}
+
+@Dao
+interface SavedItemPresetDao {
+    @Query("SELECT * FROM saved_item_presets ORDER BY isPinned DESC, useCount DESC, lastUsedMillis DESC")
+    fun observeAll(): Flow<List<SavedItemPresetEntity>>
+
+    @Query("SELECT * FROM saved_item_presets ORDER BY isPinned DESC, useCount DESC, lastUsedMillis DESC")
+    suspend fun getAll(): List<SavedItemPresetEntity>
+
+    @Query("SELECT * FROM saved_item_presets WHERE normalizedKey = :normalizedKey LIMIT 1")
+    suspend fun findByNormalizedKey(normalizedKey: String): SavedItemPresetEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: SavedItemPresetEntity): Long
+
+    @Query("DELETE FROM saved_item_presets WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM saved_item_presets")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface RecurringBillDao {
+    @Query("SELECT * FROM recurring_bills ORDER BY isActive DESC, nextDueEpochDay ASC, id ASC")
+    fun observeAll(): Flow<List<RecurringBillEntity>>
+
+    @Query("SELECT * FROM recurring_bills WHERE isActive = 1 ORDER BY nextDueEpochDay ASC, id ASC")
+    suspend fun getActive(): List<RecurringBillEntity>
+
+    @Query("SELECT * FROM recurring_bills WHERE id = :id LIMIT 1")
+    suspend fun findById(id: Long): RecurringBillEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: RecurringBillEntity): Long
+
+    @Query("DELETE FROM recurring_bills WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM recurring_bills")
+    suspend fun deleteAll()
 }
 
 data class PeriodTotalsTuple(

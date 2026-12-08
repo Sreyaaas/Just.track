@@ -2,6 +2,8 @@ package com.justtrack.app.data
 
 import android.content.Context
 import androidx.room.withTransaction
+import com.justtrack.app.data.local.BillState
+import com.justtrack.app.data.local.SettledTxState
 import com.justtrack.app.data.local.AccountBalanceRow
 import com.justtrack.app.data.local.AccountEntity
 import com.justtrack.app.data.local.CategoryEntity
@@ -9,6 +11,8 @@ import com.justtrack.app.data.local.CategoryType
 import com.justtrack.app.data.local.InvestmentEntity
 import com.justtrack.app.data.local.JustTrackDatabase
 import com.justtrack.app.data.local.PresetCatalog
+import com.justtrack.app.data.local.RecurringBillEntity
+import com.justtrack.app.data.local.SavedItemPresetEntity
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionEntity
 import com.justtrack.app.data.local.TransactionType
@@ -17,6 +21,8 @@ import com.justtrack.app.data.local.WishlistItemEntity
 import com.justtrack.app.data.transfer.JsonBackupManager
 import com.justtrack.app.data.transfer.MonefyCsvParseResult
 import com.justtrack.app.data.transfer.MonefyCsvParser
+import com.justtrack.app.domain.BillingCycleHelper
+import com.justtrack.app.domain.ItemPresetMatcher
 import com.justtrack.app.domain.PeriodWindow
 import com.justtrack.app.domain.TripSettlementEngine
 import java.time.LocalDate
@@ -41,6 +47,8 @@ class TrackerRepository(
     private val investmentDao = db.investmentDao()
     private val tripDao = db.tripDao()
     private val wishlistDao = db.wishlistDao()
+    private val savedItemPresetDao = db.savedItemPresetDao()
+    private val recurringBillDao = db.recurringBillDao()
     private val seedMutex = Mutex()
     @Volatile
     private var seeded = false
@@ -166,6 +174,137 @@ class TrackerRepository(
         wishlistDao.deleteById(id)
     }
 
+    fun observeSavedItemPresets(): Flow<List<SavedItemPresetEntity>> = savedItemPresetDao.observeAll()
+
+    suspend fun upsertSavedItemPreset(
+        title: String,
+        categoryId: Long?,
+        txType: TransactionType,
+        amountMinor: Long,
+        currency: String,
+        pin: Boolean? = null,
+    ) {
+        val trimmed = title.trim()
+        val key = ItemPresetMatcher.normalizeKey(trimmed)
+        if (key.length < 2) return
+        val existing = savedItemPresetDao.findByNormalizedKey(key)
+        val now = System.currentTimeMillis()
+        if (existing != null) {
+            savedItemPresetDao.upsert(
+                existing.copy(
+                    title = if (pin == true) trimmed else existing.title,
+                    categoryId = categoryId ?: existing.categoryId,
+                    defaultAmountMinor = if (amountMinor > 0L) amountMinor else existing.defaultAmountMinor,
+                    currency = currency,
+                    useCount = existing.useCount + 1,
+                    isPinned = pin ?: existing.isPinned,
+                    lastUsedMillis = now,
+                ),
+            )
+        } else {
+            savedItemPresetDao.upsert(
+                SavedItemPresetEntity(
+                    title = trimmed,
+                    normalizedKey = key,
+                    categoryId = categoryId,
+                    txType = txType,
+                    defaultAmountMinor = amountMinor.coerceAtLeast(0L),
+                    currency = currency,
+                    useCount = 1,
+                    isPinned = pin ?: false,
+                    lastUsedMillis = now,
+                ),
+            )
+        }
+    }
+
+    suspend fun deleteSavedItemPreset(id: Long) {
+        savedItemPresetDao.deleteById(id)
+    }
+
+    fun observeRecurringBills(): Flow<List<RecurringBillEntity>> = recurringBillDao.observeAll()
+
+    suspend fun upsertRecurringBill(bill: RecurringBillEntity): Long =
+        recurringBillDao.upsert(bill)
+
+    suspend fun deleteRecurringBill(id: Long) {
+        recurringBillDao.deleteById(id)
+    }
+
+    /**
+     * Moves a bill to its next cycle after it was paid on [paidOnEpochDay] (or skipped, when
+     * [markPaid] is false). Returns the bill's state before and after, for undo.
+     */
+    suspend fun advanceRecurringBill(
+        billId: Long,
+        paidOnEpochDay: Long,
+        markPaid: Boolean = true,
+    ): Pair<BillState, BillState>? {
+        var result: Pair<BillState, BillState>? = null
+        db.withTransaction {
+            val bill = recurringBillDao.findById(billId) ?: return@withTransaction
+            val nextDue = BillingCycleHelper.advanceDueDate(bill.nextDueEpochDay, bill.billingCycle)
+            val updated = bill.copy(
+                nextDueEpochDay = nextDue,
+                lastPaidEpochDay = if (markPaid) paidOnEpochDay else bill.lastPaidEpochDay,
+            )
+            recurringBillDao.upsert(updated)
+            result = BillState(bill.id, bill.nextDueEpochDay, bill.lastPaidEpochDay) to
+                BillState(updated.id, updated.nextDueEpochDay, updated.lastPaidEpochDay)
+        }
+        return result
+    }
+
+    /**
+     * Reverts a bill payment/skip: puts the due dates back (only if nobody changed them since) and
+     * deletes the logged expense if it still exists.
+     */
+    suspend fun undoRecurringBillAdvance(
+        before: BillState,
+        after: BillState,
+        loggedTransactionId: Long?,
+    ): Boolean {
+        var changed = false
+        db.withTransaction {
+            val bill = recurringBillDao.findById(before.billId)
+            if (bill != null && bill.nextDueEpochDay == after.nextDueEpochDay && bill.lastPaidEpochDay == after.lastPaidEpochDay) {
+                recurringBillDao.upsert(
+                    bill.copy(nextDueEpochDay = before.nextDueEpochDay, lastPaidEpochDay = before.lastPaidEpochDay),
+                )
+                changed = true
+            }
+            if (loggedTransactionId != null && transactionDao.findById(loggedTransactionId) != null) {
+                transactionDao.deleteById(loggedTransactionId)
+                changed = true
+            }
+        }
+        if (changed) notifyChanged()
+        return changed
+    }
+
+    /**
+     * Restores settlement fields captured before a settle. A transaction is only touched if its
+     * settlement fields still equal what the settle wrote, so later edits are never overwritten.
+     * Returns how many transactions were restored.
+     */
+    suspend fun undoSettlement(before: List<SettledTxState>, after: List<SettledTxState>): Int {
+        if (before.isEmpty()) return 0
+        val afterById = after.associateBy { it.txId }
+        var restored = 0
+        db.withTransaction {
+            before.forEach { prev ->
+                val tx = transactionDao.findById(prev.txId) ?: return@forEach
+                val expected = afterById[prev.txId]
+                if (expected == null || expected.matches(tx)) {
+                    transactionDao.update(prev.applyTo(tx))
+                    restored++
+                }
+            }
+        }
+        if (restored > 0) notifyChanged()
+        return restored
+    }
+
     suspend fun updateCategoryOrders(orderedCategories: List<CategoryEntity>) {
         db.withTransaction {
             orderedCategories.forEachIndexed { index, category ->
@@ -271,11 +410,11 @@ class TrackerRepository(
         tripPaidBy: String? = null,
         tripSettledMinor: Long? = null,
         tripSettledShares: String? = null,
-    ) {
+    ): Long {
         ensureSeeded()
         val existingRow = existingId?.takeIf { it > 0L }?.let { transactionDao.findById(it) }
         val cleanedTrip = tripTag?.trim()?.takeIf { it.isNotEmpty() }
-        val cleanedPaidBy = if (cleanedTrip != null) tripPaidBy?.trim()?.takeIf { it.isNotEmpty() } else null
+        val cleanedPaidBy = tripPaidBy?.trim()?.takeIf { it.isNotEmpty() }
         val cleanedSplit = tripSplitWith?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()?.joinToString(",")?.takeIf { it.isNotEmpty() }
         val cleanedShares = if (cleanedSplit != null) {
             tripSplitShares?.trim()?.takeIf { it.isNotEmpty() }
@@ -283,12 +422,12 @@ class TrackerRepository(
             null
         }
         val effectiveSettledMinor = when {
-            cleanedTrip == null || (cleanedSplit == null && cleanedPaidBy == null) -> 0L
+            cleanedSplit == null && cleanedPaidBy == null -> 0L
             tripSettledMinor != null -> tripSettledMinor.coerceAtLeast(0L)
             else -> existingRow?.tripSettledMinor ?: 0L
         }
         val effectiveSettledShares = when {
-            cleanedTrip == null || cleanedSplit == null -> null
+            cleanedSplit == null -> null
             tripSettledShares != null -> tripSettledShares.trim().takeIf { it.isNotEmpty() }
             else -> existingRow?.tripSettledShares
         }
@@ -316,12 +455,25 @@ class TrackerRepository(
             tripSettledMinor = effectiveSettledMinor,
             tripSettledShares = effectiveSettledShares,
         )
+        val savedId: Long
         if (existingId != null && existingId > 0L) {
             transactionDao.update(entity)
+            savedId = existingId
         } else {
-            transactionDao.insert(entity)
+            savedId = transactionDao.insert(entity)
+            if (type != TransactionType.TRANSFER && description.trim().length >= 2 && amountMinor > 0L) {
+                upsertSavedItemPreset(
+                    title = description.trim(),
+                    categoryId = categoryId,
+                    txType = type,
+                    amountMinor = amountMinor,
+                    currency = currency,
+                    pin = null,
+                )
+            }
         }
         notifyChanged()
+        return savedId
     }
 
     suspend fun deleteTransaction(id: Long) {
@@ -367,6 +519,7 @@ class TrackerRepository(
     data class TripSettlementOutcome(
         val appliedMinor: Long,
         val preSettlementSnapshots: List<TransactionEntity>,
+        val postSettlementSnapshots: List<TransactionEntity> = emptyList(),
     )
 
     suspend fun settleTripMemberExpenseReduction(
@@ -378,6 +531,7 @@ class TrackerRepository(
         if (amountMinor <= 0L) return TripSettlementOutcome(0L, emptyList())
         var applied = 0L
         val snapshots = mutableListOf<TransactionEntity>()
+        val postSnapshots = mutableListOf<TransactionEntity>()
         db.withTransaction {
             val allTripTxs = transactionDao.getForTripOrdered(tripName)
             val candidateTxs = if (targetTransactionId != null) {
@@ -393,6 +547,7 @@ class TrackerRepository(
             val beforeById = candidateTxs.associateBy { it.id }
             result.updatedTransactions.forEach { updatedTx ->
                 beforeById[updatedTx.id]?.let { snapshots.add(it) }
+                postSnapshots.add(updatedTx)
                 transactionDao.update(updatedTx)
             }
             applied = result.appliedMinor
@@ -400,7 +555,7 @@ class TrackerRepository(
         if (applied > 0L) {
             notifyChanged()
         }
-        return TripSettlementOutcome(appliedMinor = applied, preSettlementSnapshots = snapshots)
+        return TripSettlementOutcome(appliedMinor = applied, preSettlementSnapshots = snapshots, postSettlementSnapshots = postSnapshots)
     }
 
     suspend fun restoreTransactionSnapshots(snapshots: List<TransactionEntity>) {
@@ -423,6 +578,61 @@ class TrackerRepository(
             val tx = transactionDao.getForTripOrdered(tripName).firstOrNull { it.id == transactionId }
                 ?: return@withTransaction
             val updated = TripSettlementEngine.revertMemberSettlement(tx, memberName)
+                ?: return@withTransaction
+            transactionDao.update(updated)
+            reverted = true
+        }
+        if (reverted) {
+            notifyChanged()
+        }
+        return reverted
+    }
+
+    suspend fun settleFriendExpenseReduction(
+        personName: String,
+        amountMinor: Long,
+        targetTransactionId: Long? = null,
+    ): TripSettlementOutcome {
+        if (amountMinor <= 0L) return TripSettlementOutcome(0L, emptyList())
+        var applied = 0L
+        val snapshots = mutableListOf<TransactionEntity>()
+        val postSnapshots = mutableListOf<TransactionEntity>()
+        db.withTransaction {
+            val allFriendTxs = transactionDao.getFriendExpenseCandidatesOrdered()
+            val candidateTxs = if (targetTransactionId != null) {
+                allFriendTxs.filter { it.id == targetTransactionId }
+            } else {
+                allFriendTxs
+            }
+            val result = TripSettlementEngine.applySettlementAllocation(
+                tripExpenses = candidateTxs,
+                memberName = personName,
+                settleAmountMinor = amountMinor,
+                requireTripTag = false,
+            )
+            val beforeById = candidateTxs.associateBy { it.id }
+            result.updatedTransactions.forEach { updatedTx ->
+                beforeById[updatedTx.id]?.let { snapshots.add(it) }
+                postSnapshots.add(updatedTx)
+                transactionDao.update(updatedTx)
+            }
+            applied = result.appliedMinor
+        }
+        if (applied > 0L) {
+            notifyChanged()
+        }
+        return TripSettlementOutcome(appliedMinor = applied, preSettlementSnapshots = snapshots, postSettlementSnapshots = postSnapshots)
+    }
+
+    suspend fun revertFriendExpenseSettlement(
+        personName: String,
+        transactionId: Long,
+    ): Boolean {
+        var reverted = false
+        db.withTransaction {
+            val tx = transactionDao.getFriendExpenseCandidatesOrdered().firstOrNull { it.id == transactionId }
+                ?: return@withTransaction
+            val updated = TripSettlementEngine.revertMemberSettlement(tx, personName)
                 ?: return@withTransaction
             transactionDao.update(updated)
             reverted = true

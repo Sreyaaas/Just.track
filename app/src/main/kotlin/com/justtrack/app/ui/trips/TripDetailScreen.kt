@@ -1,5 +1,8 @@
 package com.justtrack.app.ui.trips
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -124,6 +127,8 @@ fun TripDetailScreen(
     onAssignPastPayments: (List<Long>, String) -> Unit,
     onAddTripExpense: (String) -> Unit,
     onEditTransaction: (TransactionDetailRow) -> Unit,
+    recentSettlements: List<com.justtrack.app.data.local.UndoEntry> = emptyList(),
+    onUndoRecent: (Long) -> Unit = {},
 ) {
     if (trip == null) {
         Scaffold(
@@ -326,12 +331,12 @@ fun TripDetailScreen(
                     IconButton(
                         onClick = {
                             haptics.tick()
-                            val summaryText = TripSummaryFormatter.buildWhatsAppSummary(trip, currency)
+                            val summaryText = TripSummaryFormatter.buildWhatsAppSummary(trip, currency, masked = privacyBlur)
                             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(Intent.EXTRA_TEXT, summaryText)
                             }
-                            context.startActivity(Intent.createChooser(sendIntent, "Share ${trip.tripName} Summary"))
+                            context.startActivity(Intent.createChooser(sendIntent, "Share ${trip.tripName}"))
                         },
                     ) {
                         Icon(Icons.Rounded.Share, contentDescription = "Share trip summary")
@@ -401,7 +406,17 @@ fun TripDetailScreen(
                     onTagPastPayments = { showPastPaymentsPicker = true },
                     onEditTransaction = onEditTransaction,
                 )
-                2 -> TripMembersTab(
+                2 -> Column {
+                    val tripUndo = recentSettlements.filter { it.tripName.equals(trip.tripName, ignoreCase = true) }
+                    if (tripUndo.isNotEmpty()) {
+                        com.justtrack.app.ui.components.RecentUndoStrip(
+                            title = "Settled in the last 24 hours",
+                            entries = tripUndo,
+                            onUndo = onUndoRecent,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                        )
+                    }
+                    TripMembersTab(
                     trip = trip,
                     currency = currency,
                     privacyBlur = privacyBlur,
@@ -421,6 +436,7 @@ fun TripDetailScreen(
                     },
                     onEditTransaction = onEditTransaction,
                 )
+                }
             }
         }
     }
@@ -570,7 +586,7 @@ private fun TripOverviewTab(
             }
         }
 
-        // Category Breakdown (Tap any row -> opens Expenses filtered to that category!)
+        // Category breakdown; a row opens Expenses filtered to that category.
         item {
             Surface(
                 shape = RoundedCornerShape(20.dp),
@@ -604,7 +620,7 @@ private fun TripOverviewTab(
 
                     if (trip.categories.isEmpty()) {
                         Text(
-                            text = "No expenses tagged yet. Tap + below to log a trip expense or tap 'Tag Past'.",
+                            text = "No expenses yet. Tap + to log one, or Tag past to add earlier expenses.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -752,6 +768,11 @@ private enum class TripExpenseSort(val label: String) {
     LOWEST("Lowest"),
 }
 
+private enum class TripGroupMode(val label: String) {
+    DAY("By day"),
+    CATEGORY("By category"),
+}
+
 private enum class TripDateFilter(val label: String) {
     ALL("All Dates"),
     TODAY("Today"),
@@ -759,7 +780,7 @@ private enum class TripDateFilter(val label: String) {
     CUSTOM("Custom"),
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun TripExpensesTab(
     trip: TripSummary,
@@ -781,6 +802,9 @@ private fun TripExpensesTab(
     var customEndEpoch by remember { mutableStateOf<Long?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
     val collapsedGroups = remember(trip.tripName) { mutableStateMapOf<String, Boolean>() }
+    var groupMode by remember { mutableStateOf(TripGroupMode.DAY) }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
 
     val hasActiveFilter = selectedCategory != null || selectedMember != null || dateFilter != TripDateFilter.ALL
 
@@ -962,7 +986,6 @@ private fun TripExpensesTab(
     }
     val filteredTotal = filteredTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amountMinor }
 
-    // Group by category when viewing All Categories (all open at once by default!)
     val groupedByCategory = remember(filteredTxs, selectedCategory, sortOrder) {
         if (selectedCategory != null) emptyList()
         else {
@@ -986,12 +1009,23 @@ private fun TripExpensesTab(
         }
     }
 
+    // Day-by-day timeline: one section per date, newest or oldest first per the sort choice.
+    val dayGroups = remember(filteredTxs, sortOrder) {
+        val byDay = filteredTxs.groupBy { it.dateEpochDay }
+        val days = if (sortOrder == TripExpenseSort.OLDEST) byDay.keys.sorted() else byDay.keys.sortedDescending()
+        days.map { day -> day to byDay.getValue(day) }
+    }
+    val tripStartEpoch = trip.startDate?.toEpochDay()
+    val tripEndEpoch = trip.endDate?.toEpochDay()
+    val chartBars = remember(trip.dailySpendBars) { trip.dailySpendBars }
+    val headerItemCount = 2 + (if (hasActiveFilter) 1 else 0)
+
     LazyColumn(
+        state = listState,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        // Compact Summary + Filter Icon + Sort Icon + Tag Past
         item {
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1043,13 +1077,44 @@ private fun TripExpensesTab(
                         }
                     }
                     TextButton(onClick = onTagPastPayments) {
-                        Text("+ Tag Past")
+                        Text("Tag past")
                     }
                 }
             }
         }
 
-        // Only show active filter chips when at least one filter is applied
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TripGroupMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = groupMode == mode,
+                            onClick = { groupMode = mode },
+                            label = { Text(mode.label) },
+                        )
+                    }
+                }
+                if (groupMode == TripGroupMode.DAY && chartBars.size >= 2 && filteredTxs.isNotEmpty()) {
+                    DailySpendSparkBars(
+                        bars = chartBars.map { it.second },
+                        color = MaterialTheme.colorScheme.primary,
+                        onBarClick = { barIndex ->
+                            val dayEpoch = chartBars[barIndex].first.toEpochDay()
+                            val groupIndex = dayGroups.indexOfFirst { it.first == dayEpoch }
+                            if (groupIndex >= 0) {
+                                // Each day is a header + its rows.
+                                val target = headerItemCount + dayGroups.take(groupIndex).sumOf { 1 + it.second.size }
+                                scope.launch { listState.animateScrollToItem(target) }
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                    )
+                }
+            }
+        }
+
         if (hasActiveFilter) {
             item {
                 Row(
@@ -1101,8 +1166,45 @@ private fun TripExpensesTab(
                     )
                 }
             }
+        } else if (groupMode == TripGroupMode.DAY) {
+            dayGroups.forEach { (dayEpoch, dayTxs) ->
+                val date = LocalDate.ofEpochDay(dayEpoch)
+                val dayTotal = dayTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amountMinor }
+                val dayLabel = when {
+                    tripStartEpoch != null && dayEpoch < tripStartEpoch -> "Before trip"
+                    tripEndEpoch != null && dayEpoch > tripEndEpoch -> "After trip"
+                    tripStartEpoch != null -> "Day ${dayEpoch - tripStartEpoch + 1}"
+                    else -> null
+                }
+                stickyHeader(key = "day_$dayEpoch") {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(top = 6.dp, bottom = 2.dp),
+                    ) {
+                        Text(
+                            text = listOfNotNull(dayLabel, date.format(DateTimeFormatter.ofPattern("EEE d MMM"))).joinToString(" · "),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = MoneyFormat.format(dayTotal, currency, masked = privacyBlur),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                items(dayTxs, key = { "d_${it.id}" }) { tx ->
+                    TripTimelineRow(
+                        tx = tx,
+                        privacyBlur = privacyBlur,
+                        onClick = { onEditTransaction(tx) },
+                    )
+                }
+            }
         } else if (selectedCategory == null) {
-            // All Categories -> Grouped by category with sub-items all open at once!
             items(groupedByCategory, key = { it.first }) { (catName, catTotal, catTxs) ->
                 val first = catTxs.first()
                 val isSettlementGroup = first.type == TransactionType.INCOME
@@ -1411,7 +1513,7 @@ private fun TripMembersTab(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = "Traveling with friends? Tap 'Add' above to add trip members, then use the 'Trip Split' toggle when logging expenses.",
+                        text = "Add the people on this trip, then turn on Trip Split when logging an expense to share it.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(24.dp),
@@ -1839,6 +1941,78 @@ internal fun TripCategoryBreakdownItem(
                     }
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun TripTimelineRow(
+    tx: TransactionDetailRow,
+    privacyBlur: Boolean,
+    onClick: () -> Unit,
+) {
+    val trackerColors = LocalTrackerColors.current
+    val isSettlement = tx.type == TransactionType.INCOME
+    val catColor = if (isSettlement) trackerColors.income else Color(tx.categoryColorHex ?: 0xFF03A9F4L)
+    val detail = when {
+        isSettlement && !tx.tripSplitWith.isNullOrBlank() -> "Paid back by ${tx.tripSplitWith}"
+        !tx.tripPaidBy.isNullOrBlank() -> "Paid by ${tx.tripPaidBy}"
+        tx.tripSettledMinor > 0L && tx.tripOwedMinor == 0L -> "Split with ${tx.tripSplitWith} · settled"
+        tx.tripOwedMinor > 0L && !tx.tripSplitWith.isNullOrBlank() ->
+            "Split with ${tx.tripSplitWith} · ${MoneyFormat.formatCompact(tx.tripOwedMinor, tx.currency, masked = privacyBlur)} owed"
+        else -> tx.categoryName ?: "Uncategorized"
+    }
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(catColor.copy(alpha = 0.18f)),
+            ) {
+                Icon(
+                    imageVector = if (isSettlement) Icons.Rounded.Group else CategoryIconCatalog.iconFor(tx.categoryIconKey),
+                    contentDescription = null,
+                    tint = catColor,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = tx.description.ifBlank { tx.categoryName ?: "Expense" },
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = if (isSettlement) {
+                    "+${MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur)}"
+                } else {
+                    MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur)
+                },
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = if (isSettlement) trackerColors.income else trackerColors.expense,
+            )
         }
     }
 }

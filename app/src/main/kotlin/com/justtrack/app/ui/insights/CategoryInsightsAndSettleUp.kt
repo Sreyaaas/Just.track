@@ -68,6 +68,7 @@ import com.justtrack.app.data.local.CategoryIconCatalog
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.domain.MoneyFormat
+import com.justtrack.app.domain.TripSettlementEngine
 import com.justtrack.app.ui.CategoryInsightsData
 import com.justtrack.app.ui.SettleUpPerson
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
@@ -332,7 +333,11 @@ fun SettleUpScreen(
     currency: String,
     onBack: () -> Unit,
     onRecordFriendEntry: (personName: String, amountMinor: Long, currency: String, iPaidForThem: Boolean, iOweThem: Boolean, note: String) -> Unit = { _, _, _, _, _, _ -> },
+    onSettlePersonExpense: (personName: String, amountMinor: Long, currency: String, transactionId: Long?) -> Unit = { _, _, _, _ -> },
+    onUndoPersonExpenseSettlement: (personName: String, transactionId: Long) -> Unit = { _, _ -> },
     onEditTransaction: (TransactionDetailRow) -> Unit = {},
+    recentSettlements: List<com.justtrack.app.data.local.UndoEntry> = emptyList(),
+    onUndoRecent: (Long) -> Unit = {},
 ) {
     val trackerColors = LocalTrackerColors.current
     val privacyBlur = LocalPrivacyBlur.current
@@ -392,7 +397,11 @@ fun SettleUpScreen(
                 Button(
                     enabled = minor > 0L,
                     onClick = {
-                        onRecordFriendEntry(target.personName, minor, currency, !receiving, false, noteDraft)
+                        if (receiving) {
+                            onSettlePersonExpense(target.personName, minor, currency, null)
+                        } else {
+                            onRecordFriendEntry(target.personName, minor, currency, true, false, noteDraft)
+                        }
                         settleTarget = null
                     },
                 ) { Text("Confirm") }
@@ -576,6 +585,16 @@ fun SettleUpScreen(
                     }
                 }
 
+                if (recentSettlements.isNotEmpty()) {
+                    item {
+                        com.justtrack.app.ui.components.RecentUndoStrip(
+                            title = "Settled in the last 24 hours",
+                            entries = recentSettlements,
+                            onUndo = onUndoRecent,
+                        )
+                    }
+                }
+
                 item {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -600,16 +619,38 @@ fun SettleUpScreen(
                     val netLabel = when {
                         net > 0L -> "Owes you ${MoneyFormat.format(net, currency, masked = privacyBlur)}"
                         net < 0L -> "You owe ${MoneyFormat.format(-net, currency, masked = privacyBlur)}"
-                        else -> "All settled"
+                        else -> "Settled"
                     }
                     val netColor = when {
                         net > 0L -> trackerColors.income
                         net < 0L -> trackerColors.expense
                         else -> MaterialTheme.colorScheme.primary
                     }
+                    val pendingCount = person.recentEntries.count { tx ->
+                        val rem = TripSettlementEngine.remainingMemberShares(
+                            type = tx.type,
+                            tripOwedMinor = tx.tripOwedMinor,
+                            tripSettledMinor = tx.tripSettledMinor,
+                            tripSplitWith = tx.tripSplitWith,
+                            tripSplitShares = tx.tripSplitShares,
+                            tripPaidBy = tx.tripPaidBy,
+                            tripSettledShares = tx.tripSettledShares,
+                        ).entries.firstOrNull { it.key.equals(person.personName, ignoreCase = true) }?.value ?: 0L
+                        rem > 0L
+                    }
+                    val subline = buildString {
+                        if (pendingCount > 0) {
+                            append("$pendingCount pending")
+                        } else {
+                            append("${person.recentEntries.size} ${if (person.recentEntries.size == 1) "entry" else "entries"}")
+                        }
+                        if (person.receivedMinor > 0L) {
+                            append(" • Settled ${MoneyFormat.formatCompact(person.receivedMinor, currency, masked = privacyBlur)}")
+                        }
+                    }
 
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -624,14 +665,14 @@ fun SettleUpScreen(
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(42.dp)
+                                        .size(40.dp)
                                         .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                        .background(netColor.copy(alpha = 0.14f)),
                                 ) {
-                                    Icon(
-                                        Icons.Rounded.Person,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    Text(
+                                        text = person.personName.firstOrNull()?.uppercase() ?: "?",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = netColor,
                                     )
                                 }
                                 Spacer(Modifier.width(12.dp))
@@ -643,20 +684,20 @@ fun SettleUpScreen(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        text = "Paid ${MoneyFormat.formatCompact(person.givenMinor, currency, masked = privacyBlur)} • Back ${MoneyFormat.formatCompact(person.receivedMinor, currency, masked = privacyBlur)}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Text(
                                         text = netLabel,
                                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                         color = netColor,
+                                    )
+                                    Text(
+                                        text = subline,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                                 if (net != 0L) {
                                     OutlinedButton(
                                         onClick = { settleTarget = person },
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = RoundedCornerShape(10.dp),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                     ) {
                                         Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(14.dp))
@@ -675,13 +716,25 @@ fun SettleUpScreen(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                                        .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
                                 ) {
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                    Spacer(Modifier.height(6.dp))
                                     person.recentEntries.forEach { tx ->
                                         val d = LocalDate.ofEpochDay(tx.dateEpochDay)
-                                        val isBack = tx.type == TransactionType.INCOME
-                                        val tripBadge = tx.tripTag?.let { " • $it" } ?: ""
+                                        val isLegacyBack = tx.type == TransactionType.INCOME
+                                        val remainingShare = TripSettlementEngine.remainingMemberShares(
+                                            type = tx.type,
+                                            tripOwedMinor = tx.tripOwedMinor,
+                                            tripSettledMinor = tx.tripSettledMinor,
+                                            tripSplitWith = tx.tripSplitWith,
+                                            tripSplitShares = tx.tripSplitShares,
+                                            tripPaidBy = tx.tripPaidBy,
+                                            tripSettledShares = tx.tripSettledShares,
+                                        ).entries.firstOrNull { it.key.equals(person.personName, ignoreCase = true) }?.value ?: 0L
+                                        val settledForPerson = TripSettlementEngine.settledMemberShares(tx.tripSettledShares)
+                                            .entries.firstOrNull { it.key.equals(person.personName, ignoreCase = true) }?.value ?: 0L
+
                                         Row(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically,
@@ -694,25 +747,64 @@ fun SettleUpScreen(
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
                                                     text = tx.description.ifBlank { tx.categoryName ?: person.personName },
-                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
+                                                val statusText = when {
+                                                    remainingShare > 0L && settledForPerson > 0L ->
+                                                        "${d.format(DateTimeFormatter.ofPattern("dd MMM yyyy"))} • ${MoneyFormat.formatCompact(remainingShare, tx.currency, masked = privacyBlur)} left"
+                                                    settledForPerson > 0L ->
+                                                        "${d.format(DateTimeFormatter.ofPattern("dd MMM yyyy"))} • Settled ${MoneyFormat.formatCompact(settledForPerson, tx.currency, masked = privacyBlur)}"
+                                                    else -> d.format(DateTimeFormatter.ofPattern("dd MMM yyyy"))
+                                                }
                                                 Text(
-                                                    text = "${d.format(DateTimeFormatter.ofPattern("dd MMM yyyy"))}$tripBadge",
+                                                    text = statusText,
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    color = if (settledForPerson > 0L && remainingShare == 0L) trackerColors.income else MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
                                             }
-                                            Text(
-                                                text = if (isBack) {
-                                                    "+${MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur)}"
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                if (remainingShare > 0L) {
+                                                    TextButton(
+                                                        onClick = {
+                                                            onSettlePersonExpense(person.personName, remainingShare, tx.currency, tx.id)
+                                                        },
+                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                    ) {
+                                                        Text(
+                                                            text = "Settle ${MoneyFormat.formatCompact(remainingShare, tx.currency, masked = privacyBlur)}",
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                        )
+                                                    }
+                                                } else if (settledForPerson > 0L) {
+                                                    TextButton(
+                                                        onClick = {
+                                                            onUndoPersonExpenseSettlement(person.personName, tx.id)
+                                                        },
+                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                    ) {
+                                                        Text(
+                                                            text = "Undo",
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                            color = MaterialTheme.colorScheme.primary,
+                                                        )
+                                                    }
                                                 } else {
-                                                    MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur)
-                                                },
-                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                                color = if (isBack) trackerColors.income else trackerColors.expense,
-                                            )
+                                                    Text(
+                                                        text = if (isLegacyBack) {
+                                                            "+${MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur)}"
+                                                        } else {
+                                                            MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur)
+                                                        },
+                                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                        color = if (isLegacyBack) trackerColors.income else trackerColors.expense,
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }

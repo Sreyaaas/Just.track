@@ -81,6 +81,10 @@ fun JustTrackTheme(
         AppThemeStyle.WARM_ESPRESSO -> if (useDark) EspressoDarkScheme else EspressoLightScheme
         AppThemeStyle.NORDIC_FROST -> if (useDark) NordicDarkScheme else NordicLightScheme
         AppThemeStyle.GOLD_OBSIDIAN -> if (useDark) GoldDarkScheme else GoldLightScheme
+        AppThemeStyle.CHERRY_BLOSSOM -> if (useDark) CherryDarkScheme else CherryLightScheme
+        AppThemeStyle.GRAPHITE_MONO -> if (useDark) GraphiteDarkScheme else GraphiteLightScheme
+        AppThemeStyle.TROPICAL_LIME -> if (useDark) LimeDarkScheme else LimeLightScheme
+        AppThemeStyle.ROYAL_PLUM -> if (useDark) PlumDarkScheme else PlumLightScheme
     }
 
     val semanticColors = if (useDark) {
@@ -134,4 +138,8 @@ fun themePreviewSwatches(style: AppThemeStyle): List<Color> = when (style) {
     AppThemeStyle.WARM_ESPRESSO -> listOf(Color(0xFF7A563C), Color(0xFFEDBC9B), Color(0xFF16110E))
     AppThemeStyle.NORDIC_FROST -> listOf(Color(0xFF196584), Color(0xFF90CDF4), Color(0xFF0E1418))
     AppThemeStyle.GOLD_OBSIDIAN -> listOf(Color(0xFFF2C94C), Color(0xFF0B0B0D), Color(0xFFFFE086))
+    AppThemeStyle.CHERRY_BLOSSOM -> listOf(Color(0xFFA8325A), Color(0xFFFFB1C6), Color(0xFFFFF8F8))
+    AppThemeStyle.GRAPHITE_MONO -> listOf(Color(0xFF45474D), Color(0xFF2B5BD7), Color(0xFFF8F8F9))
+    AppThemeStyle.TROPICAL_LIME -> listOf(Color(0xFF4C6700), Color(0xFFC6F06A), Color(0xFF00696B))
+    AppThemeStyle.ROYAL_PLUM -> listOf(Color(0xFF6E3A7E), Color(0xFFE9C349), Color(0xFF171218))
 }

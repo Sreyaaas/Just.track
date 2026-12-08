@@ -352,7 +352,7 @@ fun WishlistScreen(
                                     val statusPart = when (item.status) {
                                         WishlistStatus.WAITING -> "$priorityLabel • ${daysWaiting}d ago"
                                         WishlistStatus.BOUGHT -> "Bought"
-                                        WishlistStatus.SKIPPED -> "Skipped!"
+                                        WishlistStatus.SKIPPED -> "Skipped"
                                     }
                                     Text(
                                         text = "$storePart$statusPart",
@@ -417,7 +417,7 @@ fun WishlistScreen(
                                         ) {
                                             Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(15.dp))
                                             Spacer(Modifier.width(4.dp))
-                                            Text("Skipped!", maxLines = 1)
+                                            Text("Skipped", maxLines = 1)
                                         }
                                         Button(
                                             onClick = { onBuyAndLogItem(item) },

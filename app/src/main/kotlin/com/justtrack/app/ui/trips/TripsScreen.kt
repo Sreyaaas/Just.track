@@ -1,5 +1,8 @@
 package com.justtrack.app.ui.trips
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -48,6 +51,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -159,16 +163,7 @@ fun TripsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = {
-                    Column {
-                        Text("Trips")
-                        Text(
-                            text = "Track trips, category spend & split settlements",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
+                title = { Text("Trips") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
@@ -183,23 +178,18 @@ fun TripsScreen(
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("New Trip")
+                        Text("New trip")
                     }
                 },
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    if (activeTripTag != null) {
-                        onAddTripExpense(activeTripTag)
-                    } else {
-                        editingTrip = null
-                        showTripEditor = true
-                    }
-                },
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = if (activeTripTag != null) "Log Trip Expense" else "Add Trip")
+            if (activeTripTag != null) {
+                ExtendedFloatingActionButton(
+                    onClick = { onAddTripExpense(activeTripTag) },
+                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                    text = { Text("Log spend") },
+                )
             }
         },
     ) { innerPadding ->
@@ -213,182 +203,57 @@ fun TripsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            // Active Trip / Quick Launch Hero
-            item {
+            item(key = "hero") {
                 if (activeTripTag != null) {
+                    ActiveTripHero(
+                        tripName = activeTripTag,
+                        summary = activeTripSummary,
+                        currency = currency,
+                        privacyBlur = privacyBlur,
+                        onLog = { onAddTripExpense(activeTripTag) },
+                        onOpen = { onOpenTrip(activeTripTag, null, 0) },
+                        onEnd = { onSetActiveTrip(null) },
+                    )
+                } else if (trips.isNotEmpty()) {
                     Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.padding(16.dp),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.FlightTakeoff,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "LIVE TRIP MODE",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp),
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                    Text(
-                                        text = activeTripTag,
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                if (activeTripSummary != null) {
-                                    Text(
-                                        text = MoneyFormat.formatCompact(activeTripSummary.yourNetSpentMinor, currency, masked = privacyBlur),
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    )
-                                }
-                            }
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Button(
-                                    onClick = { onAddTripExpense(activeTripTag) },
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Log Spend", maxLines = 1)
-                                }
-                                OutlinedButton(
-                                    onClick = { onOpenTrip(activeTripTag, null, 0) },
-                                    shape = RoundedCornerShape(12.dp),
-                                ) {
-                                    Text("Open", maxLines = 1)
-                                }
-                                OutlinedButton(
-                                    onClick = { onSetActiveTrip(null) },
-                                    shape = RoundedCornerShape(12.dp),
-                                ) {
-                                    Text("End", maxLines = 1)
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        onClick = {
+                            editingTrip = null
+                            showTripEditor = true
+                        },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(16.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Luggage,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            }
+                            Icon(Icons.Rounded.Luggage, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Ready for a new trip?",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                )
-                                Text(
-                                    text = "Create a trip to auto-tag expenses & split with friends",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Button(
-                                onClick = {
-                                    editingTrip = null
-                                    showTripEditor = true
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                            ) {
-                                Text("Create", maxLines = 1)
-                            }
+                            Text(
+                                text = "Going somewhere? Start a trip and new expenses get tagged to it.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                     }
                 }
             }
 
-            // Lifetime Summary Strip
             if (trips.isNotEmpty()) {
-                item {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                                Text("Trips", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("${trips.size}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                item(key = "summary") {
+                    Text(
+                        text = buildString {
+                            append("${trips.size} ${if (trips.size == 1) "trip" else "trips"} · your share ")
+                            append(MoneyFormat.formatCompact(lifetimeTripSpend, currency, masked = privacyBlur))
+                            if (totalOwedAcrossTrips > 0L) {
+                                append(" · ${MoneyFormat.formatCompact(totalOwedAcrossTrips, currency, masked = privacyBlur)} to collect")
                             }
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.weight(1.4f),
-                        ) {
-                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                                Text("Your Total Share", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(
-                                    text = MoneyFormat.formatCompact(lifetimeTripSpend, currency, masked = privacyBlur),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = trackerColors.expense,
-                                )
-                            }
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (totalOwedAcrossTrips > 0L) trackerColors.incomeContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.weight(1.2f),
-                        ) {
-                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                                Text(
-                                    text = "To Collect",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (totalOwedAcrossTrips > 0L) trackerColors.onIncomeContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    text = MoneyFormat.formatCompact(totalOwedAcrossTrips, currency, masked = privacyBlur),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (totalOwedAcrossTrips > 0L) trackerColors.income else MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        }
-                    }
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                    )
                 }
             }
 
@@ -411,11 +276,11 @@ fun TripsScreen(
                                 modifier = Modifier.size(44.dp),
                             )
                             Text(
-                                text = "No trips recorded yet",
+                                text = "No trips yet",
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             )
                             Text(
-                                text = "Create a live or past trip to turn every getaway into a clean memory card with category breakdowns and effortless split settlements.",
+                                text = "Create a trip to group its expenses, see spend per day and split costs with the people you travel with. You can also add a past trip and tag old expenses to it.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
@@ -429,14 +294,14 @@ fun TripsScreen(
                             ) {
                                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Add Your First Trip")
+                                Text("Create a trip")
                             }
                         }
                     }
                 }
             } else {
                 items(trips, key = { it.tripName }) { trip ->
-                    MemorableTripCard(
+                    TripCard(
                         trip = trip,
                         isActive = trip.tripName.equals(activeTripTag, ignoreCase = true),
                         currency = currency,
@@ -460,7 +325,7 @@ fun TripsScreen(
 }
 
 @Composable
-private fun MemorableTripCard(
+private fun TripCard(
     trip: TripSummary,
     isActive: Boolean,
     currency: String,
@@ -473,26 +338,15 @@ private fun MemorableTripCard(
     onEdit: () -> Unit,
 ) {
     val trackerColors = LocalTrackerColors.current
-    val tripAccents = remember {
-        listOf(
-            Color(0xFF2979FF),
-            Color(0xFF00897B),
-            Color(0xFFE65100),
-            Color(0xFF7B1FA2),
-            Color(0xFF2E7D32),
-            Color(0xFFC2185B),
-        )
-    }
-    val accent = tripAccents[kotlin.math.abs(trip.tripName.lowercase().hashCode()) % tripAccents.size]
     val today = remember { LocalDate.now() }
-    val fmt = remember { DateTimeFormatter.ofPattern("dd MMM yy") }
+    val fmt = remember { DateTimeFormatter.ofPattern("dd MMM") }
     val daySpan = if (trip.startDate != null && trip.endDate != null) {
         (trip.endDate.toEpochDay() - trip.startDate.toEpochDay() + 1L).coerceAtLeast(1L)
     } else null
     val statusLabel: String? = when {
-        isActive -> "LIVE"
-        trip.startDate != null && trip.startDate.isAfter(today) -> "UPCOMING"
-        trip.endDate != null && !trip.endDate.isBefore(today) -> "ONGOING"
+        isActive -> "Active"
+        trip.startDate != null && trip.startDate.isAfter(today) -> "Upcoming"
+        trip.endDate != null && !trip.endDate.isBefore(today) -> "Ongoing"
         else -> null
     }
     val dateLine = buildString {
@@ -504,6 +358,9 @@ private fun MemorableTripCard(
             trip.startDate != null -> append("From ${trip.startDate.format(fmt)}")
             else -> append("${trip.entryCount} ${if (trip.entryCount == 1) "entry" else "entries"}")
         }
+        if (trip.members.isNotEmpty()) {
+            append(" • ${trip.members.size} ${if (trip.members.size == 1) "member" else "members"}")
+        }
     }
 
     val unsettledOwedToYou = trip.totalOwedToYouMinor
@@ -511,376 +368,249 @@ private fun MemorableTripCard(
     val hasUnsettled = unsettledOwedToYou > 0L || unsettledYouOwe > 0L
 
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = if (isActive) 3.dp else 1.dp,
         modifier = Modifier
             .fillMaxWidth()
             .then(
-                if (isActive) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(24.dp))
-                else Modifier,
+                if (isActive) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp))
+                else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), RoundedCornerShape(18.dp)),
             )
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onOpenOverview),
     ) {
-        Column {
-            // Postcard Accent Header Band
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(
-                                accent.copy(alpha = 0.22f),
-                                accent.copy(alpha = 0.08f),
-                            ),
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(16.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(
+                            if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                            else MaterialTheme.colorScheme.surfaceContainerHigh,
                         ),
+                ) {
+                    Icon(
+                        Icons.Rounded.FlightTakeoff,
+                        contentDescription = null,
+                        tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(19.dp),
                     )
-                    .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 12.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(accent.copy(alpha = 0.2f)),
-                    ) {
-                        Icon(
-                            Icons.Rounded.FlightTakeoff,
-                            contentDescription = null,
-                            tint = accent,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = trip.tripName,
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                            if (statusLabel != null) {
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = if (isActive) MaterialTheme.colorScheme.primary else accent.copy(alpha = 0.2f),
-                                ) {
-                                    Text(
-                                        text = statusLabel,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 9.5.sp,
-                                        ),
-                                        color = if (isActive) MaterialTheme.colorScheme.onPrimary else accent,
-                                        maxLines = 1,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                    )
-                                }
-                            }
-                        }
-                        Text(
-                            text = dateLine,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    IconButton(onClick = onEdit) {
-                        Icon(
-                            Icons.Rounded.Edit,
-                            contentDescription = "Edit ${trip.tripName}",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
                 }
-            }
-
-            // Boarding-Pass Dashed Divider
-            val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .padding(horizontal = 16.dp),
-            ) {
-                drawLine(
-                    color = dividerColor,
-                    start = Offset(0f, 0f),
-                    end = Offset(size.width, 0f),
-                    strokeWidth = 2f,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f),
-                )
-            }
-
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(16.dp),
-            ) {
-                // 3-Metric Row
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.weight(1.2f)) {
-                        Text(
-                            text = "Your Share",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = MoneyFormat.format(trip.yourNetSpentMinor, currency, masked = privacyBlur),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = trackerColors.expense,
-                            maxLines = 1,
-                        )
-                        if (trip.totalSettledBackMinor > 0L) {
-                            Text(
-                                text = "Settled ${MoneyFormat.formatCompact(trip.totalSettledBackMinor, currency, masked = privacyBlur)}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                color = trackerColors.income,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-
-                    Column(modifier = Modifier.weight(1.1f)) {
-                        Text(
-                            text = if (unsettledYouOwe > 0L && unsettledOwedToYou == 0L) "You Owe" else "Owed Back",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        when {
-                            unsettledOwedToYou > 0L -> {
-                                Text(
-                                    text = MoneyFormat.formatCompact(unsettledOwedToYou, currency, masked = privacyBlur),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = trackerColors.income,
-                                    maxLines = 1,
-                                )
-                            }
-                            unsettledYouOwe > 0L -> {
-                                Text(
-                                    text = MoneyFormat.formatCompact(unsettledYouOwe, currency, masked = privacyBlur),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = trackerColors.expense,
-                                    maxLines = 1,
-                                )
-                            }
-                            trip.members.isNotEmpty() -> {
-                                Text(
-                                    text = "Settled",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                            else -> {
-                                Text(
-                                    text = "Solo",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        modifier = Modifier.weight(0.9f),
-                    ) {
-                        Text(
-                            text = "Daily Avg",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = "${MoneyFormat.formatCompact(trip.dailyAverageMinor, currency, masked = privacyBlur)}/d",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            maxLines = 1,
-                        )
-                    }
-                }
-
-                // Category Proportion Bar + Top 3 Pills
-                if (trip.categories.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(7.dp)
-                                .clip(RoundedCornerShape(4.dp)),
-                        ) {
-                            trip.categories.take(5).forEach { cat ->
-                                val w = cat.percentage.coerceAtLeast(0.04f)
-                                Box(
-                                    modifier = Modifier
-                                        .weight(w)
-                                        .height(7.dp)
-                                        .background(Color(cat.colorHex)),
-                                )
-                            }
-                        }
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                        ) {
-                            trip.categories.take(3).forEach { cat ->
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = Color(cat.colorHex).copy(alpha = 0.14f),
-                                ) {
-                                    Text(
-                                        text = "${cat.categoryName} ${(cat.percentage * 100f).roundToInt()}%",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                        color = Color(cat.colorHex),
-                                        maxLines = 1,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Budget Bar (if set)
-                val budget = trip.budgetMinor
-                if (budget != null && budget > 0L) {
-                    val ratio = (trip.yourNetSpentMinor.toFloat() / budget.toFloat()).coerceIn(0f, 1f)
-                    val pct = ((trip.yourNetSpentMinor.toFloat() / budget.toFloat()) * 100f).roundToInt()
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Row(
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                text = "Budget ${MoneyFormat.formatCompact(budget, currency, masked = privacyBlur)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = "$pct%",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = if (pct > 100) trackerColors.expense else MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        LinearProgressIndicator(
-                            progress = { ratio },
-                            color = if (pct > 100) trackerColors.expense else accent,
-                            trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(5.dp)
-                                .clip(RoundedCornerShape(3.dp)),
-                        )
-                    }
-                }
-
-                // Crew Avatars & Top Highlight
-                if (trip.members.isNotEmpty() || trip.biggestExpense != null) {
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = trip.tripName,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (statusLabel != null) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = if (isActive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ) {
+                                Text(
+                                    text = statusLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (isActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = dateLine,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                IconButton(
+                    onClick = onEdit,
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.Edit,
+                        contentDescription = "Edit ${trip.tripName}",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column {
+                    Text(
+                        text = "Your share",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = MoneyFormat.format(trip.yourNetSpentMinor, currency, masked = privacyBlur),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                    if (trip.totalSettledBackMinor > 0L) {
+                        Text(
+                            text = "${MoneyFormat.formatCompact(trip.totalSettledBackMinor, currency, masked = privacyBlur)} settled back",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = trackerColors.income,
+                        )
+                    }
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    when {
+                        unsettledOwedToYou > 0L -> {
+                            Text(
+                                text = "Collect ${MoneyFormat.formatCompact(unsettledOwedToYou, currency, masked = privacyBlur)}",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = trackerColors.income,
+                            )
+                        }
+                        unsettledYouOwe > 0L -> {
+                            Text(
+                                text = "You owe ${MoneyFormat.formatCompact(unsettledYouOwe, currency, masked = privacyBlur)}",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = trackerColors.expense,
+                            )
+                        }
+                        trip.members.isNotEmpty() -> {
+                            Text(
+                                text = "All settled",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        else -> {
+                            Text(
+                                text = "${trip.entryCount} ${if (trip.entryCount == 1) "expense" else "expenses"}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (trip.dailyAverageMinor > 0L) {
+                        Text(
+                            text = "${MoneyFormat.formatCompact(trip.dailyAverageMinor, currency, masked = privacyBlur)}/day avg",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            if (trip.categories.isNotEmpty()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp)),
+                ) {
+                    trip.categories.take(5).forEach { cat ->
+                        val w = cat.percentage.coerceAtLeast(0.04f)
+                        Box(
+                            modifier = Modifier
+                                .weight(w)
+                                .height(4.dp)
+                                .background(Color(cat.colorHex)),
+                        )
+                    }
+                }
+            }
+
+            val budget = trip.budgetMinor
+            if (budget != null && budget > 0L) {
+                val ratio = (trip.yourNetSpentMinor.toFloat() / budget.toFloat()).coerceIn(0f, 1f)
+                val pct = ((trip.yourNetSpentMinor.toFloat() / budget.toFloat()) * 100f).roundToInt()
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        if (trip.members.isNotEmpty()) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                trip.members.take(4).forEachIndexed { idx, name ->
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .offset(x = (-6 * idx).dp)
-                                            .size(26.dp)
-                                            .clip(CircleShape)
-                                            .background(accent.copy(alpha = 0.22f))
-                                            .border(1.5.dp, MaterialTheme.colorScheme.surfaceContainerLow, CircleShape),
-                                    ) {
-                                        Text(
-                                            text = name.firstOrNull()?.uppercase() ?: "?",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = accent,
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = "${trip.members.size} ${if (trip.members.size == 1) "friend" else "friends"}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(start = 2.dp),
-                                )
-                            }
-                        }
-                        trip.biggestExpense?.let { big ->
-                            Text(
-                                text = "Top: ${big.description.ifBlank { big.categoryName ?: "Spend" }}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                        Text(
+                            text = "Budget ${MoneyFormat.formatCompact(budget, currency, masked = privacyBlur)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = "$pct%",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (pct > 100) trackerColors.expense else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { ratio },
+                        color = if (pct > 100) trackerColors.expense else MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp)),
+                    )
+                }
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                FilledTonalButton(
+                    onClick = onLogExpense,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Log", maxLines = 1)
+                }
+
+                if (hasUnsettled) {
+                    OutlinedButton(
+                        onClick = onOpenMembers,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Settle", maxLines = 1)
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onTagPast,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Tag Past", maxLines = 1)
                     }
                 }
 
-                // One-Tap Card CTAs
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                TextButton(
+                    onClick = onToggleActive,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                 ) {
-                    Button(
-                        onClick = onLogExpense,
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Log", maxLines = 1)
-                    }
-
-                    if (hasUnsettled) {
-                        OutlinedButton(
-                            onClick = onOpenMembers,
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            modifier = Modifier.weight(1.1f),
-                        ) {
-                            Icon(Icons.Rounded.Handshake, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Settle", maxLines = 1)
-                        }
-                    } else {
-                        OutlinedButton(
-                            onClick = onTagPast,
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                            modifier = Modifier.weight(1.1f),
-                        ) {
-                            Icon(Icons.Rounded.LocalOffer, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Tag Past", maxLines = 1)
-                        }
-                    }
-
-                    OutlinedButton(
-                        onClick = onToggleActive,
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                    ) {
-                        Text(if (isActive) "End" else "Activate", maxLines = 1, softWrap = false)
-                    }
+                    Text(if (isActive) "End" else "Activate", maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -1101,7 +831,7 @@ internal fun PastPaymentsPickerSheet(
                     MoneyFormat.formatPlainNumber(tx.amountMinor).contains(q)
             }
         }
-        // If trip has a date range, float transactions within that range to the top!
+        // With a date range set, transactions inside it are listed first.
         val startEpoch = trip.tripEntity.startDateEpochDay
         val endEpoch = trip.tripEntity.endDateEpochDay
         if (startEpoch != null && endEpoch != null && q.isEmpty()) {
@@ -1203,6 +933,198 @@ internal fun PastPaymentsPickerSheet(
                     .height(50.dp),
             ) {
                 Text("Tag ${chosen.size} Selected")
+            }
+        }
+    }
+}
+
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ActiveTripHero(
+    tripName: String,
+    summary: TripSummary?,
+    currency: String,
+    privacyBlur: Boolean,
+    onLog: () -> Unit,
+    onOpen: () -> Unit,
+    onEnd: () -> Unit,
+) {
+    val trackerColors = LocalTrackerColors.current
+    val today = remember { LocalDate.now() }
+    val fmt = remember { DateTimeFormatter.ofPattern("d MMM") }
+    val onContainer = MaterialTheme.colorScheme.onPrimaryContainer
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(18.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "On a trip",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = onContainer.copy(alpha = 0.75f),
+                    )
+                    Text(
+                        text = tripName,
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                        color = onContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val start = summary?.startDate
+                    if (start != null) {
+                        val dayNumber = (today.toEpochDay() - start.toEpochDay() + 1L)
+                        val end = summary.endDate
+                        Text(
+                            text = buildString {
+                                append(start.format(fmt))
+                                if (end != null) append(" – ${end.format(fmt)}")
+                                if (dayNumber >= 1L && (end == null || !today.isAfter(end))) append(" · day $dayNumber")
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = onContainer.copy(alpha = 0.75f),
+                        )
+                    }
+                }
+                if (summary != null && summary.members.isNotEmpty()) {
+                    MemberAvatars(names = summary.members)
+                }
+            }
+
+            if (summary != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    Column {
+                        Text("Your share", style = MaterialTheme.typography.labelSmall, color = onContainer.copy(alpha = 0.75f))
+                        Text(
+                            text = MoneyFormat.format(summary.yourNetSpentMinor, currency, masked = privacyBlur),
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = onContainer,
+                        )
+                    }
+                    if (summary.dailyAverageMinor > 0L) {
+                        Column {
+                            Text("Per day", style = MaterialTheme.typography.labelSmall, color = onContainer.copy(alpha = 0.75f))
+                            Text(
+                                text = MoneyFormat.formatCompact(summary.dailyAverageMinor, currency, masked = privacyBlur),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = onContainer,
+                            )
+                        }
+                    }
+                    if (summary.totalOwedToYouMinor > 0L) {
+                        Column {
+                            Text("To collect", style = MaterialTheme.typography.labelSmall, color = onContainer.copy(alpha = 0.75f))
+                            Text(
+                                text = MoneyFormat.formatCompact(summary.totalOwedToYouMinor, currency, masked = privacyBlur),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = trackerColors.income,
+                            )
+                        }
+                    }
+                }
+                if (summary.dailySpendBars.size >= 2) {
+                    DailySpendSparkBars(
+                        bars = summary.dailySpendBars.map { it.second },
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(34.dp),
+                    )
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = onLog, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Log spend", maxLines = 1)
+                }
+                OutlinedButton(onClick = onEnd, shape = RoundedCornerShape(12.dp)) {
+                    Text("End trip", maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun MemberAvatars(names: List<String>, max: Int = 4) {
+    val palette = listOf(
+        Color(0xFF5C6BC0), Color(0xFF26A69A), Color(0xFFEF6C00), Color(0xFFAB47BC), Color(0xFF8D6E63), Color(0xFF42A5F5),
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
+        names.take(max).forEachIndexed { index, name ->
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(2.dp)
+                    .clip(CircleShape)
+                    .background(palette[(name.lowercase().hashCode() and 0x7fffffff) % palette.size]),
+            ) {
+                Text(
+                    text = name.trim().take(1).uppercase(),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White,
+                )
+            }
+            if (index == max - 1 && names.size > max) return@forEachIndexed
+        }
+        if (names.size > max) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            ) {
+                Text("+${names.size - max}", style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DailySpendSparkBars(
+    bars: List<Long>,
+    color: Color,
+    modifier: Modifier = Modifier,
+    highlightIndex: Int? = null,
+    onBarClick: ((Int) -> Unit)? = null,
+) {
+    val max = (bars.maxOrNull() ?: 0L).coerceAtLeast(1L)
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.Bottom,
+        modifier = modifier,
+    ) {
+        bars.forEachIndexed { index, value ->
+            val fraction = (value.toFloat() / max).coerceIn(0.06f, 1f)
+            Box(
+                contentAlignment = Alignment.BottomCenter,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .then(if (onBarClick != null) Modifier.clickable { onBarClick(index) } else Modifier),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(fraction)
+                        .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
+                        .background(
+                            if (highlightIndex == null || highlightIndex == index) color else color.copy(alpha = 0.35f),
+                        ),
+                )
             }
         }
     }

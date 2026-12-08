@@ -17,3 +17,6 @@ local.properties
 *.keystore
 keystore.properties
 *.apk
+
+# Local device data backups (personal financial data)
+phone-backup-*/

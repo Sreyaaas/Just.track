@@ -19,6 +19,10 @@ enum class AppThemeStyle(val displayName: String, val subtitle: String) {
     WARM_ESPRESSO("Warm Espresso", "Rich mocha & toasted cream"),
     NORDIC_FROST("Nordic Frost", "Crisp sky-ice & cool slate"),
     GOLD_OBSIDIAN("Gold & Obsidian", "Champagne gold & dark obsidian"),
+    CHERRY_BLOSSOM("Cherry Blossom", "Soft pink with deep cherry"),
+    GRAPHITE_MONO("Graphite", "Neutral greys with one blue accent"),
+    TROPICAL_LIME("Tropical Lime", "Bright lime with deep teal"),
+    ROYAL_PLUM("Royal Plum", "Plum purple with gold"),
 }
 
 enum class ThemeAppearanceMode(val label: String) {
@@ -50,6 +54,21 @@ enum class MainLayoutStyle(val displayName: String, val subtitle: String) {
     DAILY_TIMELINE("Daily Timeline", "Day-by-day feed with quick category pills"),
 }
 
+enum class HomeBackdropStyle(val displayName: String, val subtitle: String) {
+    PLAIN("Plain", "Clean background, no decoration"),
+    AURORA("Aurora", "Soft drifting glow in your theme colors"),
+    SPEND_GLOW("Spend Glow", "Halo behind the chart tinted by your top categories"),
+    ORBIT_RINGS("Orbit Rings", "Fine rings around the chart with orbiting dots"),
+    DOT_GRID("Dot Grid", "Subtle dotted canvas that fades toward the edges"),
+    SOFT_WAVES("Soft Waves", "Layered waves rolling along the bottom"),
+}
+
+enum class BackdropIntensity(val label: String, val factor: Float) {
+    SUBTLE("Subtle", 0.6f),
+    BALANCED("Balanced", 1f),
+    VIVID("Vivid", 1.5f),
+}
+
 data class UserPreferences(
     val themeStyle: AppThemeStyle = AppThemeStyle.JUST_TRACK_CORE,
     val appearanceMode: ThemeAppearanceMode = ThemeAppearanceMode.SYSTEM,
@@ -73,6 +92,9 @@ data class UserPreferences(
     val activeTripTag: String? = null,
     val privacyBlurEnabled: Boolean = false,
     val mainLayoutStyle: MainLayoutStyle = MainLayoutStyle.DONUT_RING,
+    val homeBackdropStyle: HomeBackdropStyle = HomeBackdropStyle.AURORA,
+    val homeBackdropIntensity: BackdropIntensity = BackdropIntensity.BALANCED,
+    val homeBackdropMotion: Boolean = true,
     val excludeOutliersFromDailyAvg: Boolean = true,
     val monthlyIncomeMinor: Long = 0L,
     val monthlyWorkHours: Int = 160,
@@ -81,8 +103,36 @@ data class UserPreferences(
     val reminderEnabled: Boolean = false,
     val reminderHour: Int = 21,
     val reminderMinute: Int = 0,
+    val reminderTimesCsv: String = "21:00",
     val multiAccountAndTransferEnabled: Boolean = false,
-)
+    val subscriptionsAndRecurringEnabled: Boolean = true,
+    val subscriptionRenewalAlertsEnabled: Boolean = true,
+) {
+    val reminderTimes: List<Pair<Int, Int>>
+        get() = parseReminderTimes(reminderTimesCsv, reminderHour, reminderMinute)
+
+    companion object {
+        fun parseReminderTimes(csv: String?, fallbackHour: Int = 21, fallbackMinute: Int = 0): List<Pair<Int, Int>> {
+            val parsed = csv.orEmpty()
+                .split(",")
+                .mapNotNull { token ->
+                    val parts = token.trim().split(":")
+                    if (parts.size != 2) return@mapNotNull null
+                    val h = parts[0].toIntOrNull()?.takeIf { it in 0..23 } ?: return@mapNotNull null
+                    val m = parts[1].toIntOrNull()?.takeIf { it in 0..59 } ?: return@mapNotNull null
+                    h to m
+                }
+                .distinct()
+                .sortedWith(compareBy<Pair<Int, Int>> { it.first }.thenBy { it.second })
+            return parsed.ifEmpty { listOf(fallbackHour.coerceIn(0, 23) to fallbackMinute.coerceIn(0, 59)) }
+        }
+
+        fun encodeReminderTimes(times: List<Pair<Int, Int>>): String =
+            times.distinct()
+                .sortedWith(compareBy<Pair<Int, Int>> { it.first }.thenBy { it.second })
+                .joinToString(",") { (h, m) -> "%02d:%02d".format(h.coerceIn(0, 23), m.coerceIn(0, 59)) }
+    }
+}
 
 class AppPreferences(context: Context) {
     private val prefs: SharedPreferences =
@@ -132,6 +182,13 @@ class AppPreferences(context: Context) {
             mainLayoutStyle = MainLayoutStyle.entries.firstOrNull {
                 it.name == prefs.getString(KEY_MAIN_LAYOUT_STYLE, MainLayoutStyle.DONUT_RING.name)
             } ?: MainLayoutStyle.DONUT_RING,
+            homeBackdropStyle = HomeBackdropStyle.entries.firstOrNull {
+                it.name == prefs.getString(KEY_HOME_BACKDROP_STYLE, null)
+            } ?: HomeBackdropStyle.AURORA,
+            homeBackdropIntensity = BackdropIntensity.entries.firstOrNull {
+                it.name == prefs.getString(KEY_HOME_BACKDROP_INTENSITY, null)
+            } ?: BackdropIntensity.BALANCED,
+            homeBackdropMotion = prefs.getBoolean(KEY_HOME_BACKDROP_MOTION, true),
             excludeOutliersFromDailyAvg = prefs.getBoolean(KEY_EXCLUDE_OUTLIERS_AVG, true),
             monthlyIncomeMinor = prefs.getLong(KEY_MONTHLY_INCOME_MINOR, 0L),
             monthlyWorkHours = prefs.getInt(KEY_MONTHLY_WORK_HOURS, 160).coerceIn(1, 744),
@@ -140,7 +197,15 @@ class AppPreferences(context: Context) {
             reminderEnabled = prefs.getBoolean(KEY_REMINDER_ENABLED, false),
             reminderHour = prefs.getInt(KEY_REMINDER_HOUR, 21).coerceIn(0, 23),
             reminderMinute = prefs.getInt(KEY_REMINDER_MINUTE, 0).coerceIn(0, 59),
+            reminderTimesCsv = run {
+                val h = prefs.getInt(KEY_REMINDER_HOUR, 21).coerceIn(0, 23)
+                val m = prefs.getInt(KEY_REMINDER_MINUTE, 0).coerceIn(0, 59)
+                val defaultCsv = "%02d:%02d".format(h, m)
+                prefs.getString(KEY_REMINDER_TIMES_CSV, defaultCsv)?.takeIf { it.isNotBlank() } ?: defaultCsv
+            },
             multiAccountAndTransferEnabled = prefs.getBoolean(KEY_MULTI_ACCOUNT_TRANSFER, false),
+            subscriptionsAndRecurringEnabled = prefs.getBoolean(KEY_SUBSCRIPTIONS_RECURRING, true),
+            subscriptionRenewalAlertsEnabled = prefs.getBoolean(KEY_SUBSCRIPTION_ALERTS, true),
         )
     }
 
@@ -245,6 +310,21 @@ class AppPreferences(context: Context) {
         _state.value = _state.value.copy(privacyBlurEnabled = enabled)
     }
 
+    fun setHomeBackdropStyle(style: HomeBackdropStyle) {
+        prefs.edit().putString(KEY_HOME_BACKDROP_STYLE, style.name).apply()
+        _state.value = _state.value.copy(homeBackdropStyle = style)
+    }
+
+    fun setHomeBackdropIntensity(intensity: BackdropIntensity) {
+        prefs.edit().putString(KEY_HOME_BACKDROP_INTENSITY, intensity.name).apply()
+        _state.value = _state.value.copy(homeBackdropIntensity = intensity)
+    }
+
+    fun setHomeBackdropMotion(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_HOME_BACKDROP_MOTION, enabled).apply()
+        _state.value = _state.value.copy(homeBackdropMotion = enabled)
+    }
+
     fun setMainLayoutStyle(style: MainLayoutStyle) {
         prefs.edit().putString(KEY_MAIN_LAYOUT_STYLE, style.name).apply()
         _state.value = _state.value.copy(mainLayoutStyle = style)
@@ -285,16 +365,56 @@ class AppPreferences(context: Context) {
     fun setReminderTime(hour: Int, minute: Int) {
         val h = hour.coerceIn(0, 23)
         val m = minute.coerceIn(0, 59)
+        val updated = (_state.value.reminderTimes + (h to m)).distinct()
+            .sortedWith(compareBy<Pair<Int, Int>> { it.first }.thenBy { it.second })
+        setReminderTimes(updated)
+    }
+
+    fun setReminderTimes(times: List<Pair<Int, Int>>) {
+        val clean = times.distinct()
+            .map { (h, m) -> h.coerceIn(0, 23) to m.coerceIn(0, 59) }
+            .sortedWith(compareBy<Pair<Int, Int>> { it.first }.thenBy { it.second })
+            .ifEmpty { listOf(21 to 0) }
+        val csv = UserPreferences.encodeReminderTimes(clean)
+        val first = clean.first()
         prefs.edit()
-            .putInt(KEY_REMINDER_HOUR, h)
-            .putInt(KEY_REMINDER_MINUTE, m)
+            .putString(KEY_REMINDER_TIMES_CSV, csv)
+            .putInt(KEY_REMINDER_HOUR, first.first)
+            .putInt(KEY_REMINDER_MINUTE, first.second)
             .apply()
-        _state.value = _state.value.copy(reminderHour = h, reminderMinute = m)
+        _state.value = _state.value.copy(
+            reminderTimesCsv = csv,
+            reminderHour = first.first,
+            reminderMinute = first.second,
+        )
+    }
+
+    fun addReminderTime(hour: Int, minute: Int) {
+        val h = hour.coerceIn(0, 23)
+        val m = minute.coerceIn(0, 59)
+        setReminderTimes(_state.value.reminderTimes + (h to m))
+    }
+
+    fun removeReminderTime(hour: Int, minute: Int) {
+        val remaining = _state.value.reminderTimes.filterNot { it.first == hour && it.second == minute }
+        if (remaining.isNotEmpty()) {
+            setReminderTimes(remaining)
+        }
     }
 
     fun setMultiAccountAndTransferEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_MULTI_ACCOUNT_TRANSFER, enabled).apply()
         _state.value = _state.value.copy(multiAccountAndTransferEnabled = enabled)
+    }
+
+    fun setSubscriptionsAndRecurringEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SUBSCRIPTIONS_RECURRING, enabled).apply()
+        _state.value = _state.value.copy(subscriptionsAndRecurringEnabled = enabled)
+    }
+
+    fun setSubscriptionRenewalAlertsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SUBSCRIPTION_ALERTS, enabled).apply()
+        _state.value = _state.value.copy(subscriptionRenewalAlertsEnabled = enabled)
     }
 
     companion object {
@@ -319,6 +439,9 @@ class AppPreferences(context: Context) {
         private const val KEY_ACTIVE_TRIP_TAG = "active_trip_tag"
         private const val KEY_PRIVACY_BLUR = "privacy_blur"
         private const val KEY_MAIN_LAYOUT_STYLE = "main_layout_style"
+        private const val KEY_HOME_BACKDROP_STYLE = "home_backdrop_style"
+        private const val KEY_HOME_BACKDROP_INTENSITY = "home_backdrop_intensity"
+        private const val KEY_HOME_BACKDROP_MOTION = "home_backdrop_motion"
         private const val KEY_EXCLUDE_OUTLIERS_AVG = "exclude_outliers_avg"
         private const val KEY_MONTHLY_INCOME_MINOR = "monthly_income_minor"
         private const val KEY_MONTHLY_WORK_HOURS = "monthly_work_hours"
@@ -327,6 +450,9 @@ class AppPreferences(context: Context) {
         private const val KEY_REMINDER_ENABLED = "reminder_enabled"
         private const val KEY_REMINDER_HOUR = "reminder_hour"
         private const val KEY_REMINDER_MINUTE = "reminder_minute"
+        private const val KEY_REMINDER_TIMES_CSV = "reminder_times_csv"
         private const val KEY_MULTI_ACCOUNT_TRANSFER = "multi_account_transfer"
+        private const val KEY_SUBSCRIPTIONS_RECURRING = "subscriptions_recurring_enabled"
+        private const val KEY_SUBSCRIPTION_ALERTS = "subscription_renewal_alerts_enabled"
     }
 }

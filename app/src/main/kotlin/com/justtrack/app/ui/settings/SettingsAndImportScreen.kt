@@ -58,6 +58,7 @@ import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -65,6 +66,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -121,7 +123,10 @@ import com.justtrack.app.data.local.AppThemeStyle
 import com.justtrack.app.data.local.CategoryEntity
 import com.justtrack.app.data.local.CategoryIconCatalog
 import com.justtrack.app.data.local.CategoryType
+import com.justtrack.app.data.local.BackdropIntensity
+import com.justtrack.app.data.local.HomeBackdropStyle
 import com.justtrack.app.data.local.MainLayoutStyle
+import com.justtrack.app.ui.components.HomeBackdropPreviewTile
 import com.justtrack.app.data.local.ThemeAppearanceMode
 import com.justtrack.app.data.local.WidgetDisplayMetric
 import com.justtrack.app.data.local.WidgetStyle
@@ -161,10 +166,17 @@ fun SettingsAndImportScreen(
     onSetMonthlyWorkHours: (Int) -> Unit,
     onToggleReminder: (Boolean) -> Unit,
     onSetReminderTime: (Int, Int) -> Unit,
+    onAddReminderTime: (Int, Int) -> Unit = { h, m -> onSetReminderTime(h, m) },
+    onRemoveReminderTime: (Int, Int) -> Unit = { _, _ -> },
+    onToggleSubscriptionsRecurring: (Boolean) -> Unit = {},
+    onToggleSubscriptionAlerts: (Boolean) -> Unit = {},
     onTestReminder: () -> Unit,
     onToggleAutoBackup: (Boolean) -> Unit,
     onRunAutoBackupNow: () -> Unit,
     onSelectMainLayoutStyle: (MainLayoutStyle) -> Unit,
+    onSelectHomeBackdrop: (HomeBackdropStyle) -> Unit = {},
+    onSelectBackdropIntensity: (BackdropIntensity) -> Unit = {},
+    onToggleBackdropMotion: (Boolean) -> Unit = {},
     onToggleExcludeOutliersAvg: (Boolean) -> Unit,
     onSelectWidgetPeriod: (PeriodFilter) -> Unit,
     onSelectWidgetStyle: (WidgetStyle) -> Unit,
@@ -485,8 +497,15 @@ fun SettingsAndImportScreen(
                     onSetMonthlyWorkHours = onSetMonthlyWorkHours,
                     onToggleReminder = onToggleReminder,
                     onSetReminderTime = onSetReminderTime,
+                    onAddReminderTime = onAddReminderTime,
+                    onRemoveReminderTime = onRemoveReminderTime,
+                    onToggleSubscriptionsRecurring = onToggleSubscriptionsRecurring,
+                    onToggleSubscriptionAlerts = onToggleSubscriptionAlerts,
                     onTestReminder = onTestReminder,
                     onSelectMainLayoutStyle = onSelectMainLayoutStyle,
+                    onSelectHomeBackdrop = onSelectHomeBackdrop,
+                    onSelectBackdropIntensity = onSelectBackdropIntensity,
+                    onToggleBackdropMotion = onToggleBackdropMotion,
                     onToggleExcludeOutliersAvg = onToggleExcludeOutliersAvg,
                     onToggleMultiAccountTransfer = onToggleMultiAccountTransfer,
                 )
@@ -566,8 +585,15 @@ private fun ThemesTabContent(
     onSetMonthlyWorkHours: (Int) -> Unit,
     onToggleReminder: (Boolean) -> Unit,
     onSetReminderTime: (Int, Int) -> Unit,
+    onAddReminderTime: (Int, Int) -> Unit = { h, m -> onSetReminderTime(h, m) },
+    onRemoveReminderTime: (Int, Int) -> Unit = { _, _ -> },
+    onToggleSubscriptionsRecurring: (Boolean) -> Unit = {},
+    onToggleSubscriptionAlerts: (Boolean) -> Unit = {},
     onTestReminder: () -> Unit,
     onSelectMainLayoutStyle: (MainLayoutStyle) -> Unit,
+    onSelectHomeBackdrop: (HomeBackdropStyle) -> Unit = {},
+    onSelectBackdropIntensity: (BackdropIntensity) -> Unit = {},
+    onToggleBackdropMotion: (Boolean) -> Unit = {},
     onToggleExcludeOutliersAvg: (Boolean) -> Unit,
     onToggleMultiAccountTransfer: (Boolean) -> Unit,
 ) {
@@ -588,15 +614,15 @@ private fun ThemesTabContent(
         )
         AlertDialog(
             onDismissRequest = { showReminderTimePicker = false },
-            title = { Text("Reminder Time") },
+            title = { Text("Add Reminder Time") },
             text = { TimePicker(state = timeState) },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        onSetReminderTime(timeState.hour, timeState.minute)
+                        onAddReminderTime(timeState.hour, timeState.minute)
                         showReminderTimePicker = false
                     },
-                ) { Text("Set") }
+                ) { Text("Add") }
             },
             dismissButton = {
                 TextButton(onClick = { showReminderTimePicker = false }) { Text("Cancel") }
@@ -752,6 +778,51 @@ private fun ThemesTabContent(
                         }
 
                         Text(
+                            text = "Home Background",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = prefs.homeBackdropStyle.subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        ) {
+                            HomeBackdropStyle.entries.forEach { style ->
+                                HomeBackdropPreviewTile(
+                                    style = style,
+                                    intensity = prefs.homeBackdropIntensity.factor,
+                                    selected = prefs.homeBackdropStyle == style,
+                                    onClick = { onSelectHomeBackdrop(style) },
+                                )
+                            }
+                        }
+                        if (prefs.homeBackdropStyle != HomeBackdropStyle.PLAIN) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                BackdropIntensity.entries.forEach { level ->
+                                    FilterChip(
+                                        selected = prefs.homeBackdropIntensity == level,
+                                        onClick = { onSelectBackdropIntensity(level) },
+                                        label = { Text(level.label) },
+                                    )
+                                }
+                            }
+                            SettingSwitchRow(
+                                title = "Animate Background",
+                                subtitle = if (prefs.animationsEnabled) {
+                                    "Slow ambient motion behind the chart"
+                                } else {
+                                    "Turn on Animations to enable motion"
+                                },
+                                checked = prefs.homeBackdropMotion,
+                                onCheckedChange = onToggleBackdropMotion,
+                            )
+                        }
+
+                        Text(
                             text = "Chart Ring Icons",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -808,14 +879,14 @@ private fun ThemesTabContent(
                             onCheckedChange = onToggleDefaultLedgerByDay,
                         )
                         SettingSwitchRow(
-                            title = "Smart Note Auto-Category",
+                            title = "Suggest Category From Note",
                             subtitle = "Auto-suggest category as you type a note",
                             checked = prefs.smartNoteAutoCategory,
                             onCheckedChange = onToggleSmartNote,
                         )
                         SettingSwitchRow(
                             title = "Enable Animations",
-                            subtitle = "Turn off for instant zero-animation transitions",
+                            subtitle = "Turn off to skip transition animations",
                             checked = prefs.animationsEnabled,
                             onCheckedChange = onToggleAnimations,
                         )
@@ -831,9 +902,15 @@ private fun ThemesTabContent(
                         )
                         SettingSwitchRow(
                             title = "Multiple Accounts & Transfers",
-                            subtitle = "Off by default. Enable separate wallets, account filter & transfers",
+                            subtitle = "Separate wallets, an account filter and transfers",
                             checked = prefs.multiAccountAndTransferEnabled,
                             onCheckedChange = onToggleMultiAccountTransfer,
+                        )
+                        SettingSwitchRow(
+                            title = "Subscriptions & Recurring Bills",
+                            subtitle = "Show Subscriptions & Bills in the menu",
+                            checked = prefs.subscriptionsAndRecurringEnabled,
+                            onCheckedChange = onToggleSubscriptionsRecurring,
                         )
                     }
                 }
@@ -994,12 +1071,19 @@ private fun ThemesTabContent(
                             checked = prefs.biometricLockEnabled,
                             onCheckedChange = onToggleBiometricLock,
                         )
-                        val hour12 = if (prefs.reminderHour % 12 == 0) 12 else prefs.reminderHour % 12
-                        val amPm = if (prefs.reminderHour < 12) "AM" else "PM"
-                        val timeLabel = String.format("%d:%02d %s", hour12, prefs.reminderMinute, amPm)
+                        val reminderTimes = prefs.reminderTimes
+                        val formatTimeLabel: (Int, Int) -> String = { h, m ->
+                            val hour12 = if (h % 12 == 0) 12 else h % 12
+                            val amPm = if (h < 12) "AM" else "PM"
+                            String.format("%d:%02d %s", hour12, m, amPm)
+                        }
                         SettingSwitchRow(
-                            title = "Daily Tracking Reminder",
-                            subtitle = if (prefs.reminderEnabled) "Reminds you daily at $timeLabel" else "Get a daily nudge to log your spends",
+                            title = "Daily Tracking Reminders",
+                            subtitle = if (prefs.reminderEnabled) {
+                                "Active at ${reminderTimes.joinToString(", ") { (h, m) -> formatTimeLabel(h, m) }}"
+                            } else {
+                                "Set one or more daily nudges to log your spends"
+                            },
                             checked = prefs.reminderEnabled,
                             onCheckedChange = { enabled ->
                                 if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -1018,6 +1102,40 @@ private fun ThemesTabContent(
                             },
                         )
                         Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                        ) {
+                            reminderTimes.forEach { (h, m) ->
+                                InputChip(
+                                    selected = true,
+                                    onClick = {
+                                        if (reminderTimes.size > 1) {
+                                            onRemoveReminderTime(h, m)
+                                        }
+                                    },
+                                    label = { Text(formatTimeLabel(h, m), maxLines = 1) },
+                                    trailingIcon = if (reminderTimes.size > 1) {
+                                        { Icon(Icons.Rounded.Close, contentDescription = "Remove", modifier = Modifier.size(14.dp)) }
+                                    } else null,
+                                )
+                            }
+                            AssistChip(
+                                onClick = { showReminderTimePicker = true },
+                                leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                                label = { Text("Add Time") },
+                            )
+                        }
+                        if (prefs.subscriptionsAndRecurringEnabled) {
+                            SettingSwitchRow(
+                                title = "Subscription & Bill Renewal Alerts",
+                                subtitle = "Notify when Netflix, Rent, or bills are due soon",
+                                checked = prefs.subscriptionRenewalAlertsEnabled,
+                                onCheckedChange = onToggleSubscriptionAlerts,
+                            )
+                        }
+                        Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -1026,7 +1144,7 @@ private fun ThemesTabContent(
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f),
                             ) {
-                                Text("Time: $timeLabel", maxLines = 1)
+                                Text("Add Reminder Time", maxLines = 1)
                             }
                             OutlinedButton(
                                 onClick = {
@@ -1072,7 +1190,7 @@ private fun ThemesTabContent(
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         )
                         Text(
-                            text = "Installed version: v$versionLabel • 100% offline (zero internet permission)",
+                            text = "Installed version: v$versionLabel • works offline, no internet permission",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1562,7 +1680,7 @@ private fun DataAndAccountsTab(
         item {
             SectionCard(
                 title = "Migrate From Another App",
-                subtitle = "Choose your previous budget app to import its CSV without losing data.",
+                subtitle = "Import a CSV export from your previous budget app",
                 icon = Icons.Rounded.FileUpload,
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1631,7 +1749,7 @@ private fun DataAndAccountsTab(
         item {
             SectionCard(
                 title = "Restore & Backups",
-                subtitle = "100% offline. Export open JSON/CSV backups.",
+                subtitle = "Export or restore JSON and CSV backups",
                 icon = Icons.Rounded.Restore,
             ) {
                 Row(

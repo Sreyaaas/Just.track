@@ -1,5 +1,10 @@
 package com.justtrack.app.ui.entry
 
+import com.justtrack.app.ui.theme.LocalPrivacyBlur
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.InputChip
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -37,6 +42,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.CallSplit
 import androidx.compose.material.icons.rounded.Category
@@ -44,7 +51,10 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FlightTakeoff
 import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -57,6 +67,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -79,6 +90,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
@@ -98,8 +110,11 @@ import com.justtrack.app.data.local.CategoryEntity
 import com.justtrack.app.data.local.CategoryIconCatalog
 import com.justtrack.app.data.local.CategoryType
 import com.justtrack.app.data.local.TransactionType
+import com.justtrack.app.domain.BillingCycleHelper
 import com.justtrack.app.domain.CalculatorEngine
 import com.justtrack.app.domain.CurrencyConverter
+import com.justtrack.app.domain.ItemPresetMatcher
+import com.justtrack.app.domain.ItemSuggestion
 import com.justtrack.app.domain.LifeHoursHelper
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.TripSplitCodec
@@ -113,6 +128,8 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
+
+private const val SPLIT_ME = "\u0000me"
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -129,6 +146,8 @@ fun QuickEntrySheet(
     tripMembersByTrip: Map<String, List<String>> = emptyMap(),
     monthlyIncomeMinor: Long = 0L,
     monthlyWorkHours: Int = 160,
+    itemSuggestions: List<ItemSuggestion> = emptyList(),
+    onPinItemPreset: (title: String, categoryId: Long?, txType: TransactionType, amountMinor: Long, currency: String) -> Unit = { _, _, _, _, _ -> },
     onSuggestCategoryForNote: suspend (TransactionType, String) -> Long?,
     onDismiss: () -> Unit,
     onSave: (
@@ -148,16 +167,9 @@ fun QuickEntrySheet(
         tripSplitShares: String?,
         tripPaidBy: String?,
     ) -> Unit,
-    onSaveSplitExpense: (
-        accountId: Long,
-        categoryId: Long?,
-        halfAmountMinor: Long,
-        currency: String,
-        dateEpochDay: Long,
-        description: String,
-        tagOtherHalfToFriend: Boolean,
-    ) -> Unit,
     onDelete: (Long) -> Unit,
+    /** Names already in Friend Settle-Up, offered as one-tap chips when splitting. */
+    friendSuggestions: List<String> = emptyList(),
 ) {
     val trackerColors = LocalTrackerColors.current
     val haptics = rememberJustTrackHaptics()
@@ -192,6 +204,7 @@ fun QuickEntrySheet(
     var selectedAccountId by remember(request.requestNonce) {
         mutableLongStateOf(
             editing?.accountId
+                ?: request.preselectedAccountId?.takeIf { id -> accounts.any { it.accountId == id } }
                 ?: defaultAccountId
                 ?: accounts.firstOrNull()?.accountId
                 ?: 1L,
@@ -214,7 +227,6 @@ fun QuickEntrySheet(
         mutableStateOf(request.preselectedCategoryId != null)
     }
     var showCategoryPopup by remember(request.requestNonce) { mutableStateOf(false) }
-    var showSplitDialog by remember { mutableStateOf(false) }
     var showTripDialog by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showAccountMenu by remember { mutableStateOf(false) }
@@ -270,15 +282,110 @@ fun QuickEntrySheet(
         (base + inlineExtraMembers + selectedTripMembers).distinctBy { it.lowercase() }
     }
 
+    // Split with friends (outside trips): saved on the expense itself, so Friend Settle-Up picks it up
+    // and adds to whatever that person already owes.
+    val editingFriendSplit = editing != null && editing.tripTag.isNullOrBlank() &&
+        (!editing.tripSplitWith.isNullOrBlank() || !editing.tripPaidBy.isNullOrBlank())
+    var friendSplitOn by remember(request.requestNonce) { mutableStateOf(editingFriendSplit) }
+    var splitFriends by remember(request.requestNonce) {
+        mutableStateOf(
+            if (!editingFriendSplit) {
+                emptyList()
+            } else {
+                (editing?.tripSplitWith?.split(",").orEmpty() + listOfNotNull(editing?.tripPaidBy))
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinctBy { it.lowercase() }
+            },
+        )
+    }
+    var splitPaidBy by remember(request.requestNonce) {
+        mutableStateOf(if (editingFriendSplit) editing?.tripPaidBy?.trim()?.takeIf { it.isNotEmpty() } else null)
+    }
+    val splitCustomInputs = remember(request.requestNonce) {
+        mutableStateMapOf<String, String>().apply {
+            if (editingFriendSplit && editing != null) {
+                if (!editing.tripPaidBy.isNullOrBlank()) {
+                    put(SPLIT_ME, MoneyFormat.formatPlainNumber(editing.amountMinor))
+                } else {
+                    val shares = TripSplitCodec.decodeShares(editing.tripSplitShares)
+                    shares.forEach { (k, v) -> put(k, MoneyFormat.formatPlainNumber(v)) }
+                    val mine = editing.amountMinor + editing.tripSettledMinor - shares.values.sum()
+                    if (mine > 0L) put(SPLIT_ME, MoneyFormat.formatPlainNumber(mine))
+                }
+            }
+        }
+    }
+    var splitCustom by remember(request.requestNonce) {
+        mutableStateOf(
+            editingFriendSplit && editing != null && editing.tripPaidBy.isNullOrBlank() && run {
+                val shares = TripSplitCodec.decodeShares(editing.tripSplitShares)
+                val gross = editing.amountMinor + editing.tripSettledMinor
+                val (_, equal) = TripSplitCodec.computeEqualShares(gross, shares.keys.toList(), includeSelf = true)
+                shares.isNotEmpty() && shares != equal
+            } || (editingFriendSplit && editing?.tripPaidBy?.isNotBlank() == true),
+        )
+    }
+    var splitNameDraft by remember(request.requestNonce) { mutableStateOf("") }
+
+    fun parseMinor(raw: String?): Long =
+        raw?.trim()?.replace(",", "")?.toBigDecimalOrNull()
+            ?.multiply(BigDecimal(100))
+            ?.setScale(0, RoundingMode.HALF_UP)
+            ?.toLong()
+            ?.coerceAtLeast(0L)
+            ?: 0L
+
     data class TripSplitPayload(
         val splitWith: String?,
         val owedMinor: Long,
         val splitShares: String?,
         val paidBy: String?,
         val isValid: Boolean = true,
+        /** When set, the expense is saved with this amount instead of the typed total. */
+        val amountOverride: Long? = null,
     )
 
+    fun computeFriendSplitPayload(totalMinor: Long): TripSplitPayload {
+        val friends = splitFriends
+        val payer = splitPaidBy?.takeIf { p -> friends.any { it.equals(p, ignoreCase = true) } }
+        if (payer != null) {
+            // A friend paid: you owe them your share, and only your share is your expense.
+            val myShare = if (splitCustom) {
+                parseMinor(splitCustomInputs[SPLIT_ME])
+            } else {
+                totalMinor / (friends.size + 1)
+            }
+            return TripSplitPayload(
+                splitWith = payer,
+                owedMinor = myShare,
+                splitShares = null,
+                paidBy = payer,
+                isValid = myShare in 1L..totalMinor,
+                amountOverride = myShare,
+            )
+        }
+        if (!splitCustom) {
+            val (owed, shares) = TripSplitCodec.computeEqualShares(totalMinor, friends, includeSelf = true)
+            return TripSplitPayload(friends.joinToString(","), owed, TripSplitCodec.encodeShares(shares), null, owed > 0L)
+        }
+        val parsed = linkedMapOf<String, Long>()
+        friends.forEach { f -> parseMinor(splitCustomInputs[f]).takeIf { it > 0L }?.let { parsed[f] = it } }
+        val owed = parsed.values.sum()
+        val mine = parseMinor(splitCustomInputs[SPLIT_ME])
+        return TripSplitPayload(
+            splitWith = parsed.keys.joinToString(",").takeIf { it.isNotEmpty() },
+            owedMinor = owed,
+            splitShares = TripSplitCodec.encodeShares(parsed),
+            paidBy = null,
+            isValid = owed > 0L && owed + mine == totalMinor,
+        )
+    }
+
     fun computeTripSplitPayload(totalMinor: Long): TripSplitPayload {
+        if (txType == TransactionType.EXPENSE && tripTag == null && friendSplitOn && splitFriends.isNotEmpty()) {
+            return computeFriendSplitPayload(totalMinor)
+        }
         if (txType != TransactionType.EXPENSE || tripTag == null || !tripSplitEnabled) {
             return TripSplitPayload(null, 0L, null, null, true)
         }
@@ -354,7 +461,7 @@ fun QuickEntrySheet(
         categories.filter { it.type == targetType }
     }
 
-    // Smart Note Auto-Category suggestion
+    // Suggest a category from the note text.
     LaunchedEffect(description, txType, smartNoteEnabled) {
         if (!smartNoteEnabled || description.trim().length < 2) {
             suggestedCategoryId = null
@@ -431,62 +538,6 @@ fun QuickEntrySheet(
         }
     }
 
-    // Quick Bill Split Dialog (÷2)
-    if (showSplitDialog && evaluatedMinor != null && evaluatedMinor > 0L) {
-        val halfMinor = evaluatedMinor / 2L
-        val targetCategory = activeCategory ?: filteredCategories.firstOrNull()
-        AlertDialog(
-            onDismissRequest = { showSplitDialog = false },
-            title = { Text("Split Bill ÷ 2") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "Total: ${MoneyFormat.format(evaluatedMinor, activeCurrency)}",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Text(
-                        text = "Your half: ${MoneyFormat.format(halfMinor, activeCurrency)}",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = accentColor,
-                    )
-                    Text(
-                        text = "Save just your half, or also log the other half under Friends so you can track it in Settle Up.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    showSplitDialog = false
-                    onSaveSplitExpense(
-                        selectedAccount?.accountId ?: 1L,
-                        targetCategory?.id,
-                        halfMinor,
-                        activeCurrency,
-                        dateEpochDay,
-                        description,
-                        true,
-                    )
-                }) {
-                    Text("Save + Tag Friends")
-                }
-            },
-            dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = {
-                        showSplitDialog = false
-                        expression = MoneyFormat.formatPlainNumber(halfMinor)
-                    }) {
-                        Text("Just ÷2")
-                    }
-                    TextButton(onClick = { showSplitDialog = false }) {
-                        Text("Cancel")
-                    }
-                }
-            },
-        )
-    }
 
     if (showTripDialog) {
         var tripDraft by remember { mutableStateOf(tripTag ?: "") }
@@ -613,13 +664,14 @@ fun QuickEntrySheet(
                                         val effectiveAmt = computeEffectiveMinor(amt)
                                         val effectiveDesc = computeEffectiveDescription(description, amt)
                                         val payload = computeTripSplitPayload(effectiveAmt)
+                                        if (!payload.isValid) return@clickable
                                         onSave(
                                             editing?.id,
                                             selectedAccount?.accountId ?: 1L,
                                             category.id,
                                             txType,
                                             null,
-                                            effectiveAmt,
+                                            payload.amountOverride ?: effectiveAmt,
                                             activeCurrency,
                                             dateEpochDay,
                                             effectiveDesc,
@@ -747,6 +799,27 @@ fun QuickEntrySheet(
                     }
                 }
 
+                request.sourceBill?.let { bill ->
+                    val nextDue = remember(bill) {
+                        LocalDate.ofEpochDay(BillingCycleHelper.advanceDueDate(bill.nextDueEpochDay, bill.billingCycle))
+                            .format(DateTimeFormatter.ofPattern("d MMM"))
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "Paying ${bill.name} · next due moves to $nextDue",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+
                 // Date, Account & Split Chips
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -865,18 +938,29 @@ fun QuickEntrySheet(
                                 }
                             }
                         }
-                        AssistChip(
-                            onClick = {
-                                focusManager.clearFocus()
-                                if (evaluatedMinor != null && evaluatedMinor > 0L) {
-                                    showSplitDialog = true
-                                }
-                            },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.CallSplit, contentDescription = null, modifier = Modifier.size(16.dp))
-                            },
-                            label = { Text("÷2 Split") },
-                        )
+                        if (tripTag == null) {
+                            FilterChip(
+                                selected = friendSplitOn,
+                                onClick = {
+                                    haptics.tick()
+                                    focusManager.clearFocus()
+                                    friendSplitOn = !friendSplitOn
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.CallSplit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                },
+                                label = {
+                                    Text(
+                                        if (friendSplitOn && splitFriends.isNotEmpty()) {
+                                            "Split with ${splitFriends.size + 1}"
+                                        } else {
+                                            "Split"
+                                        },
+                                        maxLines = 1,
+                                    )
+                                },
+                            )
+                        }
                     }
                 }
 
@@ -1028,6 +1112,49 @@ fun QuickEntrySheet(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         )
                     }
+                }
+
+                AnimatedVisibility(visible = txType == TransactionType.EXPENSE && tripTag == null && friendSplitOn) {
+                    FriendSplitPanel(
+                        totalMinor = computeEffectiveMinor(evaluatedMinor ?: 0L),
+                        currency = activeCurrency,
+                        friends = splitFriends,
+                        suggestions = friendSuggestions,
+                        nameDraft = splitNameDraft,
+                        onNameDraftChange = { splitNameDraft = it },
+                        onAddFriend = { name ->
+                            val clean = name.trim()
+                            if (clean.isNotEmpty()) {
+                                // Reuse the existing spelling so balances merge with that person.
+                                val canonical = friendSuggestions.firstOrNull { it.equals(clean, ignoreCase = true) } ?: clean
+                                if (splitFriends.none { it.equals(canonical, ignoreCase = true) }) {
+                                    splitFriends = splitFriends + canonical
+                                }
+                            }
+                            splitNameDraft = ""
+                        },
+                        onRemoveFriend = { name ->
+                            splitFriends = splitFriends.filterNot { it.equals(name, ignoreCase = true) }
+                            if (splitPaidBy.equals(name, ignoreCase = true)) splitPaidBy = null
+                            splitCustomInputs.remove(name)
+                        },
+                        paidBy = splitPaidBy,
+                        onPaidByChange = { splitPaidBy = it },
+                        custom = splitCustom,
+                        onCustomChange = { custom ->
+                            splitCustom = custom
+                            if (custom) {
+                                val total = computeEffectiveMinor(evaluatedMinor ?: 0L)
+                                val (_, eq) = TripSplitCodec.computeEqualShares(total, splitFriends, includeSelf = true)
+                                splitCustomInputs.clear()
+                                eq.forEach { (k, v) -> splitCustomInputs[k] = MoneyFormat.formatPlainNumber(v) }
+                                splitCustomInputs[SPLIT_ME] = MoneyFormat.formatPlainNumber((total - eq.values.sum()).coerceAtLeast(0L))
+                            }
+                        },
+                        customInputs = splitCustomInputs,
+                        isValid = computeFriendSplitPayload(computeEffectiveMinor(evaluatedMinor ?: 0L)).isValid,
+                        parseMinor = ::parseMinor,
+                    )
                 }
 
                 AnimatedVisibility(visible = txType == TransactionType.EXPENSE && tripTag != null && tripSplitEnabled) {
@@ -1322,20 +1449,141 @@ fun QuickEntrySheet(
                     }
                 }
 
-                // Note Field
+                // Note Field + Pin Canonical Preset + Google-Style Fuzzy Suggestions
+                var noteFieldFocused by remember { mutableStateOf(false) }
+                val noteKey = remember(description) { ItemPresetMatcher.normalizeKey(description) }
+                val alreadyPinnedExact = remember(noteKey, itemSuggestions) {
+                    noteKey.isNotEmpty() && itemSuggestions.any { it.isPinned && it.normalizedKey == noteKey }
+                }
+                val fuzzyMatches = remember(description, itemSuggestions, txType) {
+                    if (txType == TransactionType.TRANSFER) {
+                        emptyList()
+                    } else {
+                        ItemPresetMatcher.suggestMatches(
+                            query = description,
+                            candidates = itemSuggestions.filter { it.txType == txType },
+                            limit = 5,
+                        ).filterNot {
+                            description.trim().equals(it.title.trim(), ignoreCase = true)
+                        }
+                    }
+                }
+                val showSuggestionsBox = txType != TransactionType.TRANSFER &&
+                    fuzzyMatches.isNotEmpty() &&
+                    (noteFieldFocused || description.trim().length >= 2)
+
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    placeholder = { Text("Add a note (e.g., Biriyani, Petrol, Rapido)...") },
+                    placeholder = { Text("Add item or place (e.g., Chapathi & Egg Curry)...") },
                     leadingIcon = { Icon(Icons.Rounded.EditNote, contentDescription = null) },
+                    trailingIcon = {
+                        if (txType != TransactionType.TRANSFER && description.trim().length >= 2) {
+                            IconButton(
+                                onClick = {
+                                    haptics.confirm()
+                                    val amt = computeEffectiveMinor(evaluatedMinor ?: 0L)
+                                    onPinItemPreset(
+                                        description.trim(),
+                                        selectedCategoryId,
+                                        txType,
+                                        amt,
+                                        activeCurrency,
+                                    )
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = if (alreadyPinnedExact) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkAdd,
+                                    contentDescription = "Save common name",
+                                    tint = if (alreadyPinnedExact) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { noteFieldFocused = it.isFocused },
                 )
 
-                // Smart Note Auto-Category Suggestion Pill
+                AnimatedVisibility(visible = showSuggestionsBox) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        tonalElevation = 2.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            fuzzyMatches.forEachIndexed { idx, sug ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            haptics.tick()
+                                            description = sug.title
+                                            if (sug.categoryId != null) {
+                                                selectedCategoryId = sug.categoryId
+                                                userManuallyPickedCategory = true
+                                            }
+                                            focusManager.clearFocus()
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = when {
+                                            sug.isPinned -> Icons.Rounded.PushPin
+                                            description.isBlank() -> Icons.Rounded.History
+                                            else -> Icons.Rounded.Search
+                                        },
+                                        contentDescription = null,
+                                        tint = if (sug.isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = sug.title,
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        val meta = buildString {
+                                            sug.categoryName?.let { append(it) }
+                                            if (sug.useCount > 1) {
+                                                if (isNotEmpty()) append(" • ")
+                                                append("${sug.useCount}x")
+                                            }
+                                            if (sug.lastAmountMinor > 0L) {
+                                                if (isNotEmpty()) append(" • ")
+                                                append("last ~${MoneyFormat.formatCompact(sug.lastAmountMinor, sug.currency)}")
+                                            }
+                                        }
+                                        if (meta.isNotEmpty()) {
+                                            Text(
+                                                text = meta,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                                if (idx < fuzzyMatches.lastIndex) {
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                        modifier = Modifier.padding(horizontal = 12.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 AnimatedVisibility(visible = suggestedCategory != null) {
                     suggestedCategory?.let { sug ->
                         val catColor = Color(sug.colorHex)
@@ -1491,7 +1739,7 @@ fun QuickEntrySheet(
                                     activeCategory.id,
                                     txType,
                                     null,
-                                    effectiveAmt,
+                                    payload.amountOverride ?: effectiveAmt,
                                     activeCurrency,
                                     dateEpochDay,
                                     effectiveDesc,
@@ -1604,6 +1852,163 @@ private fun PracticalCalculatorNumpad(
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FriendSplitPanel(
+    totalMinor: Long,
+    currency: String,
+    friends: List<String>,
+    suggestions: List<String>,
+    nameDraft: String,
+    onNameDraftChange: (String) -> Unit,
+    onAddFriend: (String) -> Unit,
+    onRemoveFriend: (String) -> Unit,
+    paidBy: String?,
+    onPaidByChange: (String?) -> Unit,
+    custom: Boolean,
+    onCustomChange: (Boolean) -> Unit,
+    customInputs: MutableMap<String, String>,
+    isValid: Boolean,
+    parseMinor: (String?) -> Long,
+) {
+    val masked = LocalPrivacyBlur.current
+    val people = friends.size + 1
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            Text(
+                text = if (friends.isEmpty()) "Split with" else "Split between $people people",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            )
+
+            // Chosen friends (tap to remove) + known names not yet chosen.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                friends.forEach { name ->
+                    InputChip(
+                        selected = true,
+                        onClick = { onRemoveFriend(name) },
+                        label = { Text(name) },
+                        trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = "Remove $name", modifier = Modifier.size(14.dp)) },
+                    )
+                }
+                val query = nameDraft.trim()
+                suggestions
+                    .filter { s -> friends.none { it.equals(s, ignoreCase = true) } }
+                    .filter { query.isEmpty() || it.contains(query, ignoreCase = true) }
+                    .take(8)
+                    .forEach { name ->
+                        AssistChip(
+                            onClick = { onAddFriend(name) },
+                            label = { Text(name) },
+                        )
+                    }
+            }
+
+            OutlinedTextField(
+                value = nameDraft,
+                onValueChange = onNameDraftChange,
+                placeholder = { Text("Add a name") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onAddFriend(nameDraft) }),
+                trailingIcon = {
+                    if (nameDraft.isNotBlank()) {
+                        IconButton(onClick = { onAddFriend(nameDraft) }) {
+                            Icon(Icons.Rounded.PersonAdd, contentDescription = "Add")
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            if (friends.isNotEmpty()) {
+                Text("Who paid?", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                ) {
+                    FilterChip(selected = paidBy == null, onClick = { onPaidByChange(null) }, label = { Text("I paid") })
+                    friends.forEach { name ->
+                        FilterChip(
+                            selected = paidBy.equals(name, ignoreCase = true),
+                            onClick = { onPaidByChange(name) },
+                            label = { Text("$name paid") },
+                        )
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = !custom, onClick = { onCustomChange(false) }, label = { Text("Equally") })
+                    FilterChip(selected = custom, onClick = { onCustomChange(true) }, label = { Text("Custom amounts") })
+                }
+
+                if (!custom) {
+                    val each = if (totalMinor > 0L) totalMinor / people else 0L
+                    Text(
+                        text = if (paidBy == null) {
+                            "Each owes you ${MoneyFormat.format(each, currency, masked = masked)} · they owe ${MoneyFormat.format(each * friends.size, currency, masked = masked)} in total"
+                        } else {
+                            "You owe $paidBy ${MoneyFormat.format(each, currency, masked = masked)} (your share)"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                } else {
+                    val rows = if (paidBy == null) listOf(SPLIT_ME) + friends else listOf(SPLIT_ME)
+                    rows.forEach { key ->
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = if (key == SPLIT_ME) "You" else key,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            OutlinedTextField(
+                                value = customInputs[key].orEmpty(),
+                                onValueChange = { customInputs[key] = it },
+                                singleLine = true,
+                                prefix = { Text(MoneyFormat.symbolFor(currency).trim()) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.width(140.dp),
+                            )
+                        }
+                    }
+                    if (paidBy == null) {
+                        val assigned = rows.sumOf { parseMinor(customInputs[it]) }
+                        val left = totalMinor - assigned
+                        Text(
+                            text = when {
+                                left > 0L -> "${MoneyFormat.format(left, currency, masked = masked)} left to assign"
+                                left < 0L -> "${MoneyFormat.format(-left, currency, masked = masked)} more than the total"
+                                else -> "Adds up to the total"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (left == 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        )
+                    } else {
+                        Text(
+                            text = "Only your share is saved as your expense; you'll owe $paidBy that amount.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (!isValid && totalMinor > 0L && !custom) {
+                    Text("Enter an amount to split", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
             }
         }

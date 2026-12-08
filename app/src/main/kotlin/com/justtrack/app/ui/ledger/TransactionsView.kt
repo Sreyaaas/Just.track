@@ -5,6 +5,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -651,7 +653,7 @@ fun GlobalSearchSheet(
             OutlinedTextField(
                 value = query,
                 onValueChange = onQueryChange,
-                placeholder = { Text("Note, category, account, or amount...") },
+                placeholder = { Text("Item, place, category, or amount...") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
@@ -664,6 +666,61 @@ fun GlobalSearchSheet(
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
+            val expenseMatches = remember(results) { results.filter { it.type == TransactionType.EXPENSE } }
+            val topFrequentNotes = remember(results, query) {
+                if (query.isNotBlank()) emptyList()
+                else results.asSequence()
+                    .filter { it.type == TransactionType.EXPENSE && it.description.isNotBlank() }
+                    .groupingBy { it.description.trim() }
+                    .eachCount()
+                    .entries
+                    .sortedByDescending { it.value }
+                    .take(5)
+                    .map { it.key }
+            }
+            if (topFrequentNotes.isNotEmpty()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .horizontalScroll(rememberScrollState()),
+                ) {
+                    topFrequentNotes.forEach { note ->
+                        FilterChip(
+                            selected = false,
+                            onClick = { onQueryChange(note) },
+                            label = { Text(note, maxLines = 1) },
+                        )
+                    }
+                }
+            }
+            if (query.isNotBlank() && expenseMatches.isNotEmpty()) {
+                val avgSpent = matchedSpent / expenseMatches.size
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = "${expenseMatches.size} ${if (expenseMatches.size == 1) "order" else "orders"}",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        )
+                        Text(
+                            text = "Total ${MoneyFormat.format(matchedSpent, currency, masked = privacyBlur)} • Avg ${MoneyFormat.format(avgSpent, currency, masked = privacyBlur)}",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = trackerColors.expense,
+                        )
+                    }
+                }
+            }
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier

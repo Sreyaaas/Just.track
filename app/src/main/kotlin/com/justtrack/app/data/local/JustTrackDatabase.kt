@@ -16,8 +16,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         InvestmentEntity::class,
         TripEntity::class,
         WishlistItemEntity::class,
+        SavedItemPresetEntity::class,
+        RecurringBillEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = false,
 )
 @TypeConverters(RoomConverters::class)
@@ -28,6 +30,8 @@ abstract class JustTrackDatabase : RoomDatabase() {
     abstract fun investmentDao(): InvestmentDao
     abstract fun tripDao(): TripDao
     abstract fun wishlistDao(): WishlistDao
+    abstract fun savedItemPresetDao(): SavedItemPresetDao
+    abstract fun recurringBillDao(): RecurringBillDao
 
     companion object {
         @Volatile
@@ -134,6 +138,48 @@ abstract class JustTrackDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `saved_item_presets` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `normalizedKey` TEXT NOT NULL,
+                        `categoryId` INTEGER,
+                        `txType` TEXT NOT NULL,
+                        `defaultAmountMinor` INTEGER NOT NULL,
+                        `currency` TEXT NOT NULL,
+                        `useCount` INTEGER NOT NULL,
+                        `isPinned` INTEGER NOT NULL,
+                        `lastUsedMillis` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_saved_item_presets_normalizedKey` ON `saved_item_presets` (`normalizedKey`)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `recurring_bills` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `kind` TEXT NOT NULL,
+                        `amountMinor` INTEGER NOT NULL,
+                        `currency` TEXT NOT NULL,
+                        `categoryId` INTEGER,
+                        `accountId` INTEGER NOT NULL,
+                        `billingCycle` TEXT NOT NULL,
+                        `nextDueEpochDay` INTEGER NOT NULL,
+                        `lastPaidEpochDay` INTEGER,
+                        `reminderDaysBefore` INTEGER NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        `createdAtMillis` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
         fun getInstance(context: Context): JustTrackDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -141,7 +187,18 @@ abstract class JustTrackDatabase : RoomDatabase() {
                     JustTrackDatabase::class.java,
                     "just_track.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                        MIGRATION_6_7,
+                        MIGRATION_7_8,
+                        MIGRATION_8_9,
+                        MIGRATION_9_10,
+                        MIGRATION_10_11,
+                    )
                     .build()
                     .also { instance = it }
             }

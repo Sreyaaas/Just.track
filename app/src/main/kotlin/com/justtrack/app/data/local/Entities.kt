@@ -145,6 +145,53 @@ data class WishlistItemEntity(
     val notes: String = "",
 )
 
+@Entity(
+    tableName = "saved_item_presets",
+    indices = [Index(value = ["normalizedKey"], unique = true)],
+)
+data class SavedItemPresetEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val title: String,
+    val normalizedKey: String,
+    val categoryId: Long? = null,
+    val txType: TransactionType = TransactionType.EXPENSE,
+    val defaultAmountMinor: Long = 0L,
+    val currency: String = "INR",
+    val useCount: Int = 1,
+    val isPinned: Boolean = false,
+    val lastUsedMillis: Long = System.currentTimeMillis(),
+)
+
+enum class RecurringBillKind(val label: String) {
+    SUBSCRIPTION("Subscription"),
+    RECURRING_BILL("Recurring Bill"),
+}
+
+enum class BillingCycle(val label: String) {
+    WEEKLY("Weekly"),
+    MONTHLY("Monthly"),
+    QUARTERLY("Quarterly"),
+    YEARLY("Yearly"),
+}
+
+@Entity(tableName = "recurring_bills")
+data class RecurringBillEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val kind: RecurringBillKind = RecurringBillKind.SUBSCRIPTION,
+    val amountMinor: Long,
+    val currency: String = "INR",
+    val categoryId: Long? = null,
+    val accountId: Long = 1L,
+    val billingCycle: BillingCycle = BillingCycle.MONTHLY,
+    val nextDueEpochDay: Long,
+    val lastPaidEpochDay: Long? = null,
+    val reminderDaysBefore: Int = 2,
+    val isActive: Boolean = true,
+    val notes: String = "",
+    val createdAtMillis: Long = System.currentTimeMillis(),
+)
+
 class RoomConverters {
     @TypeConverter
     fun fromCategoryType(value: CategoryType): String = value.name
@@ -169,4 +216,16 @@ class RoomConverters {
 
     @TypeConverter
     fun toWishlistStatus(value: String): WishlistStatus = WishlistStatus.valueOf(value)
+
+    @TypeConverter
+    fun fromRecurringBillKind(value: RecurringBillKind): String = value.name
+
+    @TypeConverter
+    fun toRecurringBillKind(value: String): RecurringBillKind = RecurringBillKind.valueOf(value)
+
+    @TypeConverter
+    fun fromBillingCycle(value: BillingCycle): String = value.name
+
+    @TypeConverter
+    fun toBillingCycle(value: String): BillingCycle = BillingCycle.valueOf(value)
 }

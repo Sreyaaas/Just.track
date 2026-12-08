@@ -95,6 +95,7 @@ object TripSettlementEngine {
         tripExpenses: List<TransactionEntity>,
         memberName: String,
         settleAmountMinor: Long,
+        requireTripTag: Boolean = true,
     ): SettlementAllocationResult {
         val cleanMember = memberName.trim()
         if (cleanMember.isEmpty() || settleAmountMinor <= 0L) {
@@ -104,7 +105,7 @@ object TripSettlementEngine {
         val ordered = tripExpenses
             .filter {
                 it.type == TransactionType.EXPENSE &&
-                    !it.tripTag.isNullOrBlank() &&
+                    (if (requireTripTag) !it.tripTag.isNullOrBlank() else it.tripTag.isNullOrBlank()) &&
                     it.tripPaidBy.isNullOrBlank()
             }
             .sortedWith(

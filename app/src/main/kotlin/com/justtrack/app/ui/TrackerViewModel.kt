@@ -14,6 +14,12 @@ import com.justtrack.app.data.local.CategoryEntity
 import com.justtrack.app.data.local.CategoryType
 import com.justtrack.app.data.local.InvestmentEntity
 import com.justtrack.app.data.local.InvestmentKind
+import com.justtrack.app.data.local.RecurringBillEntity
+import com.justtrack.app.data.local.SettledTxState
+import com.justtrack.app.data.local.UndoEntry
+import com.justtrack.app.data.local.UndoJournal
+import com.justtrack.app.data.local.UndoKind
+import com.justtrack.app.data.local.SavedItemPresetEntity
 import com.justtrack.app.data.local.ThemeAppearanceMode
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
@@ -27,6 +33,7 @@ import com.justtrack.app.data.transfer.ExternalAppCsvImporter
 import com.justtrack.app.data.transfer.MigrationSource
 import com.justtrack.app.data.transfer.MonefyCsvParseResult
 import com.justtrack.app.data.transfer.MonefyCsvParser
+import com.justtrack.app.domain.ItemPresetMatcher
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.PeriodFilter
 import com.justtrack.app.domain.PeriodWindow
@@ -41,6 +48,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -136,6 +144,9 @@ data class EntrySheetRequest(
     val editingTransaction: TransactionDetailRow? = null,
     val initialAmountMinor: Long? = null,
     val initialDescription: String? = null,
+    val preselectedAccountId: Long? = null,
+    /** Set when this entry pays a subscription/bill: saving it moves the bill to its next cycle. */
+    val sourceBill: RecurringBillEntity? = null,
     val requestNonce: Long = System.currentTimeMillis(),
 )
 
@@ -189,7 +200,13 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage
 
-    private val _lastSettlementUndoState = MutableStateFlow<Pair<String, List<com.justtrack.app.data.local.TransactionEntity>>?>(null)
+    private val undoJournal = UndoJournal(appContext)
+
+    /** Settle-ups and bill payments from the last 24h that can still be reverted. */
+    val recentUndoables: StateFlow<List<UndoEntry>> = undoJournal.entries
+
+    /** Most recent settlement, offered as the snackbar's Undo action right after settling. */
+    private val _lastSettlementUndoState = MutableStateFlow<Long?>(null)
     val canUndoLastSettlement: StateFlow<Boolean> = _lastSettlementUndoState
         .map { it != null }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
@@ -205,8 +222,10 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     private val transactionsFlow = combine(periodFlow, selectedAccountIdFlow) { period, accountId ->
         period to accountId
-    }.flatMapLatest { (period, accountId) ->
-        repository.observeTransactions(period, accountId)
+    }.flatMapLatest { key ->
+        // Tag each emission with the (period, account) it belongs to, so uiState never pairs a new
+        // period with the previous period's rows (that mismatch made swipes flash old numbers).
+        repository.observeTransactions(key.first, key.second).map { key to it }
     }
 
     private val allTransactionsFlow = selectedAccountIdFlow.flatMapLatest { accountId ->
@@ -422,7 +441,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         val ym = YearMonth.from(today)
         val monthStart = ym.atDay(1).toEpochDay()
         val monthEnd = ym.atEndOfMonth().toEpochDay()
-        // Exclude trip-tagged expenses marked excludeFromBudget so trips never distort daily pace!
+        // Trip expenses marked excludeFromBudget don't count toward the daily pace.
         val regularSpent = allTxs
             .filter {
                 it.type == TransactionType.EXPENSE &&
@@ -495,34 +514,37 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                     return@forEach
                 }
 
-                val explicitShares = com.justtrack.app.domain.TripSplitCodec.decodeShares(tx.tripSplitShares)
-                val splitList = tx.tripSplitWith
-                    ?.split(",")
-                    ?.map { it.trim() }
-                    ?.filter { it.isNotEmpty() }
-                    .orEmpty()
-
-                if (tx.type == TransactionType.EXPENSE && explicitShares.isNotEmpty()) {
-                    explicitShares.forEach { (rawName, share) ->
-                        val person = canonicalPerson(rawName)
-                        givenMap[person] = (givenMap[person] ?: 0L) + share
-                        entriesMap.getOrPut(person) { mutableListOf() }.add(tx)
-                    }
-                    return@forEach
-                }
-
-                if (splitList.isNotEmpty()) {
-                    if (tx.type == TransactionType.EXPENSE && tx.tripOwedMinor > 0L) {
-                        val perPerson = tx.tripOwedMinor / splitList.size
-                        val rem = tx.tripOwedMinor % splitList.size
-                        splitList.forEachIndexed { idx, rawName ->
+                if (tx.type == TransactionType.EXPENSE) {
+                    val initialShares = TripSettlementEngine.initialMemberShares(
+                        type = tx.type,
+                        tripOwedMinor = tx.tripOwedMinor,
+                        tripSettledMinor = tx.tripSettledMinor,
+                        tripSplitWith = tx.tripSplitWith,
+                        tripSplitShares = tx.tripSplitShares,
+                        tripPaidBy = tx.tripPaidBy,
+                    )
+                    if (initialShares.isNotEmpty()) {
+                        val settledShares = TripSettlementEngine.settledMemberShares(tx.tripSettledShares)
+                        initialShares.forEach { (rawName, initialShare) ->
                             val person = canonicalPerson(rawName)
-                            val share = perPerson + if (idx == 0) rem else 0L
-                            givenMap[person] = (givenMap[person] ?: 0L) + share
+                            givenMap[person] = (givenMap[person] ?: 0L) + initialShare
+                            val settledAmt = settledShares.entries
+                                .firstOrNull { it.key.equals(rawName, ignoreCase = true) }
+                                ?.value ?: 0L
+                            if (settledAmt > 0L) {
+                                receivedMap[person] = (receivedMap[person] ?: 0L) + settledAmt
+                            }
                             entriesMap.getOrPut(person) { mutableListOf() }.add(tx)
                         }
                         return@forEach
-                    } else if (tx.type == TransactionType.INCOME) {
+                    }
+                } else if (tx.type == TransactionType.INCOME) {
+                    val splitList = tx.tripSplitWith
+                        ?.split(",")
+                        ?.map { it.trim() }
+                        ?.filter { it.isNotEmpty() }
+                        .orEmpty()
+                    if (splitList.isNotEmpty()) {
                         val backMinor = if (tx.tripOwedMinor > 0L) tx.tripOwedMinor else tx.amountMinor
                         val perPerson = backMinor / splitList.size
                         val rem = backMinor % splitList.size
@@ -575,25 +597,51 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             initialValue = emptyList(),
         )
 
+    val savedItemPresets: StateFlow<List<SavedItemPresetEntity>> = repository.observeSavedItemPresets()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
+
+    val recurringBills: StateFlow<List<RecurringBillEntity>> = repository.observeRecurringBills()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
+
     val globalSearchResults: StateFlow<List<TransactionDetailRow>> = combine(
         _globalSearchQuery,
         allTransactionsFlow,
     ) { rawQuery, allTxs ->
+        val visibleTxs = allTxs.filter { !(it.amountMinor == 0L && it.tripSettledMinor > 0L) }
         val q = rawQuery.trim()
         if (q.isEmpty()) {
-            allTxs.take(40)
+            visibleTxs.take(40)
         } else {
-            val tokens = q.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
-            allTxs.filter { tx ->
+            val rawTokens = q.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+            val normTokens = ItemPresetMatcher.tokenize(q)
+            visibleTxs.filter { tx ->
                 val amountStr = MoneyFormat.formatPlainNumber(tx.amountMinor)
                 val haystack = listOfNotNull(
                     tx.description,
                     tx.categoryName,
                     tx.accountName,
                     tx.transferAccountName,
+                    tx.tripTag,
+                    tx.tripSplitWith,
                     amountStr,
                 ).joinToString(" ").lowercase()
-                tokens.all { token -> haystack.contains(token) }
+                val rawMatch = rawTokens.all { token -> haystack.contains(token) }
+                if (rawMatch) {
+                    true
+                } else if (normTokens.isNotEmpty()) {
+                    val normHaystack = ItemPresetMatcher.normalizeKey(haystack)
+                    normTokens.all { token -> normHaystack.contains(token) }
+                } else {
+                    false
+                }
             }
         }
     }.stateIn(
@@ -628,6 +676,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         val transactions: List<TransactionDetailRow>,
         val allTransactions: List<TransactionDetailRow>,
         val preferences: UserPreferences,
+        val transactionsKey: Pair<PeriodWindow, Long?>? = null,
     )
 
     private val dataInputsFlow = combine(
@@ -636,8 +685,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         repository.observeActiveCategories(),
         repository.observeAllCategories(),
         transactionsFlow,
-    ) { ready, accounts, activeCats, allCats, txs ->
-        DataInputs(ready, accounts, activeCats, allCats, txs, emptyList(), prefs.state.value)
+    ) { ready, accounts, activeCats, allCats, keyedTxs ->
+        DataInputs(ready, accounts, activeCats, allCats, keyedTxs.second, emptyList(), prefs.state.value, keyedTxs.first)
     }.combine(allTransactionsFlow) { data, allTxs ->
         data.copy(allTransactions = allTxs)
     }.combine(prefs.state) { data, userPrefs ->
@@ -645,8 +694,14 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     val uiState: StateFlow<TrackerUiState> = combine(filterInputsFlow, dataInputsFlow) { filters, data ->
+        filters to data
+    }.filter { (filters, data) ->
+        data.transactionsKey == null || data.transactionsKey == (filters.period to filters.accountId)
+    }.map { (filters, data) ->
         val todayEpochDay = LocalDate.now().toEpochDay()
-        val visiblePeriodTxs = data.transactions.filter { it.dateEpochDay <= todayEpochDay }
+        val visiblePeriodTxs = data.transactions.filter {
+            it.dateEpochDay <= todayEpochDay && !(it.amountMinor == 0L && it.tripSettledMinor > 0L)
+        }
         val upcomingScheduled = data.allTransactions
             .filter { it.dateEpochDay > todayEpochDay }
             .sortedWith(compareBy<TransactionDetailRow> { it.dateEpochDay }.thenBy { it.createdAtMillis })
@@ -864,7 +919,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                     resolvedAtEpochDay = LocalDate.now().toEpochDay(),
                 ),
             )
-            _statusMessage.value = "Nice! Skipped ${item.title}"
+            _statusMessage.value = "Marked ${item.title} as skipped"
         }
     }
 
@@ -911,8 +966,9 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         tripSplitShares: String? = null,
         tripPaidBy: String? = null,
     ) {
+        val paidBill = _entryRequest.value?.sourceBill?.takeIf { existingId == null && type == TransactionType.EXPENSE }
         viewModelScope.launch {
-            repository.saveTransaction(
+            val savedId = repository.saveTransaction(
                 existingId = existingId,
                 accountId = accountId,
                 categoryId = categoryId,
@@ -930,6 +986,28 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 tripPaidBy = tripPaidBy,
             )
             _entryRequest.value = null
+            if (paidBill != null) {
+                val states = repository.advanceRecurringBill(paidBill.id, paidOnEpochDay = dateEpochDay)
+                if (states != null) {
+                    undoJournal.add(
+                        UndoEntry(
+                            id = undoJournal.newId(),
+                            kind = UndoKind.BILL_PAYMENT,
+                            createdAtMillis = System.currentTimeMillis(),
+                            title = paidBill.name,
+                            amountMinor = amountMinor,
+                            currency = currency,
+                            billBefore = states.first,
+                            billAfter = states.second,
+                            loggedTransactionId = savedId,
+                        ),
+                    )
+                    val nextLabel = LocalDate.ofEpochDay(states.second.nextDueEpochDay)
+                        .format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))
+                    _statusMessage.value = "Paid ${paidBill.name} · next due $nextLabel"
+                    return@launch
+                }
+            }
             val todayEpochDay = LocalDate.now().toEpochDay()
             _statusMessage.value = when {
                 dateEpochDay > todayEpochDay -> {
@@ -1020,46 +1098,6 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     suspend fun suggestCategoryForNote(type: TransactionType, note: String): Long? =
         repository.suggestCategoryIdForNote(type, note)
-
-    fun saveSplitExpense(
-        accountId: Long,
-        categoryId: Long?,
-        halfAmountMinor: Long,
-        currency: String,
-        dateEpochDay: Long,
-        description: String,
-        tagOtherHalfToFriend: Boolean,
-    ) {
-        viewModelScope.launch {
-            repository.saveTransaction(
-                accountId = accountId,
-                categoryId = categoryId,
-                type = TransactionType.EXPENSE,
-                amountMinor = halfAmountMinor,
-                currency = currency,
-                dateEpochDay = dateEpochDay,
-                description = if (description.isBlank()) "My half (split)" else "$description (my half)",
-            )
-            if (tagOtherHalfToFriend) {
-                val friendCat = uiState.value.activeCategories.firstOrNull {
-                    it.type == CategoryType.EXPENSE && it.name.equals("Friends", ignoreCase = true)
-                }
-                if (friendCat != null) {
-                    repository.saveTransaction(
-                        accountId = accountId,
-                        categoryId = friendCat.id,
-                        type = TransactionType.EXPENSE,
-                        amountMinor = halfAmountMinor,
-                        currency = currency,
-                        dateEpochDay = dateEpochDay,
-                        description = if (description.isBlank()) "Friend split" else "$description (friend split)",
-                    )
-                }
-            }
-            _entryRequest.value = null
-            _statusMessage.value = if (tagOtherHalfToFriend) "Saved split + Friends share" else "Saved your half"
-        }
-    }
 
     suspend fun loadCategoryInsights(category: CategoryEntity): CategoryInsightsData {
         val anchorMonth = YearMonth.from(periodFlow.value.anchorDate)
@@ -1230,6 +1268,18 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         prefs.setShowRingPercentages(show)
     }
 
+    fun setHomeBackdropStyle(style: com.justtrack.app.data.local.HomeBackdropStyle) {
+        prefs.setHomeBackdropStyle(style)
+    }
+
+    fun setHomeBackdropIntensity(intensity: com.justtrack.app.data.local.BackdropIntensity) {
+        prefs.setHomeBackdropIntensity(intensity)
+    }
+
+    fun setHomeBackdropMotion(enabled: Boolean) {
+        prefs.setHomeBackdropMotion(enabled)
+    }
+
     fun setMainLayoutStyle(style: com.justtrack.app.data.local.MainLayoutStyle) {
         prefs.setMainLayoutStyle(style)
     }
@@ -1291,25 +1341,173 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     fun setReminderEnabled(enabled: Boolean) {
         prefs.setReminderEnabled(enabled)
-        val current = prefs.state.value
-        if (enabled) {
-            com.justtrack.app.notifications.ReminderScheduler.scheduleDaily(
-                appContext,
-                current.reminderHour,
-                current.reminderMinute,
-            )
-            _statusMessage.value = "Daily reminder scheduled"
-        } else {
-            com.justtrack.app.notifications.ReminderScheduler.cancel(appContext)
-            _statusMessage.value = "Daily reminder turned off"
-        }
+        com.justtrack.app.notifications.ReminderScheduler.sync(appContext, prefs.state.value)
+        _statusMessage.value = if (enabled) "Daily reminders scheduled" else "Daily reminders turned off"
     }
 
     fun setReminderTime(hour: Int, minute: Int) {
         prefs.setReminderTime(hour, minute)
-        if (prefs.state.value.reminderEnabled) {
-            com.justtrack.app.notifications.ReminderScheduler.scheduleDaily(appContext, hour, minute)
+        com.justtrack.app.notifications.ReminderScheduler.sync(appContext, prefs.state.value)
+    }
+
+    fun addReminderTime(hour: Int, minute: Int) {
+        prefs.addReminderTime(hour, minute)
+        com.justtrack.app.notifications.ReminderScheduler.sync(appContext, prefs.state.value)
+        _statusMessage.value = "Added reminder at %02d:%02d".format(hour, minute)
+    }
+
+    fun removeReminderTime(hour: Int, minute: Int) {
+        prefs.removeReminderTime(hour, minute)
+        com.justtrack.app.notifications.ReminderScheduler.sync(appContext, prefs.state.value)
+    }
+
+    fun setSubscriptionsAndRecurringEnabled(enabled: Boolean) {
+        prefs.setSubscriptionsAndRecurringEnabled(enabled)
+        com.justtrack.app.notifications.ReminderScheduler.sync(appContext, prefs.state.value)
+        _statusMessage.value = if (enabled) {
+            "Subscriptions & Recurring Bills enabled"
+        } else {
+            "Subscriptions & Recurring Bills hidden"
         }
+    }
+
+    fun setSubscriptionRenewalAlertsEnabled(enabled: Boolean) {
+        prefs.setSubscriptionRenewalAlertsEnabled(enabled)
+        com.justtrack.app.notifications.ReminderScheduler.sync(appContext, prefs.state.value)
+        _statusMessage.value = if (enabled) {
+            "Subscription renewal alerts enabled"
+        } else {
+            "Subscription renewal alerts turned off"
+        }
+    }
+
+    fun pinItemPreset(
+        title: String,
+        categoryId: Long?,
+        txType: TransactionType,
+        amountMinor: Long,
+        currency: String,
+    ) {
+        val trimmed = title.trim()
+        if (trimmed.length < 2) return
+        viewModelScope.launch {
+            repository.upsertSavedItemPreset(
+                title = trimmed,
+                categoryId = categoryId,
+                txType = txType,
+                amountMinor = amountMinor,
+                currency = currency,
+                pin = true,
+            )
+            _statusMessage.value = "Saved '$trimmed' to presets"
+        }
+    }
+
+    fun saveRecurringBill(bill: RecurringBillEntity) {
+        viewModelScope.launch {
+            repository.upsertRecurringBill(bill)
+            _statusMessage.value = "Saved '${bill.name}'"
+        }
+    }
+
+    fun deleteRecurringBill(id: Long) {
+        viewModelScope.launch {
+            repository.deleteRecurringBill(id)
+            _statusMessage.value = "Removed recurring entry"
+        }
+    }
+
+    /** Opens the expense sheet pre-filled from [bill]; saving it logs the payment and advances the bill. */
+    fun startBillPayment(bill: RecurringBillEntity) {
+        _entryRequest.value = EntrySheetRequest(
+            type = TransactionType.EXPENSE,
+            preselectedCategoryId = bill.categoryId,
+            initialAmountMinor = bill.amountMinor,
+            initialDescription = bill.name,
+            preselectedAccountId = bill.accountId,
+            sourceBill = bill,
+        )
+    }
+
+    /** Moves [bill] to its next cycle without logging an expense. */
+    fun skipBillCycle(bill: RecurringBillEntity) {
+        viewModelScope.launch {
+            val states = repository.advanceRecurringBill(bill.id, LocalDate.now().toEpochDay(), markPaid = false) ?: return@launch
+            undoJournal.add(
+                UndoEntry(
+                    id = undoJournal.newId(),
+                    kind = UndoKind.BILL_SKIP,
+                    createdAtMillis = System.currentTimeMillis(),
+                    title = bill.name,
+                    amountMinor = bill.amountMinor,
+                    currency = bill.currency,
+                    billBefore = states.first,
+                    billAfter = states.second,
+                ),
+            )
+            _statusMessage.value = "Skipped ${bill.name} this cycle"
+        }
+    }
+
+    fun setRecurringBillActive(bill: RecurringBillEntity, active: Boolean) {
+        viewModelScope.launch {
+            repository.upsertRecurringBill(bill.copy(isActive = active))
+            _statusMessage.value = if (active) "Resumed ${bill.name}" else "Paused ${bill.name}"
+        }
+    }
+
+    fun pruneUndoJournal() = undoJournal.prune()
+
+    /** Reverts a journal entry (settlement, bill payment or skip). */
+    fun undoAction(entryId: Long) {
+        val entry = undoJournal.find(entryId) ?: run {
+            _statusMessage.value = "That action can no longer be undone"
+            return
+        }
+        undoJournal.remove(entryId)
+        if (_lastSettlementUndoState.value == entryId) _lastSettlementUndoState.value = null
+        viewModelScope.launch {
+            when (entry.kind) {
+                UndoKind.FRIEND_SETTLEMENT, UndoKind.TRIP_SETTLEMENT -> {
+                    val restored = repository.undoSettlement(entry.txBefore, entry.txAfter)
+                    _statusMessage.value = if (restored > 0) {
+                        "Undid settlement with ${entry.personName ?: entry.title}"
+                    } else {
+                        "Nothing to undo: those entries were changed since"
+                    }
+                }
+                UndoKind.BILL_PAYMENT, UndoKind.BILL_SKIP -> {
+                    val before = entry.billBefore
+                    val after = entry.billAfter
+                    val ok = before != null && after != null &&
+                        repository.undoRecurringBillAdvance(before, after, entry.loggedTransactionId)
+                    _statusMessage.value = if (ok) "Undid ${entry.title}" else "Nothing to undo"
+                }
+            }
+        }
+    }
+
+    private fun recordSettlementUndo(
+        kind: UndoKind,
+        personName: String,
+        tripName: String?,
+        currency: String,
+        outcome: TrackerRepository.TripSettlementOutcome,
+    ) {
+        val entry = UndoEntry(
+            id = undoJournal.newId(),
+            kind = kind,
+            createdAtMillis = System.currentTimeMillis(),
+            title = if (tripName != null) "$personName · $tripName" else personName,
+            amountMinor = outcome.appliedMinor,
+            currency = currency,
+            personName = personName,
+            tripName = tripName,
+            txBefore = outcome.preSettlementSnapshots.map { SettledTxState.of(it) },
+            txAfter = outcome.postSettlementSnapshots.map { SettledTxState.of(it) },
+        )
+        undoJournal.add(entry)
+        _lastSettlementUndoState.value = entry.id
     }
 
     fun setMultiAccountAndTransferEnabled(enabled: Boolean) {
@@ -1419,23 +1617,28 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         val cleanName = personName.trim()
         if (cleanName.isEmpty() || amountMinor <= 0L) return
         viewModelScope.launch {
-            val accId = selectedAccountIdFlow.value ?: uiState.value.accounts.firstOrNull()?.accountId ?: 1L
-            val txType = if (iPaidForThem || iOweThem) TransactionType.EXPENSE else TransactionType.INCOME
-            val cats = uiState.value.activeCategories
-            val catId = if (txType == TransactionType.EXPENSE) {
-                cats.firstOrNull { it.type == CategoryType.EXPENSE && it.name.equals("Friends", ignoreCase = true) }?.id
-                    ?: cats.firstOrNull { it.type == CategoryType.EXPENSE }?.id
-            } else {
-                cats.firstOrNull { it.type == CategoryType.INCOME && it.name.contains("Friends", ignoreCase = true) }?.id
-                    ?: cats.firstOrNull { it.type == CategoryType.INCOME }?.id
-            }
-            val desc = note.trim().ifEmpty {
-                when {
-                    iOweThem -> "Owed to $cleanName"
-                    iPaidForThem -> "Paid for $cleanName"
-                    else -> "Received from $cleanName"
+            if (!iPaidForThem && !iOweThem) {
+                val outcome = repository.settleFriendExpenseReduction(
+                    personName = cleanName,
+                    amountMinor = amountMinor,
+                )
+                if (outcome.appliedMinor > 0L) {
+                    recordSettlementUndo(UndoKind.FRIEND_SETTLEMENT, cleanName, null, currency, outcome)
+                    _statusMessage.value = "Settled ${MoneyFormat.formatCompact(outcome.appliedMinor, currency)} with $cleanName"
+                } else {
+                    _statusMessage.value = "No unsettled friend expenses found for $cleanName"
                 }
+                return@launch
             }
+            val accId = selectedAccountIdFlow.value ?: uiState.value.accounts.firstOrNull()?.accountId ?: 1L
+            val txType = TransactionType.EXPENSE
+            val cats = uiState.value.activeCategories
+            val catId = cats.firstOrNull { it.type == CategoryType.EXPENSE && it.name.equals("Friends", ignoreCase = true) }?.id
+                ?: cats.firstOrNull { it.type == CategoryType.EXPENSE }?.id
+            val desc = note.trim().ifEmpty {
+                if (iOweThem) "Owed to $cleanName" else "Paid for $cleanName"
+            }
+            val splitShares = if (iOweThem) null else com.justtrack.app.domain.TripSplitCodec.encodeShares(mapOf(cleanName to amountMinor))
             repository.saveTransaction(
                 accountId = accId,
                 categoryId = catId,
@@ -1449,11 +1652,46 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 tripSplitWith = if (iOweThem) null else cleanName,
                 tripPaidBy = if (iOweThem) cleanName else null,
                 tripOwedMinor = amountMinor,
+                tripSplitShares = splitShares,
             )
-            _statusMessage.value = when {
-                iOweThem -> "Recorded you owe $cleanName"
-                iPaidForThem -> "Recorded $cleanName owes you"
-                else -> "Settled with $cleanName"
+            _statusMessage.value = if (iOweThem) "Recorded you owe $cleanName" else "Recorded $cleanName owes you"
+        }
+    }
+
+    fun settleFriendMember(
+        personName: String,
+        amountMinor: Long,
+        currency: String,
+        targetTransactionId: Long? = null,
+    ) {
+        if (amountMinor <= 0L) return
+        viewModelScope.launch {
+            val outcome = repository.settleFriendExpenseReduction(
+                personName = personName,
+                amountMinor = amountMinor,
+                targetTransactionId = targetTransactionId,
+            )
+            if (outcome.appliedMinor > 0L) {
+                recordSettlementUndo(UndoKind.FRIEND_SETTLEMENT, personName, null, currency, outcome)
+                _statusMessage.value = "Settled ${MoneyFormat.formatCompact(outcome.appliedMinor, currency)} with $personName"
+            } else {
+                _statusMessage.value = "No unsettled expenses found for $personName"
+            }
+        }
+    }
+
+    fun undoFriendExpenseSettlement(
+        personName: String,
+        transactionId: Long,
+    ) {
+        viewModelScope.launch {
+            val ok = repository.revertFriendExpenseSettlement(
+                personName = personName,
+                transactionId = transactionId,
+            )
+            if (ok) {
+                _lastSettlementUndoState.value = null
+                _statusMessage.value = "Restored $personName's expense"
             }
         }
     }
@@ -1474,7 +1712,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 targetTransactionId = targetTransactionId,
             )
             if (outcome.appliedMinor > 0L) {
-                _lastSettlementUndoState.value = tripName to outcome.preSettlementSnapshots
+                recordSettlementUndo(UndoKind.TRIP_SETTLEMENT, memberName, tripName, currency, outcome)
                 _statusMessage.value = "Settled ${MoneyFormat.formatCompact(outcome.appliedMinor, currency)} with $memberName"
             } else {
                 _statusMessage.value = "No unsettled split expenses found for $memberName"
@@ -1484,11 +1722,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     fun undoLastTripSettlement() {
         val pending = _lastSettlementUndoState.value ?: return
-        _lastSettlementUndoState.value = null
-        viewModelScope.launch {
-            repository.restoreTransactionSnapshots(pending.second)
-            _statusMessage.value = "Undid settlement for ${pending.first}"
-        }
+        undoAction(pending)
     }
 
     fun undoTripExpenseSettlement(

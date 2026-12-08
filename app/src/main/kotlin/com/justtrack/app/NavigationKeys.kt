@@ -17,6 +17,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object Wishlist : NavKey
 
+@Serializable data object Subscriptions : NavKey
+
 @Serializable
 data class TripDetail(
     val tripName: String,

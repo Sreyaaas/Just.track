@@ -1,6 +1,7 @@
 package com.justtrack.app.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -37,6 +38,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -61,6 +66,7 @@ import com.justtrack.app.data.local.CategoryEntity
 import com.justtrack.app.data.local.CategoryIconCatalog
 import com.justtrack.app.data.local.CategoryType
 import com.justtrack.app.domain.MoneyFormat
+import com.justtrack.app.domain.RingAlignment
 import com.justtrack.app.ui.CategorySlice
 import com.justtrack.app.ui.theme.LocalAnimationsEnabled
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
@@ -121,32 +127,56 @@ fun RadialDonutDashboard(
         }
     }
 
-    val sweepProgress by animateFloatAsState(
-        targetValue = 1f,
-        animationSpec = if (animationsEnabled) {
-            tween(durationMillis = 520, easing = FastOutSlowInEasing)
+    // Intro sweep: animateFloatAsState(targetValue = 1f) starts *at* its target, so the old code never
+    // animated at all. An Animatable driven from 0 -> 1 gives a real sweep-in (re-run when the
+    // breakdown flips between spent/received). Read only inside draw/graphicsLayer lambdas so the
+    // animation invalidates drawing, not composition (smoother on low-end phones).
+    val introSweep = remember { Animatable(if (animationsEnabled) 0f else 1f) }
+    LaunchedEffect(breakdownMode, animationsEnabled) {
+        if (animationsEnabled) {
+            introSweep.snapTo(0f)
+            introSweep.animateTo(1f, tween(durationMillis = 720, easing = FastOutSlowInEasing))
         } else {
-            snap()
-        },
-        label = "donutSweep",
-    )
-
-    // Pre-animate slice pop-out expansion for smooth interactive feedback
-    val popScales = slices.map { slice ->
-        val isSelected = highlightedSliceId == slice.category.id
-        animateFloatAsState(
-            targetValue = if (isSelected) 1f else 0f,
-            animationSpec = if (animationsEnabled) {
-                spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium,
-                )
-            } else {
-                snap()
-            },
-            label = "slicePop_${slice.category.id}",
-        ).value
+            introSweep.snapTo(1f)
+        }
     }
+
+    // Per-slice share morphs smoothly when data changes (new entry, edit, account switch) instead of
+    // jumping. Keyed by category id so states follow their slice when the list reorders.
+    val pctStates: List<State<Float>> = slices.map { slice ->
+        key(slice.category.id) {
+            animateFloatAsState(
+                targetValue = slice.percentage,
+                animationSpec = if (animationsEnabled) tween(480, easing = FastOutSlowInEasing) else snap(),
+                label = "slicePct",
+            )
+        }
+    }
+
+    // Slice pop-out on selection, also keyed by id (positional states got mismatched on reorder).
+    val popStates: List<State<Float>> = slices.map { slice ->
+        key(slice.category.id) {
+            animateFloatAsState(
+                targetValue = if (highlightedSliceId == slice.category.id) 1f else 0f,
+                animationSpec = if (animationsEnabled) {
+                    spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
+                } else {
+                    snap()
+                },
+                label = "slicePop",
+            )
+        }
+    }
+
+    // Rotate the donut (and nudge the icons) so each slice sits beside its own category icon.
+    val ringLayout = remember(slices, ringItems.size) {
+        RingAlignment.layout(
+            sliceFractions = slices.take(ringItems.size).map { it.percentage },
+            nodeCount = ringItems.size,
+            totalFraction = slices.sumOf { it.percentage.toDouble() }.toFloat(),
+        )
+    }
+    val donutRotation by animatedAngle(ringLayout.donutRotation, animationsEnabled, "donutRotation")
 
     BoxWithConstraints(
         modifier = modifier,
@@ -158,7 +188,18 @@ fun RadialDonutDashboard(
         val baseStrokePx = donutDiameterPx * (if (compact) 0.19f else 0.21f)
         val ringRadiusPx = minDimPx * (if (compact) 0.39f else 0.42f)
 
-        // Interactive Donut Canvas (tap any colored slice to pop it out & inspect/open!)
+        // Optional chart-centred decoration (Spend Glow / Orbit Rings) chosen in Settings.
+        val decor = LocalHomeDecor.current
+        val decorAccents = remember(slices) { slices.take(3).map { Color(it.category.colorHex) } }
+        DonutDecorLayer(
+            decor = decor,
+            donutRadiusPx = donutDiameterPx / 2f,
+            ringRadiusPx = ringRadiusPx,
+            accents = decorAccents,
+            modifier = Modifier.matchParentSize(),
+        )
+
+        // Donut: tap a slice to highlight it.
         Canvas(
             modifier = Modifier
                 .size(with(density) { donutDiameterPx.toDp() })
@@ -185,8 +226,9 @@ fun RadialDonutDashboard(
                         }
 
                         // Convert atan2 (-PI..PI, 0 at 3 o'clock) into clockwise degrees from 12 o'clock (-90 deg)
-                        var degFromTop = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat() + 90f
-                        if (degFromTop < 0f) degFromTop += 360f
+                        val degFromTop = RingAlignment.wrap360(
+                            Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat() + 90f - donutRotation,
+                        )
 
                         var accAngle = 0f
                         val hitSlice = slices.firstOrNull { slice ->
@@ -201,7 +243,7 @@ fun RadialDonutDashboard(
                                 val next = if (highlightedSliceId == hitSlice.category.id) null else hitSlice.category
                                 onSliceTap(next)
                             } else if (highlightedSliceId == hitSlice.category.id) {
-                                // Second tap on the highlighted slice opens its category transactions!
+                                // A second tap on the highlighted slice opens its transactions.
                                 onOpenCategoryTransactions(hitSlice.category)
                             } else {
                                 internalHighlightedSliceId = hitSlice.category.id
@@ -225,14 +267,19 @@ fun RadialDonutDashboard(
                     style = Stroke(width = baseStrokePx, cap = StrokeCap.Butt),
                 )
             } else {
-                val gapDegrees = if (slices.size > 1) 2.2f else 0f
-                val totalSweep = 360f * sweepProgress
-                var currentAngle = -90f
+                val progress = introSweep.value
+                val gapDegrees = if (slices.size > 1) 2.2f * progress else 0f
+                val totalSweep = 360f * progress
+                val pctTotal = pctStates.sumOf { it.value.toDouble() }.toFloat().takeIf { it > 0f } ?: 1f
+                // Slight spin-in while sweeping for a livelier entrance.
+                var currentAngle = -90f + donutRotation - 60f * (1f - progress)
                 slices.forEachIndexed { idx, slice ->
-                    val rawSweep = slice.percentage * totalSweep
-                    val sweep = (rawSweep - gapDegrees).coerceAtLeast(1.8f)
+                    val pct = (pctStates.getOrNull(idx)?.value ?: slice.percentage) / pctTotal
+                    val rawSweep = pct * totalSweep
+                    if (rawSweep <= 0.05f) return@forEachIndexed
+                    val sweep = (rawSweep - gapDegrees).coerceAtLeast(minOf(1.8f, rawSweep))
                     val sliceColor = Color(slice.category.colorHex)
-                    val pop = popScales.getOrElse(idx) { 0f }
+                    val pop = popStates.getOrNull(idx)?.value ?: 0f
                     val strokeW = baseStrokePx + (maxExtraStroke * pop)
                     val shrinkAdjust = (maxExtraStroke * pop) * 0.22f
                     val isDimmed = (highlightedSliceId != null && highlightedSliceId != slice.category.id) ||
@@ -252,7 +299,7 @@ fun RadialDonutDashboard(
             }
         }
 
-        // Center Hub: Animated between Overview (Spend-first!) and Selected Slice Spotlight
+        // Centre: period totals, or the selected slice's details.
         val hubDiameterDp = with(density) {
             ((donutDiameterPx - baseStrokePx * (if (compact) 2.0f else 2.2f)) * (if (compact) 0.94f else 0.90f)).toDp()
         }
@@ -389,16 +436,30 @@ fun RadialDonutDashboard(
         val labelSp = if (compact) 9.5.sp else 10.5.sp
         val pctSp = if (compact) 9.sp else 10.sp
         ringItems.forEachIndexed { index, node ->
-            val angleRad = (-PI / 2.0) + (2.0 * PI * index / nodeCount.coerceAtLeast(1))
-            val offsetX = (ringRadiusPx * cos(angleRad)).roundToInt()
-            val offsetY = (ringRadiusPx * sin(angleRad)).roundToInt()
+            val targetAngle = ringLayout.nodeAngles.getOrElse(index) { index * 360f / nodeCount.coerceAtLeast(1) }
+            val nodeAngle by key(node.category.id) { animatedAngle(targetAngle, animationsEnabled, "ringNodeAngle") }
             val catColor = Color(node.category.colorHex)
             val isFiltered = activeFilterCategoryId == node.category.id || highlightedSliceId == node.category.id
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .offset { IntOffset(offsetX, offsetY) }
+                    .offset {
+                        // Read the animated angle here so movement only re-places the icon.
+                        val angleRad = Math.toRadians((nodeAngle - 90f).toDouble())
+                        IntOffset(
+                            (ringRadiusPx * cos(angleRad)).roundToInt(),
+                            (ringRadiusPx * sin(angleRad)).roundToInt(),
+                        )
+                    }
+                    .graphicsLayer {
+                        // Staggered pop-in of the icon ring that follows the donut sweep.
+                        val t = ((introSweep.value - index * 0.045f) / 0.55f).coerceIn(0f, 1f)
+                        alpha = t
+                        val sc = 0.72f + 0.28f * t
+                        scaleX = sc
+                        scaleY = sc
+                    }
                     .widthIn(max = if (compact) 62.dp else 72.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .combinedClickable(
@@ -451,6 +512,19 @@ fun RadialDonutDashboard(
             }
         }
     }
+}
+
+/** Animates an angle along the short way round, so 350° -> 10° turns 20°, not 340°. */
+@Composable
+private fun animatedAngle(target: Float, enabled: Boolean, label: String): State<Float> {
+    val last = remember { floatArrayOf(target) }
+    val unwrapped = last[0] + RingAlignment.wrap180(target - last[0])
+    last[0] = unwrapped
+    return animateFloatAsState(
+        targetValue = unwrapped,
+        animationSpec = if (enabled) spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessLow) else snap(),
+        label = label,
+    )
 }
 
 private data class RingNode(
