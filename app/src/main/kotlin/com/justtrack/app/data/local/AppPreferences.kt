@@ -107,7 +107,12 @@ data class UserPreferences(
     val multiAccountAndTransferEnabled: Boolean = false,
     val subscriptionsAndRecurringEnabled: Boolean = true,
     val subscriptionRenewalAlertsEnabled: Boolean = true,
+    /** Monthly budget per category, "categoryId:amountMinor,…" (see CategoryBudgetCodec). */
+    val categoryBudgetsCsv: String = "",
 ) {
+    val categoryBudgets: Map<Long, Long>
+        get() = com.justtrack.app.domain.CategoryBudgetCodec.decode(categoryBudgetsCsv)
+
     val reminderTimes: List<Pair<Int, Int>>
         get() = parseReminderTimes(reminderTimesCsv, reminderHour, reminderMinute)
 
@@ -206,6 +211,7 @@ class AppPreferences(context: Context) {
             multiAccountAndTransferEnabled = prefs.getBoolean(KEY_MULTI_ACCOUNT_TRANSFER, false),
             subscriptionsAndRecurringEnabled = prefs.getBoolean(KEY_SUBSCRIPTIONS_RECURRING, true),
             subscriptionRenewalAlertsEnabled = prefs.getBoolean(KEY_SUBSCRIPTION_ALERTS, true),
+            categoryBudgetsCsv = prefs.getString(KEY_CATEGORY_BUDGETS, "").orEmpty(),
         )
     }
 
@@ -417,6 +423,15 @@ class AppPreferences(context: Context) {
         _state.value = _state.value.copy(subscriptionRenewalAlertsEnabled = enabled)
     }
 
+    /** Sets or clears (amount 0) one category's monthly budget. */
+    fun setCategoryBudget(categoryId: Long, amountMinor: Long) {
+        val budgets = _state.value.categoryBudgets.toMutableMap()
+        if (amountMinor > 0L) budgets[categoryId] = amountMinor else budgets.remove(categoryId)
+        val csv = com.justtrack.app.domain.CategoryBudgetCodec.encode(budgets)
+        prefs.edit().putString(KEY_CATEGORY_BUDGETS, csv).apply()
+        _state.value = _state.value.copy(categoryBudgetsCsv = csv)
+    }
+
     companion object {
         private const val KEY_THEME_STYLE = "theme_style"
         private const val KEY_APPEARANCE_MODE = "appearance_mode"
@@ -454,5 +469,6 @@ class AppPreferences(context: Context) {
         private const val KEY_MULTI_ACCOUNT_TRANSFER = "multi_account_transfer"
         private const val KEY_SUBSCRIPTIONS_RECURRING = "subscriptions_recurring_enabled"
         private const val KEY_SUBSCRIPTION_ALERTS = "subscription_renewal_alerts_enabled"
+        private const val KEY_CATEGORY_BUDGETS = "category_budgets"
     }
 }

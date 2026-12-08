@@ -132,6 +132,38 @@ data class MonthlyPaceState(
     val progress: Float,
 )
 
+data class CategoryUsualRow(
+    val category: CategoryEntity?,
+    val spentMinor: Long,
+    val usualMinor: Long,
+) {
+    val diffMinor: Long get() = spentMinor - usualMinor
+}
+
+data class CategoryBudgetRow(
+    val category: CategoryEntity,
+    val budgetMinor: Long,
+    val spentMinor: Long,
+) {
+    val progress: Float get() = if (budgetMinor > 0L) spentMinor.toFloat() / budgetMinor else 0f
+}
+
+data class UpcomingBillRow(val bill: RecurringBillEntity, val dueDate: LocalDate)
+
+/** The current month seen against the user's own history (Home strip and "This month" sheet). */
+data class MonthInsightsState(
+    val today: LocalDate,
+    val forecast: com.justtrack.app.domain.MonthInsights.Forecast?,
+    /** Overall monthly budget, 0 when not set. */
+    val budgetMinor: Long,
+    /** Projection on the same basis as the budget (rent and EMIs left out when that setting is on). */
+    val projectedForBudgetMinor: Long?,
+    val notable: List<CategoryUsualRow>,
+    val budgets: List<CategoryBudgetRow>,
+    val upcomingBills: List<UpcomingBillRow>,
+    val historyMonths: Int,
+)
+
 data class DayTransactionGroup(
     val date: LocalDate,
     val netMinor: Long,
@@ -610,6 +642,19 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = emptyList(),
         )
+
+    val monthInsights: StateFlow<MonthInsightsState?> = combine(
+        allTransactionsForAnalysis,
+        repository.observeRecurringBills(),
+        repository.observeAllCategories(),
+        prefs.state,
+    ) { allTxs, bills, categories, userPrefs ->
+        buildMonthInsights(allTxs, bills, categories, userPrefs, LocalDate.now())
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = null,
+    )
 
     val globalSearchResults: StateFlow<List<TransactionDetailRow>> = combine(
         _globalSearchQuery,
@@ -1418,6 +1463,10 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** Opens the expense sheet pre-filled from [bill]; saving it logs the payment and advances the bill. */
+    fun setCategoryBudget(categoryId: Long, amountMinor: Long) {
+        prefs.setCategoryBudget(categoryId, amountMinor)
+    }
+
     fun startBillPayment(bill: RecurringBillEntity) {
         _entryRequest.value = EntrySheetRequest(
             type = TransactionType.EXPENSE,
@@ -1750,4 +1799,88 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     fun clearSettlementUndo() {
         _lastSettlementUndoState.value = null
     }
+}
+
+internal fun buildMonthInsights(
+    allTxs: List<TransactionDetailRow>,
+    bills: List<RecurringBillEntity>,
+    categories: List<CategoryEntity>,
+    userPrefs: UserPreferences,
+    today: LocalDate,
+): MonthInsightsState? {
+    if (!allTxs.any { it.type == TransactionType.EXPENSE }) return null
+    val categoryById = categories.associateBy { it.id }
+    val todayDay = today.toEpochDay()
+    val month = YearMonth.from(today)
+    val monthEnd = month.atEndOfMonth()
+    fun isFixed(name: String?) = com.justtrack.app.domain.SpendAnalysisHelper.isFixedCategoryName(name)
+
+    // Same basis as the daily pace: future-dated entries and trip spend kept out of the budget are skipped.
+    val expenses = allTxs
+        .filter { it.type == TransactionType.EXPENSE && !it.excludeFromBudget && it.dateEpochDay <= todayDay && it.amountMinor > 0L }
+        .map {
+            com.justtrack.app.domain.MonthInsights.Expense(
+                categoryId = it.categoryId,
+                amountMinor = it.amountMinor,
+                date = LocalDate.ofEpochDay(it.dateEpochDay),
+                fixed = isFixed(it.categoryName),
+            )
+        }
+
+    // Each bill occurrence still due this month (an overdue bill counts once).
+    val upcoming = bills
+        .filter { it.isActive }
+        .flatMap { bill ->
+            val dates = mutableListOf<LocalDate>()
+            var due = bill.nextDueEpochDay
+            var guard = 0
+            while (due <= monthEnd.toEpochDay() && guard < 10) {
+                if (due > todayDay || dates.isEmpty()) dates += LocalDate.ofEpochDay(maxOf(due, todayDay))
+                due = com.justtrack.app.domain.BillingCycleHelper.advanceDueDate(due, bill.billingCycle)
+                guard++
+            }
+            dates.map { UpcomingBillRow(bill, it) }
+        }
+        .sortedBy { it.dueDate }
+    val upcomingForForecast = upcoming.map { row ->
+        com.justtrack.app.domain.MonthInsights.UpcomingBill(
+            amountMinor = row.bill.amountMinor,
+            fixed = isFixed(categoryById[row.bill.categoryId]?.name) || isFixed(row.bill.name),
+        )
+    }
+
+    val insights = com.justtrack.app.domain.MonthInsights
+    val forecast = insights.forecast(expenses, today, upcomingForForecast)
+    val usualMonth = insights.usualMonthTotal(expenses, today)
+    val notable = if (usualMonth != null && usualMonth > 0L) {
+        insights.notable(insights.compareWithUsual(expenses, today), usualMonth)
+            .map { CategoryUsualRow(it.categoryId?.let(categoryById::get), it.spentMinor, it.usualMinor) }
+    } else {
+        emptyList()
+    }
+
+    val monthStart = month.atDay(1)
+    val spentThisMonthByCategory = expenses
+        .filter { !it.date.isBefore(monthStart) }
+        .groupBy { it.categoryId }
+        .mapValues { (_, list) -> list.sumOf { it.amountMinor } }
+    val budgets = userPrefs.categoryBudgets.mapNotNull { (id, budget) ->
+        val category = categoryById[id]?.takeIf { !it.isArchived } ?: return@mapNotNull null
+        CategoryBudgetRow(category, budget, spentThisMonthByCategory[id] ?: 0L)
+    }.sortedByDescending { it.progress }
+
+    val budget = userPrefs.monthlyBudgetMinor
+    val projectedForBudget = forecast?.let {
+        if (userPrefs.excludeOutliersFromDailyAvg) it.projectedVariableMinor else it.projectedMinor
+    }
+    return MonthInsightsState(
+        today = today,
+        forecast = forecast,
+        budgetMinor = budget,
+        projectedForBudgetMinor = projectedForBudget,
+        notable = notable,
+        budgets = budgets,
+        upcomingBills = upcoming,
+        historyMonths = forecast?.historyMonths ?: insights.historyMonths(expenses, today).size,
+    )
 }

@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -68,6 +69,7 @@ import com.justtrack.app.data.local.CategoryType
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.RingAlignment
 import com.justtrack.app.ui.CategorySlice
+import com.justtrack.app.ui.home.budgetColor
 import com.justtrack.app.ui.theme.LocalAnimationsEnabled
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
@@ -91,6 +93,8 @@ fun RadialDonutDashboard(
     selectedSliceCategoryId: Long? = null,
     ringSlotCount: Int = 8,
     showRingPercentages: Boolean = true,
+    /** Category id -> share of its monthly budget spent; such icons get a progress ring. */
+    budgetProgress: Map<Long, Float> = emptyMap(),
     compact: Boolean = false,
     onCenterClick: () -> Unit,
     onCategoryTap: (CategoryEntity) -> Unit,
@@ -468,6 +472,31 @@ fun RadialDonutDashboard(
                     )
                     .padding(horizontal = if (compact) 2.dp else 3.dp, vertical = 2.dp),
             ) {
+                val budgetFill = budgetProgress[node.category.id]
+                val ringColor = budgetColor(budgetFill ?: 0f, catColor)
+                val ringTrack = surfaceVariantColor
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(circleDp + if (budgetProgress.isEmpty()) 0.dp else 8.dp)
+                        .drawBehind {
+                            if (budgetFill != null) {
+                                val stroke = 3.dp.toPx()
+                                val inset = stroke / 2f
+                                val arcSize = Size(size.width - stroke, size.height - stroke)
+                                drawArc(ringTrack, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
+                                drawArc(
+                                    ringColor,
+                                    -90f,
+                                    360f * budgetFill.coerceIn(0f, 1f),
+                                    false,
+                                    Offset(inset, inset),
+                                    arcSize,
+                                    style = Stroke(stroke, cap = StrokeCap.Round),
+                                )
+                            }
+                        },
+                ) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -488,6 +517,7 @@ fun RadialDonutDashboard(
                         tint = if (isFiltered) Color.White else catColor,
                         modifier = Modifier.size(iconDp),
                     )
+                }
                 }
                 Text(
                     text = node.category.name,

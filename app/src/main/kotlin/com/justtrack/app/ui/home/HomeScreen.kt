@@ -163,6 +163,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 fun HomeScreen(
     uiState: TrackerUiState,
     monthlyPace: MonthlyPaceState?,
+    monthInsights: com.justtrack.app.ui.MonthInsightsState?,
+    onSetCategoryBudget: (Long, Long) -> Unit,
     globalSearchQuery: String,
     globalSearchResults: List<TransactionDetailRow>,
     onGlobalSearchQueryChange: (String) -> Unit,
@@ -199,6 +201,7 @@ fun HomeScreen(
     var showGlobalSearch by remember { mutableStateOf(false) }
     var showCustomDatePicker by remember { mutableStateOf(false) }
     var showScheduledDialog by remember { mutableStateOf(false) }
+    var showMonthInsights by remember { mutableStateOf(false) }
     var expandedPieCategory by remember(uiState.period, uiState.breakdownMode) { mutableStateOf<CategoryEntity?>(null) }
     var isDroplistFullScreen by remember(expandedPieCategory) { mutableStateOf(false) }
     var swipeSettleJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -211,6 +214,34 @@ fun HomeScreen(
     val activeFilterCategory = uiState.allCategories.firstOrNull { it.id == uiState.selectedCategoryFilterId }
     val categoriesForRing = remember(uiState.activeCategories, uiState.breakdownMode) {
         uiState.activeCategories.filter { it.type == uiState.breakdownMode }
+    }
+    // Category budgets are monthly, so their rings show only on a month's spending.
+    val budgetProgress = remember(uiState.chartSlices, uiState.preferences.categoryBudgetsCsv, uiState.period.filter, uiState.breakdownMode) {
+        if (uiState.period.filter != PeriodFilter.MONTH || uiState.breakdownMode != CategoryType.EXPENSE) {
+            emptyMap()
+        } else {
+            val spent = uiState.chartSlices.associate { it.category.id to it.amountMinor }
+            uiState.preferences.categoryBudgets.mapValues { (id, budget) -> (spent[id] ?: 0L).toFloat() / budget }
+        }
+    }
+
+    if (showMonthInsights) {
+        MonthInsightsSheet(
+            insights = monthInsights,
+            pace = monthlyPace,
+            expenseCategories = uiState.activeCategories.filter { it.type == CategoryType.EXPENSE },
+            currency = activeCurrency,
+            onSetCategoryBudget = onSetCategoryBudget,
+            onOpenCategory = { cat ->
+                showMonthInsights = false
+                onOpenCategoryInsights(cat)
+            },
+            onOpenSettings = {
+                showMonthInsights = false
+                onOpenSettings()
+            },
+            onDismiss = { showMonthInsights = false },
+        )
     }
 
     if (showScheduledDialog) {
@@ -691,52 +722,12 @@ fun HomeScreen(
                         }
                     }
 
-                    // Monthly Pace ("Safe to Spend Today") Strip
-                    if (monthlyPace != null) {
-                        val isOver = monthlyPace.remainingMinor < 0L
-                        val barColor = if (isOver) trackerColors.expense else MaterialTheme.colorScheme.primary
-                        Surface(
-                            onClick = onOpenSettings,
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 2.dp),
-                        ) {
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            ) {
-                                Row(
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Text(
-                                        text = if (isOver) {
-                                            "Over monthly pace by ${MoneyFormat.formatCompact(-monthlyPace.remainingMinor, activeCurrency, masked = privacyBlur)}"
-                                        } else {
-                                            "Pace: ${MoneyFormat.formatCompact(monthlyPace.safePerDayMinor, activeCurrency, masked = privacyBlur)}/day left (${monthlyPace.daysRemaining}d)"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = if (isOver) trackerColors.expense else MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    Text(
-                                        text = "${MoneyFormat.formatCompact(monthlyPace.spentMinor, activeCurrency, masked = privacyBlur)} / ${MoneyFormat.formatCompact(monthlyPace.budgetMinor, activeCurrency, masked = privacyBlur)}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                LinearProgressIndicator(
-                                    progress = { monthlyPace.progress.coerceIn(0f, 1f) },
-                                    color = barColor,
-                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(4.dp)),
-                                )
-                            }
-                        }
-                    }
+                    MonthStrip(
+                        pace = monthlyPace,
+                        insights = monthInsights,
+                        currency = activeCurrency,
+                        onClick = { showMonthInsights = true },
+                    )
                 }
             },
             bottomBar = {
@@ -997,6 +988,7 @@ fun HomeScreen(
                                         modifier = Modifier.weight(if (isDroplistFullScreen) 0.001f else 1f, fill = !isDroplistFullScreen),
                                     ) {
                                         RadialDonutDashboard(
+                                            budgetProgress = budgetProgress,
                                             slices = uiState.chartSlices,
                                             allCategoriesForMode = categoriesForRing,
                                             breakdownMode = uiState.breakdownMode,
@@ -1115,6 +1107,7 @@ fun HomeScreen(
                                     privacyBlur = privacyBlur,
                                     ringSlotCount = uiState.preferences.chartRingSlots,
                                     showRingPercentages = uiState.preferences.showRingPercentages,
+                                    budgetProgress = budgetProgress,
                                     onCenterClick = onToggleBreakdownMode,
                                     onCategoryTap = onCategoryTap,
                                     onEditTransaction = onEditTransaction,
@@ -1719,6 +1712,7 @@ private fun HomePiePlusRecentView(
     privacyBlur: Boolean,
     ringSlotCount: Int,
     showRingPercentages: Boolean,
+    budgetProgress: Map<Long, Float>,
     onCenterClick: () -> Unit,
     onCategoryTap: (CategoryEntity) -> Unit,
     onEditTransaction: (TransactionDetailRow) -> Unit,
@@ -1739,6 +1733,7 @@ private fun HomePiePlusRecentView(
             .padding(horizontal = 12.dp),
     ) {
         RadialDonutDashboard(
+            budgetProgress = budgetProgress,
             slices = slices,
             allCategoriesForMode = allCategoriesForMode,
             breakdownMode = breakdownMode,
