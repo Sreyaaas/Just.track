@@ -43,7 +43,7 @@ object WishlistShareParser {
             !subjectHint.isNullOrBlank() && !subjectHint.startsWith("http", ignoreCase = true) ->
                 subjectHint.trim().take(120)
             cleanedText.isNotBlank() -> cleanedText.take(120)
-            url.isNotBlank() -> extractTitleFromUrlSlug(url) ?: storeName.ifBlank { "Wishlist Item" }
+            url.isNotBlank() -> extractTitleFromUrlSlug(url).orEmpty()
             else -> ""
         }
 

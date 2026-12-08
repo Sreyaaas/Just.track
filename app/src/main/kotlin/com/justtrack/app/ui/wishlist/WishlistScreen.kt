@@ -157,7 +157,7 @@ fun WishlistScreen(
                     Column {
                         Text("Wishlist")
                         Text(
-                            text = "${items.count { it.status == WishlistStatus.WAITING }} saved • ${MoneyFormat.formatCompact(waitingTotal, currency, masked = privacyBlur)} total",
+                            text = "Share a product link here from any app",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -180,7 +180,7 @@ fun WishlistScreen(
                     showEditor = true
                 },
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Add Wishlist Item")
+                Icon(Icons.Rounded.Add, contentDescription = "Add to wishlist")
             }
         },
     ) { innerPadding ->
@@ -194,57 +194,37 @@ fun WishlistScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            // Trophy Summary Card
             item {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = trackerColors.incomeContainer,
-                        modifier = Modifier.weight(1f),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
                     ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
+                        Column(Modifier.weight(1f)) {
                             Text(
-                                text = "Saved by Skipping",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = trackerColors.onIncomeContainer,
+                                text = MoneyFormat.format(waitingTotal, currency, masked = privacyBlur),
+                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                             )
+                            val waitingCount = items.count { it.status == WishlistStatus.WAITING }
                             Text(
-                                text = MoneyFormat.formatCompact(skippedTotal, currency, masked = privacyBlur),
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                color = trackerColors.income,
-                            )
-                            val savedHours = LifeHoursHelper.formatWorkHours(skippedTotal, monthlyIncomeMinor, monthlyWorkHours)
-                            if (savedHours != null) {
-                                Text(
-                                    text = savedHours,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = trackerColors.onIncomeContainer.copy(alpha = 0.8f),
-                                )
-                            }
-                        }
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = "Thinking About",
-                                style = MaterialTheme.typography.labelSmall,
+                                text = "on your list · $waitingCount ${if (waitingCount == 1) "thing" else "things"}",
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
                             Text(
-                                text = MoneyFormat.formatCompact(waitingTotal, currency, masked = privacyBlur),
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.primary,
+                                text = MoneyFormat.format(skippedTotal, currency, masked = privacyBlur),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = trackerColors.income,
                             )
                             Text(
-                                text = "${items.count { it.status == WishlistStatus.WAITING }} items",
-                                style = MaterialTheme.typography.labelSmall,
+                                text = "kept by skipping",
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -293,7 +273,7 @@ fun WishlistScreen(
                                 modifier = Modifier.size(38.dp),
                             )
                             Text(
-                                text = "Tap + to add something you want to buy, or share a product link directly to just.track.",
+                                text = "Nothing here. Tap + or share a product link to just.track from your browser or a shopping app.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -328,12 +308,21 @@ fun WishlistScreen(
                                         .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.secondaryContainer),
                                 ) {
-                                    Icon(
-                                        Icons.Rounded.ShoppingBag,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.size(20.dp),
-                                    )
+                                    val initial = item.storeName.trim().firstOrNull()?.uppercaseChar()
+                                    if (initial != null) {
+                                        Text(
+                                            text = initial.toString(),
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        )
+                                    } else {
+                                        Icon(
+                                            Icons.Rounded.ShoppingBag,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
@@ -343,14 +332,15 @@ fun WishlistScreen(
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    val storePart = item.storeName.takeIf { it.isNotBlank() }?.let { "$it • " } ?: ""
-                                    val priorityLabel = when (item.coolDownDays) {
-                                        1 -> "Must Have"
-                                        3 -> "Later"
-                                        else -> "Nice to Have"
+                                    val storePart = item.storeName.takeIf { it.isNotBlank() }?.let { "$it · " } ?: ""
+                                    val priorityLabel = priorityLabel(item.coolDownDays)
+                                    val age = when (daysWaiting) {
+                                        0L -> "added today"
+                                        1L -> "added yesterday"
+                                        else -> "$daysWaiting days"
                                     }
                                     val statusPart = when (item.status) {
-                                        WishlistStatus.WAITING -> "$priorityLabel • ${daysWaiting}d ago"
+                                        WishlistStatus.WAITING -> "$priorityLabel · $age"
                                         WishlistStatus.BOUGHT -> "Bought"
                                         WishlistStatus.SKIPPED -> "Skipped"
                                     }
@@ -377,7 +367,7 @@ fun WishlistScreen(
                                     )
                                     if (workHours != null) {
                                         Text(
-                                            text = "≈ $workHours",
+                                            text = workHours,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -392,20 +382,17 @@ fun WishlistScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     if (item.url.isNotBlank()) {
-                                        IconButton(
+                                        TextButton(
                                             onClick = {
                                                 runCatching {
                                                     context.startActivity(Intent(Intent.ACTION_VIEW, item.url.toUri()))
                                                 }
                                             },
-                                            modifier = Modifier.size(34.dp),
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                         ) {
-                                            Icon(
-                                                Icons.AutoMirrored.Rounded.OpenInNew,
-                                                contentDescription = "Open Link",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(18.dp),
-                                            )
+                                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Open", maxLines = 1)
                                         }
                                     }
                                     Spacer(Modifier.weight(1f))
@@ -417,7 +404,7 @@ fun WishlistScreen(
                                         ) {
                                             Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(15.dp))
                                             Spacer(Modifier.width(4.dp))
-                                            Text("Skipped", maxLines = 1)
+                                            Text("Skip", maxLines = 1)
                                         }
                                         Button(
                                             onClick = { onBuyAndLogItem(item) },
@@ -426,7 +413,7 @@ fun WishlistScreen(
                                         ) {
                                             Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(15.dp))
                                             Spacer(Modifier.width(4.dp))
-                                            Text("Bought", maxLines = 1)
+                                            Text("Bought it", maxLines = 1)
                                         }
                                     }
                                 }
@@ -486,7 +473,7 @@ private fun WishlistEditorDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(if (initial == null) "Add to Wishlist" else "Edit Wishlist Item")
+                Text(if (initial == null) "Add to wishlist" else "Edit")
                 if (initial != null) {
                     IconButton(onClick = { onDelete(initial.id) }) {
                         Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = Color(0xFFE05252))
@@ -496,7 +483,7 @@ private fun WishlistEditorDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (initial == null && sharedPrefill == null) {
+                if (initial == null && sharedPrefill?.url.isNullOrBlank()) {
                     OutlinedTextField(
                         value = pasteInput,
                         onValueChange = { raw ->
@@ -507,8 +494,8 @@ private fun WishlistEditorDialog(
                             if (parsed.url.isNotBlank()) url = parsed.url
                             if (parsed.priceMinor != null) priceText = MoneyFormat.formatPlainNumber(parsed.priceMinor)
                         },
-                        label = { Text("Paste Link / Share Text (optional)") },
-                        placeholder = { Text("Paste product link or share text...") },
+                        label = { Text("Paste a link") },
+                        placeholder = { Text("Fills in the rest for you") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -516,23 +503,22 @@ private fun WishlistEditorDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Product Name") },
-                    placeholder = { Text("e.g., Headphones, Backpack") },
+                    label = { Text("What is it") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = storeName,
                     onValueChange = { storeName = it },
-                    label = { Text("Store (optional)") },
-                    placeholder = { Text("e.g., Store or website") },
+                    label = { Text("Store") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = priceText,
                     onValueChange = { priceText = it },
-                    label = { Text("Price (${MoneyFormat.symbolFor(currency)})") },
+                    label = { Text("Price") },
+                    prefix = { Text(MoneyFormat.symbolFor(currency)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -541,11 +527,7 @@ private fun WishlistEditorDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                 ) {
-                    listOf(
-                        1 to "Must Have",
-                        2 to "Nice to Have",
-                        3 to "Later",
-                    ).forEach { (code, label) ->
+                    listOf(1, 2, 3).map { it to priorityLabel(it) }.forEach { (code, label) ->
                         FilterChip(
                             selected = priorityCode == code,
                             onClick = { priorityCode = code },
@@ -556,14 +538,22 @@ private fun WishlistEditorDialog(
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("Notes (optional)") },
-                    placeholder = { Text("Why you want this or details") },
+                    label = { Text("Note") },
                     maxLines = 2,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (url.isNotBlank()) {
+                    Text(
+                        text = url,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (hoursPreview != null) {
                     Text(
-                        text = "Time cost: ≈ $hoursPreview",
+                        text = "That's $hoursPreview",
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -597,4 +587,10 @@ private fun WishlistEditorDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         },
     )
+}
+
+private fun priorityLabel(code: Int): String = when (code) {
+    1 -> "Must have"
+    3 -> "Someday"
+    else -> "Nice to have"
 }
