@@ -43,6 +43,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -570,6 +573,27 @@ fun SettleUpScreen(
         )
     }
 
+    var showMoreMenu by remember { mutableStateOf(false) }
+    var showRecentUndo by remember { mutableStateOf(false) }
+    if (showRecentUndo) {
+        AlertDialog(
+            onDismissRequest = { showRecentUndo = false },
+            title = { Text("Settled in the last 24 hours") },
+            text = {
+                if (recentSettlements.isEmpty()) {
+                    Text("Nothing to undo.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    com.justtrack.app.ui.components.RecentUndoStrip(
+                        title = "Tap Undo to put the amount back as owed.",
+                        entries = recentSettlements,
+                        onUndo = onUndoRecent,
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { showRecentUndo = false }) { Text("Done") } },
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -586,6 +610,27 @@ fun SettleUpScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    Box {
+                        IconButton(onClick = { showMoreMenu = true }) {
+                            Icon(Icons.Rounded.MoreVert, contentDescription = "More")
+                        }
+                        DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (recentSettlements.isEmpty()) "Undo a settle" else "Undo a settle (${recentSettlements.size})",
+                                    )
+                                },
+                                enabled = recentSettlements.isNotEmpty(),
+                                onClick = {
+                                    showMoreMenu = false
+                                    showRecentUndo = true
+                                },
+                            )
+                        }
                     }
                 },
             )
@@ -663,16 +708,6 @@ fun SettleUpScreen(
                                 )
                             }
                         }
-                    }
-                }
-
-                if (recentSettlements.isNotEmpty()) {
-                    item {
-                        com.justtrack.app.ui.components.RecentUndoStrip(
-                            title = "Settled in the last 24 hours",
-                            entries = recentSettlements,
-                            onUndo = onUndoRecent,
-                        )
                     }
                 }
 
