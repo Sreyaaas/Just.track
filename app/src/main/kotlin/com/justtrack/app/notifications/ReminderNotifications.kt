@@ -293,5 +293,6 @@ class BootCompletedReceiver : BroadcastReceiver() {
         val action = intent?.action
         if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         ReminderScheduler.sync(context, AppPreferences(context).state.value)
+        SettleUpReminders.rearmAll(context)
     }
 }

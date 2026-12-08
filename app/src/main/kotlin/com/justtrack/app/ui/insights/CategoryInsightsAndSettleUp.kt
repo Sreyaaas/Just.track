@@ -1,6 +1,24 @@
 package com.justtrack.app.ui.insights
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.core.content.ContextCompat
+import com.justtrack.app.domain.SettleReminderTimes
+import com.justtrack.app.notifications.SettleUpReminders
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -346,6 +364,56 @@ fun SettleUpScreen(
     var showAddIouDialog by remember { mutableStateOf(false) }
     var showSettled by remember { mutableStateOf(false) }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var reminderVersion by remember { mutableStateOf(0) }
+    val reminders = remember(reminderVersion) { SettleUpReminders.all(context) }
+    fun reminderFor(name: String): Long? = reminders.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+    var reminderTarget by remember { mutableStateOf<String?>(null) }
+    var pendingReminder by remember { mutableStateOf<Pair<String, Long>?>(null) }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        pendingReminder?.let { (name, millis) -> SettleUpReminders.set(context, name, millis) }
+        pendingReminder = null
+        reminderVersion++
+    }
+    fun setReminder(name: String, at: LocalDateTime) {
+        val millis = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingReminder = name to millis
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            SettleUpReminders.set(context, name, millis)
+            reminderVersion++
+        }
+    }
+    // A reminder has nothing left to do once that friend is settled.
+    LaunchedEffect(people, reminders) {
+        val settled = people.filter { it.netOwedToYouMinor == 0L }.map { it.personName }
+        val stale = reminders.keys.filter { key -> settled.any { it.equals(key, ignoreCase = true) } }
+        if (stale.isNotEmpty()) {
+            stale.forEach { SettleUpReminders.cancel(context, it) }
+            reminderVersion++
+        }
+    }
+
+    reminderTarget?.let { name ->
+        SettleReminderDialog(
+            name = name,
+            current = reminderFor(name),
+            onPick = { at ->
+                setReminder(name, at)
+                reminderTarget = null
+            },
+            onRemove = {
+                SettleUpReminders.cancel(context, name)
+                reminderVersion++
+                reminderTarget = null
+            },
+            onDismiss = { reminderTarget = null },
+        )
+    }
+
     val displayedPeople = remember(people, showSettled) {
         if (showSettled) people else people.filter { it.netOwedToYouMinor != 0L }
     }
@@ -648,6 +716,7 @@ fun SettleUpScreen(
                             append(" • Settled ${MoneyFormat.formatCompact(person.receivedMinor, currency, masked = privacyBlur)}")
                         }
                     }
+                    val reminderAt = reminderFor(person.personName)
 
                     Surface(
                         shape = RoundedCornerShape(18.dp),
@@ -693,8 +762,25 @@ fun SettleUpScreen(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
+                                    if (reminderAt != null && net != 0L) {
+                                        Text(
+                                            text = "Reminder · " + SettleReminderTimes.describe(
+                                                LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(reminderAt), ZoneId.systemDefault()),
+                                                LocalDateTime.now(),
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
                                 }
                                 if (net != 0L) {
+                                    IconButton(onClick = { reminderTarget = person.personName }) {
+                                        Icon(
+                                            if (reminderAt != null) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsNone,
+                                            contentDescription = if (reminderAt != null) "Change reminder" else "Remind me",
+                                            tint = if (reminderAt != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                     OutlinedButton(
                                         onClick = { settleTarget = person },
                                         shape = RoundedCornerShape(10.dp),
@@ -815,4 +901,106 @@ fun SettleUpScreen(
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettleReminderDialog(
+    name: String,
+    current: Long?,
+    onPick: (LocalDateTime) -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var pickingDate by remember { mutableStateOf(false) }
+    val now = remember { LocalDateTime.now() }
+
+    if (pickingDate) {
+        val today = LocalDate.now()
+        val dateState = rememberDatePickerState(
+            initialSelectedDateMillis = today.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli(),
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean =
+                    utcTimeMillis >= today.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
+            },
+        )
+        DatePickerDialog(
+            onDismissRequest = { pickingDate = false },
+            confirmButton = {
+                TextButton(
+                    enabled = dateState.selectedDateMillis != null,
+                    onClick = {
+                        dateState.selectedDateMillis?.let { millis ->
+                            onPick(SettleReminderTimes.onDay(LocalDate.ofEpochDay(millis / 86_400_000L)))
+                        }
+                        pickingDate = false
+                    },
+                ) { Text("Set reminder") }
+            },
+            dismissButton = { TextButton(onClick = { pickingDate = false }) { Text("Cancel") } },
+        ) {
+            DatePicker(state = dateState)
+        }
+        return
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Remind me to settle with $name") },
+        text = {
+            Column {
+                if (current != null) {
+                    Text(
+                        text = "Set for " + SettleReminderTimes.describe(
+                            LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(current), ZoneId.systemDefault()),
+                            now,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                }
+                SettleReminderTimes.choices(now).forEach { choice ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onPick(choice.at) }
+                            .padding(horizontal = 8.dp, vertical = 12.dp),
+                    ) {
+                        Text(
+                            choice.label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            choice.at.format(DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.US)),
+                            maxLines = 1,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { pickingDate = true }
+                        .padding(horizontal = 8.dp, vertical = 12.dp),
+                ) {
+                    Text("Pick a date", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        dismissButton = if (current != null) {
+            { TextButton(onClick = onRemove) { Text("Remove reminder") } }
+        } else {
+            null
+        },
+    )
 }
