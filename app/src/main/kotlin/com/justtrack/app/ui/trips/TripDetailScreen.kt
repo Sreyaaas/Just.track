@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FilterList
@@ -44,7 +45,6 @@ import androidx.compose.material.icons.rounded.FlightTakeoff
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonAdd
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePickerDialog
@@ -392,7 +392,7 @@ fun TripDetailScreen(
                                 showShareMenu = true
                             },
                         ) {
-                            Icon(Icons.Rounded.Share, contentDescription = "Share trip")
+                            Icon(Icons.Rounded.MoreVert, contentDescription = "More")
                         }
                         DropdownMenu(expanded = showShareMenu, onDismissRequest = { showShareMenu = false }) {
                             DropdownMenuItem(
@@ -412,6 +412,13 @@ fun TripDetailScreen(
                                         putExtra(Intent.EXTRA_TEXT, summaryText)
                                     }
                                     context.startActivity(Intent.createChooser(sendIntent, "Share ${trip.tripName}"))
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if ((trip.tripEntity.savingsGoalMinor ?: 0L) > 0L) "Edit savings goal" else "Save up for this trip") },
+                                onClick = {
+                                    showShareMenu = false
+                                    showSavingsGoalDialog = true
                                 },
                             )
                         }

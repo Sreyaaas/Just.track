@@ -81,33 +81,7 @@ fun TripSavingsCard(
     val plan = trip.savingsPlan()
     fun money(minor: Long) = MoneyFormat.format(minor, currency, masked = privacyBlur)
 
-    val started = trip.startDateEpochDay?.let { it <= LocalDate.now().toEpochDay() } == true
-    if (plan == null) {
-        if (started) return
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(16.dp),
-            ) {
-                Icon(Icons.Rounded.Savings, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Save up for this trip", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
-                    Text(
-                        "Set an amount and see how much to put aside each day.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                TextButton(onClick = onEditGoal) { Text("Set goal") }
-            }
-        }
-        return
-    }
+    if (plan == null) return
 
     Surface(
         shape = RoundedCornerShape(20.dp),
