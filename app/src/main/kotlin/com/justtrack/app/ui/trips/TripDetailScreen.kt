@@ -546,125 +546,65 @@ private fun TripOverviewTab(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        // Hero Summary Card
         item {
             Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.padding(18.dp),
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column {
+                    Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.weight(1f)) {
                             Text(
-                                text = if (trip.totalSettledBackMinor > 0L) "Trip Expense (After Settle)" else "Total Trip Paid",
+                                text = "Your share",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
-                                text = MoneyFormat.format(trip.totalSpentMinor, currency, masked = privacyBlur),
+                                text = MoneyFormat.format(trip.yourNetSpentMinor, currency, masked = privacyBlur),
                                 style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
-                            if (trip.totalSettledBackMinor > 0L) {
-                                Text(
-                                    text = "Paid ${MoneyFormat.formatCompact(trip.totalPaidGrossMinor, currency, masked = privacyBlur)} • ${MoneyFormat.formatCompact(trip.totalSettledBackMinor, currency, masked = privacyBlur)} settled back",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
-                                )
-                            }
                         }
                         if (trip.totalOwedToYouMinor > 0L) {
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = trackerColors.incomeContainer,
-                                modifier = Modifier.clickable { onOpenMembers() },
-                            ) {
-                                Text(
-                                    text = "Owed ${MoneyFormat.formatCompact(trip.totalOwedToYouMinor, currency, masked = privacyBlur)}",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = trackerColors.onIncomeContainer,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                )
-                            }
+                            Text(
+                                text = "${MoneyFormat.formatCompact(trip.totalOwedToYouMinor, currency, masked = privacyBlur)} to collect",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = trackerColors.income,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onOpenMembers() }
+                                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                            )
                         }
                     }
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text(
-                                    text = "Your Net Share",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    text = MoneyFormat.format(trip.yourNetSpentMinor, currency, masked = privacyBlur),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                )
-                            }
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text(
-                                    text = "Daily Burn",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    text = "${MoneyFormat.formatCompact(trip.dailyAverageMinor, currency, masked = privacyBlur)}/day",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                )
-                            }
-                        }
-                    }
+                    Text(
+                        text = "Trip total ${MoneyFormat.formatCompact(trip.totalSpentMinor, currency, masked = privacyBlur)} · " +
+                            "${MoneyFormat.formatCompact(trip.dailyAverageMinor, currency, masked = privacyBlur)} a day",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
 
                     val budget = trip.budgetMinor
                     if (budget != null && budget > 0L) {
                         val ratio = (trip.yourNetSpentMinor.toFloat() / budget.toFloat()).coerceIn(0f, 1f)
                         val pct = ((trip.yourNetSpentMinor.toFloat() / budget.toFloat()) * 100f).roundToInt()
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    text = "Trip Budget: ${MoneyFormat.formatCompact(budget, currency, masked = privacyBlur)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                                )
-                                Text(
-                                    text = "$pct% used",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (pct > 100) trackerColors.expense else MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
-                            }
+                            Text(
+                                text = "$pct% of ${MoneyFormat.formatCompact(budget, currency, masked = privacyBlur)} budget",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (pct > 100) trackerColors.expense else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                             LinearProgressIndicator(
                                 progress = { ratio },
                                 color = if (pct > 100) trackerColors.expense else MaterialTheme.colorScheme.primary,
-                                trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.4f),
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(7.dp)
-                                    .clip(RoundedCornerShape(4.dp)),
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(2.dp)),
                             )
                         }
                     }
@@ -700,17 +640,12 @@ private fun TripOverviewTab(
                     ) {
                         Column {
                             Text(
-                                text = "Where Your Money Went",
+                                text = "Where it went",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            )
-                            Text(
-                                text = "Tap a category to inspect its expenses",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         TextButton(onClick = onTagPastPayments) {
-                            Text("Tag Past")
+                            Text("Tag past")
                         }
                     }
 
@@ -762,7 +697,7 @@ private fun TripOverviewTab(
                         modifier = Modifier.padding(16.dp),
                     ) {
                         Text(
-                            text = "Daily Spend Timeline",
+                            text = "Day by day",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         )
                         Row(
@@ -829,7 +764,7 @@ private fun TripOverviewTab(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Biggest Single Expense",
+                                text = "Biggest expense",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

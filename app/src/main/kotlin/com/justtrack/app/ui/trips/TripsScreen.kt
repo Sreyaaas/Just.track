@@ -361,13 +361,13 @@ private fun TripCard(
         when {
             trip.startDate != null && trip.endDate != null -> {
                 append("${trip.startDate.format(fmt)} – ${trip.endDate.format(fmt)}")
-                if (daySpan != null) append(" • ${daySpan}d")
+                if (daySpan != null) append(" · ${daySpan} days")
             }
             trip.startDate != null -> append("From ${trip.startDate.format(fmt)}")
             else -> append("${trip.entryCount} ${if (trip.entryCount == 1) "entry" else "entries"}")
         }
         if (trip.members.isNotEmpty()) {
-            append(" • ${trip.members.size} ${if (trip.members.size == 1) "member" else "members"}")
+            append(" · ${trip.members.size} ${if (trip.members.size == 1) "member" else "members"}")
         }
     }
 
@@ -395,24 +395,6 @@ private fun TripCard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(
-                            if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                            else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        ),
-                ) {
-                    Icon(
-                        Icons.Rounded.FlightTakeoff,
-                        contentDescription = null,
-                        tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -447,17 +429,6 @@ private fun TripCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(
-                    onClick = onEdit,
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Icon(
-                        Icons.Rounded.Edit,
-                        contentDescription = "Edit ${trip.tripName}",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(17.dp),
-                    )
-                }
             }
 
             Row(
@@ -474,75 +445,25 @@ private fun TripCard(
                     Text(
                         text = MoneyFormat.format(trip.yourNetSpentMinor, currency, masked = privacyBlur),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                     )
-                    if (trip.totalSettledBackMinor > 0L) {
-                        Text(
-                            text = "${MoneyFormat.formatCompact(trip.totalSettledBackMinor, currency, masked = privacyBlur)} settled back",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = trackerColors.income,
-                        )
-                    }
                 }
-                Column(horizontalAlignment = Alignment.End) {
-                    when {
-                        unsettledOwedToYou > 0L -> {
-                            Text(
-                                text = "Collect ${MoneyFormat.formatCompact(unsettledOwedToYou, currency, masked = privacyBlur)}",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = trackerColors.income,
-                            )
-                        }
-                        unsettledYouOwe > 0L -> {
-                            Text(
-                                text = "You owe ${MoneyFormat.formatCompact(unsettledYouOwe, currency, masked = privacyBlur)}",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = trackerColors.expense,
-                            )
-                        }
-                        trip.members.isNotEmpty() -> {
-                            Text(
-                                text = "All settled",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        else -> {
-                            Text(
-                                text = "${trip.entryCount} ${if (trip.entryCount == 1) "expense" else "expenses"}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    if (trip.dailyAverageMinor > 0L) {
-                        Text(
-                            text = "${MoneyFormat.formatCompact(trip.dailyAverageMinor, currency, masked = privacyBlur)}/day avg",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                val balance = when {
+                    unsettledOwedToYou > 0L -> "${MoneyFormat.formatCompact(unsettledOwedToYou, currency, masked = privacyBlur)} to collect" to trackerColors.income
+                    unsettledYouOwe > 0L -> "You owe ${MoneyFormat.formatCompact(unsettledYouOwe, currency, masked = privacyBlur)}" to trackerColors.expense
+                    trip.members.isNotEmpty() -> "All settled" to MaterialTheme.colorScheme.onSurfaceVariant
+                    else -> null
                 }
-            }
-
-            if (trip.categories.isNotEmpty()) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp)),
-                ) {
-                    trip.categories.take(5).forEach { cat ->
-                        val w = cat.percentage.coerceAtLeast(0.04f)
-                        Box(
-                            modifier = Modifier
-                                .weight(w)
-                                .height(4.dp)
-                                .background(Color(cat.colorHex)),
-                        )
-                    }
+                if (balance != null) {
+                    Text(
+                        text = balance.first,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = balance.second,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .then(if (hasUnsettled) Modifier.clickable(onClick = onOpenMembers) else Modifier)
+                            .padding(4.dp),
+                    )
                 }
             }
 
@@ -615,34 +536,13 @@ private fun TripCard(
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Log", maxLines = 1)
+                    Text("Log expense", maxLines = 1)
                 }
-
-                if (hasUnsettled) {
-                    OutlinedButton(
-                        onClick = onOpenMembers,
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text("Settle", maxLines = 1)
-                    }
-                } else {
-                    OutlinedButton(
-                        onClick = onTagPast,
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text("Tag Past", maxLines = 1)
-                    }
-                }
-
                 TextButton(
                     onClick = onToggleActive,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 ) {
-                    Text(if (isActive) "End" else "Activate", maxLines = 1, softWrap = false)
+                    Text(if (isActive) "End trip" else "Activate", maxLines = 1, softWrap = false)
                 }
             }
         }
