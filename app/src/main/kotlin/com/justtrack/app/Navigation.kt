@@ -72,6 +72,7 @@ fun MainNavigation(viewModel: TrackerViewModel) {
     val investments by viewModel.investments.collectAsStateWithLifecycle()
     val wishlistItems by viewModel.wishlistItems.collectAsStateWithLifecycle()
     val pendingSharedWishlist by viewModel.pendingSharedWishlist.collectAsStateWithLifecycle()
+    val pendingTripImport by viewModel.pendingTripImport.collectAsStateWithLifecycle()
     val settleUpPeople by viewModel.settleUpPeople.collectAsStateWithLifecycle()
     val savedItemPresets by viewModel.savedItemPresets.collectAsStateWithLifecycle()
     val recurringBills by viewModel.recurringBills.collectAsStateWithLifecycle()
@@ -125,6 +126,15 @@ fun MainNavigation(viewModel: TrackerViewModel) {
         scope.launch {
             activeCategoryInsights = viewModel.loadCategoryInsights(cat)
         }
+    }
+
+    pendingTripImport?.let { importState ->
+        com.justtrack.app.ui.trips.TripImportSheet(
+            state = importState,
+            onChooseMe = viewModel::chooseTripImportSelf,
+            onImport = viewModel::confirmTripImport,
+            onDismiss = viewModel::dismissTripImport,
+        )
     }
 
     LaunchedEffect(pendingSharedWishlist) {
@@ -441,6 +451,7 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                                 viewModel.openQuickEntry(type = TransactionType.EXPENSE)
                             },
                             onEditTransaction = { tx -> viewModel.openQuickEntry(editing = tx) },
+                            onImportTripFile = viewModel::openTripFile,
                         )
                         }
                     }
@@ -473,6 +484,7 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onUndoRecent = viewModel::undoAction,
                             onAddSavings = viewModel::addTripSavings,
                             onSetSavingsGoal = viewModel::setTripSavingsGoal,
+                            onSendTrip = viewModel::buildTripShare,
                         )
                         }
                     }

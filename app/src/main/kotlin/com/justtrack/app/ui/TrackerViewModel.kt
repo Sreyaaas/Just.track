@@ -965,8 +965,85 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         _entryRequest.value = null
     }
 
+    private val _pendingTripImport = MutableStateFlow<TripImportState?>(null)
+    val pendingTripImport: StateFlow<TripImportState?> = _pendingTripImport.asStateFlow()
+
+    /** Opens a shared trip file for preview. Anything that isn't one is ignored with a message. */
+    fun openTripFile(uri: android.net.Uri) {
+        viewModelScope.launch {
+            val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    appContext.contentResolver.openInputStream(uri)?.use { input ->
+                        val bytes = input.readNBytesCompat(MAX_TRIP_FILE_BYTES + 1)
+                        if (bytes.size > MAX_TRIP_FILE_BYTES) null else String(bytes, Charsets.UTF_8)
+                    }
+                }.getOrNull()
+            }
+            val file = text?.let { com.justtrack.app.domain.TripShare.decodeOrNull(it) }
+            if (file == null) {
+                _statusMessage.value = "That file isn't a just.track trip"
+                return@launch
+            }
+            val choices = com.justtrack.app.domain.TripShare.receiverChoices(file)
+            val saved = com.justtrack.app.data.local.PaymentStore.selfName(appContext)
+            val me = choices.firstOrNull { saved != null && it.equals(saved, ignoreCase = true) }
+                ?: choices.singleOrNull()
+            _pendingTripImport.value = TripImportState(file, choices, me, me?.let { repository.planTripImport(file, it) }.orEmpty())
+        }
+    }
+
+    fun chooseTripImportSelf(name: String) {
+        val state = _pendingTripImport.value ?: return
+        viewModelScope.launch {
+            _pendingTripImport.value = state.copy(me = name, items = repository.planTripImport(state.file, name))
+        }
+    }
+
+    fun confirmTripImport(keys: Set<Long>) {
+        val state = _pendingTripImport.value ?: return
+        val me = state.me ?: return
+        viewModelScope.launch {
+            com.justtrack.app.data.local.PaymentStore.setSelfName(appContext, me)
+            val count = repository.importTripShare(state.file, me, keys)
+            _pendingTripImport.value = null
+            _statusMessage.value = when (count) {
+                0 -> "Nothing new in ${state.file.trip.name}"
+                1 -> "Added 1 expense to ${state.file.trip.name}"
+                else -> "Added $count expenses to ${state.file.trip.name}"
+            }
+        }
+    }
+
+    fun dismissTripImport() {
+        _pendingTripImport.value = null
+    }
+
+    /** Builds the file to send for [tripName], written from [senderName]'s side. */
+    fun buildTripShare(tripName: String, senderName: String, onReady: (fileName: String, contents: String) -> Unit) {
+        viewModelScope.launch {
+            com.justtrack.app.data.local.PaymentStore.setSelfName(appContext, senderName)
+            val file = repository.exportTripShare(tripName, senderName) ?: return@launch
+            val safeName = file.trip.name.replace(Regex("""[^A-Za-z0-9 _-]"""), "").trim().ifEmpty { "trip" }
+            onReady("$safeName.justtrip.json", com.justtrack.app.domain.TripShare.encode(file))
+        }
+    }
+
     fun handleLaunchIntent(intent: Intent?) {
         if (intent == null) return
+        val stream = if (intent.action == Intent.ACTION_SEND && intent.type != "text/plain") {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)
+        } else if (intent.action == Intent.ACTION_VIEW && intent.data?.scheme in setOf("content", "file")) {
+            intent.data
+        } else {
+            null
+        }
+        if (stream != null) {
+            openTripFile(stream)
+            intent.action = null
+            intent.data = null
+            return
+        }
         if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
             val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
             val sharedSubject = intent.getStringExtra(Intent.EXTRA_SUBJECT)
@@ -1999,4 +2076,24 @@ internal fun buildMonthInsights(
         isPastMonth = isPastMonth,
         earliestMonth = expenses.minOfOrNull { it.date }?.let { YearMonth.from(it) }?.takeIf { it.isBefore(month) } ?: month,
     )
+}
+
+data class TripImportState(
+    val file: com.justtrack.app.domain.TripShareFile,
+    val choices: List<String>,
+    val me: String?,
+    val items: List<com.justtrack.app.domain.ImportItem>,
+)
+
+private const val MAX_TRIP_FILE_BYTES = 5 * 1024 * 1024
+
+private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    while (out.size() < limit) {
+        val n = read(buffer, 0, minOf(buffer.size, limit - out.size()))
+        if (n < 0) break
+        out.write(buffer, 0, n)
+    }
+    return out.toByteArray()
 }

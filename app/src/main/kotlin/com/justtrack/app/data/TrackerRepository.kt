@@ -24,7 +24,11 @@ import com.justtrack.app.data.transfer.MonefyCsvParser
 import com.justtrack.app.domain.BillingCycleHelper
 import com.justtrack.app.domain.ItemPresetMatcher
 import com.justtrack.app.domain.PeriodWindow
+import com.justtrack.app.domain.ImportItem
+import com.justtrack.app.domain.ImportStatus
 import com.justtrack.app.domain.TripSettlementEngine
+import com.justtrack.app.domain.TripShare
+import com.justtrack.app.domain.TripShareFile
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
@@ -111,6 +115,104 @@ class TrackerRepository(
     suspend fun setTripSavingsGoal(tripId: Long, goalMinor: Long?, savedMinor: Long, byEpochDay: Long?) {
         tripDao.setSavingsGoal(tripId, goalMinor, savedMinor.coerceAtLeast(0L), byEpochDay)
         notifyChanged()
+    }
+
+    private suspend fun categoryNamer(): (Long?) -> String? {
+        val names = categoryDao.getAll().associate { it.id to it.name }
+        return { id -> id?.let { names[it] } }
+    }
+
+    suspend fun exportTripShare(tripName: String, senderName: String): TripShareFile? {
+        val trip = tripDao.findByNameIgnoreCase(tripName) ?: return null
+        return TripShare.export(senderName, trip, transactionDao.getForTripOrdered(trip.name), categoryNamer())
+    }
+
+    suspend fun planTripImport(file: TripShareFile, me: String): List<ImportItem> {
+        val localName = tripDao.findByNameIgnoreCase(file.trip.name)?.name ?: file.trip.name
+        return TripShare.plan(file, me, transactionDao.getForTripOrdered(localName), categoryNamer())
+    }
+
+    /**
+     * Adds or updates the chosen expenses of a shared trip, all in one transaction. Expenses you
+     * paid go to the account you used most for this trip (or your first account); expenses
+     * someone else paid don't touch any balance.
+     */
+    suspend fun importTripShare(file: TripShareFile, me: String, keys: Set<Long>): Int {
+        ensureSeeded()
+        var count = 0
+        db.withTransaction {
+            val existingTrip = tripDao.findByNameIgnoreCase(file.trip.name)
+            val tripName = existingTrip?.name ?: file.trip.name.trim()
+            val members = TripShare.membersFor(file, me, existingTrip?.membersCsv.orEmpty())
+            if (existingTrip == null) {
+                tripDao.insert(
+                    TripEntity(
+                        name = tripName,
+                        startDateEpochDay = file.trip.startEpochDay,
+                        endDateEpochDay = file.trip.endEpochDay,
+                        membersCsv = members,
+                    ),
+                )
+            } else {
+                tripDao.update(
+                    existingTrip.copy(
+                        membersCsv = members,
+                        startDateEpochDay = existingTrip.startDateEpochDay ?: file.trip.startEpochDay,
+                        endDateEpochDay = existingTrip.endDateEpochDay ?: file.trip.endEpochDay,
+                    ),
+                )
+            }
+
+            val local = transactionDao.getForTripOrdered(tripName)
+            val plan = TripShare.plan(file, me, local, categoryNamer())
+            val accountId = local.filter { it.tripPaidBy == null }.groupingBy { it.accountId }.eachCount()
+                .maxByOrNull { it.value }?.key
+                ?: accountDao.getAll().minByOrNull { it.sortOrder }?.id
+                ?: return@withTransaction
+            val excludeFromBudget = local.any { it.excludeFromBudget }
+            val categories = categoryDao.getAll().filter { it.type == CategoryType.EXPENSE }
+            fun categoryId(name: String?): Long? =
+                name?.let { n -> categories.firstOrNull { it.name.equals(n.trim(), ignoreCase = true) }?.id }
+
+            plan.filter { it.expense.key in keys && it.selectable }.forEach { item ->
+                val exp = item.expense
+                val split = TripShare.toLocal(exp, me) ?: return@forEach
+                if (item.status == ImportStatus.UPDATED && item.localId != null) {
+                    val row = transactionDao.findById(item.localId) ?: return@forEach
+                    transactionDao.update(
+                        row.copy(
+                            amountMinor = split.amountMinor,
+                            dateEpochDay = exp.dateEpochDay,
+                            description = exp.note.trim(),
+                            categoryId = categoryId(exp.category) ?: row.categoryId,
+                            tripOwedMinor = split.tripOwedMinor,
+                        ),
+                    )
+                } else {
+                    transactionDao.insert(
+                        TransactionEntity(
+                            accountId = accountId,
+                            categoryId = categoryId(exp.category),
+                            type = TransactionType.EXPENSE,
+                            amountMinor = split.amountMinor,
+                            currency = exp.currency,
+                            dateEpochDay = exp.dateEpochDay,
+                            createdAtMillis = exp.key,
+                            description = exp.note.trim(),
+                            tripTag = tripName,
+                            excludeFromBudget = excludeFromBudget,
+                            tripSplitWith = split.tripSplitWith,
+                            tripOwedMinor = split.tripOwedMinor,
+                            tripSplitShares = split.tripSplitShares,
+                            tripPaidBy = split.tripPaidBy,
+                        ),
+                    )
+                }
+                count++
+            }
+        }
+        notifyChanged()
+        return count
     }
 
     suspend fun upsertTrip(trip: TripEntity, previousName: String? = null) {

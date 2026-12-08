@@ -32,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -119,7 +120,11 @@ fun TripsScreen(
     onAssignPastPayments: (List<Long>, String) -> Unit,
     onAddTripExpense: (String) -> Unit,
     onEditTransaction: (TransactionDetailRow) -> Unit,
+    onImportTripFile: (android.net.Uri) -> Unit = {},
 ) {
+    val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri -> uri?.let(onImportTripFile) }
     val trackerColors = LocalTrackerColors.current
     val privacyBlur = LocalPrivacyBlur.current
     var editingTrip by remember { mutableStateOf<TripEntity?>(null) }
@@ -170,6 +175,9 @@ fun TripsScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { importLauncher.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }) {
+                        Icon(Icons.Rounded.FileOpen, contentDescription = "Open a trip file")
+                    }
                     TextButton(
                         onClick = {
                             editingTrip = null

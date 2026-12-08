@@ -131,6 +131,7 @@ fun TripDetailScreen(
     onUndoRecent: (Long) -> Unit = {},
     onAddSavings: (TripEntity, Long) -> Unit = { _, _ -> },
     onSetSavingsGoal: (TripEntity, Long?, Long, Long?) -> Unit = { _, _, _, _ -> },
+    onSendTrip: (tripName: String, senderName: String, onReady: (String, String) -> Unit) -> Unit = { _, _, _ -> },
 ) {
     if (trip == null) {
         Scaffold(
@@ -196,6 +197,8 @@ fun TripDetailScreen(
     var showPastPaymentsPicker by remember { mutableStateOf(false) }
     var showAddMemberDialog by remember { mutableStateOf(false) }
     var settleTarget by remember { mutableStateOf<TripMemberBalance?>(null) }
+    var showShareMenu by remember { mutableStateOf(false) }
+    var showSendTripDialog by remember { mutableStateOf(false) }
 
     val isActive = trip.tripName.equals(activeTripTag, ignoreCase = true)
     val dateFmt = DateTimeFormatter.ofPattern("dd MMM yy")
@@ -260,6 +263,20 @@ fun TripDetailScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showAddMemberDialog = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    if (showSendTripDialog) {
+        SendTripDialog(
+            tripName = trip.tripName,
+            initialName = remember { com.justtrack.app.data.local.PaymentStore.selfName(context).orEmpty() },
+            onDismiss = { showSendTripDialog = false },
+            onSend = { name ->
+                showSendTripDialog = false
+                onSendTrip(trip.tripName, name) { fileName, contents ->
+                    shareTripFile(context, fileName, contents, trip.tripName)
+                }
             },
         )
     }
@@ -368,18 +385,36 @@ fun TripDetailScreen(
                             softWrap = false,
                         )
                     }
-                    IconButton(
-                        onClick = {
-                            haptics.tick()
-                            val summaryText = TripSummaryFormatter.buildWhatsAppSummary(trip, currency, masked = privacyBlur)
-                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, summaryText)
-                            }
-                            context.startActivity(Intent.createChooser(sendIntent, "Share ${trip.tripName}"))
-                        },
-                    ) {
-                        Icon(Icons.Rounded.Share, contentDescription = "Share trip summary")
+                    Box {
+                        IconButton(
+                            onClick = {
+                                haptics.tick()
+                                showShareMenu = true
+                            },
+                        ) {
+                            Icon(Icons.Rounded.Share, contentDescription = "Share trip")
+                        }
+                        DropdownMenu(expanded = showShareMenu, onDismissRequest = { showShareMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Send to trip members") },
+                                onClick = {
+                                    showShareMenu = false
+                                    showSendTripDialog = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Share summary as text") },
+                                onClick = {
+                                    showShareMenu = false
+                                    val summaryText = TripSummaryFormatter.buildWhatsAppSummary(trip, currency, masked = privacyBlur)
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, summaryText)
+                                    }
+                                    context.startActivity(Intent.createChooser(sendIntent, "Share ${trip.tripName}"))
+                                },
+                            )
+                        }
                     }
                     IconButton(onClick = { showEditTripDialog = true }) {
                         Icon(Icons.Rounded.Edit, contentDescription = "Edit trip")
