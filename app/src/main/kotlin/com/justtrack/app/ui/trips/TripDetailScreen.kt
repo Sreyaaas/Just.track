@@ -129,6 +129,8 @@ fun TripDetailScreen(
     onEditTransaction: (TransactionDetailRow) -> Unit,
     recentSettlements: List<com.justtrack.app.data.local.UndoEntry> = emptyList(),
     onUndoRecent: (Long) -> Unit = {},
+    onAddSavings: (TripEntity, Long) -> Unit = { _, _ -> },
+    onSetSavingsGoal: (TripEntity, Long?, Long, Long?) -> Unit = { _, _, _, _ -> },
 ) {
     if (trip == null) {
         Scaffold(
@@ -165,6 +167,32 @@ fun TripDetailScreen(
     var selectedMemberFilter by remember(trip.tripName) { mutableStateOf<String?>(null) }
 
     var showEditTripDialog by remember { mutableStateOf(false) }
+    var showSavingsGoalDialog by remember { mutableStateOf(false) }
+    var showAddSavingsDialog by remember { mutableStateOf(false) }
+
+    if (showSavingsGoalDialog) {
+        SavingsGoalDialog(
+            trip = trip.tripEntity,
+            currency = currency,
+            onDismiss = { showSavingsGoalDialog = false },
+            onSave = { goal, saved, by ->
+                onSetSavingsGoal(trip.tripEntity, goal, saved, by)
+                showSavingsGoalDialog = false
+            },
+        )
+    }
+    if (showAddSavingsDialog) {
+        AddSavingsDialog(
+            tripName = trip.tripName,
+            currency = currency,
+            maxTakeOutMinor = trip.tripEntity.savedMinor,
+            onDismiss = { showAddSavingsDialog = false },
+            onConfirm = { delta ->
+                onAddSavings(trip.tripEntity, delta)
+                showAddSavingsDialog = false
+            },
+        )
+    }
     var showPastPaymentsPicker by remember { mutableStateOf(false) }
     var showAddMemberDialog by remember { mutableStateOf(false) }
     var settleTarget by remember { mutableStateOf<TripMemberBalance?>(null) }
@@ -394,6 +422,8 @@ fun TripDetailScreen(
                     onTagPastPayments = { showPastPaymentsPicker = true },
                     onOpenMembers = { selectedTab = 2 },
                     onEditTransaction = onEditTransaction,
+                    onEditSavingsGoal = { showSavingsGoalDialog = true },
+                    onAddSavings = { showAddSavingsDialog = true },
                 )
                 1 -> TripExpensesTab(
                     trip = trip,
@@ -451,6 +481,8 @@ private fun TripOverviewTab(
     onTagPastPayments: () -> Unit,
     onOpenMembers: () -> Unit,
     onEditTransaction: (TransactionDetailRow) -> Unit,
+    onEditSavingsGoal: () -> Unit,
+    onAddSavings: () -> Unit,
 ) {
     val trackerColors = LocalTrackerColors.current
     val expandedCategories = remember(trip.tripName) { mutableStateMapOf<String, Boolean>() }
@@ -584,6 +616,16 @@ private fun TripOverviewTab(
                     }
                 }
             }
+        }
+
+        item {
+            TripSavingsCard(
+                trip = trip.tripEntity,
+                currency = currency,
+                privacyBlur = privacyBlur,
+                onEditGoal = onEditSavingsGoal,
+                onAddSavings = onAddSavings,
+            )
         }
 
         // Category breakdown; a row opens Expenses filtered to that category.

@@ -570,6 +570,30 @@ private fun TripCard(
                 }
             }
 
+            trip.tripEntity.savingsPlan(today)?.let { plan ->
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = buildString {
+                            append("Saved ${MoneyFormat.formatCompact(plan.savedMinor, currency, masked = privacyBlur)}")
+                            append(" of ${MoneyFormat.formatCompact(plan.goalMinor, currency, masked = privacyBlur)}")
+                            plan.perDayMinor?.let { append(" · ${MoneyFormat.formatCompact(it, currency, masked = privacyBlur)}/day to go") }
+                            if (plan.reached) append(" · goal reached")
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (plan.reached) trackerColors.income else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    LinearProgressIndicator(
+                        progress = { plan.progress },
+                        color = trackerColors.income,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp)),
+                    )
+                }
+            }
+
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,

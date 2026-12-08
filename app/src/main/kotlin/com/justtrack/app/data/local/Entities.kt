@@ -122,6 +122,12 @@ data class TripEntity(
     val membersCsv: String = "",
     val budgetMinor: Long? = null,
     val createdAtMillis: Long = System.currentTimeMillis(),
+    /** Amount to save up before the trip; null when the trip has no savings goal. */
+    val savingsGoalMinor: Long? = null,
+    /** Put aside so far. Only a record; no money moves. */
+    val savedMinor: Long = 0L,
+    /** Save by this day; null means by the trip's start date. */
+    val savingsByEpochDay: Long? = null,
 )
 
 enum class WishlistStatus(val label: String) {

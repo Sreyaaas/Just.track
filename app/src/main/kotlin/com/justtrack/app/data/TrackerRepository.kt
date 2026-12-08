@@ -103,6 +103,16 @@ class TrackerRepository(
 
     fun observeWishlist(): Flow<List<WishlistItemEntity>> = wishlistDao.observeAll()
 
+    suspend fun addTripSavings(tripId: Long, deltaMinor: Long) {
+        tripDao.addSavings(tripId, deltaMinor)
+        notifyChanged()
+    }
+
+    suspend fun setTripSavingsGoal(tripId: Long, goalMinor: Long?, savedMinor: Long, byEpochDay: Long?) {
+        tripDao.setSavingsGoal(tripId, goalMinor, savedMinor.coerceAtLeast(0L), byEpochDay)
+        notifyChanged()
+    }
+
     suspend fun upsertTrip(trip: TripEntity, previousName: String? = null) {
         ensureSeeded()
         val cleanedName = trip.name.trim()
@@ -120,6 +130,9 @@ class TrackerRepository(
                             notes = trip.notes.ifBlank { existing.notes },
                             membersCsv = trip.membersCsv.ifBlank { existing.membersCsv },
                             budgetMinor = trip.budgetMinor ?: existing.budgetMinor,
+                            savingsGoalMinor = trip.savingsGoalMinor ?: existing.savingsGoalMinor,
+                            savedMinor = maxOf(trip.savedMinor, existing.savedMinor),
+                            savingsByEpochDay = trip.savingsByEpochDay ?: existing.savingsByEpochDay,
                         ),
                     )
                 }
@@ -922,6 +935,9 @@ class TrackerRepository(
                         membersCsv = dto.membersCsv,
                         budgetMinor = dto.budgetMinor,
                         createdAtMillis = dto.createdAtMillis,
+                        savingsGoalMinor = dto.savingsGoalMinor,
+                        savedMinor = dto.savedMinor,
+                        savingsByEpochDay = dto.savingsByEpochDay,
                     ),
                 )
             }

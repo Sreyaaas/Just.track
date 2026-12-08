@@ -471,6 +471,8 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onEditTransaction = { tx -> viewModel.openQuickEntry(editing = tx) },
                             recentSettlements = recentUndoables.filter { it.kind == UndoKind.TRIP_SETTLEMENT },
                             onUndoRecent = viewModel::undoAction,
+                            onAddSavings = viewModel::addTripSavings,
+                            onSetSavingsGoal = viewModel::setTripSavingsGoal,
                         )
                         }
                     }

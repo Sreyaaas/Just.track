@@ -1723,6 +1723,21 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun addTripSavings(trip: TripEntity, deltaMinor: Long) {
+        if (deltaMinor == 0L) return
+        viewModelScope.launch {
+            repository.addTripSavings(trip.id, deltaMinor)
+            _statusMessage.value = if (deltaMinor > 0) "Added to ${trip.name} savings" else "Taken from ${trip.name} savings"
+        }
+    }
+
+    fun setTripSavingsGoal(trip: TripEntity, goalMinor: Long?, savedMinor: Long, byEpochDay: Long?) {
+        viewModelScope.launch {
+            repository.setTripSavingsGoal(trip.id, goalMinor, savedMinor, byEpochDay)
+            _statusMessage.value = if (goalMinor == null) "Savings goal removed" else "Savings goal saved"
+        }
+    }
+
     fun deleteTrip(trip: TripEntity) {
         viewModelScope.launch {
             repository.deleteTrip(trip)

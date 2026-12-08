@@ -381,6 +381,13 @@ interface TripDao {
 
     @Query("DELETE FROM trips")
     suspend fun deleteAll()
+
+    /** Adds to (or with a negative amount, takes from) a trip's savings, never below zero. */
+    @Query("UPDATE trips SET savedMinor = MAX(0, savedMinor + :deltaMinor) WHERE id = :tripId")
+    suspend fun addSavings(tripId: Long, deltaMinor: Long)
+
+    @Query("UPDATE trips SET savingsGoalMinor = :goalMinor, savedMinor = :savedMinor, savingsByEpochDay = :byEpochDay WHERE id = :tripId")
+    suspend fun setSavingsGoal(tripId: Long, goalMinor: Long?, savedMinor: Long, byEpochDay: Long?)
 }
 
 @Dao

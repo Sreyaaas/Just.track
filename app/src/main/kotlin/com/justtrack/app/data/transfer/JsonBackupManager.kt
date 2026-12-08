@@ -89,6 +89,9 @@ data class BackupTripDto(
     val membersCsv: String = "",
     val budgetMinor: Long? = null,
     val createdAtMillis: Long = System.currentTimeMillis(),
+    val savingsGoalMinor: Long? = null,
+    val savedMinor: Long = 0L,
+    val savingsByEpochDay: Long? = null,
 )
 
 @Serializable
@@ -243,6 +246,9 @@ object JsonBackupManager {
                     membersCsv = it.membersCsv,
                     budgetMinor = it.budgetMinor,
                     createdAtMillis = it.createdAtMillis,
+                    savingsGoalMinor = it.savingsGoalMinor,
+                    savedMinor = it.savedMinor,
+                    savingsByEpochDay = it.savingsByEpochDay,
                 )
             },
             recurringBills = recurringBills.map {
