@@ -7,6 +7,20 @@ plugins {
   alias(libs.plugins.ksp)
 }
 
+/** Number of commits, so every build from a newer commit installs over an older one. */
+fun gitCommitCount(): Int = runCatching {
+  providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }
+    .standardOutput.asText.get().trim().toInt()
+}.getOrDefault(1)
+
+/** The latest release tag, plus how many commits have landed since it: "1.1.0" or "1.1.0.14". */
+fun gitVersionName(): String = runCatching {
+  val described = providers.exec { commandLine("git", "describe", "--tags", "--long", "--match", "v*") }
+    .standardOutput.asText.get().trim()
+  val (tag, ahead) = Regex("""^v?(.+)-(\d+)-g[0-9a-f]+$""").find(described)!!.destructured
+  if (ahead == "0") tag else "$tag.$ahead"
+}.getOrDefault("1.0.0")
+
 android {
   namespace = "com.justtrack.app"
   compileSdk = 36
@@ -14,8 +28,8 @@ android {
     applicationId = "com.justtrack.app"
     minSdk = 26
     targetSdk = 36
-    versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
-    versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0.0"
+    versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: gitCommitCount()
+    versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() }?.removePrefix("v") ?: gitVersionName()
   }
 
   signingConfigs {
