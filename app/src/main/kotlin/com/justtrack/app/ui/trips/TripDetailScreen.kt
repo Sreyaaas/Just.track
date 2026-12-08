@@ -823,8 +823,8 @@ private enum class TripExpenseSort(val label: String) {
 }
 
 private enum class TripGroupMode(val label: String) {
-    DAY("By day"),
     CATEGORY("By category"),
+    DAY("By day"),
 }
 
 private enum class TripDateFilter(val label: String) {
@@ -856,7 +856,7 @@ private fun TripExpensesTab(
     var customEndEpoch by remember { mutableStateOf<Long?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
     val collapsedGroups = remember(trip.tripName) { mutableStateMapOf<String, Boolean>() }
-    var groupMode by remember { mutableStateOf(TripGroupMode.DAY) }
+    var groupMode by remember { mutableStateOf(TripGroupMode.CATEGORY) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
