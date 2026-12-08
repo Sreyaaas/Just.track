@@ -851,7 +851,7 @@ fun QuickEntrySheet(
 
                 request.sourceBill?.let { bill ->
                     val nextDue = remember(bill) {
-                        LocalDate.ofEpochDay(BillingCycleHelper.advanceDueDate(bill.nextDueEpochDay, bill.billingCycle))
+                        LocalDate.ofEpochDay(BillingCycleHelper.advance(bill))
                             .format(DateTimeFormatter.ofPattern("d MMM"))
                     }
                     Surface(

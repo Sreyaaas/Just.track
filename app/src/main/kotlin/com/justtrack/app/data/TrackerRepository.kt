@@ -250,9 +250,10 @@ class TrackerRepository(
         var result: Pair<BillState, BillState>? = null
         db.withTransaction {
             val bill = recurringBillDao.findById(billId) ?: return@withTransaction
-            val nextDue = BillingCycleHelper.advanceDueDate(bill.nextDueEpochDay, bill.billingCycle)
+            val nextDue = BillingCycleHelper.advance(bill)
             val updated = bill.copy(
                 nextDueEpochDay = nextDue,
+                anchorDayOfMonth = BillingCycleHelper.anchorDayFor(bill),
                 lastPaidEpochDay = if (markPaid) paidOnEpochDay else bill.lastPaidEpochDay,
             )
             recurringBillDao.upsert(updated)
@@ -942,6 +943,7 @@ class TrackerRepository(
                             isActive = dto.isActive,
                             notes = dto.notes,
                             createdAtMillis = dto.createdAtMillis,
+                            anchorDayOfMonth = dto.anchorDayOfMonth,
                         ),
                     )
                 }

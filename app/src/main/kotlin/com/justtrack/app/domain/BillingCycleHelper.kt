@@ -3,33 +3,52 @@ package com.justtrack.app.domain
 import com.justtrack.app.data.local.BillingCycle
 import com.justtrack.app.data.local.RecurringBillEntity
 import java.time.LocalDate
+import java.time.YearMonth
 
 object BillingCycleHelper {
-    fun advanceDueDate(currentEpochDay: Long, cycle: BillingCycle): Long {
+
+    /**
+     * Moves a due date by whole cycles. Monthly, quarterly and yearly bills keep their day of the
+     * month ([anchorDay]): a bill on the 31st is due on 28/29 Feb and back on 31 Mar, instead of
+     * drifting to the 28th for good. Without an anchor, the current date's day is used.
+     */
+    fun shiftDueDate(currentEpochDay: Long, cycle: BillingCycle, cycles: Long, anchorDay: Int? = null): Long {
         val date = LocalDate.ofEpochDay(currentEpochDay)
-        val next = when (cycle) {
-            BillingCycle.WEEKLY -> date.plusWeeks(1)
-            BillingCycle.MONTHLY -> date.plusMonths(1)
-            BillingCycle.QUARTERLY -> date.plusMonths(3)
-            BillingCycle.YEARLY -> date.plusYears(1)
+        val months = when (cycle) {
+            BillingCycle.WEEKLY -> return date.plusWeeks(cycles).toEpochDay()
+            BillingCycle.MONTHLY -> 1L
+            BillingCycle.QUARTERLY -> 3L
+            BillingCycle.YEARLY -> 12L
         }
-        return next.toEpochDay()
+        val target = YearMonth.from(date).plusMonths(months * cycles)
+        val day = (anchorDay ?: date.dayOfMonth).coerceIn(1, 31)
+        return target.atDay(minOf(day, target.lengthOfMonth())).toEpochDay()
     }
 
-    fun previousDueDate(currentEpochDay: Long, cycle: BillingCycle): Long {
-        val date = LocalDate.ofEpochDay(currentEpochDay)
-        val prev = when (cycle) {
-            BillingCycle.WEEKLY -> date.minusWeeks(1)
-            BillingCycle.MONTHLY -> date.minusMonths(1)
-            BillingCycle.QUARTERLY -> date.minusMonths(3)
-            BillingCycle.YEARLY -> date.minusYears(1)
+    fun advanceDueDate(currentEpochDay: Long, cycle: BillingCycle, anchorDay: Int? = null): Long =
+        shiftDueDate(currentEpochDay, cycle, 1, anchorDay)
+
+    fun previousDueDate(currentEpochDay: Long, cycle: BillingCycle, anchorDay: Int? = null): Long =
+        shiftDueDate(currentEpochDay, cycle, -1, anchorDay)
+
+    fun advance(bill: RecurringBillEntity): Long =
+        advanceDueDate(bill.nextDueEpochDay, bill.billingCycle, anchorDayFor(bill))
+
+    /** The day of the month a bill is due on; null for weekly bills. */
+    fun anchorDayFor(bill: RecurringBillEntity): Int? =
+        if (bill.billingCycle == BillingCycle.WEEKLY) {
+            null
+        } else {
+            bill.anchorDayOfMonth ?: LocalDate.ofEpochDay(bill.nextDueEpochDay).dayOfMonth
         }
-        return prev.toEpochDay()
-    }
+
+    /** Anchor to store when a bill's due date is set to [dueEpochDay] by hand. */
+    fun anchorForNewDueDate(cycle: BillingCycle, dueEpochDay: Long): Int? =
+        if (cycle == BillingCycle.WEEKLY) null else LocalDate.ofEpochDay(dueEpochDay).dayOfMonth
 
     /** How far through the current cycle [today] is, 0 (just renewed) .. 1 (due). */
-    fun cycleProgress(nextDueEpochDay: Long, cycle: BillingCycle, todayEpochDay: Long): Float {
-        val start = previousDueDate(nextDueEpochDay, cycle)
+    fun cycleProgress(nextDueEpochDay: Long, cycle: BillingCycle, todayEpochDay: Long, anchorDay: Int? = null): Float {
+        val start = previousDueDate(nextDueEpochDay, cycle, anchorDay)
         val length = (nextDueEpochDay - start).coerceAtLeast(1L)
         return ((todayEpochDay - start).toFloat() / length).coerceIn(0f, 1f)
     }

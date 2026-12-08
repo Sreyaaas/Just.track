@@ -21,6 +21,11 @@ data class PeriodWindow(
     val customStartDate: LocalDate? = null,
     val customEndDate: LocalDate? = null,
     val weekStart: DayOfWeek = DayOfWeek.MONDAY,
+    /**
+     * The day of the month to return to while stepping through months or years, so going from
+     * 31 Jan to February and back lands on 31 Jan again, not the 28th.
+     */
+    val stickyDayOfMonth: Int? = null,
 ) {
     val startDate: LocalDate
         get() = when (filter) {
@@ -64,15 +69,17 @@ data class PeriodWindow(
     fun shift(delta: Long): PeriodWindow {
         val today = LocalDate.now()
         if (delta > 0L && !canShiftForward(today)) return this
+        val day = stickyDayOfMonth ?: anchorDate.dayOfMonth
         val next = when (filter) {
             PeriodFilter.DAY -> anchorDate.plusDays(delta)
             PeriodFilter.WEEK -> anchorDate.plusWeeks(delta)
-            PeriodFilter.MONTH -> anchorDate.plusMonths(delta)
-            PeriodFilter.YEAR -> anchorDate.plusYears(delta)
+            PeriodFilter.MONTH -> YearMonth.from(anchorDate).plusMonths(delta).let { it.atDay(minOf(day, it.lengthOfMonth())) }
+            PeriodFilter.YEAR -> YearMonth.from(anchorDate).plusYears(delta).let { it.atDay(minOf(day, it.lengthOfMonth())) }
             PeriodFilter.ALL, PeriodFilter.CUSTOM -> anchorDate
         }
         val clamped = if (delta > 0L && next.isAfter(today)) today else next
-        return copy(anchorDate = clamped)
+        val sticky = if (filter == PeriodFilter.MONTH || filter == PeriodFilter.YEAR) day else null
+        return copy(anchorDate = clamped, stickyDayOfMonth = sticky)
     }
 
     fun formattedTitle(today: LocalDate = LocalDate.now()): String = when (filter) {

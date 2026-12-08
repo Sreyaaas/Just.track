@@ -594,7 +594,7 @@ private fun BillRow(
                             .padding(top = 10.dp, end = 8.dp),
                     ) {
                         LinearProgressIndicator(
-                            progress = { BillingCycleHelper.cycleProgress(bill.nextDueEpochDay, bill.billingCycle, todayEpoch) },
+                            progress = { BillingCycleHelper.cycleProgress(bill.nextDueEpochDay, bill.billingCycle, todayEpoch, BillingCycleHelper.anchorDayFor(bill)) },
                             color = if (overdue) trackerColors.expense else accent,
                             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                             drawStopIndicator = {},
@@ -844,6 +844,12 @@ private fun RecurringBillEditorSheet(
                             isActive = isActive,
                             notes = notes.trim(),
                             createdAtMillis = initial?.createdAtMillis ?: System.currentTimeMillis(),
+                            // Keep the bill's day when only other fields changed; a new date sets it.
+                            anchorDayOfMonth = if (initial != null && initial.nextDueEpochDay == nextDueEpoch && initial.billingCycle == cycle) {
+                                BillingCycleHelper.anchorDayFor(initial)
+                            } else {
+                                BillingCycleHelper.anchorForNewDueDate(cycle, nextDueEpoch)
+                            },
                         ),
                     )
                 },

@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SavedItemPresetEntity::class,
         RecurringBillEntity::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = false,
 )
 @TypeConverters(RoomConverters::class)
@@ -180,6 +180,18 @@ abstract class JustTrackDatabase : RoomDatabase() {
             }
         }
 
+        /** Bills remember their day of the month, filled in from each bill's current due date. */
+        internal val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `recurring_bills` ADD COLUMN `anchorDayOfMonth` INTEGER")
+                db.execSQL(
+                    "UPDATE `recurring_bills` SET `anchorDayOfMonth` = " +
+                        "CAST(strftime('%d', `nextDueEpochDay` * 86400, 'unixepoch') AS INTEGER) " +
+                        "WHERE `billingCycle` != 'WEEKLY'",
+                )
+            }
+        }
+
         fun getInstance(context: Context): JustTrackDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -198,6 +210,7 @@ abstract class JustTrackDatabase : RoomDatabase() {
                         MIGRATION_8_9,
                         MIGRATION_9_10,
                         MIGRATION_10_11,
+                        MIGRATION_11_12,
                     )
                     .build()
                     .also { instance = it }

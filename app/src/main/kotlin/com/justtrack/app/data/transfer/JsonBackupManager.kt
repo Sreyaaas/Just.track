@@ -107,6 +107,7 @@ data class BackupRecurringBillDto(
     val isActive: Boolean = true,
     val notes: String = "",
     val createdAtMillis: Long = System.currentTimeMillis(),
+    val anchorDayOfMonth: Int? = null,
 )
 
 @Serializable
@@ -260,6 +261,7 @@ object JsonBackupManager {
                     isActive = it.isActive,
                     notes = it.notes,
                     createdAtMillis = it.createdAtMillis,
+                    anchorDayOfMonth = it.anchorDayOfMonth,
                 )
             },
             wishlist = wishlist.map {

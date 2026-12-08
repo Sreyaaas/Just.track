@@ -190,6 +190,8 @@ data class RecurringBillEntity(
     val isActive: Boolean = true,
     val notes: String = "",
     val createdAtMillis: Long = System.currentTimeMillis(),
+    /** Day of the month a monthly/quarterly/yearly bill is due on, so short months don't move it. */
+    val anchorDayOfMonth: Int? = null,
 )
 
 class RoomConverters {
