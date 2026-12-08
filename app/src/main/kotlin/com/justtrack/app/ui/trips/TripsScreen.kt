@@ -33,6 +33,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -165,6 +168,7 @@ fun TripsScreen(
         )
     }
 
+    var showTripsMenu by remember { mutableStateOf(false) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -175,9 +179,6 @@ fun TripsScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { importLauncher.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }) {
-                        Icon(Icons.Rounded.FileOpen, contentDescription = "Open a trip file")
-                    }
                     TextButton(
                         onClick = {
                             editingTrip = null
@@ -187,6 +188,21 @@ fun TripsScreen(
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("New trip")
+                    }
+                    Box {
+                        IconButton(onClick = { showTripsMenu = true }) {
+                            Icon(Icons.Rounded.MoreVert, contentDescription = "More")
+                        }
+                        DropdownMenu(expanded = showTripsMenu, onDismissRequest = { showTripsMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Open a trip file") },
+                                leadingIcon = { Icon(Icons.Rounded.FileOpen, contentDescription = null) },
+                                onClick = {
+                                    showTripsMenu = false
+                                    importLauncher.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))
+                                },
+                            )
+                        }
                     }
                 },
             )
@@ -332,6 +348,70 @@ fun TripsScreen(
     }
 }
 
+/** Month over day, like a calendar page, for the trip's start. */
+@Composable
+private fun TripDateTile(date: LocalDate?, highlighted: Boolean) {
+    val container = if (highlighted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer
+    val content = if (highlighted) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .size(48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(container),
+    ) {
+        if (date == null) {
+            Icon(Icons.Rounded.FlightTakeoff, contentDescription = null, tint = content, modifier = Modifier.size(20.dp))
+        } else {
+            Text(
+                text = date.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault()).uppercase(),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = content.copy(alpha = 0.8f),
+            )
+            Text(
+                text = date.dayOfMonth.toString(),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = content,
+            )
+        }
+    }
+}
+
+/** Overlapping initials of the people on the trip. */
+@Composable
+private fun MemberStack(members: List<String>) {
+    if (members.isEmpty()) return
+    val shown = members.take(4)
+    Row(horizontalArrangement = Arrangement.spacedBy((-8).dp), verticalAlignment = Alignment.CenterVertically) {
+        shown.forEach { name ->
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .padding(2.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.tertiaryContainer),
+            ) {
+                Text(
+                    text = name.trim().take(1).uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                )
+            }
+        }
+        if (members.size > shown.size) {
+            Text(
+                text = "  +${members.size - shown.size}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
 @Composable
 private fun TripCard(
     trip: TripSummary,
@@ -352,9 +432,13 @@ private fun TripCard(
         (trip.endDate.toEpochDay() - trip.startDate.toEpochDay() + 1L).coerceAtLeast(1L)
     } else null
     val statusLabel: String? = when {
+        trip.startDate != null && trip.startDate.isAfter(today) -> {
+            val days = trip.startDate.toEpochDay() - today.toEpochDay()
+            if (days == 1L) "Tomorrow" else "In $days days"
+        }
+        trip.startDate != null && trip.endDate != null && !trip.endDate.isBefore(today) ->
+            "Day ${today.toEpochDay() - trip.startDate.toEpochDay() + 1} of $daySpan"
         isActive -> "Active"
-        trip.startDate != null && trip.startDate.isAfter(today) -> "Upcoming"
-        trip.endDate != null && !trip.endDate.isBefore(today) -> "Ongoing"
         else -> null
     }
     val dateLine = buildString {
@@ -365,9 +449,6 @@ private fun TripCard(
             }
             trip.startDate != null -> append("From ${trip.startDate.format(fmt)}")
             else -> append("${trip.entryCount} ${if (trip.entryCount == 1) "entry" else "entries"}")
-        }
-        if (trip.members.isNotEmpty()) {
-            append(" · ${trip.members.size} ${if (trip.members.size == 1) "member" else "members"}")
         }
     }
 
@@ -395,6 +476,8 @@ private fun TripCard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                TripDateTile(date = trip.startDate, highlighted = isActive)
+                Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -429,6 +512,7 @@ private fun TripCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                MemberStack(trip.members)
             }
 
             Row(
