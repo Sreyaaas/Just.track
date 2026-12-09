@@ -1,5 +1,6 @@
 package com.justtrack.app.notifications
 
+import com.justtrack.app.data.local.getInstance
 import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationChannel

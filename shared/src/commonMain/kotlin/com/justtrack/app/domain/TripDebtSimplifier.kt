@@ -1,6 +1,5 @@
 package com.justtrack.app.domain
 
-import com.justtrack.app.ui.TripMemberBalance
 
 data class SimplifiedTransfer(
     val from: String,

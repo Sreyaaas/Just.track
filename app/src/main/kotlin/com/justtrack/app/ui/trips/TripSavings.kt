@@ -125,8 +125,8 @@ fun TripSavingsCard(
                 plan.byDate == null -> "${money(plan.remainingMinor)} to go. Add a trip date to see a daily amount."
                 plan.outOfTime -> "${money(plan.remainingMinor)} short of the goal."
                 plan.perDayMinor != null && (plan.daysLeft ?: 0) > 21 ->
-                    "Save ${money(plan.perDayMinor!!)}/day (${money(plan.perWeekMinor!!)}/week) to make it by ${plan.byDate.format(dayFmt)}"
-                else -> "Save ${money(plan.perDayMinor ?: plan.remainingMinor)}/day to make it by ${plan.byDate.format(dayFmt)}"
+                    "Save ${money(plan.perDayMinor!!)}/day (${money(plan.perWeekMinor!!)}/week) to make it by ${plan.byDate!!.format(dayFmt)}"
+                else -> "Save ${money(plan.perDayMinor ?: plan.remainingMinor)}/day to make it by ${plan.byDate!!.format(dayFmt)}"
             }
             Text(
                 pace,

@@ -94,9 +94,9 @@ import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.TripDebtSimplifier
 import com.justtrack.app.domain.TripSettlementEngine
 import com.justtrack.app.domain.TripSummaryFormatter
-import com.justtrack.app.ui.TripCategoryBreakdown
-import com.justtrack.app.ui.TripMemberBalance
-import com.justtrack.app.ui.TripSummary
+import com.justtrack.app.domain.TripCategoryBreakdown
+import com.justtrack.app.domain.TripMemberBalance
+import com.justtrack.app.domain.TripSummary
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
 import com.justtrack.app.ui.theme.rememberJustTrackHaptics
@@ -202,9 +202,11 @@ fun TripDetailScreen(
 
     val isActive = trip.tripName.equals(activeTripTag, ignoreCase = true)
     val dateFmt = DateTimeFormatter.ofPattern("dd MMM yy")
+    val tripStart = trip.startDate
+    val tripEnd = trip.endDate
     val dateRangeText = when {
-        trip.startDate != null && trip.endDate != null -> "${trip.startDate.format(dateFmt)} – ${trip.endDate.format(dateFmt)}"
-        trip.startDate != null -> "From ${trip.startDate.format(dateFmt)}"
+        tripStart != null && tripEnd != null -> "${tripStart.format(dateFmt)} – ${tripEnd.format(dateFmt)}"
+        tripStart != null -> "From ${tripStart.format(dateFmt)}"
         else -> "${trip.entryCount} ${if (trip.entryCount == 1) "entry" else "entries"}"
     }
 

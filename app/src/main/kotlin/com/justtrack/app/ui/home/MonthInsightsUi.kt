@@ -132,9 +132,10 @@ fun MonthStrip(
                     "Likely ${money(roughly(projectedForBudget))}, within budget"
                 },
             )
-        } else if (pace == null && forecast?.usualMonthMinor != null && forecast.usualMonthMinor > 0L) {
-            val gap = forecast.projectedMinor - forecast.usualMonthMinor
-            if (kotlin.math.abs(gap) * 10L >= forecast.usualMonthMinor) {
+        } else if (pace == null && (forecast?.usualMonthMinor ?: 0L) > 0L) {
+            val usual = forecast!!.usualMonthMinor!!
+            val gap = forecast.projectedMinor - usual
+            if (kotlin.math.abs(gap) * 10L >= usual) {
                 add(if (gap > 0L) "${money(roughly(gap))} above a usual month" else "${money(roughly(-gap))} below a usual month")
             }
         }
@@ -333,9 +334,9 @@ fun MonthInsightsSheet(
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = if (gap > 0L) trackerColors.expense else trackerColors.income,
                         )
-                    } else if (forecast.usualMonthMinor != null && forecast.usualMonthMinor > 0L) {
+                    } else if ((forecast.usualMonthMinor ?: 0L) > 0L) {
                         Text(
-                            text = "A usual month for you is ${money(roughly(forecast.usualMonthMinor))}",
+                            text = "A usual month for you is ${money(roughly(forecast.usualMonthMinor!!))}",
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }

@@ -78,7 +78,7 @@ data class TransactionEntity(
     val amountMinor: Long,
     val currency: String = "INR",
     val dateEpochDay: Long,
-    val createdAtMillis: Long = System.currentTimeMillis(),
+    val createdAtMillis: Long = nowMillis(),
     val description: String = "",
     val tripTag: String? = null,
     val excludeFromBudget: Boolean = false,
@@ -106,7 +106,7 @@ data class InvestmentEntity(
     val currency: String = "INR",
     val dateEpochDay: Long,
     val notes: String = "",
-    val updatedAtMillis: Long = System.currentTimeMillis(),
+    val updatedAtMillis: Long = nowMillis(),
 )
 
 @Entity(
@@ -121,7 +121,7 @@ data class TripEntity(
     val notes: String = "",
     val membersCsv: String = "",
     val budgetMinor: Long? = null,
-    val createdAtMillis: Long = System.currentTimeMillis(),
+    val createdAtMillis: Long = nowMillis(),
     /** Amount to save up before the trip; null when the trip has no savings goal. */
     val savingsGoalMinor: Long? = null,
     /** Put aside so far. Only a record; no money moves. */
@@ -165,7 +165,7 @@ data class SavedItemPresetEntity(
     val currency: String = "INR",
     val useCount: Int = 1,
     val isPinned: Boolean = false,
-    val lastUsedMillis: Long = System.currentTimeMillis(),
+    val lastUsedMillis: Long = nowMillis(),
 )
 
 enum class RecurringBillKind(val label: String) {
@@ -195,7 +195,7 @@ data class RecurringBillEntity(
     val reminderDaysBefore: Int = 2,
     val isActive: Boolean = true,
     val notes: String = "",
-    val createdAtMillis: Long = System.currentTimeMillis(),
+    val createdAtMillis: Long = nowMillis(),
     /** Day of the month a monthly/quarterly/yearly bill is due on, so short months don't move it. */
     val anchorDayOfMonth: Int? = null,
 )

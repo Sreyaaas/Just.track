@@ -492,7 +492,7 @@ private fun WishlistEditorDialog(
                             if (parsed.title.isNotBlank()) title = parsed.title
                             if (parsed.storeName.isNotBlank()) storeName = parsed.storeName
                             if (parsed.url.isNotBlank()) url = parsed.url
-                            if (parsed.priceMinor != null) priceText = MoneyFormat.formatPlainNumber(parsed.priceMinor)
+                            parsed.priceMinor?.let { priceText = MoneyFormat.formatPlainNumber(it) }
                         },
                         label = { Text("Paste a link") },
                         placeholder = { Text("Fills in the rest for you") },

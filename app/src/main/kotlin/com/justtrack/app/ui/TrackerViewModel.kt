@@ -33,6 +33,9 @@ import com.justtrack.app.data.transfer.ExternalAppCsvImporter
 import com.justtrack.app.data.transfer.MigrationSource
 import com.justtrack.app.data.transfer.MonefyCsvParseResult
 import com.justtrack.app.data.transfer.MonefyCsvParser
+import com.justtrack.app.domain.TripCategoryBreakdown
+import com.justtrack.app.domain.TripMemberBalance
+import com.justtrack.app.domain.TripSummary
 import com.justtrack.app.domain.ItemPresetMatcher
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.PeriodFilter
@@ -94,44 +97,6 @@ data class SettleUpPerson(
 ) {
     val netOwedToYouMinor: Long get() = givenMinor - receivedMinor
 }
-
-data class TripMemberBalance(
-    val memberName: String,
-    val owedByMemberMinor: Long,
-    val paidBackMinor: Long,
-    val entries: List<TransactionDetailRow>,
-) {
-    val netOwedToYouMinor: Long get() = owedByMemberMinor - paidBackMinor
-}
-
-data class TripCategoryBreakdown(
-    val categoryName: String,
-    val iconKey: String?,
-    val colorHex: Long,
-    val amountMinor: Long,
-    val percentage: Float,
-)
-
-data class TripSummary(
-    val tripEntity: TripEntity,
-    val tripName: String,
-    val totalSpentMinor: Long,
-    val totalPaidGrossMinor: Long = totalSpentMinor,
-    val totalSettledBackMinor: Long = 0L,
-    val yourNetSpentMinor: Long,
-    val totalOwedToYouMinor: Long,
-    val dailyAverageMinor: Long,
-    val entryCount: Int,
-    val startDate: LocalDate?,
-    val endDate: LocalDate?,
-    val members: List<String>,
-    val budgetMinor: Long?,
-    val memberBalances: List<TripMemberBalance>,
-    val dailySpendBars: List<Pair<LocalDate, Long>>,
-    val biggestExpense: TransactionDetailRow?,
-    val categories: List<TripCategoryBreakdown>,
-    val transactions: List<TransactionDetailRow>,
-)
 
 data class MonthlyPaceState(
     val budgetMinor: Long,

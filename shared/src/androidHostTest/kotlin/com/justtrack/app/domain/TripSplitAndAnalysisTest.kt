@@ -2,7 +2,7 @@ package com.justtrack.app.domain
 
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
-import com.justtrack.app.ui.TripMemberBalance
+import com.justtrack.app.domain.TripMemberBalance
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

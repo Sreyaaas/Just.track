@@ -33,3 +33,4 @@ plugins {
 rootProject.name = "Just Track"
 
 include(":app")
+include(":shared")

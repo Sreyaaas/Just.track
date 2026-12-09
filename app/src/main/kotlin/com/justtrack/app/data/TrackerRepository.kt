@@ -1,5 +1,6 @@
 package com.justtrack.app.data
 
+import com.justtrack.app.data.local.getInstance
 import android.content.Context
 import androidx.room.withTransaction
 import com.justtrack.app.data.local.BillState
@@ -243,7 +244,7 @@ class TrackerRepository(
                 val exp = item.expense
                 val split = TripShare.toLocal(exp, me) ?: return@forEach
                 if (item.status == ImportStatus.UPDATED && item.localId != null) {
-                    val row = transactionDao.findById(item.localId) ?: return@forEach
+                    val row = transactionDao.findById(item.localId!!) ?: return@forEach
                     transactionDao.update(
                         row.copy(
                             amountMinor = split.amountMinor,

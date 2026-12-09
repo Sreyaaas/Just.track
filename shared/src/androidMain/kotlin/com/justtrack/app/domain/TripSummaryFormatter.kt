@@ -1,6 +1,5 @@
 package com.justtrack.app.domain
 
-import com.justtrack.app.ui.TripSummary
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 

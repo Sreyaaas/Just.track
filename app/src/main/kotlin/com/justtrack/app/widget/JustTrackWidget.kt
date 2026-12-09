@@ -1,5 +1,6 @@
 package com.justtrack.app.widget
 
+import com.justtrack.app.data.local.getInstance
 import android.content.Context
 import android.content.Intent
 import android.os.Build

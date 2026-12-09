@@ -57,11 +57,11 @@ object RingAlignment {
         var sy = 0.0
         for (i in 0 until m) {
             val w = sliceFractions[i].coerceAtLeast(0f).toDouble()
-            val d = Math.toRadians((evenSlots[i] - mids[i]).toDouble())
+            val d = ((evenSlots[i] - mids[i])).toDouble() * kotlin.math.PI / 180.0
             sx += w * cos(d)
             sy += w * sin(d)
         }
-        val rotation = if (sx == 0.0 && sy == 0.0) 0f else Math.toDegrees(atan2(sy, sx)).toFloat()
+        val rotation = if (sx == 0.0 && sy == 0.0) 0f else (atan2(sy, sx) * 180.0 / kotlin.math.PI).toFloat()
 
         // Fit icon angles to their targets (slice middles; zero-spend icons spread over the leftover arc)
         // keeping clockwise order and a minimum gap. Bigger slices weigh more, so they stay put.
@@ -82,11 +82,11 @@ object RingAlignment {
             var fx = 0.0
             var fy = 0.0
             for (i in 0 until nodeCount) {
-                val d = Math.toRadians((desired[i] - evenSlots[i]).toDouble())
+                val d = ((desired[i] - evenSlots[i])).toDouble() * kotlin.math.PI / 180.0
                 fx += weights[i] * cos(d)
                 fy += weights[i] * sin(d)
             }
-            val shift = Math.toDegrees(atan2(fy, fx)).toFloat()
+            val shift = (atan2(fy, fx) * 180.0 / kotlin.math.PI).toFloat()
             FloatArray(nodeCount) { evenSlots[it] + shift }
         }
         return Layout(

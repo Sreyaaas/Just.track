@@ -99,7 +99,7 @@ import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.data.local.TripEntity
 import com.justtrack.app.domain.MoneyFormat
-import com.justtrack.app.ui.TripSummary
+import com.justtrack.app.domain.TripSummary
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
 import java.time.Instant
@@ -428,26 +428,28 @@ private fun TripCard(
     val trackerColors = LocalTrackerColors.current
     val today = remember { LocalDate.now() }
     val fmt = remember { DateTimeFormatter.ofPattern("dd MMM") }
-    val daySpan = if (trip.startDate != null && trip.endDate != null) {
-        (trip.endDate.toEpochDay() - trip.startDate.toEpochDay() + 1L).coerceAtLeast(1L)
+    val tripStart = trip.startDate
+    val tripEnd = trip.endDate
+    val daySpan = if (tripStart != null && tripEnd != null) {
+        (tripEnd.toEpochDay() - tripStart.toEpochDay() + 1L).coerceAtLeast(1L)
     } else null
     val statusLabel: String? = when {
-        trip.startDate != null && trip.startDate.isAfter(today) -> {
-            val days = trip.startDate.toEpochDay() - today.toEpochDay()
+        tripStart != null && tripStart.isAfter(today) -> {
+            val days = tripStart.toEpochDay() - today.toEpochDay()
             if (days == 1L) "Tomorrow" else "In $days days"
         }
-        trip.startDate != null && trip.endDate != null && !trip.endDate.isBefore(today) ->
-            "Day ${today.toEpochDay() - trip.startDate.toEpochDay() + 1} of $daySpan"
+        tripStart != null && tripEnd != null && !tripEnd.isBefore(today) ->
+            "Day ${today.toEpochDay() - tripStart.toEpochDay() + 1} of $daySpan"
         isActive -> "Active"
         else -> null
     }
     val dateLine = buildString {
         when {
-            trip.startDate != null && trip.endDate != null -> {
-                append("${trip.startDate.format(fmt)} – ${trip.endDate.format(fmt)}")
+            tripStart != null && tripEnd != null -> {
+                append("${tripStart.format(fmt)} – ${tripEnd.format(fmt)}")
                 if (daySpan != null) append(" · ${daySpan} days")
             }
-            trip.startDate != null -> append("From ${trip.startDate.format(fmt)}")
+            tripStart != null -> append("From ${tripStart.format(fmt)}")
             else -> append("${trip.entryCount} ${if (trip.entryCount == 1) "entry" else "entries"}")
         }
     }

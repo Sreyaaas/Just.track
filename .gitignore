@@ -20,3 +20,12 @@ keystore.properties
 
 # Local device data backups (personal financial data)
 phone-backup-*/
+
+# Any module build output
+build/
+
+# Xcode
+xcuserdata/
+*.xcuserstate
+DerivedData/
+iosApp/Pods/

@@ -1,9 +1,9 @@
 package com.justtrack.app.domain
 
 import com.justtrack.app.data.local.TripEntity
-import com.justtrack.app.ui.TripCategoryBreakdown
-import com.justtrack.app.ui.TripMemberBalance
-import com.justtrack.app.ui.TripSummary
+import com.justtrack.app.domain.TripCategoryBreakdown
+import com.justtrack.app.domain.TripMemberBalance
+import com.justtrack.app.domain.TripSummary
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
