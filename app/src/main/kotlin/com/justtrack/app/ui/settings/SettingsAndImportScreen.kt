@@ -1487,7 +1487,17 @@ private fun SettingsPageContent(
                         title = "Lock when opening",
                         subtitle = "Fingerprint or the phone's screen lock",
                         checked = prefs.biometricLockEnabled,
-                        onCheckedChange = onToggleBiometricLock,
+                        onCheckedChange = { turnOn ->
+                            if (turnOn) {
+                                onToggleBiometricLock(true)
+                            } else {
+                                confirmIdentity(
+                                    context = context,
+                                    title = "Turn off app lock",
+                                    subtitle = "Confirm it's you",
+                                ) { onToggleBiometricLock(false) }
+                            }
+                        },
                     )
                 }
                 val reminderTimes = prefs.reminderTimes
