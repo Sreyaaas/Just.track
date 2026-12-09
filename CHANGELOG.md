@@ -2,6 +2,36 @@
 
 All notable changes to just.track. Each version is on the [Releases page](https://github.com/Sreyaaas/Just.track/releases), with the APK attached.
 
+## v1.2.0
+
+### New
+- **Gift pools.** Collect money from friends for a gift: see who has paid in, ask each friend with a UPI QR or pay link, and mark them paid. Each share shows up in Settle up.
+- **Monthly settle-up entries.** Your half of the Wi-Fi or rent adds itself on the same day every month. Manage them from Settle up → ⋮ → Monthly entries.
+- **Quiet days nudge.** After three days with nothing logged, one evening notification opens a quick catch-up list of the things you log most. You can turn it off under Features.
+- **Ask friends to pay** with a UPI QR code or a pay link, and pay them back from your UPI app.
+- **Share trips between phones.** Send a trip file to the people on the trip; importing it merges their expenses and flags likely duplicates.
+- **Trip savings goals.** Save up for a trip from its ⋮ menu.
+- **Settle-up reminders** for each friend.
+- **Add to wishlist from the share sheet.** Share a product link from any shopping app or browser.
+- **Password-locked backups** (optional), and backups now include everything.
+- **Works on tablets, foldables and in landscape.**
+
+### Improved
+- **Spend analysis rebuilt:** how this month compares with last, what changed, where it went, small spends that add up, a calendar and your biggest expenses.
+- **Trip cards** show the dates, a countdown or "Day 3 of 5", and who's coming.
+- **Wishlist tidied:** one summary card, clearer priorities, and how many hours of work an item costs.
+- **Accounts in the sidebar** have their own icons, tidier balances, and the list can be collapsed.
+- **Undo for settles** is in the ⋮ menu in Settle up and on trips, so it can't be tapped by accident.
+- **Turning off app lock** now asks for your fingerprint or screen lock first.
+- **Bills stay on their day of the month.**
+- The version shown in the app now matches the release.
+
+### Fixed
+- **Widgets stuck on "Loading"** on some phones running the downloaded APK. The release build was missing part of what widgets need to draw.
+
+### Behind the scenes
+- The database and money logic moved into a shared module, the first step towards an iPhone app. Your data and the database are unchanged.
+
 ## v1.1.0
 
 ### New
