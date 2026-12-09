@@ -174,7 +174,37 @@ def main():
     screenshot("analysis")
     back("leaving spend analysis")
 
-    sidebar = ["Trips", "Investments", "Wishlist", "Settle up", "Settings"]
+    if len(sys.argv) <= 3:
+        # What ChatGPT or Claude sends when someone taps Share and picks just.track.
+        shell(f"am start -W -n {PACKAGE}/.MainActivity -a android.intent.action.SEND -t text/plain "
+              "--es android.intent.extra.TEXT 'https://claude.ai/share/1' --es android.intent.extra.SUBJECT 'Spiti plan'")
+        time.sleep(4)
+        crashed("sharing a chat")
+        screenshot("shared chat")
+        hide_keyboard()
+        press("Tomorrow morning", exact=True, wait=3)
+        press("Don’t allow", required=False)
+        press("Save", exact=True, wait=3)
+        screenshot("saved chats")
+        press("Spiti plan", exact=True, wait=5)
+        screenshot("opened the chat")
+        shell(f"am start -W -n {PACKAGE}/.MainActivity")
+        time.sleep(2)
+        back("leaving saved chats")
+
+        open_from_sidebar("Settings")
+        press("Search settings", wait=2)
+        shell("input text bug")
+        time.sleep(2)
+        hide_keyboard()
+        press("Report a bug", exact=True, wait=5)
+        screenshot("reported a bug")
+        shell(f"am start -W -n {PACKAGE}/.MainActivity")
+        time.sleep(2)
+        back("leaving settings search")
+        back("leaving settings")
+
+    sidebar = ["Trips", "Investments", "Wishlist", "Saved chats", "Settle up", "Settings"]
     if len(sys.argv) > 3:
         sidebar = sys.argv[3].split(",")
     for place in sidebar:

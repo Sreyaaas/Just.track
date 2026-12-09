@@ -54,6 +54,7 @@ import com.justtrack.app.data.local.UndoKind
 import com.justtrack.app.ui.theme.LocalAnimationsEnabled
 import com.justtrack.app.ui.trips.TripDetailScreen
 import com.justtrack.app.ui.trips.TripsScreen
+import com.justtrack.app.ui.chats.SavedChatsScreen
 import com.justtrack.app.ui.wishlist.WishlistScreen
 import kotlinx.coroutines.launch
 
@@ -140,6 +141,16 @@ fun MainNavigation(viewModel: TrackerViewModel) {
             onImport = viewModel::confirmTripImport,
             onDismiss = viewModel::dismissTripImport,
         )
+    }
+
+    val savedChats by viewModel.savedChats.collectAsStateWithLifecycle()
+    val pendingSharedChat by viewModel.pendingSharedChat.collectAsStateWithLifecycle()
+    val openChatsRequest by viewModel.openChatsRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingSharedChat, openChatsRequest) {
+        if ((pendingSharedChat != null || openChatsRequest) && backStack.lastOrNull() != SavedChats) {
+            backStack.add(SavedChats)
+        }
+        if (openChatsRequest) viewModel.clearOpenChatsRequest()
     }
 
     LaunchedEffect(pendingSharedWishlist) {
@@ -259,6 +270,11 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                                     backStack.add(Investments)
                                 }
                             },
+                            onOpenSavedChats = {
+                                if (backStack.lastOrNull() != SavedChats) {
+                                    backStack.add(SavedChats)
+                                }
+                            },
                             onOpenWishlist = {
                                 if (backStack.lastOrNull() != Wishlist) {
                                     backStack.add(Wishlist)
@@ -361,6 +377,19 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onBack = { backStack.removeLastOrNull() },
                             onSaveInvestment = viewModel::saveInvestment,
                             onDeleteInvestment = viewModel::deleteInvestment,
+                        )
+                        }
+                    }
+                    entry<SavedChats> {
+                        ReadableWidthPage {
+                        SavedChatsScreen(
+                            chats = savedChats,
+                            pendingShared = pendingSharedChat,
+                            onClearPendingShared = viewModel::clearPendingSharedChat,
+                            onBack = { backStack.removeLastOrNull() },
+                            onSave = viewModel::saveChat,
+                            onOpened = viewModel::openedChat,
+                            onDelete = viewModel::deleteChat,
                         )
                         }
                     }

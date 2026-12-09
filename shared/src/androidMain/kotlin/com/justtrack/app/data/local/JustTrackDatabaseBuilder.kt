@@ -173,6 +173,27 @@ internal val MIGRATION_12_13 = object : Migration(12, 13) {
     }
 }
 
+/** Saved AI chats. Only adds a table. */
+internal val MIGRATION_13_14 = object : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `saved_chats` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `title` TEXT NOT NULL,
+                `url` TEXT NOT NULL,
+                `notes` TEXT NOT NULL,
+                `isPinned` INTEGER NOT NULL,
+                `createdAtMillis` INTEGER NOT NULL,
+                `lastOpenedAtMillis` INTEGER,
+                `remindAtMillis` INTEGER,
+                `remindedAtMillis` INTEGER
+            )
+            """.trimIndent(),
+        )
+    }
+}
+
 fun JustTrackDatabase.Companion.getInstance(context: Context): JustTrackDatabase {
     return instance ?: synchronized(JustTrackDatabase) {
         instance ?: Room.databaseBuilder(
@@ -193,6 +214,7 @@ fun JustTrackDatabase.Companion.getInstance(context: Context): JustTrackDatabase
                 MIGRATION_10_11,
                 MIGRATION_11_12,
                 MIGRATION_12_13,
+                MIGRATION_13_14,
             )
             .build()
             .also { instance = it }

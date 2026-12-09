@@ -70,6 +70,7 @@ import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FlightTakeoff
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Handshake
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.PieChart
@@ -195,6 +196,7 @@ fun HomeScreen(
     onOpenTrips: () -> Unit,
     onOpenInvestments: () -> Unit,
     onOpenWishlist: () -> Unit,
+    onOpenSavedChats: () -> Unit,
     onOpenSettleUp: () -> Unit,
     onOpenSubscriptions: () -> Unit = {},
     dueSubscriptionsCount: Int = 0,
@@ -614,6 +616,16 @@ fun HomeScreen(
                             onOpenWishlist()
                         },
                         icon = { Icon(Icons.Rounded.BookmarkAdded, contentDescription = null) },
+                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("Saved chats") },
+                        selected = false,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            onOpenSavedChats()
+                        },
+                        icon = { Icon(Icons.Rounded.Forum, contentDescription = null) },
                         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                     )
                     NavigationDrawerItem(

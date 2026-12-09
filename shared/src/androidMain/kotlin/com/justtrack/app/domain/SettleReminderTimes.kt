@@ -8,7 +8,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
-/** Quick choices for "remind me to settle up", relative to [now]. */
+/** Quick choices for "remind me", relative to [now]. */
 object SettleReminderTimes {
 
     data class Choice(val label: String, val at: LocalDateTime)

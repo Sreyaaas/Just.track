@@ -30,8 +30,9 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="justtrack" android:host="entry" />
                 <data android:scheme="justtrack" android:host="wishlist" />
+                <data android:scheme="justtrack" android:host="chats" />
             </intent-filter>
-            <intent-filter android:label="Add to wishlist">
+            <intent-filter android:label="Save to just.track">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
@@ -53,6 +54,15 @@
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
+
+        <!-- Opens a saved chat from its reminder, in the AI app when it's installed. -->
+        <activity
+            android:name=".OpenChatActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -129,6 +139,10 @@
 
         <receiver
             android:name=".notifications.SettleUpReminderReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".notifications.ChatReminderReceiver"
             android:exported="false" />
 
         <receiver

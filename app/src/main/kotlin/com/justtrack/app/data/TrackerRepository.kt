@@ -18,6 +18,7 @@ import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionEntity
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.data.local.TripEntity
+import com.justtrack.app.data.local.SavedChatEntity
 import com.justtrack.app.data.local.WishlistItemEntity
 import com.justtrack.app.data.transfer.JsonBackupManager
 import com.justtrack.app.data.transfer.MonefyCsvParseResult
@@ -54,6 +55,7 @@ class TrackerRepository(
     private val investmentDao = db.investmentDao()
     private val tripDao = db.tripDao()
     private val wishlistDao = db.wishlistDao()
+    private val savedChatDao = db.savedChatDao()
     private val savedItemPresetDao = db.savedItemPresetDao()
     private val recurringBillDao = db.recurringBillDao()
     private val seedMutex = Mutex()
@@ -172,6 +174,14 @@ class TrackerRepository(
     fun observeTrips(): Flow<List<TripEntity>> = tripDao.observeAll()
 
     fun observeWishlist(): Flow<List<WishlistItemEntity>> = wishlistDao.observeAll()
+
+    fun observeSavedChats(): Flow<List<SavedChatEntity>> = savedChatDao.observeAll()
+
+    suspend fun saveChat(chat: SavedChatEntity): Long = savedChatDao.upsert(chat).let { if (chat.id != 0L) chat.id else it }
+
+    suspend fun markChatOpened(id: Long) = savedChatDao.markOpened(id, System.currentTimeMillis())
+
+    suspend fun deleteSavedChat(id: Long) = savedChatDao.deleteById(id)
 
     suspend fun addTripSavings(tripId: Long, deltaMinor: Long) {
         tripDao.addSavings(tripId, deltaMinor)
@@ -998,6 +1008,7 @@ class TrackerRepository(
             recurringBills = recurringBillDao.getAll(),
             wishlist = wishlistDao.getAll(),
             savedNotes = savedItemPresetDao.getAll(),
+            savedChats = savedChatDao.getAll(),
         )
     }
 
@@ -1169,9 +1180,27 @@ class TrackerRepository(
                     )
                 }
             }
+            payload.savedChats?.let { chats ->
+                savedChatDao.deleteAll()
+                chats.forEach { dto ->
+                    savedChatDao.upsert(
+                        SavedChatEntity(
+                            title = dto.title,
+                            url = dto.url,
+                            notes = dto.notes,
+                            isPinned = dto.isPinned,
+                            createdAtMillis = dto.createdAtMillis,
+                            lastOpenedAtMillis = dto.lastOpenedAtMillis,
+                            remindAtMillis = dto.remindAtMillis,
+                            remindedAtMillis = dto.remindedAtMillis,
+                        ),
+                    )
+                }
+            }
             restoredTx = txEntities.size
         }
         seeded = true
+        com.justtrack.app.notifications.ChatReminders.rearmAll(context)
         notifyChanged()
         return restoredTx
     }

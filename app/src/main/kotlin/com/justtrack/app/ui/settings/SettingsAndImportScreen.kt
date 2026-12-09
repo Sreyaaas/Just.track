@@ -409,6 +409,7 @@ fun SettingsAndImportScreen(
                     val extras = buildList {
                         summary.recurringBills?.let { add("${it.size} bills") }
                         summary.wishlist?.let { add("${it.size} wishlist items") }
+                        summary.savedChats?.let { add("${it.size} saved chats") }
                         add("${summary.trips.size} trips")
                     }.joinToString(", ")
                     Text(

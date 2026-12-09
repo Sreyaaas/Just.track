@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import com.justtrack.app.FreshDatabase
 import com.justtrack.app.MainActivity
 import java.net.URLDecoder
 import org.junit.Assert.assertEquals
@@ -22,7 +23,10 @@ import org.robolectric.Shadows.shadowOf
 
 @RunWith(RobolectricTestRunner::class)
 class ReportBugTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val fresh = FreshDatabase()
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Test

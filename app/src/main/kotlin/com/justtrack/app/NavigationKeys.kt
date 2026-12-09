@@ -17,6 +17,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object Wishlist : NavKey
 
+@Serializable data object SavedChats : NavKey
+
 @Serializable data object Subscriptions : NavKey
 
 @Serializable

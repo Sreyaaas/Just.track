@@ -62,7 +62,7 @@ class MainActivity : FragmentActivity() {
             )
         }
         viewModel.handleLaunchIntent(intent)
-        runCatching { publishWishlistShareTarget() }
+        runCatching { publishShareTargets() }
         runCatching { com.justtrack.app.notifications.DailyChecks.schedule(applicationContext) }
 
         setContent {
@@ -225,8 +225,17 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    /** Puts "Add to wishlist" in the top row of the system share sheet. */
-    private fun publishWishlistShareTarget() {
+    /** Puts "Saved chats" and "Wishlist" in the top row of the system share sheet. */
+    private fun publishShareTargets() {
+        val chats = androidx.core.content.pm.ShortcutInfoCompat.Builder(this, CHAT_SHARE_SHORTCUT)
+            .setShortLabel("Saved chats")
+            .setLongLabel("Save this chat")
+            .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(this, R.mipmap.ic_launcher))
+            .setIntent(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("justtrack://chats"), this, MainActivity::class.java))
+            .setCategories(setOf("com.justtrack.app.category.CHAT"))
+            .setLongLived(true)
+            .build()
+        androidx.core.content.pm.ShortcutManagerCompat.pushDynamicShortcut(this, chats)
         val shortcut = androidx.core.content.pm.ShortcutInfoCompat.Builder(this, "wishlist_share")
             .setShortLabel("Wishlist")
             .setLongLabel("Add to wishlist")
@@ -249,3 +258,6 @@ class MainActivity : FragmentActivity() {
         JustTrackWidgetUpdater.refreshAllAsync(applicationContext)
     }
 }
+
+/** Share-sheet entry that always saves to Saved chats, even for links from an AI app we don't know. */
+const val CHAT_SHARE_SHORTCUT = "chat_share"

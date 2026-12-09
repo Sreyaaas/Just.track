@@ -1,0 +1,93 @@
+package com.justtrack.app.ui.chats
+
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.justtrack.app.R
+import com.justtrack.app.domain.AiApp
+
+/** A white mark on the app's own colour, so a mixed list still looks like one set. */
+private class LogoStyle(@DrawableRes val mark: Int, val tile: Brush, val size: Float = 0.6f)
+
+private fun solid(color: Long) = SolidColor(Color(color))
+private fun blend(vararg colors: Long) = Brush.linearGradient(colors.map { Color(it) })
+
+private fun styleFor(app: AiApp): LogoStyle? = when (app) {
+    AiApp.CHATGPT -> LogoStyle(R.drawable.ai_openai, solid(0xFF0D0D0D))
+    AiApp.CLAUDE -> LogoStyle(R.drawable.ai_claude, solid(0xFFD97757), 0.58f)
+    AiApp.GEMINI -> LogoStyle(R.drawable.ai_gemini, blend(0xFF3186FF, 0xFF6F7BF7, 0xFFB86CD9))
+    AiApp.DEEPSEEK -> LogoStyle(R.drawable.ai_deepseek, solid(0xFF4D6BFE), 0.66f)
+    AiApp.KIMI -> LogoStyle(R.drawable.ai_kimi, solid(0xFF1B1B1F), 0.5f)
+    AiApp.GROK -> LogoStyle(R.drawable.ai_grok, solid(0xFF000000))
+    AiApp.PERPLEXITY -> LogoStyle(R.drawable.ai_perplexity, solid(0xFF1F7A86))
+    AiApp.COPILOT -> LogoStyle(R.drawable.ai_copilot, blend(0xFF0588F7, 0xFF8C48FF, 0xFFF2598A))
+    AiApp.META_AI -> LogoStyle(R.drawable.ai_metaai, blend(0xFF0A7CFF, 0xFF9553FF, 0xFFE541FF))
+    AiApp.MISTRAL -> LogoStyle(R.drawable.ai_mistral, blend(0xFFFF8205, 0xFFE10500), 0.56f)
+    AiApp.QWEN -> LogoStyle(R.drawable.ai_qwen, solid(0xFF5A45F2))
+    AiApp.ZAI -> LogoStyle(R.drawable.ai_zai, solid(0xFF2D2D2D), 0.54f)
+    AiApp.MINIMAX -> LogoStyle(R.drawable.ai_minimax, blend(0xFFE2167E, 0xFFFE603C))
+    AiApp.DOUBAO -> LogoStyle(R.drawable.ai_doubao, solid(0xFF1E37FC))
+    AiApp.MANUS -> LogoStyle(R.drawable.ai_manus, solid(0xFF34322D))
+    AiApp.POE -> LogoStyle(R.drawable.ai_poe, blend(0xFF46A6F7, 0xFF8364FF, 0xFFCF4BFF))
+    AiApp.NOTEBOOKLM -> LogoStyle(R.drawable.ai_notebooklm, solid(0xFF202124))
+    AiApp.AI_STUDIO -> LogoStyle(R.drawable.ai_aistudio, solid(0xFF3B3F46))
+    AiApp.HUGGING_CHAT -> LogoStyle(R.drawable.ai_huggingface, solid(0xFFE08A00), 0.66f)
+    AiApp.PI -> LogoStyle(R.drawable.ai_inflection, solid(0xFF0B5A3C), 0.54f)
+    AiApp.YUANBAO -> LogoStyle(R.drawable.ai_yuanbao, solid(0xFF00A35A))
+    AiApp.OTHER -> null
+}
+
+@Composable
+fun AiAppLogo(app: AiApp, size: Dp, modifier: Modifier = Modifier) {
+    val style = styleFor(app)
+    val shape = RoundedCornerShape(size * 0.28f)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .then(
+                if (style != null) {
+                    Modifier
+                        .background(style.tile)
+                        // Keeps the black tiles visible on a black background.
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+                } else {
+                    Modifier.background(MaterialTheme.colorScheme.secondaryContainer)
+                },
+            ),
+    ) {
+        if (style != null) {
+            Icon(
+                painter = painterResource(style.mark),
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(size * style.size),
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.Forum,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(size * 0.52f),
+            )
+        }
+    }
+}

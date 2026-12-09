@@ -4,6 +4,7 @@ import com.justtrack.app.data.local.AccountEntity
 import com.justtrack.app.data.local.BillingCycle
 import com.justtrack.app.data.local.RecurringBillEntity
 import com.justtrack.app.data.local.RecurringBillKind
+import com.justtrack.app.data.local.SavedChatEntity
 import com.justtrack.app.data.local.SavedItemPresetEntity
 import com.justtrack.app.data.local.WishlistItemEntity
 import com.justtrack.app.data.local.WishlistStatus
@@ -140,13 +141,25 @@ data class BackupSavedNoteDto(
     val lastUsedMillis: Long = 0L,
 )
 
+@Serializable
+data class BackupSavedChatDto(
+    val title: String,
+    val url: String,
+    val notes: String = "",
+    val isPinned: Boolean = false,
+    val createdAtMillis: Long = 0L,
+    val lastOpenedAtMillis: Long? = null,
+    val remindAtMillis: Long? = null,
+    val remindedAtMillis: Long? = null,
+)
+
 /**
  * Version 5 added bills, wishlist and saved notes. They are null in older backups, which then
- * leave the phone's current ones untouched on restore.
+ * leave the phone's current ones untouched on restore. Version 6 added saved chats the same way.
  */
 @Serializable
 data class JustTrackBackupPayload(
-    val version: Int = 5,
+    val version: Int = 6,
     val exportedAtMillis: Long = System.currentTimeMillis(),
     val accounts: List<BackupAccountDto>,
     val categories: List<BackupCategoryDto>,
@@ -156,6 +169,7 @@ data class JustTrackBackupPayload(
     val recurringBills: List<BackupRecurringBillDto>? = null,
     val wishlist: List<BackupWishlistItemDto>? = null,
     val savedNotes: List<BackupSavedNoteDto>? = null,
+    val savedChats: List<BackupSavedChatDto>? = null,
 )
 
 object JsonBackupManager {
@@ -175,6 +189,7 @@ object JsonBackupManager {
         recurringBills: List<RecurringBillEntity> = emptyList(),
         wishlist: List<WishlistItemEntity> = emptyList(),
         savedNotes: List<SavedItemPresetEntity> = emptyList(),
+        savedChats: List<SavedChatEntity> = emptyList(),
     ): String {
         val payload = JustTrackBackupPayload(
             accounts = accounts.map {
@@ -295,6 +310,18 @@ object JsonBackupManager {
                     useCount = it.useCount,
                     isPinned = it.isPinned,
                     lastUsedMillis = it.lastUsedMillis,
+                )
+            },
+            savedChats = savedChats.map {
+                BackupSavedChatDto(
+                    title = it.title,
+                    url = it.url,
+                    notes = it.notes,
+                    isPinned = it.isPinned,
+                    createdAtMillis = it.createdAtMillis,
+                    lastOpenedAtMillis = it.lastOpenedAtMillis,
+                    remindAtMillis = it.remindAtMillis,
+                    remindedAtMillis = it.remindedAtMillis,
                 )
             },
         )
