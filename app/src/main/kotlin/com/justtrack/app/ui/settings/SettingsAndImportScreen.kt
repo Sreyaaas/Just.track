@@ -912,10 +912,23 @@ private fun SettingsIndex(
             horizontalArrangement = Arrangement.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         ) {
+            val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
             Text(
-                "Built by Sreyas",
+                "Built by ",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                "Sreyas",
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+                ),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { runCatching { uriHandler.openUri("https://sreyassai.online") } }
+                    .padding(horizontal = 2.dp, vertical = 4.dp),
             )
             Icon(
                 Icons.Rounded.Favorite,
