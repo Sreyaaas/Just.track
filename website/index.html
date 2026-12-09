@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>just.track — an expense tracker that stays on your phone</title>
 <meta name="description" content="Log a spend in two taps. See the month on one screen. Split with friends and trips. No account, no ads, and no internet permission.">
-<meta name="theme-color" content="#F5F4EF" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0E1211" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F5F4EF">
+<meta name="color-scheme" content="only light">
 <meta property="og:title" content="just.track">
 <meta property="og:description" content="An Android expense tracker that never leaves your phone.">
 <meta property="og:type" content="website">
@@ -32,21 +32,9 @@
     --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
     --wrap: 1120px;
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --paper: #0E1211;
-      --paper-2: #151B19;
-      --ink: #ECEFEC;
-      --ink-2: #A9B1AD;
-      --ink-3: #78817C;
-      --rule: #26302C;
-      --brand: #7EE2BF;
-      --brand-2: #38D399;
-    }
-  }
 
   *, *::before, *::after { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  html { color-scheme: only light; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body {
     margin: 0;
     background: var(--paper);
