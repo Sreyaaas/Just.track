@@ -130,11 +130,11 @@ class IphoneLayerTest {
     fun `month report counts an overdue bill once and reads budgets`() {
         val bill = RecurringBillEntity(id = 1, name = "Phone", amountMinor = 29_900, billingCycle = BillingCycle.YEARLY, nextDueEpochDay = today - 3)
         val s = snapshot(row(1, 10_000)).copy(bills = listOf(bill))
-        val report = MonthView.report(s, 0, 100_000, true, mapOf(1L to 20_000L))!!
+        val report = MonthView.report(s, 0, 100_000, true, CategoryBudgets(mapOf(1L to 20_000L)))!!
         assertEquals(10_000, report.spentMinor)
         assertEquals(today, report.upcomingBills.single().dueEpochDay)
         assertEquals(0.5f, report.budgets.single().progress)
-        assertNull(MonthView.report(LedgerSnapshot.EMPTY, 0, 0, true, emptyMap()))
+        assertNull(MonthView.report(LedgerSnapshot.EMPTY, 0, 0, true, CategoryBudgets(emptyMap())))
     }
 
     @Test

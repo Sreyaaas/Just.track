@@ -79,6 +79,10 @@ jobs:
             sleep 6
             xcrun simctl io "$DEVICE" screenshot shots/$s.png
           done
+          xcrun simctl launch --terminate-running-process --stdout="$PWD/tour.log" --stderr="$PWD/tour-errors.log" "$DEVICE" com.justtrack.app -demo YES -screen tour
+          for i in $(seq 60); do grep -q "TOUR DONE" tour.log && break; sleep 2; done
+          cp "$(xcrun simctl get_app_container "$DEVICE" com.justtrack.app data)"/Documents/Tour/*.png shots/ || true
+          cat tour.log tour-errors.log
           xcrun simctl ui "$DEVICE" appearance dark
           for s in home entry analysis; do
             xcrun simctl launch --terminate-running-process "$DEVICE" com.justtrack.app -demo YES -screen $s
@@ -86,6 +90,7 @@ jobs:
             xcrun simctl io "$DEVICE" screenshot shots/dark-$s.png
           done
           cp ~/Library/Logs/DiagnosticReports/JustTrack*.ips shots/ 2>/dev/null && { echo "The app crashed while a screen was open"; exit 1; } || true
+          grep -q "TOUR DONE" tour.log
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -93,5 +98,5 @@ jobs:
           name: screenshots
           path: |
             shots
-            selfcheck*.log
+            *.log
             iosApp/xcodebuild.log

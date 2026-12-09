@@ -62,9 +62,17 @@ data class CategoryHistory(
 
 data class CatchUpPlan(val days: List<Long>, val regulars: List<CatchUp.Regular>)
 
+/** Monthly limits by category. Swift can't loop over a Kotlin map of numbers, so it asks for one amount at a time. */
+class CategoryBudgets internal constructor(internal val byCategory: Map<Long, Long>) {
+    val isEmpty: Boolean get() = byCategory.isEmpty()
+
+    /** 0 when the category has no limit. */
+    fun amountMinor(categoryId: Long): Long = byCategory[categoryId] ?: 0L
+}
+
 object MonthView {
     /** Follows Android's buildMonthInsights. [monthsBack] 0 is this month. Null when nothing has been spent yet. */
-    fun report(snapshot: LedgerSnapshot, monthsBack: Int, budgetMinor: Long, leaveOutFixed: Boolean, categoryBudgets: Map<Long, Long>): MonthReport? {
+    fun report(snapshot: LedgerSnapshot, monthsBack: Int, budgetMinor: Long, leaveOutFixed: Boolean, categoryBudgets: CategoryBudgets): MonthReport? {
         if (snapshot.transactions.none { it.type == TransactionType.EXPENSE }) return null
         val past = monthsBack > 0
         val month = yearMonthOf(todayLocal()).minusMonths(monthsBack.toLong())
@@ -108,7 +116,7 @@ object MonthView {
             historyMonths = forecast?.historyMonths ?: MonthInsights.historyMonths(expenses, today).size,
             budgetMinor = budgetMinor,
             notable = notable,
-            budgets = categoryBudgets.mapNotNull { (id, budget) ->
+            budgets = categoryBudgets.byCategory.mapNotNull { (id, budget) ->
                 categories[id]?.takeIf { !it.isArchived }?.let { CategoryBudgetRow(it, budget, spentByCategory[id] ?: 0L) }
             }.sortedByDescending { it.progress },
             upcomingBills = upcoming,

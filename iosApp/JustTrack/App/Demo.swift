@@ -3,7 +3,7 @@ import Foundation
 import Shared
 
 /// Sample data for screenshots and trying the app in the simulator: launch with `-demo YES`, and
-/// `-screen trips` (or bills, friends, analysis and so on) to open one screen.
+/// `-screen trips` (or bills, friends, analysis and so on) to open one screen, or `-screen tour` for the rest.
 enum Demo {
     private static var on: Bool { UserDefaults.standard.bool(forKey: "demo") }
     static var screen: String { UserDefaults.standard.string(forKey: "screen") ?? "" }
@@ -31,6 +31,7 @@ enum Demo {
         case "friends": app.tab = .friends
         case "", "home": app.tab = .home
         case "more": app.tab = .more
+        case "tour": await DemoTour.run(app)
         case "entry": app.entry = EntryRequest(amountMinor: 45_000, note: "Dinner")
         default:
             app.place = Place(rawValue: screen)

@@ -507,11 +507,11 @@ class Tracker(
 
     // Budgets
 
-    fun monthlyBudgets(): Map<Long, Long> = CategoryBudgetCodec.decode(settings.getString(BUDGETS_KEY))
+    fun monthlyBudgets(): CategoryBudgets = CategoryBudgets(CategoryBudgetCodec.decode(settings.getString(BUDGETS_KEY)))
 
     /** Sets a category's monthly budget; 0 removes it. */
     fun setMonthlyBudget(categoryId: Long, amountMinor: Long) {
-        val next = monthlyBudgets().toMutableMap()
+        val next = monthlyBudgets().byCategory.toMutableMap()
         if (amountMinor > 0L) next[categoryId] = amountMinor else next.remove(categoryId)
         settings.putString(BUDGETS_KEY, CategoryBudgetCodec.encode(next))
     }
@@ -532,7 +532,7 @@ class Tracker(
     suspend fun restoreBackup(text: String, password: String): Int {
         val plain = if (BackupCrypto.isEncrypted(text)) withContext(Dispatchers.Default) { BackupCrypto.decrypt(text, password) } else text
         // Categories get new ids, so budgets are carried over by name.
-        val budgets = monthlyBudgets()
+        val budgets = monthlyBudgets().byCategory
         val names = db.categoryDao().getAll().associate { it.id to it.name.lowercase() }
         val count = repository.restoreJsonBackup(plain)
         val restored = db.categoryDao().getAll().filter { it.type == CategoryType.EXPENSE }.associate { it.name.lowercase() to it.id }

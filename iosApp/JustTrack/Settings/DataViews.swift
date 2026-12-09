@@ -311,7 +311,10 @@ struct BudgetsView: View {
             guard !loaded else { return }
             budget = Amount.text(Int64(prefs.monthlyBudget))
             income = Amount.text(Int64(prefs.monthlyIncome))
-            for (id, amount) in app.tracker.monthlyBudgets() { limits[id.int64Value] = Amount.text(amount.int64Value) }
+            let budgets = app.tracker.monthlyBudgets()
+            for category in app.data.activeCategories(income: false) {
+                limits[category.id] = Amount.text(budgets.amountMinor(categoryId: category.id))
+            }
             loaded = true
         }
         .onDisappear { app.settingsChanged() }
