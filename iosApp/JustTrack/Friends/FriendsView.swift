@@ -87,7 +87,7 @@ struct FriendsView: View {
                 LabeledContent {
                     Text(app.money(rule.amountMinor, rule.currency))
                 } label: {
-                    Text(rule.friend)
+                    Text(rule.friend_)
                     Text("\(rule.theyOweMe ? "They owe you" : "You owe them") on day \(rule.dayOfMonth)\(rule.note.isEmpty ? "" : ", \(rule.note)")")
                 }
                 .swipeActions {
