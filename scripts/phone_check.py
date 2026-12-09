@@ -1,0 +1,181 @@
+"""Installs a release APK on the connected emulator, presses its way through the app and fails if it crashes.
+
+Usage: python scripts/phone_check.py app.apk [output folder]
+
+For test emulators only: it uninstalls the app first. It refuses to run on a real phone.
+"""
+
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+PACKAGE = "com.justtrack.app"
+APK = sys.argv[1]
+OUT = Path(sys.argv[2] if len(sys.argv) > 2 else "phone-check")
+OUT.mkdir(parents=True, exist_ok=True)
+failures = []
+shot_number = 0
+
+
+def adb(*args, check=False, binary=False):
+    done = subprocess.run(["adb", *args], capture_output=True, check=check, timeout=180)
+    return done.stdout if binary else done.stdout.decode("utf-8", "replace")
+
+
+def shell(command):
+    return adb("shell", command)
+
+
+def nodes():
+    for _ in range(4):
+        shell("uiautomator dump /sdcard/ui.xml")
+        raw = adb("exec-out", "cat", "/sdcard/ui.xml")
+        start = raw.find("<?xml")
+        if start >= 0:
+            try:
+                return list(ET.fromstring(raw[start:].strip().encode("utf-8")).iter("node"))
+            except ET.ParseError:
+                pass
+        time.sleep(1)
+    return []
+
+
+def find(label, exact=False):
+    for node in nodes():
+        for value in (node.get("text", ""), node.get("content-desc", "")):
+            if value and (value == label if exact else label.lower() in value.lower()):
+                x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+                return (x1 + x2) // 2, (y1 + y2) // 2
+    return None
+
+
+def screenshot(name):
+    global shot_number
+    shot_number += 1
+    (OUT / f"{shot_number:02d}-{re.sub(r'[^a-z0-9]+', '-', name.lower())}.png").write_bytes(
+        adb("exec-out", "screencap", "-p", binary=True)
+    )
+
+
+def launch():
+    shell(f"am start -W -n {PACKAGE}/.MainActivity")
+    time.sleep(4)
+
+
+def crashed(step):
+    log = adb("logcat", "-d", "-b", "crash", "-v", "brief")
+    if PACKAGE not in log:
+        return False
+    failures.append(step)
+    print(f"CRASH after: {step}\n{log}", flush=True)
+    (OUT / f"crash-{len(failures)}.txt").write_text(f"{step}\n\n{log}", encoding="utf-8")
+    screenshot(f"crash {step}")
+    adb("logcat", "-c", "-b", "all")
+    shell(f"am force-stop {PACKAGE}")
+    launch()
+    dismiss = find("Not now")
+    if dismiss:
+        shell(f"input tap {dismiss[0]} {dismiss[1]}")
+        time.sleep(1)
+    return True
+
+
+def press(label, exact=False, required=True, wait=1.5):
+    spot = find(label, exact)
+    if spot is None:
+        if required:
+            print(f"not on screen: {label}", flush=True)
+            screenshot(f"missing {label}")
+            failures.append(f"could not find '{label}'")
+        return False
+    shell(f"input tap {spot[0]} {spot[1]}")
+    time.sleep(wait)
+    return not crashed(f"pressing '{label}'")
+
+
+def back(step="back"):
+    shell("input keyevent 4")
+    time.sleep(1.2)
+    crashed(step)
+
+
+def add_entry(button, digits, category):
+    if not press(button, exact=True, wait=2.5):
+        return
+    for digit in digits:
+        press(digit, exact=True, wait=0.3)
+    press("choose category", wait=2)
+    press(category, wait=2.5)
+
+
+def open_from_sidebar(label):
+    press("Open menu", exact=True, wait=1.5)
+    if not press(label, exact=True, required=False, wait=3):
+        shell("input swipe 200 1100 200 400 300")
+        time.sleep(1)
+        press(label, exact=True, wait=3)
+    screenshot(label)
+
+
+def main():
+    if "emulator" not in adb("get-serialno"):
+        sys.exit("Refusing to run: this is not an emulator.")
+    adb("uninstall", PACKAGE)
+    print(adb("install", "-g", APK), flush=True)
+    adb("logcat", "-c", "-b", "all")
+    launch()
+    crashed("opening the app")
+    screenshot("home empty")
+
+    press("records", wait=2)
+    screenshot("list empty")
+    press("Chart View", required=False, wait=2)
+
+    add_entry("Add Expense", "120", "Food")
+    add_entry("Add Expense", "45", "Transport")
+    add_entry("Add Income", "900", "Salary")
+    screenshot("home with entries")
+
+    press("records", wait=2.5)
+    screenshot("list")
+    press("By Day", required=False, wait=2)
+    press("By Category", required=False, wait=2)
+    press("Chart View", required=False, wait=2)
+
+    press("SPENT", exact=True, wait=2)
+    screenshot("received")
+    press("RECEIVED", exact=True, required=False, wait=2)
+
+    press("Spend Analysis", exact=True, wait=3)
+    screenshot("analysis")
+    back("leaving spend analysis")
+
+    sidebar = ["Trips", "Investments", "Wishlist", "Settle up", "Settings"]
+    if len(sys.argv) > 3:
+        sidebar = sys.argv[3].split(",")
+    for place in sidebar:
+        open_from_sidebar(place)
+        back(f"leaving {place}")
+
+    # Turn the phone, and use large text.
+    shell("settings put system accelerometer_rotation 0; settings put system user_rotation 1")
+    time.sleep(3)
+    crashed("turning the phone sideways")
+    screenshot("sideways")
+    shell("settings put system user_rotation 0; settings put system font_scale 1.5")
+    time.sleep(4)
+    crashed("large text")
+    press("records", required=False, wait=2)
+    screenshot("large text list")
+    shell("settings put system font_scale 1.0")
+
+    (OUT / "logcat.txt").write_text(adb("logcat", "-d", "-v", "time", "*:W"), encoding="utf-8")
+    if failures:
+        sys.exit("Problems:\n- " + "\n- ".join(failures))
+    print("No crashes.")
+
+
+main()

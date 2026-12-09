@@ -1,0 +1,82 @@
+name: Phone check
+
+# Runs the shrunk release APK on several Android versions and presses through every screen.
+# Some bugs only exist in release builds, so debug builds and unit tests can't find them.
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", "shared/**", "gradle/**", "scripts/phone_check.py", ".github/workflows/phone-check.yml"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Check a published release instead of this branch (e.g. v1.2.0)"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        if: ${{ !inputs.tag }}
+      - name: Get the published APK
+        if: ${{ inputs.tag }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh release download "$TAG" --pattern '*.apk' --output app.apk
+      - name: Build the release APK, signed with a throwaway key
+        if: ${{ !inputs.tag }}
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test.jks" -storepass testing -keypass testing \
+            -alias test -keyalg RSA -validity 30 -dname "CN=Phone check"
+          ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/test.jks" ANDROID_KEYSTORE_PASSWORD=testing \
+            ANDROID_KEY_ALIAS=test ANDROID_KEY_PASSWORD=testing ./gradlew assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk app.apk
+          cp app/build/outputs/mapping/release/mapping.txt mapping.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: |
+            app.apk
+            mapping.txt
+
+  press-through:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 29, 31, 33, 34, 35]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+      - name: Let the emulator use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_4
+          disable-animations: false
+          script: python3 scripts/phone_check.py app.apk phone-check
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-check-android-${{ matrix.api }}
+          path: phone-check
