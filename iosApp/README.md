@@ -1,30 +1,29 @@
 # just.track for iPhone
 
-The iPhone app shares the database and money logic with Android through the
-`shared` Kotlin module, and draws its own screens in SwiftUI.
+The iPhone app shares its database, money rules and backup format with Android through the `shared` Kotlin module, and draws its own screens in SwiftUI.
 
-## Open in Xcode (on a Mac)
+- [SETUP.md](SETUP.md): building it, running it on an iPhone, moving Android data over, a test checklist and what hasn't been checked yet
+- [../AGENT.md](../AGENT.md): the rules for changing the code
 
-```sh
-brew install xcodegen
-cd iosApp
-xcodegen generate
-open JustTrack.xcodeproj
+## Layout
+
+```
+project.yml        XcodeGen: targets, permissions, link and file types
+JustTrack/
+├── App/           Launch, AppModel (the one link to the shared Tracker), lock, notifications, backups, sample data, self-check
+├── Design/        Themes, icons, typed amounts, shared controls
+├── Home/ Entry/ Ledger/ Analysis/ Friends/ Trips/ Bills/ Lists/ Settings/
+Widget/            Spent and Quick add widgets
+WidgetShared/      The small file the app writes and the widgets read
 ```
 
-Pick an iPhone simulator and press Run. The first build also compiles the
-shared Kotlin code, so it takes a few minutes; later builds are quick.
+## How it works
+
+- `AppModel` holds one `LedgerSnapshot` from the shared `Tracker.watch`. Screens read it and pass it to the shared `Screens`, `MonthView`, `Splits` and `Texts` helpers, so the sums are the same code as on Android.
+- Every write goes through a `Tracker` function inside `AppModel.run` or `act`, which shows any error.
+- Settings are in `UserDefaults` through `Prefs`. The database is in Application Support, where the Files app can't see it.
+- The widgets never open the database. The app writes already formatted amounts for them.
 
 ## Without a Mac
 
-Every push that touches `shared/` or `iosApp/` builds the app on GitHub's
-Macs (see `.github/workflows/ios.yml`). A green run means it compiles for
-iPhone.
-
-## Still to do
-
-- Port the remaining logic in `shared/src/androidMain` to `commonMain`
-  (it still uses Java dates and numbers).
-- Home-screen widgets and a Live Activity for the Dynamic Island. Both need
-  an Apple developer team and an App Group so they can read the database.
-- Signing and TestFlight upload, once there is an Apple Developer account.
+`.github/workflows/ios.yml` builds the app, runs the self-check in a simulator and saves a picture of each screen with the run.

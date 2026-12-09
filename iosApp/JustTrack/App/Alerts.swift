@@ -105,11 +105,22 @@ enum Alerts {
 
 /// Opens the right screen when a notification is tapped, and shows alerts while the app is open.
 final class NotificationTaps: NSObject, UNUserNotificationCenterDelegate {
-    var open: (@MainActor (URL) -> Void)?
+    /// A notification can launch the app before the first screen sets `open`.
+    @MainActor private var pending: URL?
+    @MainActor var open: ((URL) -> Void)? {
+        didSet {
+            if let pending { open?(pending) }
+            pending = nil
+        }
+    }
+
+    @MainActor private func go(_ url: URL) {
+        if let open { open(url) } else { pending = url }
+    }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         guard let text = response.notification.request.content.userInfo["link"] as? String, let url = URL(string: text) else { return }
-        await open?(url)
+        await go(url)
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {

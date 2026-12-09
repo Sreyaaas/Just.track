@@ -65,6 +65,9 @@ final class AppModel: ObservableObject {
     @Published var newWish: WishDraft?
 
     private var watcher: Watcher?
+    private var alerts: Task<Void, Never>?
+    /// Links opened before the entries were loaded.
+    private var waiting: [URL] = []
 
     init(prefs: Prefs) {
         self.prefs = prefs
@@ -96,7 +99,15 @@ final class AppModel: ObservableObject {
         data = snapshot
         ready = true
         WidgetFeed.write(snapshot, prefs: prefs)
-        Task { await Alerts.refresh(snapshot: snapshot, prefs: prefs, tracker: tracker) }
+        // One at a time, so an older snapshot can't put back an alert a newer one removed.
+        let previous = alerts
+        alerts = Task {
+            await previous?.value
+            await Alerts.refresh(snapshot: data, prefs: prefs, tracker: tracker)
+        }
+        let links = waiting
+        waiting = []
+        links.forEach(open)
     }
 
     /// Re-reads what depends on the clock. Called whenever the app comes to the front.
@@ -194,6 +205,10 @@ final class AppModel: ObservableObject {
 
     /// justtrack://entry, justtrack://catchup, justtrack://wishlist, and trip or backup files.
     func open(_ url: URL) {
+        guard ready else {
+            waiting.append(url)
+            return
+        }
         if url.isFileURL {
             openFile(url)
             return

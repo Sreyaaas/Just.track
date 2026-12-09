@@ -97,6 +97,10 @@ struct EntrySheet: View {
         }
         .interactiveDismissDisabled(saving)
         .onAppear(perform: load)
+        .onChange(of: currency) { old, new in
+            guard loaded else { return }
+            if spentIn == old { spentIn = new } else { updateRate() }
+        }
         .task(id: note + type.name) { await suggest() }
     }
 
@@ -174,10 +178,11 @@ struct EntrySheet: View {
                 Text("The rate is approximate. Change it to match what you paid.")
             }
         }
-        .onChange(of: spentIn) { _, new in
-            guard loaded else { return }
-            rate = Currencies.shared.rateText(rate: Currencies.shared.rate(from: new, to: currency))
-        }
+        .onChange(of: spentIn) { if loaded { updateRate() } }
+    }
+
+    private func updateRate() {
+        rate = Currencies.shared.rateText(rate: Currencies.shared.rate(from: spentIn, to: currency))
     }
 
     private var noteSection: some View {

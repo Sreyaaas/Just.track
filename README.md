@@ -150,7 +150,7 @@ The version comes from git: `versionName` is the latest `v*` tag (plus the numbe
 
 ## iPhone app
 
-The iPhone app lives in `iosApp/`. It draws its own screens in SwiftUI and uses the same database and money logic as Android through the `shared` Kotlin module. See [iosApp/README.md](iosApp/README.md) for opening it in Xcode. Every push that touches `shared/` or `iosApp/` is built on a Mac by GitHub Actions (`.github/workflows/ios.yml`).
+The iPhone app lives in `iosApp/`. It draws its own screens in SwiftUI and uses the same database and money logic as Android through the `shared` Kotlin module. Backups move between the two apps. It builds and passes its checks in a simulator, but hasn't been used on a real iPhone yet. See [iosApp/SETUP.md](iosApp/SETUP.md) for running it and [iosApp/README.md](iosApp/README.md) for the code. GitHub Actions builds and checks it on a Mac (`.github/workflows/ios.yml`).
 
 ---
 
@@ -164,8 +164,8 @@ Push a tag such as `v1.2.0` and `.github/workflows/release.yml` runs the tests, 
 
 ```
 shared/src/                    Kotlin Multiplatform module, used by Android and iPhone
-├── commonMain/                Room entities, DAOs and database; platform-free money logic
-├── androidMain/               Android database setup and migrations; logic still using Java dates
+├── commonMain/                Database, repository, backups and all the money logic
+├── androidMain/               Android database setup, migrations and encryption
 ├── androidHostTest/           Unit tests for the shared logic
 └── iosMain/                   iPhone database setup
 
@@ -177,7 +177,7 @@ app/src/main/kotlin/com/justtrack/app/
 ├── MainActivity.kt            Entry point: app lock, theme, launch intents
 ├── Navigation.kt              Screens and how they connect (Navigation 3)
 ├── data/
-│   ├── TrackerRepository.kt   The only code that talks to the database
+│   ├── TrackerRepositoryAndroid.kt  Android-only parts of the shared repository
 │   ├── local/                 Preferences, undo journal, presets (the database itself is in shared/)
 │   └── transfer/              CSV import, JSON/CSV backup, automatic backup
 ├── notifications/             Daily and bill reminders, boot and update re-scheduling
@@ -231,5 +231,6 @@ These rules protect real users' data.
 
 - [CHANGELOG.md](CHANGELOG.md): what changed in each release
 - [AGENT.md](AGENT.md): engineering conventions and data-layer rules
-- [iosApp/README.md](iosApp/README.md): building the iPhone app
+- [iosApp/SETUP.md](iosApp/SETUP.md): building, running and testing the iPhone app
+- [iosApp/README.md](iosApp/README.md): how the iPhone app is put together
 - [DESIGN.md](DESIGN.md): design system, themes and screen structure

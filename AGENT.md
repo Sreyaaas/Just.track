@@ -39,7 +39,7 @@ To check the shared code has nothing Android- or Java-only in it (what the iPhon
 .\gradlew.bat :shared:compileCommonMainKotlinMetadata --no-daemon
 ```
 
-The full iPhone build only runs on a Mac; GitHub Actions does it in `.github/workflows/ios.yml`.
+The full iPhone build only runs on a Mac; GitHub Actions does it in `.github/workflows/ios.yml`, then runs the app's self-check (`iosApp/JustTrack/App/SelfCheck.swift`) in a simulator and saves screenshots. Category icons are stored as keys: a new key needs an icon in both `CategoryIconCatalog.kt` and `iosApp/JustTrack/Design/Icons.swift`.
 
 ### Installing on a phone that holds real data
 
@@ -76,32 +76,34 @@ shared/src/                      Kotlin Multiplatform: Android + iPhone
 │   │   ├── JustTrackDatabase.kt Room DB v13 definition (@ConstructedBy, shared by both platforms)
 │   │   ├── Entities.kt          Account, Category, Transaction, Investment, Trip, WishlistItem, SavedItemPreset, RecurringBill
 │   │   ├── Daos.kt              DAOs and query projections (all suspend or Flow)
+│   │   ├── PresetCatalog.kt     Default accounts and categories
+│   │   ├── UndoModels.kt        24-hour undo entries and their codec
 │   │   └── Time.kt              nowMillis() for any platform
-│   ├── domain/                  Platform-free logic: trip splits and settlement, debt simplifier, gift pools,
-│   │                            trip share files, presets, settings search, ring alignment, trip models
-│   └── shared/JustTrackStore.kt Small Swift-friendly facade used by the iPhone app
+│   ├── data/
+│   │   ├── TrackerRepository.kt The only class that writes to Room, on both platforms
+│   │   └── transfer/JsonBackupManager.kt  Full JSON backup and restore, CSV export
+│   ├── domain/                  All the money, date, split, period, billing and analysis rules
+│   └── shared/                  What the iPhone app calls: Tracker (reads and writes), Screens, MonthView, Splits, Texts
 ├── androidMain/kotlin/com/justtrack/app/
 │   ├── data/local/JustTrackDatabaseBuilder.kt  getInstance(context) + MIGRATION_1_2 … MIGRATION_12_13
-│   └── domain/                  Logic still on java.time / BigDecimal (MoneyFormat, periods, billing,
-│                                spend analysis, catch-up, recurring IOUs, UPI links …). Port to commonMain over time.
+│   └── domain/JcaBackupCipher.kt  Backup encryption with javax.crypto
 ├── androidHostTest/             JUnit tests for the shared logic
-└── iosMain/kotlin/com/justtrack/app/shared/IosStore.kt  sharedStore(): database in the app's Documents folder
+└── iosMain/kotlin/com/justtrack/app/shared/IosStore.kt  sharedTracker(): database in Application Support
 
-iosApp/                          SwiftUI app; `xcodegen generate` makes JustTrack.xcodeproj
+iosApp/                          SwiftUI app and widgets; see iosApp/README.md and iosApp/SETUP.md
 
 app/src/main/kotlin/com/justtrack/app/
 ├── MainActivity.kt              App lock (biometric or device credential), theme host, launch intents
 ├── Navigation.kt                NavKeys and the back stack
 ├── data/
-│   ├── TrackerRepository.kt     The only class that writes to Room
+│   ├── TrackerRepositoryAndroid.kt  Android-only parts of the repository, such as CSV import
 │   ├── local/
 │   │   ├── AppPreferences.kt    Settings and the enums behind them (themes, layouts, widget styles …)
-│   │   ├── PresetCatalog.kt     Default categories, CategoryIconCatalog
-│   │   └── UndoJournal.kt       24-hour undo entries (UndoKind, UndoEntry, codec)
+│   │   ├── CategoryIconCatalog.kt  Icon keys and their Material icons
+│   │   └── UndoJournal.kt       Stores the 24-hour undo entries
 │   └── transfer/
 │       ├── ExternalAppCsvImporter.kt  CSV import (Monefy, Wallet Manager)
 │       ├── MonefyCsvParser.kt         Monefy CSV format
-│       ├── JsonBackupManager.kt       Full JSON backup and restore, CSV export
 │       └── AutoBackupManager.kt       Daily JSON to Downloads/JustTrack/
 ├── notifications/
 │   └── ReminderNotifications.kt Daily reminder, bill reminders, boot / update receiver
