@@ -92,7 +92,9 @@
   /* Hero */
   .hero { padding: 72px 0 96px; }
   .hero .wrap { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 64px; align-items: center; }
-  .eyebrow { font: 500 13px/1 var(--mono); letter-spacing: .04em; color: var(--ink-3); text-transform: uppercase; }
+  .eyebrow { font: 500 15px/1.4 var(--sans); color: var(--ink-3); display: flex; align-items: center; gap: 12px; align-self: start; }
+  .block-head .eyebrow { padding-top: 14px; }
+  .eyebrow::before { content: ""; width: 18px; height: 1px; background: currentColor; }
   h1 {
     text-wrap: balance;
     font-family: var(--serif); font-weight: 500;
@@ -220,7 +222,7 @@
 
   /* Changelog */
   .log { display: grid; grid-template-columns: 220px 1fr; gap: 40px; }
-  .log h3 { margin: 0; font: 500 13px/1.6 var(--mono); text-transform: uppercase; letter-spacing: .04em; color: var(--ink-3); }
+  .log h3 { margin: 0; font: 500 15px/1.6 var(--sans); color: var(--ink-3); }
   .log ul { margin: 0; padding: 0; list-style: none; columns: 2; column-gap: 48px; }
   .log li { break-inside: avoid; padding: 0 0 14px; color: var(--ink-2); }
   .log li b { color: var(--ink); font-weight: 600; }
@@ -231,18 +233,58 @@
   .closing h2 { max-width: 16ch; margin-bottom: 28px; }
   .closing p { color: var(--ink-2); max-width: 52ch; margin: 0 0 36px; }
 
-  footer { border-top: 1px solid var(--rule); padding: 32px 0 48px; font-size: 14px; color: var(--ink-3); }
-  footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; }
-  footer a { color: var(--ink-2); text-decoration: none; }
-  footer a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
-  footer .by { margin-left: auto; }
-  @media (max-width: 760px) { footer .by { margin-left: 0; width: 100%; } }
+  /* Compare */
+  .compare-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .compare { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 16px; }
+  .compare th, .compare td { padding: 18px 20px; text-align: left; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  .compare th:first-child, .compare td:first-child { padding-left: 0; width: 30%; }
+  .compare thead th { font-size: 15px; font-weight: 600; color: var(--ink-2); padding-top: 14px; vertical-align: bottom; }
+  .compare thead th.us { color: var(--ink); }
+  .compare td { color: var(--ink-2); }
+  .compare td:first-child { color: var(--ink); font-weight: 550; }
+  .compare .us { background: color-mix(in srgb, var(--brand-2) 7%, transparent); color: var(--ink); }
+  .compare thead .us { border-radius: 12px 12px 0 0; }
+  .compare tbody tr:last-child .us { border-radius: 0 0 12px 12px; }
+  .compare .note { margin-top: 18px; font-size: 14px; color: var(--ink-3); max-width: 70ch; }
+
+  /* Closing + file details */
+  .closing .wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; align-items: start; }
+  .file { border-top: 1px solid var(--ink); margin: 0; }
+  .file div { display: grid; grid-template-columns: 120px 1fr; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--rule); font-size: 15px; }
+  .file dt { color: var(--ink-3); }
+  .file dd { margin: 0; }
+  .file code { font: 13px/1.6 var(--mono); word-break: break-all; color: var(--ink-2); }
+  .file .hint { grid-column: 2; font-size: 13px; color: var(--ink-3); margin-top: -6px; }
+  @media (max-width: 900px) { .closing .wrap { grid-template-columns: 1fr; gap: 48px; } }
+  @media (max-width: 480px) { .file div { grid-template-columns: 1fr; gap: 4px; } .file .hint { grid-column: 1; } }
+
+  /* Footer */
+  footer { background: #0B1714; color: #C9D3CE; padding: 88px 0 0; overflow: hidden; }
+  footer a { color: #C9D3CE; text-decoration: none; }
+  footer a:hover { color: #FFFFFF; }
+  .f-top { display: grid; grid-template-columns: 1.3fr 2fr; gap: 64px; padding-bottom: 72px; }
+  .f-brand { display: flex; flex-direction: column; gap: 20px; }
+  .f-brand .f-logo { width: 44px; height: 44px; box-shadow: 0 0 0 1px rgba(255,255,255,.08); border-radius: 13px; }
+  .f-brand p { margin: 0; font-family: var(--serif); font-size: 24px; line-height: 1.3; color: #F2F5F3; max-width: 18ch; letter-spacing: -0.01em; }
+  .f-brand .f-dl { align-self: flex-start; margin-top: 8px; background: #F2F5F3; color: #0B1714; }
+  .f-cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; }
+  .f-cols h4 { margin: 0 0 16px; font-size: 13px; font-weight: 600; color: #7F8F88; letter-spacing: .01em; }
+  .f-cols ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 11px; font-size: 15px; }
+  .f-cols a { display: inline-flex; align-items: center; gap: 6px; }
+  .f-cols a .ext { font-size: 12px; color: #7F8F88; }
+  .f-word { font-family: var(--serif); font-weight: 500; font-size: clamp(88px, 19vw, 260px); line-height: .78; letter-spacing: -0.045em; color: #14251F; margin: 0 0 -0.12em; white-space: nowrap; user-select: none; }
+  .f-word span { color: #1D3A30; }
+  .f-base { border-top: 1px solid #1C2B26; display: flex; flex-wrap: wrap; gap: 10px 28px; padding: 22px 0 28px; font-size: 13px; color: #7F8F88; position: relative; }
+  .f-base .right { margin-left: auto; }
+  .f-base a { color: #C9D3CE; text-decoration: underline; text-decoration-color: #3A4C45; text-underline-offset: 3px; }
+  @media (max-width: 900px) { .f-top { grid-template-columns: 1fr; gap: 48px; } }
+  @media (max-width: 560px) { .f-cols { grid-template-columns: 1fr 1fr; } .f-base .right { margin-left: 0; } }
 
 
   /* Pain points */
   .pains { border-top: 1px solid var(--rule); }
   .pain { display: grid; grid-template-columns: 220px 1fr 1fr; gap: 40px; padding: 30px 0; border-bottom: 1px solid var(--rule); align-items: baseline; }
-  .pain .tag { font: 500 13px/1.6 var(--mono); text-transform: uppercase; letter-spacing: .04em; color: var(--ink-3); }
+  .pain .tag { font: 500 15px/1.6 var(--sans); color: var(--ink-3); }
   .pain q { font-family: var(--serif); font-size: 23px; line-height: 1.3; letter-spacing: -0.01em; quotes: "“" "”"; max-width: 24ch; }
   .pain p { margin: 0; color: var(--ink-2); max-width: 46ch; }
   .pain p b { color: var(--ink); font-weight: 600; }
@@ -309,7 +351,7 @@
           </a>
           <a class="btn ghost" href="#features">See what it does</a>
         </div>
-        <div class="fine num"><span>v1.2.0</span><span>5.9 MB</span><span>Android 8.0 and up</span><span>Free</span></div>
+        <div class="fine num"><span>v1.2.0</span><span>6.3 MB</span><span>Android 8.0 and up</span><span>Free</span></div>
       </div>
 
       <div class="phone" role="img" aria-label="The just.track home screen showing a month's spending">
@@ -505,6 +547,32 @@
     </div>
   </section>
 
+  <section class="block" id="compare">
+    <div class="wrap">
+      <div class="block-head">
+        <div class="eyebrow">The trade-off</div>
+        <div>
+          <h2>What you give up, and what you don’t.</h2>
+          <p>just.track asks you to type what you spend. In return, nothing about your money ever leaves your phone, and you notice your spending because you logged it.</p>
+        </div>
+      </div>
+      <div class="compare-wrap">
+        <table class="compare">
+          <thead><tr><th></th><th class="us">just.track</th><th>Apps that read SMS or link your bank</th><th>A spreadsheet</th></tr></thead>
+          <tbody>
+            <tr><td>Logs payments by itself</td><td class="us">No. Two taps per spend</td><td>Mostly</td><td>No</td></tr>
+            <tr><td>Needs your SMS or bank login</td><td class="us">Never</td><td>Yes</td><td>No</td></tr>
+            <tr><td>Works with no internet</td><td class="us">Always</td><td>Usually not</td><td>Yes</td></tr>
+            <tr><td>Friends, splits and trips</td><td class="us">Built in</td><td>Rarely</td><td>If you build it</td></tr>
+            <tr><td>Where the month is heading</td><td class="us">Every day, on the home screen</td><td>Often</td><td>If you build it</td></tr>
+            <tr><td>Cost</td><td class="us">Free</td><td>Often a subscription</td><td>Free</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">Automatic tracking is convenient, until you look at what it can read. If you want it automatic, just.track isn’t that app.</p>
+    </div>
+  </section>
+
   <section class="block" id="all">
     <div class="wrap">
       <div class="block-head">
@@ -588,8 +656,9 @@
     </div>
   </section>
 
-  <section class="closing">
+  <section class="closing" id="download">
     <div class="wrap">
+      <div>
       <h2>Your money, kept on your phone.</h2>
       <p>Install the APK from GitHub and update the same way. An iPhone version is being built on the same code.</p>
       <div class="cta">
@@ -599,16 +668,54 @@
         </a>
         <a class="btn ghost" href="https://github.com/Sreyaaas/Just.track/blob/main/CHANGELOG.md">Full changelog</a>
       </div>
+      </div>
+      <dl class="file">
+        <div><dt>File</dt><dd><code>just-track-v1.2.0.apk</code></dd></div>
+        <div><dt>Size</dt><dd class="num">6.3 MB</dd></div>
+        <div><dt>Needs</dt><dd>Android 8.0 or newer</dd></div>
+        <div><dt>SHA-256</dt><dd><code>7a969f1b9d8c81ca6f04f8ab0622ce977dadec60e16836499685c6004ef23056</code></dd></div>
+        <div><dt>Signed by</dt><dd><code>68:BA:44:B5:87:A9:9A:96:69:51:D5:0D:4E:4A:54:EF:88:01:6A:72:3F:03:3A:59:24:EC:0A:FF:43:4C:6A:D2</code></dd>
+          <span class="hint">Every release is signed with this key. Android refuses an update signed with any other.</span></div>
+      </dl>
     </div>
   </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <span class="mark" style="font-weight:600;color:var(--ink)"><svg aria-hidden="true" style="width:22px;height:22px" viewBox="18 18 72 72" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="ftg" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0E2A22"/><stop offset="1" stop-color="#081612"/></linearGradient><clipPath id="ftc"><rect x="18" y="18" width="72" height="72" rx="20"/></clipPath></defs><g clip-path="url(#ftc)"><rect width="108" height="108" fill="url(#ftg)"/><g fill="none" stroke="#F8FAFC" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"><path d="M40.5 48v15.5c0 5-3.7 7.5-8 6.7"/><path d="M64 37.5v24c0 4.3 2.8 6.3 7 5.5"/><path d="M57 48h14"/></g><g fill="#F8FAFC"><circle cx="40.5" cy="39" r="3.5"/><circle cx="51.5" cy="64.8" r="3.3"/></g></g></svg>just.track</span>
-    <a href="https://github.com/Sreyaaas/Just.track">Source on GitHub</a>
-    <a href="https://github.com/Sreyaaas/Just.track/issues/new">Report a bug</a>
-    <span class="by">Built by <a href="https://sreyassai.online">Sreyas</a></span>
+    <div class="f-top">
+      <div class="f-brand">
+        <svg aria-hidden="true" class="f-logo" viewBox="18 18 72 72" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="fbg" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0E2A22"/><stop offset="1" stop-color="#081612"/></linearGradient><clipPath id="fbc"><rect x="18" y="18" width="72" height="72" rx="20"/></clipPath></defs><g clip-path="url(#fbc)"><rect width="108" height="108" fill="url(#fbg)"/><g fill="none" stroke="#F8FAFC" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"><path d="M40.5 48v15.5c0 5-3.7 7.5-8 6.7"/><path d="M64 37.5v24c0 4.3 2.8 6.3 7 5.5"/><path d="M57 48h14"/></g><g fill="#F8FAFC"><circle cx="40.5" cy="39" r="3.5"/><circle cx="51.5" cy="64.8" r="3.3"/></g></g></svg>
+        <p>An expense tracker that keeps your money on your phone.</p>
+        <a class="btn f-dl" href="https://github.com/Sreyaaas/Just.track/releases/latest">Download for Android</a>
+      </div>
+      <nav class="f-cols" aria-label="Footer">
+        <div><h4>App</h4><ul>
+          <li><a href="#why">Why it exists</a></li>
+          <li><a href="#features">Features</a></li>
+          <li><a href="#all">Full list</a></li>
+          <li><a href="#privacy">Privacy</a></li>
+        </ul></div>
+        <div><h4>Get it</h4><ul>
+          <li><a href="https://github.com/Sreyaaas/Just.track/releases/latest">Latest release</a></li>
+          <li><a href="#download">Verify the file</a></li>
+          <li><a href="https://github.com/Sreyaaas/Just.track/blob/main/CHANGELOG.md">Changelog</a></li>
+          <li><a href="#faq">Install and update</a></li>
+        </ul></div>
+        <div><h4>Project</h4><ul>
+          <li><a href="https://github.com/Sreyaaas/Just.track">Source code <span class="ext">↗</span></a></li>
+          <li><a href="https://github.com/Sreyaaas/Just.track/issues/new">Report a bug <span class="ext">↗</span></a></li>
+          <li><a href="https://github.com/Sreyaaas/Just.track/tree/main/iosApp">iPhone app <span class="ext">↗</span></a></li>
+          <li><a href="https://sreyassai.online">Sreyas <span class="ext">↗</span></a></li>
+        </ul></div>
+      </nav>
+    </div>
+    <div class="f-word" aria-hidden="true">just<span>.</span>track</div>
+    <div class="f-base">
+      <span class="num">v1.2.0 · December 2026</span>
+      <span>This page has no cookies, scripts or trackers.</span>
+      <span class="right">Built by <a href="https://sreyassai.online">Sreyas</a></span>
+    </div>
   </div>
 </footer>
 
