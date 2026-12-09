@@ -47,7 +47,7 @@ jobs:
 
       - name: Start a simulator
         run: |
-          DEVICE=$(xcrun simctl list devices available | grep -m1 -oE "iPhone 1[67][^(]*([0-9A-F-]{36})" | grep -oE "[0-9A-F-]{36}")
+          DEVICE=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone 16") or startswith("iPhone 17"))][0].udid')
           echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$DEVICE" -b
           xcrun simctl install "$DEVICE" iosApp/build/Build/Products/Debug-iphonesimulator/JustTrack.app
