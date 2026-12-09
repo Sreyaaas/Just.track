@@ -29,3 +29,4 @@ xcuserdata/
 *.xcuserstate
 DerivedData/
 iosApp/Pods/
+.kotlin/
