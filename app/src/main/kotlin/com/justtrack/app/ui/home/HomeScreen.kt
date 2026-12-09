@@ -476,12 +476,48 @@ fun HomeScreen(
                     if (uiState.preferences.multiAccountAndTransferEnabled) {
                         HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
 
-                        Text(
-                            text = "ACCOUNTS",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
+                        val drawerContext = androidx.compose.ui.platform.LocalContext.current
+                        val drawerPrefs = remember { drawerContext.getSharedPreferences("just_track_drawer", android.content.Context.MODE_PRIVATE) }
+                        var accountsExpanded by remember { mutableStateOf(drawerPrefs.getBoolean("accounts_expanded", true)) }
+                        val chevronTurn by androidx.compose.animation.core.animateFloatAsState(
+                            targetValue = if (accountsExpanded) 0f else -90f,
+                            label = "accountsChevron",
                         )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    accountsExpanded = !accountsExpanded
+                                    drawerPrefs.edit().putBoolean("accounts_expanded", accountsExpanded).apply()
+                                }
+                                .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                        ) {
+                            Text(
+                                text = "ACCOUNTS",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (!accountsExpanded) {
+                                Text(
+                                    text = MoneyFormat.formatCompact(uiState.totalAllAccountsBalanceMinor, uiState.preferences.defaultCurrency, masked = privacyBlur),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(end = 6.dp),
+                                )
+                            }
+                            Icon(
+                                Icons.Rounded.ExpandMore,
+                                contentDescription = if (accountsExpanded) "Hide accounts" else "Show accounts",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = chevronTurn },
+                            )
+                        }
+                        androidx.compose.animation.AnimatedVisibility(visible = accountsExpanded) {
+                        Column {
                         val balanceStyle = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                             fontFeatureSettings = "tnum",
@@ -529,6 +565,8 @@ fun HomeScreen(
                                 icon = { Icon(Icons.Rounded.SwapHoriz, contentDescription = null) },
                                 modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                             )
+                        }
+                        }
                         }
                     }
 
