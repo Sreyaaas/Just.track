@@ -112,8 +112,10 @@ enum SelfCheck {
             }
             check("a \(name) backup comes back whole", count == before.count && same)
         }
-        let newFood = app.data.categories.first { $0.name == food.name && $0.type == food.type }
-        check("category budgets survive a restore", app.tracker.monthlyBudgets().amountMinor(categoryId: newFood?.id ?? 0) == 90_000)
+        check("category budgets survive a restore", await waitFor(app) { data in
+            let newFood = data.categories.first { $0.name == food.name && $0.type == food.type }
+            return app.tracker.monthlyBudgets().amountMinor(categoryId: newFood?.id ?? 0) == 90_000
+        })
         let file = try await AutoBackup.run(tracker: app.tracker, prefs: app.prefs)
         check("automatic backups are written", FileManager.default.fileExists(atPath: file.path()))
     }

@@ -49,7 +49,7 @@ struct AnalysisView: View {
             if let text = comparison(report) { Text(text).font(.footnote).foregroundStyle(.secondary) }
         }
         .accessibilityElement(children: .combine)
-        HStack {
+        HStack(alignment: .bottom) {
             Stat(label: "A day", value: app.money(report.dailyAverageMinor))
             Stat(label: "Without rent and bills", value: app.money(report.everydayDailyAverageMinor))
             if let saved = report.savedPercent { Stat(label: "Saved", value: "\(saved)%") }

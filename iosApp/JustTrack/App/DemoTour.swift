@@ -19,7 +19,7 @@ enum DemoTour {
         for (name, view) in await screens(app) {
             print("TOUR \(name)")
             let host = UIHostingController(rootView: Themed { view }.environmentObject(app).environmentObject(app.prefs))
-            host.modalPresentationStyle = .fullScreen
+            host.modalPresentationStyle = .overFullScreen
             root.present(host, animated: false)
             try? await Task.sleep(for: .seconds(1.5))
             let picture = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
