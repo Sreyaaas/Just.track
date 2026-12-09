@@ -33,6 +33,7 @@ import com.justtrack.app.data.transfer.ExternalAppCsvImporter
 import com.justtrack.app.data.transfer.MigrationSource
 import com.justtrack.app.data.transfer.MonefyCsvParseResult
 import com.justtrack.app.data.transfer.MonefyCsvParser
+import com.justtrack.app.diagnostics.AppLog
 import com.justtrack.app.domain.TripCategoryBreakdown
 import com.justtrack.app.domain.TripMemberBalance
 import com.justtrack.app.domain.TripSummary
@@ -933,6 +934,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun toggleBreakdownMode() {
+        AppLog.i("Do", "Switched the chart between spent and received")
         breakdownModeFlow.value = if (breakdownModeFlow.value == CategoryType.EXPENSE) {
             CategoryType.INCOME
         } else {
@@ -967,6 +969,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         initialAmountMinor: Long? = null,
         initialDescription: String? = null,
     ) {
+        AppLog.i("Do", "Opened an entry")
         _entryRequest.value = EntrySheetRequest(
             type = editing?.type ?: type,
             preselectedCategoryId = editing?.categoryId ?: categoryId,
@@ -1198,6 +1201,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         tripSplitShares: String? = null,
         tripPaidBy: String? = null,
     ) {
+        AppLog.i("Do", "Saved an entry")
         val paidBill = _entryRequest.value?.sourceBill?.takeIf { existingId == null && type == TransactionType.EXPENSE }
         viewModelScope.launch {
             val savedId = repository.saveTransaction(
@@ -1254,6 +1258,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun deleteTransaction(id: Long) {
+        AppLog.i("Do", "Deleted an entry")
         viewModelScope.launch {
             repository.deleteTransaction(id)
             _entryRequest.value = null
@@ -1419,6 +1424,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         enableMultiAccount: Boolean = false,
         onComplete: (CsvImportSummary) -> Unit,
     ) {
+        AppLog.i("Do", "Imported a CSV file")
         viewModelScope.launch {
             val summary = repository.importMonefyCsv(parseResult, replaceExisting)
             if (enableMultiAccount && !prefs.state.value.multiAccountAndTransferEnabled) {
@@ -1475,6 +1481,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     suspend fun buildMonefyCsvExport(): String = repository.exportMonefyCsv()
 
     fun restoreJsonBackup(rawJson: String, onComplete: (Result<Int>) -> Unit) {
+        AppLog.i("Do", "Restored a backup")
         viewModelScope.launch {
             val result = runCatching { repository.restoreJsonBackup(rawJson) }
             result.onSuccess { count ->

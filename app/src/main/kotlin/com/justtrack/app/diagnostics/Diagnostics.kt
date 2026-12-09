@@ -1,10 +1,14 @@
 package com.justtrack.app.diagnostics
 
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
 import android.os.Process
 import android.util.Log
 import com.justtrack.app.data.local.UserPreferences
+import com.justtrack.app.domain.BugReport
+import com.justtrack.app.domain.BugReportFormatter
 import java.io.File
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -57,11 +61,11 @@ object CrashLog {
     private fun record(context: Context, thread: Thread, error: Throwable) {
         val file = File(context.filesDir, FILE)
         val entry = buildString {
-            appendLine("=== Crash ${LocalDateTime.now()} on thread ${thread.name}")
+            appendLine("=== Crash ${LocalDateTime.now()} on thread ${thread.name}, just.track ${appVersion(context)}")
             appendLine(error.stackTraceToString().lines().take(60).joinToString("\n"))
             val recent = AppLog.snapshot().takeLast(30)
             if (recent.isNotEmpty()) {
-                appendLine("--- Before the crash ---")
+                appendLine(BugReportFormatter.BEFORE_CRASH)
                 recent.forEach { appendLine(it) }
             }
         }
@@ -87,6 +91,10 @@ object CrashLog {
         return !seen.exists() || seen.lastModified() < crashFile.lastModified()
     }
 
+    /** When the app last crashed, or null. */
+    fun lastCrashMillis(context: Context): Long? =
+        File(context.filesDir, FILE).takeIf { it.exists() }?.lastModified()
+
     fun markSeen(context: Context) {
         runCatching { File(context.filesDir, SEEN_FILE).writeText(System.currentTimeMillis().toString()) }
     }
@@ -99,52 +107,69 @@ object CrashLog {
     }
 }
 
-/** Everything a bug report may include. Built only when the user opens Report a bug. */
+internal fun appVersion(context: Context): String = runCatching {
+    val info = context.packageManager.getPackageInfo(context.packageName, 0)
+    @Suppress("DEPRECATION")
+    val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong()
+    "${info.versionName} ($code)"
+}.getOrDefault("unknown")
+
+/** Collects everything a bug report contains. Runs only when someone reports a bug. */
 object DiagnosticsReport {
+    private const val RECENT_CRASH_MILLIS = 3L * 24 * 60 * 60 * 1000
 
-    fun build(context: Context, prefs: UserPreferences, includeSystemLog: Boolean = true): String = buildString {
-        val pm = context.packageManager
-        val version = runCatching {
-            val info = pm.getPackageInfo(context.packageName, 0)
-            @Suppress("DEPRECATION")
-            val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong()
-            "${info.versionName} ($code)"
-        }.getOrDefault("unknown")
-        appendLine("App: just.track $version")
-        appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-        appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
-        appendLine("Locale: ${java.util.Locale.getDefault()}")
-        appendLine(
-            "Settings: theme=${prefs.themeStyle.name}, mode=${prefs.appearanceMode.name}, layout=${prefs.mainLayoutStyle.name}, " +
-                "backdrop=${prefs.homeBackdropStyle.name}, animations=${prefs.animationsEnabled}, accounts=${prefs.multiAccountAndTransferEnabled}, " +
-                "subscriptions=${prefs.subscriptionsAndRecurringEnabled}, lock=${prefs.biometricLockEnabled}, widget=${prefs.widgetStyle.name}",
+    /** @param aboutCrash true right after a crash; otherwise a crash from the last few days counts. */
+    fun collect(context: Context, prefs: UserPreferences, aboutCrash: Boolean = false): BugReport {
+        val crash = runCatching { CrashLog.lastCrash(context) }.getOrNull()
+        val crashedAt = CrashLog.lastCrashMillis(context) ?: 0L
+        val recent = System.currentTimeMillis() - crashedAt < RECENT_CRASH_MILLIS
+        val config = context.resources.configuration
+        return BugReport(
+            appVersion = appVersion(context),
+            android = "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+            device = "${Build.MANUFACTURER} ${Build.MODEL}",
+            setup = listOf(
+                "Screen ${config.screenWidthDp} x ${config.screenHeightDp} dp, text x${"%.2f".format(java.util.Locale.US, config.fontScale)}, ${java.util.Locale.getDefault()}",
+                "${prefs.themeStyle.name}, ${prefs.appearanceMode.name}, ${prefs.mainLayoutStyle.name}, ${prefs.homeBackdropStyle.name}, " +
+                    "animations ${onOff(prefs.animationsEnabled)}, accounts ${onOff(prefs.multiAccountAndTransferEnabled)}, " +
+                    "bills ${onOff(prefs.subscriptionsAndRecurringEnabled)}, lock ${onOff(prefs.biometricLockEnabled)}",
+            ),
+            crash = crash,
+            aboutCrash = crash != null && (aboutCrash || recent),
+            appLog = AppLog.snapshot().takeLast(60),
+            systemLog = lastExits(context) + readOwnLogcat(),
         )
+    }
 
-        CrashLog.lastCrash(context)?.let {
-            appendLine("--- Last crash ---")
-            appendLine(it)
-        }
-        val appLines = AppLog.snapshot()
-        if (appLines.isNotEmpty()) {
-            appendLine("--- App log ---")
-            appLines.takeLast(60).forEach { appendLine(it) }
-        }
-        if (includeSystemLog) {
-            val system = readOwnLogcat()
-            if (system.isNotEmpty()) {
-                appendLine("--- System log (warnings and errors from this app) ---")
-                system.forEach { appendLine(it) }
+    private fun onOff(value: Boolean) = if (value) "on" else "off"
+
+    /** Why Android closed the app lately: freezes and crashes outside Kotlin never reach [CrashLog]. */
+    private fun lastExits(context: Context): List<String> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptyList()
+        return runCatching {
+            val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            manager.getHistoricalProcessExitReasons(context.packageName, 0, 6).mapNotNull { exit ->
+                val why = when (exit.reason) {
+                    ApplicationExitInfo.REASON_ANR -> "stopped responding"
+                    ApplicationExitInfo.REASON_CRASH -> "crashed"
+                    ApplicationExitInfo.REASON_CRASH_NATIVE -> "crashed in native code"
+                    ApplicationExitInfo.REASON_LOW_MEMORY -> "phone ran out of memory"
+                    ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "couldn't start"
+                    ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "used too much battery or memory"
+                    else -> return@mapNotNull null
+                }
+                "Closed ${java.time.Instant.ofEpochMilli(exit.timestamp)}: $why ${exit.description.orEmpty()}".trim()
             }
-        }
-    }.trimEnd()
+        }.getOrDefault(emptyList())
+    }
 
     /** This app's own warnings and errors from logcat (an app can always read its own log lines). */
-    private fun readOwnLogcat(maxLines: Int = 120): List<String> = runCatching {
+    private fun readOwnLogcat(maxLines: Int = 60): List<String> = runCatching {
         val process = ProcessBuilder(
             "logcat", "-d", "-v", "time", "-t", "600", "--pid", Process.myPid().toString(), "*:W",
         ).redirectErrorStream(true).start()
         val output = process.inputStream.bufferedReader().use { it.readLines() }
         process.waitFor()
-        output.filter { it.isNotBlank() && !it.startsWith("---------") }.takeLast(maxLines)
+        output.filter { it.isNotBlank() && !it.startsWith("---------") && "JustTrack/" !in it }.takeLast(maxLines)
     }.getOrDefault(emptyList())
 }

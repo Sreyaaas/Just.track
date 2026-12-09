@@ -96,7 +96,6 @@ fun MainNavigation(viewModel: TrackerViewModel) {
     // After a crash, offer once to report it.
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     var showCrashFollowUp by remember { mutableStateOf(false) }
-    var showCrashReport by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         showCrashFollowUp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             com.justtrack.app.diagnostics.CrashLog.hasUnseenCrash(appContext)
@@ -106,7 +105,8 @@ fun MainNavigation(viewModel: TrackerViewModel) {
         com.justtrack.app.diagnostics.CrashFollowUpDialog(
             onReport = {
                 showCrashFollowUp = false
-                showCrashReport = true
+                com.justtrack.app.diagnostics.CrashLog.markSeen(appContext)
+                com.justtrack.app.diagnostics.ReportBug.openOnGitHub(appContext, scope, uiState.preferences, aboutCrash = true)
             },
             onDismiss = {
                 showCrashFollowUp = false
@@ -114,17 +114,6 @@ fun MainNavigation(viewModel: TrackerViewModel) {
             },
         )
     }
-    if (showCrashReport) {
-        com.justtrack.app.diagnostics.ReportBugSheet(
-            preferences = uiState.preferences,
-            initialDescription = "The app closed unexpectedly while I was ",
-            onDismiss = {
-                showCrashReport = false
-                com.justtrack.app.diagnostics.CrashLog.markSeen(appContext)
-            },
-        )
-    }
-
     val openCategoryInsights: (CategoryEntity) -> Unit = { cat ->
         scope.launch {
             activeCategoryInsights = viewModel.loadCategoryInsights(cat)

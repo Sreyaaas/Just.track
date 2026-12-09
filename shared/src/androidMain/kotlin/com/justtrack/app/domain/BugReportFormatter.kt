@@ -2,85 +2,186 @@ package com.justtrack.app.domain
 
 import java.net.URLEncoder
 
+/** What a bug report is made from. Collected by the app; nobody has to type any of it. */
+data class BugReport(
+    val appVersion: String,
+    val android: String,
+    val device: String,
+    /** Screen size, text size, language and display settings, one per line. */
+    val setup: List<String> = emptyList(),
+    /** The last crash as saved by the crash log, or null. */
+    val crash: String? = null,
+    /** True when [crash] is what this report is about, not just an older crash worth attaching. */
+    val aboutCrash: Boolean = false,
+    /** Recent app log lines, oldest first. */
+    val appLog: List<String> = emptyList(),
+    /** Warnings from the phone's own log, and why Android last closed the app. */
+    val systemLog: List<String> = emptyList(),
+)
+
 /**
- * Builds the text and the GitHub "new issue" link for Report a bug.
+ * Turns a [BugReport] into a filled-in GitHub issue link.
  *
- * The app has no internet permission: it only opens this link in the browser, where the user reads
- * the pre-filled issue and decides whether to submit it.
+ * The app has no internet permission: it only opens this link, and the person presses Create there.
  */
 object BugReportFormatter {
     const val REPO_ISSUES_URL = "https://github.com/Sreyaaas/Just.track/issues/new"
 
-    /** GitHub and browsers cope with links up to about 8,000 characters; stay well under. */
-    const val MAX_URL_LENGTH = 7_000
+    private const val LOGIN_PREFIX = "https://github.com/login?return_to="
 
-    private const val TRUNCATED_NOTE = "\n… (log shortened to fit the link; the full log was copied to the clipboard)"
+    /**
+     * Someone who isn't signed in is sent through the sign-in page, which carries this link inside
+     * its own, encoded a second time. GitHub shows an error once that passes about 6,900 characters
+     * (measured December 2026), so this is the length that has to fit.
+     */
+    const val MAX_SIGN_IN_LENGTH = 6_500
 
-    fun title(description: String): String {
-        val firstLine = description.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
-        val short = if (firstLine.length > 70) firstLine.take(67).trimEnd() + "…" else firstLine
-        return if (short.isEmpty()) "Bug report" else "Bug: $short"
+    private const val MAX_STEPS = 8
+    private val logLine = Regex("""^\S+ \S+ [IW]/(\w+): (.*)$""")
+    private val quoted = Regex("\"[^\"]*\"")
+    private val link = Regex("""\b(?:https?|content|file|upi)://\S+""")
+
+    fun signInLength(url: String): Int = LOGIN_PREFIX.length + encode(url).length
+
+    /** Exception messages can quote what someone typed, and links can be private. Neither is sent. */
+    fun scrub(line: String): String = line.replace(link, "<link>").replace(quoted, "\"…\"")
+
+    fun title(report: BugReport): String {
+        val where = lastScreen(report)
+        val exception = if (report.aboutCrash) exceptionName(report.crash) else null
+        val what = when {
+            report.aboutCrash -> "Crash" + (where?.let { " on $it" } ?: "") + (exception?.let { ": $it" } ?: "")
+            where != null -> "Problem on $where"
+            else -> "Problem"
+        }
+        return "$what (${report.appVersion.substringBefore(" ")}, Android ${report.android.substringBefore(" ")})"
     }
 
-    fun body(description: String, diagnostics: String?): String = buildString {
-        appendLine("### What happened")
-        appendLine(description.trim().ifEmpty { "_Describe what went wrong._" })
-        appendLine()
-        appendLine("### Steps to reproduce")
-        appendLine("1. ")
-        appendLine()
-        appendLine("### What you expected")
-        appendLine()
-        if (!diagnostics.isNullOrBlank()) {
-            appendLine()
-            appendLine("### Diagnostics")
-            appendLine("```")
-            appendLine(diagnostics.trimEnd())
-            appendLine("```")
+    /** What the person did last, in plain words, from the app log. */
+    fun steps(report: BugReport): List<String> {
+        val lines = if (report.aboutCrash) {
+            report.crash.orEmpty().substringAfter(BEFORE_CRASH, "").lines()
+        } else {
+            report.appLog
         }
+        return lines.mapNotNull { line ->
+            val (tag, message) = logLine.find(line.trim())?.destructured ?: return@mapNotNull null
+            when (tag) {
+                "Nav" -> "Opened ${screenName(message.removePrefix("Open ").trim())}"
+                "Do" -> message
+                else -> null
+            }
+        }.fold(emptyList<String>()) { acc, step -> if (acc.lastOrNull() == step) acc else acc + step }
+            .takeLast(MAX_STEPS)
+    }
+
+    private fun lastScreen(report: BugReport): String? = steps(report)
+        .filter { it.startsWith("Opened ") && (report.aboutCrash || it != "Opened Settings") }
+        .lastOrNull()?.removePrefix("Opened ")
+
+    private fun screenName(key: String): String = when (key) {
+        "Main" -> "Home"
+        else -> key.replace(Regex("(?<=[a-z])(?=[A-Z])"), " ").replaceFirstChar { it.uppercase() }
+    }
+
+    private fun exceptionName(crash: String?): String? = crash?.lines()
+        ?.firstOrNull { it.isNotBlank() && !it.startsWith("=== ") && !it.trim().startsWith("at ") }
+        ?.substringBefore(":")?.substringAfterLast(".")?.trim()?.takeIf { it.isNotEmpty() && ' ' !in it }
+
+    /** The exception lines, the top few calls of each, and every call inside this app. */
+    fun shortTrace(crash: String, framesEach: Int): List<String> {
+        val result = mutableListOf<String>()
+        var frames = 0
+        var skipping = false
+        crash.substringBefore(BEFORE_CRASH).lines().filter { it.isNotBlank() }.forEach { raw ->
+            val line = scrub(raw.trim())
+            if (!line.startsWith("at ")) {
+                if (line.startsWith("... ")) return@forEach
+                frames = 0
+                skipping = false
+                result += line
+            } else {
+                frames++
+                if (frames <= framesEach || "com.justtrack.app" in line) {
+                    result += "  $line"
+                    skipping = false
+                } else if (!skipping) {
+                    result += "  …"
+                    skipping = true
+                }
+            }
+        }
+        return result
+    }
+
+    fun body(report: BugReport, framesEach: Int = 60, logLines: Int = Int.MAX_VALUE, cut: Boolean = false): String = buildString {
+        val where = lastScreen(report)
+        appendLine("### What happened")
+        appendLine(
+            if (report.aboutCrash) {
+                "just.track closed by itself" + (where?.let { " on $it." } ?: ".")
+            } else {
+                "Something isn't right" + (where?.let { " on $it." } ?: ".")
+            },
+        )
+        val steps = steps(report)
+        if (steps.isNotEmpty()) {
+            appendLine()
+            appendLine("### Just before")
+            steps.forEachIndexed { index, step -> appendLine("${index + 1}. $step") }
+        }
+        appendLine()
+        appendLine("### Phone")
+        appendLine("- just.track ${report.appVersion}")
+        appendLine("- Android ${report.android}")
+        appendLine("- ${report.device}")
+        report.setup.forEach { appendLine("- $it") }
+        report.crash?.let {
+            appendLine()
+            appendLine(if (report.aboutCrash) "### Crash" else "### Last crash")
+            block(shortTrace(it, framesEach))
+        }
+        val system = report.systemLog.map(::scrub).takeLast(logLines / 2)
+        val app = report.appLog.map(::scrub).takeLast(logLines - logLines / 2)
+        if (app.isNotEmpty() || system.isNotEmpty()) {
+            appendLine()
+            appendLine("### Log")
+            block(app + system)
+        }
+        if (cut) {
+            appendLine()
+            appendLine("_Shortened to fit the link. The full log is on the reporter's clipboard and can be pasted below._")
+        }
+    }.trimEnd()
+
+    private fun StringBuilder.block(lines: List<String>) {
+        appendLine("```")
+        lines.forEach { appendLine(it.replace("```", "'''")) }
+        appendLine("```")
     }
 
     fun encode(value: String): String = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
-    fun issueUrl(title: String, body: String): String =
+    private fun issueUrl(title: String, body: String): String =
         "$REPO_ISSUES_URL?labels=bug&title=${encode(title)}&body=${encode(body)}"
 
     /**
-     * The issue link, shortening the diagnostics from the start (oldest lines first) until the link
-     * fits [maxLength]. Returns the link and whether anything was cut.
+     * The issue link, shortened until it survives GitHub's sign-in page: log lines go first, then
+     * the deeper calls of the crash. Returns the link and whether anything was left out.
      */
-    fun fittedIssueUrl(
-        description: String,
-        diagnostics: String?,
-        maxLength: Int = MAX_URL_LENGTH,
-    ): Pair<String, Boolean> {
-        val title = title(description)
-        val full = issueUrl(title, body(description, diagnostics))
-        if (full.length <= maxLength || diagnostics.isNullOrBlank()) {
-            if (full.length <= maxLength) return full to false
-            // Only the description is too long: shorten it.
-            var text = description
-            while (text.isNotEmpty()) {
-                text = text.take(text.length * 3 / 4)
-                val url = issueUrl(title, body(text + "…", null))
-                if (url.length <= maxLength) return url to true
+    fun issueLink(report: BugReport, maxSignInLength: Int = MAX_SIGN_IN_LENGTH): Pair<String, Boolean> {
+        val title = title(report)
+        val full = issueUrl(title, body(report))
+        if (signInLength(full) <= maxSignInLength) return full to false
+        for (frames in listOf(14, 10, 6, 3, 1)) {
+            for (log in listOf(60, 40, 28, 20, 14, 8, 4, 0)) {
+                val url = issueUrl(title, body(report, framesEach = frames, logLines = log, cut = true))
+                // A longer trace is worth more than the last few log lines, but keep some of both.
+                if (signInLength(url) <= maxSignInLength && (log >= 8 || frames <= 6)) return url to true
             }
-            return issueUrl(title, body("", null)) to true
         }
-
-        // Keep the head (app/device details) and as much of the tail (latest log lines) as fits.
-        val lines = diagnostics.lines()
-        val headCount = lines.indexOfFirst { it.startsWith("--- ") }.takeIf { it > 0 } ?: minOf(12, lines.size)
-        val head = lines.take(headCount)
-        var tail = lines.drop(headCount)
-        while (tail.isNotEmpty()) {
-            tail = tail.drop(maxOf(1, tail.size / 5))
-            val shortened = (head + TRUNCATED_NOTE + tail).joinToString("\n")
-            val url = issueUrl(title, body(description, shortened))
-            if (url.length <= maxLength) return url to true
-        }
-        val headOnly = (head + TRUNCATED_NOTE).joinToString("\n")
-        val url = issueUrl(title, body(description, headOnly))
-        return if (url.length <= maxLength) url to true else fittedIssueUrl(description, null, maxLength)
+        return issueUrl(title, body(report.copy(crash = null, appLog = emptyList(), systemLog = emptyList()), cut = true)) to true
     }
+
+    const val BEFORE_CRASH = "--- Before the crash ---"
 }
