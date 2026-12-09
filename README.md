@@ -171,6 +171,8 @@ shared/src/                    Kotlin Multiplatform module, used by Android and 
 
 iosApp/                        SwiftUI iPhone app (XcodeGen project.yml)
 
+website/index.html             Landing page: one static file, no scripts, fonts or trackers
+
 app/src/main/kotlin/com/justtrack/app/
 ├── MainActivity.kt            Entry point: app lock, theme, launch intents
 ├── Navigation.kt              Screens and how they connect (Navigation 3)
