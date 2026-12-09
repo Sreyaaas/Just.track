@@ -30,8 +30,9 @@ def shell(command):
 
 
 def nodes():
-    for _ in range(4):
-        shell("uiautomator dump /sdcard/ui.xml")
+    for _ in range(8):
+        # Remove the old dump first: a failed dump would otherwise show the previous screen.
+        shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")
         raw = adb("exec-out", "cat", "/sdcard/ui.xml")
         start = raw.find("<?xml")
         if start >= 0:
@@ -83,8 +84,19 @@ def crashed(step):
     return True
 
 
+def hide_keyboard():
+    if "mInputShown=true" in shell("dumpsys input_method"):
+        shell("input keyevent 4")
+        time.sleep(1.5)
+
+
 def press(label, exact=False, required=True, wait=1.5):
     spot = find(label, exact)
+    for _ in range(3 if required else 0):
+        if spot is not None:
+            break
+        time.sleep(2)
+        spot = find(label, exact)
     if spot is None:
         if required:
             print(f"not on screen: {label}", flush=True)
@@ -107,6 +119,7 @@ def add_entry(button, digits, category):
         return
     for digit in digits:
         press(digit, exact=True, wait=0.3)
+    hide_keyboard()
     press("choose category", wait=2)
     press(category, wait=2.5)
 
@@ -147,7 +160,15 @@ def main():
 
     press("SPENT", exact=True, wait=2)
     screenshot("received")
-    press("RECEIVED", exact=True, required=False, wait=2)
+    press("RECEIVED", exact=True, wait=2)
+    centre = find("SPENT", exact=True)
+    if centre:
+        # Flip spent/received quickly, part-way through the animations.
+        for pause in (0.1, 0.3, 0.05, 0.5, 0.1, 0.2, 0.05, 0.8, 0.1, 0.4):
+            shell(f"input tap {centre[0]} {centre[1]}")
+            time.sleep(pause)
+        time.sleep(2)
+        crashed("flipping spent/received quickly")
 
     press("Spend Analysis", exact=True, wait=3)
     screenshot("analysis")
