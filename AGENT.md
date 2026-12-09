@@ -8,15 +8,16 @@ This file is for anyone changing the code, human or AI agent. It covers the tool
 
 | Area | Choice |
 |---|---|
-| Language | Kotlin 2.3, JVM target 17 |
+| Language | Kotlin 2.3 (Multiplatform), JVM target 17; Swift for the iPhone screens |
 | UI | Jetpack Compose (BOM 2026.03), Material 3 |
 | Navigation | Navigation 3 (`NavDisplay` with `NavKey` routes) |
-| Database | Room, **version 11**, file `just_track.db` |
+| Database | Room (Kotlin Multiplatform), **version 13**, file `just_track.db`, defined in `shared/` |
 | Settings | SharedPreferences `just_track_prefs` through `AppPreferences` |
 | Undo history | SharedPreferences `just_track_undo` through `UndoJournal` |
 | Widgets | Jetpack Glance, 5 widgets |
 | Serialization | kotlinx.serialization (JSON backup, undo journal) |
-| Build | AGP 9, compileSdk 36, minSdk 26 |
+| Build | AGP 9, compileSdk 36, minSdk 26; iOS 17+ via XcodeGen |
+| Version | From git: `versionName` = latest `v*` tag (+ commits since), `versionCode` = commit count |
 
 The manifest asks only for `USE_BIOMETRIC`, `VIBRATE`, `POST_NOTIFICATIONS` and `RECEIVE_BOOT_COMPLETED`. There is no `INTERNET` permission.
 
@@ -29,8 +30,16 @@ Use JDK 17 and `--no-daemon`. In Windows PowerShell 5.1, chain commands with `;`
 ```powershell
 $env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-17.0.21.10002-hotspot"
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
-.\gradlew.bat testDebugUnitTest assembleDebug --no-daemon
+.\gradlew.bat testDebugUnitTest :shared:testAndroidHostTest assembleDebug --no-daemon
 ```
+
+To check the shared code has nothing Android- or Java-only in it (what the iPhone build needs):
+
+```powershell
+.\gradlew.bat :shared:compileCommonMainKotlinMetadata --no-daemon
+```
+
+The full iPhone build only runs on a Mac; GitHub Actions does it in `.github/workflows/ios.yml`.
 
 ### Installing on a phone that holds real data
 
@@ -50,20 +59,42 @@ The main test phone holds years of real expenses. Treat it as production.
 
 Never run `adb uninstall`, never `pm clear`, never install without `-r`. Each of these deletes every expense on the phone.
 
+Phones running the GitHub release APK are not debuggable, so their data can't be copied off with `run-as`. Only install a release build signed with the same key on them, and only after the owner agrees.
+
+### Release-only bugs
+
+Release builds are shrunk by R8; debug builds are not. Anything created by reflection (WorkManager input mergers and workers, which Glance widgets depend on) needs a keep rule in `app/proguard-rules.pro`, or it works in debug and breaks in the release APK. When something works on the debug phone but not for users, build `assembleRelease` and check the log for `InstantiationException` or `NoSuchMethodException`.
+
 ---
 
 ## 3. Project layout
 
 ```
+shared/src/                      Kotlin Multiplatform: Android + iPhone
+├── commonMain/kotlin/com/justtrack/app/
+│   ├── data/local/
+│   │   ├── JustTrackDatabase.kt Room DB v13 definition (@ConstructedBy, shared by both platforms)
+│   │   ├── Entities.kt          Account, Category, Transaction, Investment, Trip, WishlistItem, SavedItemPreset, RecurringBill
+│   │   ├── Daos.kt              DAOs and query projections (all suspend or Flow)
+│   │   └── Time.kt              nowMillis() for any platform
+│   ├── domain/                  Platform-free logic: trip splits and settlement, debt simplifier, gift pools,
+│   │                            trip share files, presets, settings search, ring alignment, trip models
+│   └── shared/JustTrackStore.kt Small Swift-friendly facade used by the iPhone app
+├── androidMain/kotlin/com/justtrack/app/
+│   ├── data/local/JustTrackDatabaseBuilder.kt  getInstance(context) + MIGRATION_1_2 … MIGRATION_12_13
+│   └── domain/                  Logic still on java.time / BigDecimal (MoneyFormat, periods, billing,
+│                                spend analysis, catch-up, recurring IOUs, UPI links …). Port to commonMain over time.
+├── androidHostTest/             JUnit tests for the shared logic
+└── iosMain/kotlin/com/justtrack/app/shared/IosStore.kt  sharedStore(): database in the app's Documents folder
+
+iosApp/                          SwiftUI app; `xcodegen generate` makes JustTrack.xcodeproj
+
 app/src/main/kotlin/com/justtrack/app/
 ├── MainActivity.kt              App lock (biometric or device credential), theme host, launch intents
 ├── Navigation.kt                NavKeys and the back stack
 ├── data/
 │   ├── TrackerRepository.kt     The only class that writes to Room
 │   ├── local/
-│   │   ├── JustTrackDatabase.kt Room DB v11 + MIGRATION_1_2 … MIGRATION_10_11
-│   │   ├── Entities.kt          Account, Category, Transaction, Investment, Trip, WishlistItem, SavedItemPreset, RecurringBill
-│   │   ├── Daos.kt              DAOs and query projections
 │   │   ├── AppPreferences.kt    Settings and the enums behind them (themes, layouts, widget styles …)
 │   │   ├── PresetCatalog.kt     Default categories, CategoryIconCatalog
 │   │   └── UndoJournal.kt       24-hour undo entries (UndoKind, UndoEntry, codec)
@@ -72,20 +103,6 @@ app/src/main/kotlin/com/justtrack/app/
 │       ├── MonefyCsvParser.kt         Monefy CSV format
 │       ├── JsonBackupManager.kt       Full JSON backup and restore, CSV export
 │       └── AutoBackupManager.kt       Daily JSON to Downloads/JustTrack/
-├── domain/                      Pure Kotlin, no Android imports, unit-tested
-│   ├── CalculatorEngine.kt      Keypad expressions, MoneyFormat (with privacy mask)
-│   ├── PeriodRange.kt           Day/week/month/year/custom ranges
-│   ├── TripSplitCodec.kt        Encode/decode "name=minor;…" shares, equal split
-│   ├── TripSettlementEngine.kt  Per-person balances from split fields
-│   ├── TripDebtSimplifier.kt    Fewest payments to settle a group
-│   ├── TripSummaryFormatter.kt  Share-sheet text for a trip
-│   ├── BillingCycleHelper.kt    Next due date, monthly/yearly cost
-│   ├── RingAlignment.kt         Rotates donut slices to sit beside their icons
-│   ├── SpendAnalysisHelper.kt   Analytics aggregates
-│   ├── ItemPresetMatcher.kt     Note → saved item / category suggestion
-│   ├── CurrencyConverter.kt     Foreign amount → main currency
-│   ├── LifeHoursHelper.kt       Cost in hours of work
-│   └── WishlistShareParser.kt   Links shared in from shopping apps
 ├── notifications/
 │   └── ReminderNotifications.kt Daily reminder, bill reminders, boot / update receiver
 ├── widget/
@@ -150,20 +167,22 @@ These are stored on `TransactionEntity`, not in a separate table:
 
 ## 5. Rules
 
-1. **No destructive migrations.** Never call `fallbackToDestructiveMigration()`. A schema change bumps the version in `JustTrackDatabase.kt` and adds an explicit `Migration(n, n + 1)`. Prefer adding nullable columns or columns with defaults.
+1. **No destructive migrations.** Never call `fallbackToDestructiveMigration()`. A schema change bumps the version in `shared/.../JustTrackDatabase.kt` and adds an explicit `Migration(n, n + 1)` in `JustTrackDatabaseBuilder.kt`. Moving code must not change the schema: the Room identity hash in the generated `JustTrackDatabase_Impl` must match the one on the phone. Prefer adding nullable columns or columns with defaults.
 2. **Enum names are stored.** `AppThemeStyle`, `MainLayoutStyle`, `WidgetStyle` and the other preference enums are saved by name. Add new values; never rename or remove existing ones.
 3. **Category icon keys are stored.** Never rename or remove keys in `CategoryIconCatalog` (`food`, `transport`, `petrol`, `house`, `friends`, `bills`, `shopping`, `trip` …). Categories and backups refer to them by string.
 4. **Privacy mask everywhere.** Every amount shown in the app, in a widget or in shared text passes `masked = LocalPrivacyBlur.current` (or the widget's mask setting).
 5. **Offline only.** Do not add the `INTERNET` permission or any networking library.
 6. **No "Monefy" in the UI**, except where it names an import source.
-7. **Logic lives in `domain/`** and gets a unit test. Composables should format and lay out, not calculate.
+7. **Logic lives in `shared/`** and gets a unit test, in `commonMain` whenever it can (no `java.*`, no `android.*`) so the iPhone app can use it. Composables should format and lay out, not calculate.
 8. **Plain copy.** Short, factual labels. No exclamation marks or marketing lines in strings or comments.
+9. **One commit per change**, authored by the owner only, with no AI co-author lines.
+10. **Every release has a changelog.** See section 8.
 
 ---
 
 ## 6. Tests
 
-`app/src/test/kotlin/com/justtrack/app/`:
+Logic tests are in `shared/src/androidHostTest/kotlin/com/justtrack/app/`; app tests (CSV import, window layout) in `app/src/test/kotlin/com/justtrack/app/`. Run both with `testDebugUnitTest :shared:testAndroidHostTest`.
 
 | File | Covers |
 |---|---|
@@ -175,6 +194,8 @@ These are stored on `TransactionEntity`, not in a separate table:
 | `domain/FriendSettlementEngineTest` | Friend Settle-Up balances |
 | `domain/TripSummaryFormatterTest` | Share text, masked output |
 | `domain/RingAlignmentTest` | Slice/icon alignment and icon spacing |
+| `domain/GiftPoolTest`, `RecurringIouTest`, `CatchUpTest` | Gift pools, monthly entries, quiet-days nudge |
+| `domain/SpendAnalysisTest`, `TripShareTest`, `UpiLinkTest` | Analysis, trip share files, UPI links |
 | `data/transfer/MonefyCsvParserTest` | Monefy CSV import |
 | `data/transfer/WalletManagerCsvParserTest` | Wallet Manager CSV import |
 
@@ -186,3 +207,12 @@ All must pass before an APK goes on a phone.
 
 - Mechanical work (copy sweeps, wide read-only searches, running the build and reporting errors) can go to a smaller, cheaper model.
 - Design decisions and changes to data or settlement logic stay with the main model and need a unit test.
+
+---
+
+## 8. Releases
+
+1. **Write the changelog first.** Add a `## vX.Y.Z` section to the top of `CHANGELOG.md` with **New**, **Improved** and **Fixed** lists, in plain words a user understands. Every release must have one: `release.yml` copies that exact section into the GitHub Release notes.
+2. Commit it, then tag and push: `git tag vX.Y.Z` and `git push origin vX.Y.Z`.
+3. `.github/workflows/release.yml` runs all tests, builds the signed APK (`just-track-vX.Y.Z.apk`) and publishes the release.
+4. Check the release page shows the notes and the APK.

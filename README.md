@@ -1,12 +1,12 @@
 # just.track
 
-A fast, private expense tracker for Android. Log a spend in two taps, see where your money goes on one screen, and keep everything on your phone.
+A fast, private expense tracker for Android, with an iPhone app on the way. Log a spend in two taps, see where your money goes on one screen, and keep everything on your phone.
 
 - **Offline by design.** The app has no `INTERNET` permission, so it cannot send your data anywhere. No accounts, ads or analytics.
 - **Built for daily use.** A calculator keypad, smart category suggestions and home-screen widgets make logging quicker than opening a notes app.
 - **More than a ledger.** Trips, splitting with friends, subscriptions, a wishlist and investments all live in the same app, in the same data.
 
-Kotlin · Jetpack Compose · Material 3 · Room · Jetpack Glance · Android 8.0+ (API 26)
+Kotlin Multiplatform · Jetpack Compose · Material 3 · Room · Jetpack Glance · SwiftUI · Android 8.0+ (API 26), iOS 17+
 
 ---
 
@@ -15,6 +15,8 @@ Kotlin · Jetpack Compose · Material 3 · Room · Jetpack Glance · Android 8.0
 - [What it does](#what-it-does)
 - [How your data is kept](#how-your-data-is-kept)
 - [Build and run](#build-and-run)
+- [iPhone app](#iphone-app)
+- [Releases](#releases)
 - [Project layout](#project-layout)
 - [How it works](#how-it-works)
 - [Working on the code](#working-on-the-code)
@@ -49,7 +51,10 @@ Kotlin · Jetpack Compose · Material 3 · Room · Jetpack Glance · Android 8.0
 ### Friend Settle-Up
 - One balance per person: what they owe you and what you owe them.
 - Settle all at once or one entry at a time.
-- Any settle-up can be **undone for 24 hours**, even after closing the app, in case you tapped by accident.
+- Any settle-up can be **undone for 24 hours** from the ⋮ menu, even after closing the app.
+- **Monthly entries:** your half of the Wi-Fi or rent adds itself on the same day each month.
+- **Gift pools:** collect from friends for a gift and see who has paid in.
+- **Ask to pay or pay back** with a UPI QR code or pay link, and set a reminder per friend.
 
 ### Trips
 - Start a trip and new expenses are tagged to it. Trip spending can be left out of your monthly budget.
@@ -58,6 +63,8 @@ Kotlin · Jetpack Compose · Material 3 · Room · Jetpack Glance · Android 8.0
 - Add people to a trip, split costs and settle up with each member.
 - **Share a summary** through any app: totals, each day's spend and the fewest payments needed to settle everyone. Privacy mode hides the amounts here too.
 - Tag older expenses to a trip after the fact.
+- **Share a trip with the people on it** as a file; importing merges their expenses and flags likely duplicates.
+- **Savings goal:** save up for a trip from its ⋮ menu.
 
 ### Subscriptions and bills
 - Rent, Wi-Fi, streaming and EMIs with weekly, monthly, quarterly or yearly cycles.
@@ -68,10 +75,10 @@ Kotlin · Jetpack Compose · Material 3 · Room · Jetpack Glance · Android 8.0
 - Reminder notifications a chosen number of days before each due date.
 
 ### Also included
-- **Analytics:** monthly trends, spend by weekday, biggest expenses, notes you repeat most, and a 6-month view for each category.
-- **Wishlist:** save things you're thinking of buying, including links shared from shopping apps, and mark each one bought or skipped.
+- **Spend analysis:** how this period compares with the last, what changed, where it went, small spends that add up, a calendar and the biggest expenses.
+- **Wishlist:** save things you're thinking of buying, straight from the share sheet of any shopping app, and mark each one bought or skipped.
 - **Investments:** mutual funds and stocks, with amount invested, current value and gain or loss.
-- **Accounts:** optional separate wallets with transfers between them.
+- **Accounts:** optional separate wallets with transfers between them; the sidebar list can be collapsed.
 - **Home-screen widgets** (5 kinds):
   - Quick add
   - Daily pace
@@ -81,8 +88,8 @@ Kotlin · Jetpack Compose · Material 3 · Room · Jetpack Glance · Android 8.0
 
   All of them refresh after every change and have rounded corners on older Android versions too.
 - **Privacy mode:** one tap on the eye icon hides every amount in the app as `₹••••`.
-- **App lock:** optionally require your fingerprint or the phone's screen lock (PIN, pattern or password) when the app opens.
-- **Reminders:** an optional daily nudge to log your spends.
+- **App lock:** optionally require your fingerprint or the phone's screen lock (PIN, pattern or password) when the app opens. Turning it off asks for the same.
+- **Reminders:** an optional daily nudge to log your spends, and a catch-up list after three quiet days.
 
 ---
 
@@ -93,12 +100,13 @@ Kotlin · Jetpack Compose · Material 3 · Room · Jetpack Glance · Android 8.0
 | Expenses, categories, trips, bills, wishlist, investments | Room (SQLite) database on the phone, `just_track.db` |
 | Settings and theme | SharedPreferences, `just_track_prefs` |
 | 24-hour undo history | SharedPreferences, `just_track_undo` |
+| Monthly settle-up entries | SharedPreferences, `just_track_recurring_ious` |
 | Backups you export | JSON or CSV files that you choose where to save |
 | Automatic backup | A JSON file in `Downloads/JustTrack/` |
 
 - **Import** history from a CSV, including exports from Monefy and Wallet Manager.
 - **Restore** a full JSON backup at any time.
-- **Updates never delete data.** Every database change ships with an explicit migration; the database is currently version 11.
+- **Updates never delete data.** Every database change ships with an explicit migration; the database is currently version 13.
 - **A note on Android backup:** the app has no network access of its own. However, `android:allowBackup` is on, so if you have Google device backup turned on, Android itself may include the app's data in your device backup.
 
 ---
@@ -134,27 +142,42 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 2. A `keystore.properties` file in the project root.
 3. A `~/.just-track-keystore.properties` file.
 
-Each properties file needs `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. The environment variables `VERSION_CODE` and `VERSION_NAME` set the app version.
+Each properties file needs `storeFile`, `storePassword`, `keyAlias` and `keyPassword`.
+
+The version comes from git: `versionName` is the latest `v*` tag (plus the number of commits since it), and `versionCode` is the commit count, so every newer build installs over an older one.
+
+---
+
+## iPhone app
+
+The iPhone app lives in `iosApp/`. It draws its own screens in SwiftUI and uses the same database and money logic as Android through the `shared` Kotlin module. See [iosApp/README.md](iosApp/README.md) for opening it in Xcode. Every push that touches `shared/` or `iosApp/` is built on a Mac by GitHub Actions (`.github/workflows/ios.yml`).
+
+---
+
+## Releases
+
+Push a tag such as `v1.2.0` and `.github/workflows/release.yml` runs the tests, builds the signed APK and publishes a GitHub Release. The release notes are the matching `## v1.2.0` section of [CHANGELOG.md](CHANGELOG.md), so add that section before tagging.
 
 ---
 
 ## Project layout
 
 ```
+shared/src/                    Kotlin Multiplatform module, used by Android and iPhone
+├── commonMain/                Room entities, DAOs and database; platform-free money logic
+├── androidMain/               Android database setup and migrations; logic still using Java dates
+├── androidHostTest/           Unit tests for the shared logic
+└── iosMain/                   iPhone database setup
+
+iosApp/                        SwiftUI iPhone app (XcodeGen project.yml)
+
 app/src/main/kotlin/com/justtrack/app/
 ├── MainActivity.kt            Entry point: app lock, theme, launch intents
 ├── Navigation.kt              Screens and how they connect (Navigation 3)
 ├── data/
 │   ├── TrackerRepository.kt   The only code that talks to the database
-│   ├── local/                 Room entities, DAOs and migrations, preferences, undo journal
+│   ├── local/                 Preferences, undo journal, presets (the database itself is in shared/)
 │   └── transfer/              CSV import, JSON/CSV backup, automatic backup
-├── domain/                    Plain Kotlin logic with no Android code, unit-tested
-│   ├── CalculatorEngine.kt      Keypad maths and money formatting
-│   ├── TripSettlementEngine.kt  Splitting and settling shares
-│   ├── TripDebtSimplifier.kt    Fewest payments to settle a group
-│   ├── BillingCycleHelper.kt    Due dates and monthly/yearly cost
-│   ├── RingAlignment.kt         Places donut slices next to their icons
-│   └── …                        Periods, currency, item presets, trip summary
 ├── notifications/             Daily and bill reminders, boot and update re-scheduling
 ├── widget/                    The five Glance home-screen widgets
 └── ui/
@@ -165,7 +188,11 @@ app/src/main/kotlin/com/justtrack/app/
     └── theme/                 Colour themes, typography, haptics
 ```
 
-Unit tests are in `app/src/test/kotlin/com/justtrack/app/domain/`.
+Logic tests are in `shared/src/androidHostTest/`; app tests are in `app/src/test/`. Run them all with:
+
+```powershell
+.\gradlew.bat testDebugUnitTest :shared:testAndroidHostTest --no-daemon
+```
 
 ---
 
@@ -189,15 +216,18 @@ Unit tests are in `app/src/test/kotlin/com/justtrack/app/domain/`.
 
 These rules protect real users' data.
 
-1. **Never use a destructive migration.** A schema change needs a version bump and an explicit `Migration(n, n + 1)` in `JustTrackDatabase.kt`.
+1. **Never use a destructive migration.** A schema change needs a version bump and an explicit `Migration(n, n + 1)` in `shared/src/androidMain/.../JustTrackDatabaseBuilder.kt`.
 2. **Every amount shown on screen passes `masked = LocalPrivacyBlur.current`**, so privacy mode hides it.
 3. **Do not add the `INTERNET` permission.**
 4. **Do not rename category icon keys.** Saved categories and backups refer to them by name.
-5. **Keep logic in `domain/`, where it can be tested,** and add a unit test when you change it.
+5. **Keep logic in `shared/`, where it can be tested and used by the iPhone app.** Prefer `commonMain`, and add a unit test when you change it.
+6. **Every release gets a `CHANGELOG.md` section** before its tag is pushed; it becomes the release notes.
 
 ---
 
 ## More documentation
 
+- [CHANGELOG.md](CHANGELOG.md): what changed in each release
 - [AGENT.md](AGENT.md): engineering conventions and data-layer rules
+- [iosApp/README.md](iosApp/README.md): building the iPhone app
 - [DESIGN.md](DESIGN.md): design system, themes and screen structure
