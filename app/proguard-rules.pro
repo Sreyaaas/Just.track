@@ -30,3 +30,7 @@
 }
 -keep class androidx.work.impl.WorkDatabase_Impl { <init>(); }
 -keep class androidx.glance.session.** { <init>(...); }
+
+# The app is open source, so hiding names gains nothing, and crash reports stay readable.
+-dontobfuscate
+-keepattributes SourceFile,LineNumberTable
