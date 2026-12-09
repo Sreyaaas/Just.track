@@ -2,6 +2,8 @@ package com.justtrack.app.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -73,6 +75,7 @@ import com.justtrack.app.ui.home.budgetColor
 import com.justtrack.app.ui.theme.LocalAnimationsEnabled
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -146,31 +149,22 @@ fun RadialDonutDashboard(
     }
 
     // Per-slice share morphs smoothly when data changes (new entry, edit, account switch) instead of
-    // jumping. Keyed by category id so states follow their slice when the list reorders.
-    val pctStates: List<State<Float>> = slices.map { slice ->
-        key(slice.category.id) {
-            animateFloatAsState(
-                targetValue = slice.percentage,
-                animationSpec = if (animationsEnabled) tween(480, easing = FastOutSlowInEasing) else snap(),
-                label = "slicePct",
-            )
-        }
-    }
+    // jumping. Held by category id so values follow their slice when the list reorders.
+    val slicePercentages = remember(slices) { slices.associate { it.category.id to it.percentage } }
+    val pctValues = animatedById(slicePercentages, if (animationsEnabled) tween(480, easing = FastOutSlowInEasing) else snap())
 
-    // Slice pop-out on selection, also keyed by id (positional states got mismatched on reorder).
-    val popStates: List<State<Float>> = slices.map { slice ->
-        key(slice.category.id) {
-            animateFloatAsState(
-                targetValue = if (highlightedSliceId == slice.category.id) 1f else 0f,
-                animationSpec = if (animationsEnabled) {
-                    spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
-                } else {
-                    snap()
-                },
-                label = "slicePop",
-            )
-        }
+    // Slice pop-out on selection.
+    val slicePops = remember(slices, highlightedSliceId) {
+        slices.associate { it.category.id to if (highlightedSliceId == it.category.id) 1f else 0f }
     }
+    val popValues = animatedById(
+        slicePops,
+        if (animationsEnabled) {
+            spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
+        } else {
+            snap()
+        },
+    )
 
     // Rotate the donut (and nudge the icons) so each slice sits beside its own category icon.
     val ringLayout = remember(slices, ringItems.size) {
@@ -274,16 +268,17 @@ fun RadialDonutDashboard(
                 val progress = introSweep.value
                 val gapDegrees = if (slices.size > 1) 2.2f * progress else 0f
                 val totalSweep = 360f * progress
-                val pctTotal = pctStates.sumOf { it.value.toDouble() }.toFloat().takeIf { it > 0f } ?: 1f
+                val pctTotal = slices.sumOf { (pctValues[it.category.id]?.value ?: it.percentage).toDouble() }
+                    .toFloat().takeIf { it > 0f } ?: 1f
                 // Slight spin-in while sweeping for a livelier entrance.
                 var currentAngle = -90f + donutRotation - 60f * (1f - progress)
-                slices.forEachIndexed { idx, slice ->
-                    val pct = (pctStates.getOrNull(idx)?.value ?: slice.percentage) / pctTotal
+                slices.forEach { slice ->
+                    val pct = (pctValues[slice.category.id]?.value ?: slice.percentage) / pctTotal
                     val rawSweep = pct * totalSweep
-                    if (rawSweep <= 0.05f) return@forEachIndexed
+                    if (rawSweep <= 0.05f) return@forEach
                     val sweep = (rawSweep - gapDegrees).coerceAtLeast(minOf(1.8f, rawSweep))
                     val sliceColor = Color(slice.category.colorHex)
-                    val pop = popStates.getOrNull(idx)?.value ?: 0f
+                    val pop = popValues[slice.category.id]?.value ?: 0f
                     val strokeW = baseStrokePx + (maxExtraStroke * pop)
                     val shrinkAdjust = (maxExtraStroke * pop) * 0.22f
                     val isDimmed = (highlightedSliceId != null && highlightedSliceId != slice.category.id) ||
@@ -422,8 +417,11 @@ fun RadialDonutDashboard(
         val labelSp = if (compact) 9.5.sp else 10.5.sp
         val pctSp = if (compact) 9.sp else 10.sp
         ringItems.forEachIndexed { index, node ->
+            // One key around the icon and its animation. Keying only the animation made release builds
+            // remove the wrong icons, and crash, when spent/received switched to fewer categories.
+            key(node.category.id) {
             val targetAngle = ringLayout.nodeAngles.getOrElse(index) { index * 360f / nodeCount.coerceAtLeast(1) }
-            val nodeAngle by key(node.category.id) { animatedAngle(targetAngle, animationsEnabled, "ringNodeAngle") }
+            val nodeAngle by animatedAngle(targetAngle, animationsEnabled, "ringNodeAngle")
             val catColor = Color(node.category.colorHex)
             val isFiltered = activeFilterCategoryId == node.category.id || highlightedSliceId == node.category.id
 
@@ -522,8 +520,27 @@ fun RadialDonutDashboard(
                     )
                 }
             }
+            }
         }
     }
+}
+
+/**
+ * One animated number per id. New ids start at their target; ids that leave are dropped.
+ * Read the values while drawing, so the animation redraws without recomposing.
+ */
+@Composable
+private fun animatedById(
+    targets: Map<Long, Float>,
+    animationSpec: AnimationSpec<Float>,
+): Map<Long, Animatable<Float, AnimationVector1D>> {
+    val values = remember { mutableMapOf<Long, Animatable<Float, AnimationVector1D>>() }
+    values.keys.retainAll(targets.keys)
+    targets.forEach { (id, target) -> if (id !in values) values[id] = Animatable(target) }
+    LaunchedEffect(targets) {
+        targets.forEach { (id, target) -> launch { values[id]?.animateTo(target, animationSpec) } }
+    }
+    return values
 }
 
 /** Animates an angle along the short way round, so 350° -> 10° turns 20°, not 340°. */
