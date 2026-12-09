@@ -1,0 +1,7 @@
+# Made by xcodegen
+*.xcodeproj
+Info.plist
+*.entitlements
+
+# Your own Apple team
+Local.xcconfig

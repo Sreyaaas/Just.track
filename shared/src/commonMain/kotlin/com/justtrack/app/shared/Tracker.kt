@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.withContext
 
 /** Everything the screens show, read together so they never disagree. */
 data class LedgerSnapshot(
@@ -521,7 +522,7 @@ class Tracker(
     @Throws(Exception::class)
     suspend fun exportBackup(password: String): String {
         val plain = repository.exportJsonBackup()
-        return if (password.isEmpty()) plain else BackupCrypto.encrypt(plain, password)
+        return if (password.isEmpty()) plain else withContext(Dispatchers.Default) { BackupCrypto.encrypt(plain, password) }
     }
 
     fun isEncryptedBackup(text: String): Boolean = BackupCrypto.isEncrypted(text)
@@ -529,8 +530,15 @@ class Tracker(
     /** Replaces everything on this phone with the backup. Returns how many entries came back. */
     @Throws(Exception::class)
     suspend fun restoreBackup(text: String, password: String): Int {
-        val plain = if (BackupCrypto.isEncrypted(text)) BackupCrypto.decrypt(text, password) else text
-        return repository.restoreJsonBackup(plain)
+        val plain = if (BackupCrypto.isEncrypted(text)) withContext(Dispatchers.Default) { BackupCrypto.decrypt(text, password) } else text
+        // Categories get new ids, so budgets are carried over by name.
+        val budgets = monthlyBudgets()
+        val names = db.categoryDao().getAll().associate { it.id to it.name.lowercase() }
+        val count = repository.restoreJsonBackup(plain)
+        val restored = db.categoryDao().getAll().filter { it.type == CategoryType.EXPENSE }.associate { it.name.lowercase() to it.id }
+        val carried = budgets.mapNotNull { (id, amount) -> restored[names[id]]?.let { it to amount } }.toMap()
+        settings.putString(BUDGETS_KEY, CategoryBudgetCodec.encode(carried))
+        return count
     }
 
     @Throws(Exception::class)

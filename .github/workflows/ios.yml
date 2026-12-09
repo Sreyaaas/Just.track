@@ -41,11 +41,49 @@ jobs:
       - name: Build the app for the simulator
         run: |
           cd iosApp
-          xcodebuild \
-            -project JustTrack.xcodeproj \
-            -scheme JustTrack \
-            -configuration Debug \
-            -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO \
-            build
+          set -o pipefail
+          xcodebuild             -project JustTrack.xcodeproj             -scheme JustTrack             -configuration Debug             -sdk iphonesimulator             -destination 'generic/platform=iOS Simulator'             -derivedDataPath build             CODE_SIGN_IDENTITY=-             build | tee xcodebuild.log | grep -E "error:|warning: .*.swift|.swift:[0-9]+:[0-9]+: (error|warning)|BUILD" || { grep -n "error" xcodebuild.log | tail -40; tail -60 xcodebuild.log; exit 1; }
+          grep -q "BUILD SUCCEEDED" xcodebuild.log
+
+      - name: Start a simulator
+        run: |
+          DEVICE=$(xcrun simctl list devices available | grep -m1 -oE "iPhone 1[67][^(]*([0-9A-F-]{36})" | grep -oE "[0-9A-F-]{36}")
+          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl install "$DEVICE" iosApp/build/Build/Products/Debug-iphonesimulator/JustTrack.app
+
+      - name: Check the database, backups and splits on the simulator
+        run: |
+          xcrun simctl launch --console-pty --terminate-running-process "$DEVICE" com.justtrack.app -selfcheck YES > selfcheck.log 2>&1 &
+          for i in $(seq 90); do grep -q "SELFCHECK DONE" selfcheck.log && break; sleep 2; done
+          cat selfcheck.log
+          grep -q "SELFCHECK DONE failures=0" selfcheck.log
+
+      - name: Take screenshots with sample data
+        if: always() && env.DEVICE != ''
+        run: |
+          mkdir -p shots
+          xcrun simctl uninstall "$DEVICE" com.justtrack.app || true
+          xcrun simctl install "$DEVICE" iosApp/build/Build/Products/Debug-iphonesimulator/JustTrack.app
+          xcrun simctl status_bar "$DEVICE" override --time 9:41 --batteryLevel 100
+          for s in home entries analysis friends more entry trips trip bills wishlist investments accounts categories budgets look reminders security payments backups; do
+            xcrun simctl launch --terminate-running-process "$DEVICE" com.justtrack.app -demo YES -screen $s
+            sleep 6
+            xcrun simctl io "$DEVICE" screenshot shots/$s.png
+          done
+          xcrun simctl ui "$DEVICE" appearance dark
+          for s in home entry analysis; do
+            xcrun simctl launch --terminate-running-process "$DEVICE" com.justtrack.app -demo YES -screen $s
+            sleep 6
+            xcrun simctl io "$DEVICE" screenshot shots/dark-$s.png
+          done
+          xcrun simctl spawn "$DEVICE" log show --last 10m --predicate 'process == "JustTrack" AND messageType >= 16' > shots/errors.log || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: |
+            shots
+            selfcheck.log
+            iosApp/xcodebuild.log
