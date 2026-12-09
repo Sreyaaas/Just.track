@@ -278,6 +278,7 @@ struct BudgetsView: View {
     @State private var loaded = false
     @State private var budget = ""
     @State private var income = ""
+    /// Only the limits typed since this screen opened.
     @State private var limits: [Int64: String] = [:]
 
     var body: some View {
@@ -311,17 +312,13 @@ struct BudgetsView: View {
             guard !loaded else { return }
             budget = Amount.text(Int64(prefs.monthlyBudget))
             income = Amount.text(Int64(prefs.monthlyIncome))
-            let budgets = app.tracker.monthlyBudgets()
-            for category in app.data.activeCategories(income: false) {
-                limits[category.id] = Amount.text(budgets.amountMinor(categoryId: category.id))
-            }
             loaded = true
         }
         .onDisappear { app.settingsChanged() }
     }
 
     private func limit(_ id: Int64) -> Binding<String> {
-        Binding(get: { limits[id] ?? "" }, set: { text in
+        Binding(get: { limits[id] ?? Amount.text(app.tracker.monthlyBudgets().amountMinor(categoryId: id)) }, set: { text in
             limits[id] = text
             app.tracker.setMonthlyBudget(categoryId: id, amountMinor: Amount.minor(text))
         })
