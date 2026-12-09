@@ -42,7 +42,15 @@ jobs:
         run: |
           cd iosApp
           set -o pipefail
-          xcodebuild             -project JustTrack.xcodeproj             -scheme JustTrack             -configuration Debug             -sdk iphonesimulator             -destination 'generic/platform=iOS Simulator'             -derivedDataPath build             CODE_SIGN_IDENTITY=-             build | tee xcodebuild.log | grep -E "error:|warning: .*.swift|.swift:[0-9]+:[0-9]+: (error|warning)|BUILD" || { grep -n "error" xcodebuild.log | tail -40; tail -60 xcodebuild.log; exit 1; }
+          xcodebuild \
+            -project JustTrack.xcodeproj \
+            -scheme JustTrack \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY=- \
+            build | tee xcodebuild.log | grep -E "error:|BUILD" || { tail -60 xcodebuild.log; exit 1; }
           grep -q "BUILD SUCCEEDED" xcodebuild.log
 
       - name: Start a simulator
@@ -54,9 +62,9 @@ jobs:
 
       - name: Check the database, backups and splits on the simulator
         run: |
-          xcrun simctl launch --console-pty --terminate-running-process "$DEVICE" com.justtrack.app -selfcheck YES > selfcheck.log 2>&1 &
-          for i in $(seq 90); do grep -q "SELFCHECK DONE" selfcheck.log && break; sleep 2; done
-          cat selfcheck.log
+          xcrun simctl launch --terminate-running-process --stdout="$PWD/selfcheck.log" --stderr="$PWD/selfcheck-errors.log" "$DEVICE" com.justtrack.app -selfcheck YES
+          for i in $(seq 60); do grep -q "SELFCHECK DONE" selfcheck.log && break; sleep 2; done
+          cat selfcheck.log selfcheck-errors.log
           grep -q "SELFCHECK DONE failures=0" selfcheck.log
 
       - name: Take screenshots with sample data
@@ -77,7 +85,7 @@ jobs:
             sleep 6
             xcrun simctl io "$DEVICE" screenshot shots/dark-$s.png
           done
-          xcrun simctl spawn "$DEVICE" log show --last 10m --predicate 'process == "JustTrack" AND messageType >= 16' > shots/errors.log || true
+          cp ~/Library/Logs/DiagnosticReports/JustTrack*.ips shots/ 2>/dev/null && { echo "The app crashed while a screen was open"; exit 1; } || true
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -85,5 +93,5 @@ jobs:
           name: screenshots
           path: |
             shots
-            selfcheck.log
+            selfcheck*.log
             iosApp/xcodebuild.log

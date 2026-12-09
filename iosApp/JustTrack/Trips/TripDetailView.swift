@@ -162,7 +162,7 @@ struct TripDetailView: View {
             if transfers.count > 1 {
                 Section("Fewest payments to settle up") {
                     ForEach(Array(transfers.enumerated()), id: \.offset) { _, transfer in
-                        LabeledContent("\(transfer.from) to \(transfer.to)", value: app.money(transfer.amountMinor))
+                        LabeledContent(text(transfer), value: app.money(transfer.amountMinor))
                     }
                 }
             }
@@ -177,6 +177,11 @@ struct TripDetailView: View {
                 }
             }
         }
+    }
+
+    private func text(_ transfer: SimplifiedTransfer) -> String {
+        if transfer.from == "You" { return "You pay \(transfer.to)" }
+        return "\(transfer.from) pays \(transfer.to == "You" ? "you" : transfer.to)"
     }
 
     @ViewBuilder

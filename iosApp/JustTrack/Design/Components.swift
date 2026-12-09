@@ -96,6 +96,7 @@ struct ThemedList<Content: View>: View {
 
     var body: some View {
         List { Group { content }.listRowBackground(palette.card) }
+            .textCase(nil)
             .scrollContentBackground(.hidden)
             .background { if plainBackground { palette.background.ignoresSafeArea() } }
     }
@@ -107,6 +108,7 @@ struct ThemedForm<Content: View>: View {
 
     var body: some View {
         Form { Group { content }.listRowBackground(palette.card) }
+            .textCase(nil)
             .scrollContentBackground(.hidden)
             .background(palette.background)
     }

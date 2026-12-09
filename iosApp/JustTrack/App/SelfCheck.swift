@@ -15,6 +15,7 @@ enum SelfCheck {
     }
 
     static func run(_ app: AppModel) async {
+        setvbuf(stdout, nil, _IOLBF, 0)
         while !app.ready { try? await Task.sleep(for: .milliseconds(50)) }
         looks()
         numbers()
