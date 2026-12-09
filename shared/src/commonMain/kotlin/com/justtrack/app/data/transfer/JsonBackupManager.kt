@@ -14,10 +14,12 @@ import com.justtrack.app.data.local.InvestmentKind
 import com.justtrack.app.data.local.TransactionEntity
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.data.local.TripEntity
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
+import com.justtrack.app.data.local.nowMillis
+import com.justtrack.app.domain.DateText
+import com.justtrack.app.domain.dateOfEpochDay
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
+
 import kotlinx.serialization.json.Json
 
 @Serializable
@@ -88,7 +90,7 @@ data class BackupTripDto(
     val notes: String = "",
     val membersCsv: String = "",
     val budgetMinor: Long? = null,
-    val createdAtMillis: Long = System.currentTimeMillis(),
+    val createdAtMillis: Long = nowMillis(),
     val savingsGoalMinor: Long? = null,
     val savedMinor: Long = 0L,
     val savingsByEpochDay: Long? = null,
@@ -109,7 +111,7 @@ data class BackupRecurringBillDto(
     val reminderDaysBefore: Int = 2,
     val isActive: Boolean = true,
     val notes: String = "",
-    val createdAtMillis: Long = System.currentTimeMillis(),
+    val createdAtMillis: Long = nowMillis(),
     val anchorDayOfMonth: Int? = null,
 )
 
@@ -147,7 +149,7 @@ data class BackupSavedNoteDto(
 @Serializable
 data class JustTrackBackupPayload(
     val version: Int = 5,
-    val exportedAtMillis: Long = System.currentTimeMillis(),
+    val exportedAtMillis: Long = nowMillis(),
     val accounts: List<BackupAccountDto>,
     val categories: List<BackupCategoryDto>,
     val transactions: List<BackupTransactionDto>,
@@ -164,7 +166,6 @@ object JsonBackupManager {
         ignoreUnknownKeys = true
     }
 
-    private val csvDateFormat = DateTimeFormatter.ofPattern("dd-MM-yyyy")
 
     fun encodeBackup(
         accounts: List<AccountEntity>,
@@ -316,7 +317,7 @@ object JsonBackupManager {
         transactions
             .sortedWith(compareByDescending<TransactionEntity> { it.dateEpochDay }.thenByDescending { it.createdAtMillis })
             .forEach { tx ->
-                val dateStr = LocalDate.ofEpochDay(tx.dateEpochDay).format(csvDateFormat)
+                val dateStr = DateText.ddMMyyyy(dateOfEpochDay(tx.dateEpochDay))
                 val accName = accountMap[tx.accountId]?.name ?: "Bank account"
                 val desc = escapeCsv(tx.description)
                 when (tx.type) {
@@ -347,7 +348,7 @@ object JsonBackupManager {
         val abs = kotlin.math.abs(signedMinor)
         val whole = abs / 100
         val frac = (abs % 100).toInt()
-        return if (frac == 0) "$sign$whole" else "$sign$whole.${"%02d".format(frac)}"
+        return if (frac == 0) "$sign$whole" else "$sign$whole.${frac.toString().padStart(2, '0')}"
     }
 
     private fun escapeCsv(value: String): String {

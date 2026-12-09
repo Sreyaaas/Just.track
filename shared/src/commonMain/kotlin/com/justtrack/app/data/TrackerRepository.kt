@@ -1,12 +1,8 @@
 package com.justtrack.app.data
 
-import com.justtrack.app.data.local.getInstance
-import android.content.Context
-import androidx.room.withTransaction
-import com.justtrack.app.data.local.BillState
-import com.justtrack.app.data.local.SettledTxState
 import com.justtrack.app.data.local.AccountBalanceRow
 import com.justtrack.app.data.local.AccountEntity
+import com.justtrack.app.data.local.BillState
 import com.justtrack.app.data.local.CategoryEntity
 import com.justtrack.app.data.local.CategoryType
 import com.justtrack.app.data.local.InvestmentEntity
@@ -14,42 +10,48 @@ import com.justtrack.app.data.local.JustTrackDatabase
 import com.justtrack.app.data.local.PresetCatalog
 import com.justtrack.app.data.local.RecurringBillEntity
 import com.justtrack.app.data.local.SavedItemPresetEntity
+import com.justtrack.app.data.local.SettledTxState
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionEntity
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.data.local.TripEntity
 import com.justtrack.app.data.local.WishlistItemEntity
+import com.justtrack.app.data.local.inTransaction
+import com.justtrack.app.data.local.nowMillis
 import com.justtrack.app.data.transfer.JsonBackupManager
-import com.justtrack.app.data.transfer.MonefyCsvParseResult
-import com.justtrack.app.data.transfer.MonefyCsvParser
 import com.justtrack.app.domain.BillingCycleHelper
-import com.justtrack.app.domain.ItemPresetMatcher
-import com.justtrack.app.domain.PeriodWindow
 import com.justtrack.app.domain.ImportItem
 import com.justtrack.app.domain.ImportStatus
+import com.justtrack.app.domain.ItemPresetMatcher
+import com.justtrack.app.domain.PeriodWindow
+import com.justtrack.app.domain.RecurringIou
+import com.justtrack.app.domain.RecurringIous
 import com.justtrack.app.domain.TripSettlementEngine
 import com.justtrack.app.domain.TripShare
 import com.justtrack.app.domain.TripShareFile
-import java.time.LocalDate
-import kotlinx.datetime.toJavaLocalDate
-import kotlinx.datetime.toKotlinDayOfWeek
-import kotlinx.datetime.toKotlinLocalDate
+import com.justtrack.app.domain.isoText
+import com.justtrack.app.domain.toEpochDay
+import com.justtrack.app.domain.todayLocal
+import com.justtrack.app.domain.yearMonthOf
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.datetime.LocalDate
 
-data class CsvImportSummary(
-    val importedCount: Int,
-    val skippedCount: Int,
-    val createdAccounts: List<String>,
-    val createdCategories: List<String>,
-)
+/** Where the monthly settle-up rules are kept: SharedPreferences on Android, UserDefaults on iPhone. */
+interface RecurringIouStorage {
+    fun load(): List<RecurringIou>
+
+    fun save(rules: List<RecurringIou>)
+}
 
 private val recurringIouMutex = Mutex()
 
+/** The only class that writes to the database, on both Android and iPhone. */
 class TrackerRepository(
-    private val context: Context,
-    private val db: JustTrackDatabase = JustTrackDatabase.getInstance(context),
+    val db: JustTrackDatabase,
+    private val recurringIouStorage: RecurringIouStorage,
 ) {
     private val accountDao = db.accountDao()
     private val categoryDao = db.categoryDao()
@@ -69,7 +71,7 @@ class TrackerRepository(
         if (seeded) return
         seedMutex.withLock {
             if (seeded) return
-            db.withTransaction {
+            db.inTransaction {
                 if (accountDao.getAll().isEmpty()) {
                     PresetCatalog.defaultAccounts.forEach { accountDao.insert(it) }
                 }
@@ -95,7 +97,7 @@ class TrackerRepository(
     fun observeAccounts(): Flow<List<AccountEntity>> = accountDao.observeAll()
 
     fun observeAccountBalances(): Flow<List<AccountBalanceRow>> =
-        accountDao.observeAccountBalances(LocalDate.now().toEpochDay())
+        accountDao.observeAccountBalances(todayLocal().toEpochDay())
 
     fun observeActiveCategories(): Flow<List<CategoryEntity>> = categoryDao.observeActive()
 
@@ -146,24 +148,23 @@ class TrackerRepository(
     }
 
     /** Adds any monthly settle-up entries that have come due. Returns how many were added. */
-    suspend fun applyRecurringIous(today: java.time.LocalDate = java.time.LocalDate.now()): Int = recurringIouMutex.withLock {
-        val rules = com.justtrack.app.data.local.RecurringIouStore.all(context)
+    suspend fun applyRecurringIous(today: LocalDate = todayLocal()): Int = recurringIouMutex.withLock {
+        val rules = recurringIouStorage.load()
         var added = 0
         val updated = rules.map { rule ->
-            val due = com.justtrack.app.domain.RecurringIous.dueDates(rule, today.toKotlinLocalDate())
+            val due = RecurringIous.dueDates(rule, today)
             if (due.isEmpty()) return@map rule
             due.forEach { date ->
-                addFriendEntry(rule.friend, rule.amountMinor, rule.currency, rule.theyOweMe, rule.note, date.toEpochDays())
+                addFriendEntry(rule.friend, rule.amountMinor, rule.currency, rule.theyOweMe, rule.note, date.toEpochDay())
                 added++
             }
-            rule.copy(lastAddedMonth = java.time.YearMonth.from(due.last().toJavaLocalDate()).toString())
+            rule.copy(lastAddedMonth = yearMonthOf(due.last()).isoText())
         }
         if (added > 0) {
             // Re-read so a rule added or stopped meanwhile isn't lost.
             val progress = updated.associate { it.id to it.lastAddedMonth }
-            val current = com.justtrack.app.data.local.RecurringIouStore.all(context)
-            com.justtrack.app.data.local.RecurringIouStore.save(
-                context,
+            val current = recurringIouStorage.load()
+            recurringIouStorage.save(
                 current.map { rule -> progress[rule.id]?.let { rule.copy(lastAddedMonth = it) } ?: rule },
             )
         }
@@ -209,7 +210,7 @@ class TrackerRepository(
     suspend fun importTripShare(file: TripShareFile, me: String, keys: Set<Long>): Int {
         ensureSeeded()
         var count = 0
-        db.withTransaction {
+        db.inTransaction {
             val existingTrip = tripDao.findByNameIgnoreCase(file.trip.name)
             val tripName = existingTrip?.name ?: file.trip.name.trim()
             val members = TripShare.membersFor(file, me, existingTrip?.membersCsv.orEmpty())
@@ -237,7 +238,7 @@ class TrackerRepository(
             val accountId = local.filter { it.tripPaidBy == null }.groupingBy { it.accountId }.eachCount()
                 .maxByOrNull { it.value }?.key
                 ?: accountDao.getAll().minByOrNull { it.sortOrder }?.id
-                ?: return@withTransaction
+                ?: return@inTransaction
             val excludeFromBudget = local.any { it.excludeFromBudget }
             val categories = categoryDao.getAll().filter { it.type == CategoryType.EXPENSE }
             fun categoryId(name: String?): Long? =
@@ -288,7 +289,7 @@ class TrackerRepository(
         ensureSeeded()
         val cleanedName = trip.name.trim()
         if (cleanedName.isEmpty()) return
-        db.withTransaction {
+        db.inTransaction {
             if (trip.id == 0L) {
                 val existing = tripDao.findByNameIgnoreCase(cleanedName)
                 if (existing == null) {
@@ -318,7 +319,7 @@ class TrackerRepository(
     }
 
     suspend fun deleteTrip(trip: TripEntity) {
-        db.withTransaction {
+        db.inTransaction {
             transactionDao.clearTripTag(trip.name)
             tripDao.deleteById(trip.id)
         }
@@ -333,7 +334,7 @@ class TrackerRepository(
         if (transactionIds.isEmpty()) return
         val cleaned = tripName.trim()
         if (cleaned.isEmpty()) return
-        db.withTransaction {
+        db.inTransaction {
             if (tripDao.findByNameIgnoreCase(cleaned) == null) {
                 tripDao.insert(TripEntity(name = cleaned))
             }
@@ -343,7 +344,7 @@ class TrackerRepository(
     }
 
     suspend fun upsertInvestment(item: InvestmentEntity) {
-        investmentDao.upsert(item.copy(updatedAtMillis = System.currentTimeMillis()))
+        investmentDao.upsert(item.copy(updatedAtMillis = nowMillis()))
     }
 
     suspend fun deleteInvestment(id: Long) {
@@ -372,7 +373,7 @@ class TrackerRepository(
         val key = ItemPresetMatcher.normalizeKey(trimmed)
         if (key.length < 2) return
         val existing = savedItemPresetDao.findByNormalizedKey(key)
-        val now = System.currentTimeMillis()
+        val now = nowMillis()
         if (existing != null) {
             savedItemPresetDao.upsert(
                 existing.copy(
@@ -432,8 +433,8 @@ class TrackerRepository(
         markPaid: Boolean = true,
     ): Pair<BillState, BillState>? {
         var result: Pair<BillState, BillState>? = null
-        db.withTransaction {
-            val bill = recurringBillDao.findById(billId) ?: return@withTransaction
+        db.inTransaction {
+            val bill = recurringBillDao.findById(billId) ?: return@inTransaction
             val nextDue = BillingCycleHelper.advance(bill)
             val updated = bill.copy(
                 nextDueEpochDay = nextDue,
@@ -457,7 +458,7 @@ class TrackerRepository(
         loggedTransactionId: Long?,
     ): Boolean {
         var changed = false
-        db.withTransaction {
+        db.inTransaction {
             val bill = recurringBillDao.findById(before.billId)
             if (bill != null && bill.nextDueEpochDay == after.nextDueEpochDay && bill.lastPaidEpochDay == after.lastPaidEpochDay) {
                 recurringBillDao.upsert(
@@ -483,7 +484,7 @@ class TrackerRepository(
         if (before.isEmpty()) return 0
         val afterById = after.associateBy { it.txId }
         var restored = 0
-        db.withTransaction {
+        db.inTransaction {
             before.forEach { prev ->
                 val tx = transactionDao.findById(prev.txId) ?: return@forEach
                 val expected = afterById[prev.txId]
@@ -498,7 +499,7 @@ class TrackerRepository(
     }
 
     suspend fun updateCategoryOrders(orderedCategories: List<CategoryEntity>) {
-        db.withTransaction {
+        db.inTransaction {
             orderedCategories.forEachIndexed { index, category ->
                 categoryDao.update(category.copy(sortOrder = index))
             }
@@ -636,7 +637,7 @@ class TrackerRepository(
             currency = currency,
             dateEpochDay = dateEpochDay,
             createdAtMillis = existingRow?.createdAtMillis
-                ?: System.currentTimeMillis(),
+                ?: nowMillis(),
             description = description.trim(),
             tripTag = cleanedTrip,
             excludeFromBudget = if (cleanedTrip != null) excludeFromBudget else false,
@@ -700,7 +701,7 @@ class TrackerRepository(
 
     suspend fun deleteAccountReassigning(account: AccountEntity, fallbackAccountId: Long) {
         if (account.id == fallbackAccountId) return
-        db.withTransaction {
+        db.inTransaction {
             transactionDao.reassignAccount(account.id, fallbackAccountId)
             transactionDao.reassignTransferAccount(account.id, fallbackAccountId)
             accountDao.delete(account)
@@ -724,7 +725,7 @@ class TrackerRepository(
         var applied = 0L
         val snapshots = mutableListOf<TransactionEntity>()
         val postSnapshots = mutableListOf<TransactionEntity>()
-        db.withTransaction {
+        db.inTransaction {
             val allTripTxs = transactionDao.getForTripOrdered(tripName)
             val candidateTxs = if (targetTransactionId != null) {
                 allTripTxs.filter { it.id == targetTransactionId }
@@ -752,7 +753,7 @@ class TrackerRepository(
 
     suspend fun restoreTransactionSnapshots(snapshots: List<TransactionEntity>) {
         if (snapshots.isEmpty()) return
-        db.withTransaction {
+        db.inTransaction {
             snapshots.forEach { tx ->
                 transactionDao.update(tx)
             }
@@ -766,11 +767,11 @@ class TrackerRepository(
         transactionId: Long,
     ): Boolean {
         var reverted = false
-        db.withTransaction {
+        db.inTransaction {
             val tx = transactionDao.getForTripOrdered(tripName).firstOrNull { it.id == transactionId }
-                ?: return@withTransaction
+                ?: return@inTransaction
             val updated = TripSettlementEngine.revertMemberSettlement(tx, memberName)
-                ?: return@withTransaction
+                ?: return@inTransaction
             transactionDao.update(updated)
             reverted = true
         }
@@ -789,7 +790,7 @@ class TrackerRepository(
         var applied = 0L
         val snapshots = mutableListOf<TransactionEntity>()
         val postSnapshots = mutableListOf<TransactionEntity>()
-        db.withTransaction {
+        db.inTransaction {
             val allFriendTxs = transactionDao.getFriendExpenseCandidatesOrdered()
             val candidateTxs = if (targetTransactionId != null) {
                 allFriendTxs.filter { it.id == targetTransactionId }
@@ -821,11 +822,11 @@ class TrackerRepository(
         transactionId: Long,
     ): Boolean {
         var reverted = false
-        db.withTransaction {
+        db.inTransaction {
             val tx = transactionDao.getFriendExpenseCandidatesOrdered().firstOrNull { it.id == transactionId }
-                ?: return@withTransaction
+                ?: return@inTransaction
             val updated = TripSettlementEngine.revertMemberSettlement(tx, personName)
-                ?: return@withTransaction
+                ?: return@inTransaction
             transactionDao.update(updated)
             reverted = true
         }
@@ -833,161 +834,6 @@ class TrackerRepository(
             notifyChanged()
         }
         return reverted
-    }
-
-    suspend fun importMonefyCsv(
-        parseResult: MonefyCsvParseResult,
-        replaceExisting: Boolean,
-    ): CsvImportSummary {
-        ensureSeeded()
-        val createdAccounts = mutableListOf<String>()
-        val createdCategories = mutableListOf<String>()
-
-        db.withTransaction {
-            if (replaceExisting) {
-                transactionDao.deleteAll()
-            }
-
-            val accountCache = accountDao.getAll().associateBy { it.name.lowercase() }.toMutableMap()
-            val categoryCache = categoryDao.getAll()
-                .associateBy { "${it.name.lowercase()}::${it.type.name}" }
-                .toMutableMap()
-
-            var nextAccOrder = (accountCache.values.maxOfOrNull { it.sortOrder } ?: 0) + 1
-            var nextCatOrder = (categoryCache.values.maxOfOrNull { it.sortOrder } ?: 0) + 1
-
-            suspend fun getOrCreateAccount(name: String, currency: String): AccountEntity {
-                val key = name.trim().lowercase()
-                accountCache[key]?.let { return it }
-                val insertedId = accountDao.insert(
-                    AccountEntity(
-                        name = name.trim(),
-                        initialBalanceMinor = 0L,
-                        currency = currency,
-                        iconKey = if ("cash" in key) "wallet" else "bank",
-                        colorHex = PresetCatalog.colorForName(name),
-                        sortOrder = nextAccOrder++,
-                    ),
-                )
-                val created = accountDao.findById(insertedId)!!
-                accountCache[key] = created
-                createdAccounts.add(created.name)
-                return created
-            }
-
-            suspend fun getOrCreateCategory(name: String, type: CategoryType): CategoryEntity {
-                val key = "${name.trim().lowercase()}::${type.name}"
-                categoryCache[key]?.let { return it }
-                val insertedId = categoryDao.insert(
-                    CategoryEntity(
-                        name = name.trim(),
-                        type = type,
-                        iconKey = PresetCatalog.guessIconKey(name, type),
-                        colorHex = PresetCatalog.colorForName(name),
-                        isCustom = true,
-                        isArchived = false,
-                        pinnedForWidget = false,
-                        sortOrder = nextCatOrder++,
-                    ),
-                )
-                val created = categoryDao.findById(insertedId)!!
-                categoryCache[key] = created
-                createdCategories.add(created.name)
-                return created
-            }
-
-            // Detect Monefy transfer row pairs ("To 'Account'" paired with "From 'Account'")
-            val consumedIndices = BooleanArray(parseResult.rows.size)
-            val transferToRegex = Regex("""^To\s+'(.+)'$""", RegexOption.IGNORE_CASE)
-            val transferFromRegex = Regex("""^From\s+'(.+)'$""", RegexOption.IGNORE_CASE)
-
-            val toInsert = ArrayList<TransactionEntity>(parseResult.rows.size)
-            val baseMillis = System.currentTimeMillis() - parseResult.rows.size.toLong()
-
-            for (i in parseResult.rows.indices) {
-                if (consumedIndices[i]) continue
-                val row = parseResult.rows[i]
-                val toMatch = transferToRegex.matchEntire(row.categoryName)
-                if (toMatch != null && row.type == TransactionType.EXPENSE) {
-                    val targetAccName = toMatch.groupValues[1].trim()
-                    val pairIndex = ((i + 1) until parseResult.rows.size).firstOrNull { j ->
-                        !consumedIndices[j] &&
-                            parseResult.rows[j].date == row.date &&
-                            parseResult.rows[j].amountMinor == row.amountMinor &&
-                            parseResult.rows[j].type == TransactionType.INCOME &&
-                            parseResult.rows[j].accountName.equals(targetAccName, ignoreCase = true) &&
-                            transferFromRegex.matches(parseResult.rows[j].categoryName)
-                    }
-                    if (pairIndex != null) {
-                        consumedIndices[i] = true
-                        consumedIndices[pairIndex] = true
-                        val fromAcc = getOrCreateAccount(row.accountName, row.currency)
-                        val toAcc = getOrCreateAccount(targetAccName, row.currency)
-                        toInsert.add(
-                            TransactionEntity(
-                                accountId = fromAcc.id,
-                                categoryId = null,
-                                type = TransactionType.TRANSFER,
-                                transferAccountId = toAcc.id,
-                                amountMinor = row.amountMinor,
-                                currency = row.currency,
-                                dateEpochDay = row.date.toEpochDay(),
-                                createdAtMillis = baseMillis + i,
-                                description = row.description,
-                            ),
-                        )
-                        continue
-                    }
-                }
-
-                consumedIndices[i] = true
-                if (row.type == TransactionType.TRANSFER && !row.transferToAccountName.isNullOrBlank()) {
-                    val fromAcc = getOrCreateAccount(row.accountName, row.currency)
-                    val toAcc = getOrCreateAccount(row.transferToAccountName, row.currency)
-                    toInsert.add(
-                        TransactionEntity(
-                            accountId = fromAcc.id,
-                            categoryId = null,
-                            type = TransactionType.TRANSFER,
-                            transferAccountId = toAcc.id,
-                            amountMinor = row.amountMinor,
-                            currency = row.currency,
-                            dateEpochDay = row.date.toEpochDay(),
-                            createdAtMillis = row.timestampMillis ?: (baseMillis + i),
-                            description = row.description,
-                        ),
-                    )
-                    continue
-                }
-
-                val acc = getOrCreateAccount(row.accountName, row.currency)
-                val catType = MonefyCsvParser.inferCategoryType(row.type)
-                val cat = getOrCreateCategory(row.categoryName, catType)
-                toInsert.add(
-                    TransactionEntity(
-                        accountId = acc.id,
-                        categoryId = cat.id,
-                        type = row.type,
-                        transferAccountId = null,
-                        amountMinor = row.amountMinor,
-                        currency = row.currency,
-                        dateEpochDay = row.date.toEpochDay(),
-                        createdAtMillis = row.timestampMillis ?: (baseMillis + i),
-                        description = row.description,
-                    ),
-                )
-            }
-
-            transactionDao.insertAll(toInsert)
-        }
-
-        notifyChanged()
-        return CsvImportSummary(
-            importedCount = parseResult.rows.size,
-            skippedCount = parseResult.skippedRows,
-            createdAccounts = createdAccounts,
-            createdCategories = createdCategories,
-        )
     }
 
     suspend fun exportJsonBackup(): String {
@@ -1018,7 +864,7 @@ class TrackerRepository(
         // A backup always has at least one account; an empty one would wipe the phone for nothing.
         require(payload.accounts.isNotEmpty()) { "This backup has no accounts in it" }
         var restoredTx = 0
-        db.withTransaction {
+        db.inTransaction {
             transactionDao.deleteAll()
             categoryDao.deleteAll()
             accountDao.deleteAll()
@@ -1179,7 +1025,7 @@ class TrackerRepository(
         return restoredTx
     }
 
-    private suspend fun notifyChanged() {
+    suspend fun notifyChanged() {
         onDataChanged?.invoke()
     }
 }
