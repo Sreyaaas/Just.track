@@ -47,7 +47,7 @@ jobs:
           VERSION_NAME: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleRelease
+          ./gradlew testDebugUnitTest :shared:testAndroidHostTest assembleRelease
           TAG_NAME="${{ github.event.inputs.tag || github.ref_name }}"
           cp app/build/outputs/apk/release/app-release.apk "just-track-${TAG_NAME}.apk"
 
