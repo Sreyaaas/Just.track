@@ -10,11 +10,14 @@ import platform.Foundation.NSDocumentDirectory
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSUserDomainMask
 
-private var store: JustTrackStore? = null
+private var tracker: Tracker? = null
 
-/** The app's one store, with the database kept in the app's Documents folder. */
+/**
+ * The app's one tracker, with the database in the app's Documents folder and small settings in
+ * [settings] (UserDefaults on the Swift side).
+ */
 @OptIn(ExperimentalForeignApi::class)
-fun sharedStore(): JustTrackStore = store ?: run {
+fun sharedTracker(settings: KeyValueStore): Tracker = tracker ?: run {
     val documents = NSFileManager.defaultManager.URLForDirectory(
         directory = NSDocumentDirectory,
         inDomain = NSUserDomainMask,
@@ -26,5 +29,5 @@ fun sharedStore(): JustTrackStore = store ?: run {
         .setDriver(BundledSQLiteDriver())
         .setQueryCoroutineContext(Dispatchers.IO)
         .build()
-    JustTrackStore(db).also { store = it }
+    Tracker(db, settings).also { tracker = it }
 }
