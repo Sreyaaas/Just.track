@@ -1,7 +1,5 @@
 package com.justtrack.app.domain
 
-import java.math.BigDecimal
-import java.net.URLEncoder
 
 /** Ways a friend can pay you. Each one turns into a link that opens their payment app or page. */
 enum class PayService(val label: String, val hint: String, val takesAmount: Boolean) {
@@ -63,7 +61,7 @@ object PayLink {
     ): String {
         require(isValid(service, handle)) { "Not a valid ${service.label} handle" }
         val h = cleanHandle(service, handle)
-        val amount = BigDecimal.valueOf(amountMinor, 2).toPlainString()
+        val amount = ExactDecimal(amountMinor, 2).plain()
         val hasAmount = amountMinor > 0L
         return when (service) {
             PayService.UPI -> UpiLink.payUri(h, payeeName, amountMinor, note)
@@ -84,5 +82,5 @@ object PayLink {
         }
     }
 
-    private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+    private fun encode(value: String): String = UrlEncoding.encode(value)
 }

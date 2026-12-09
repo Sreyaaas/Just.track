@@ -103,6 +103,9 @@ import com.justtrack.app.ui.theme.rememberJustTrackHaptics
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toKotlinDayOfWeek
+import kotlinx.datetime.toKotlinLocalDate
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -222,8 +225,8 @@ fun TripDetailScreen(
 
     val isActive = trip.tripName.equals(activeTripTag, ignoreCase = true)
     val dateFmt = DateTimeFormatter.ofPattern("dd MMM yy")
-    val tripStart = trip.startDate
-    val tripEnd = trip.endDate
+    val tripStart = trip.startDate?.toJavaLocalDate()
+    val tripEnd = trip.endDate?.toJavaLocalDate()
     val dateRangeText = when {
         tripStart != null && tripEnd != null -> "${tripStart.format(dateFmt)} – ${tripEnd.format(dateFmt)}"
         tripStart != null -> "From ${tripStart.format(dateFmt)}"
@@ -755,7 +758,7 @@ private fun TripOverviewTab(
                                     )
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        text = date.format(dayFmt),
+                                        text = date.toJavaLocalDate().format(dayFmt),
                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
                                         maxLines = 1,
                                     )
@@ -1066,8 +1069,8 @@ private fun TripExpensesTab(
         val days = if (sortOrder == TripExpenseSort.OLDEST) byDay.keys.sorted() else byDay.keys.sortedDescending()
         days.map { day -> day to byDay.getValue(day) }
     }
-    val tripStartEpoch = trip.startDate?.toEpochDay()
-    val tripEndEpoch = trip.endDate?.toEpochDay()
+    val tripStartEpoch = trip.startDate?.toEpochDays()
+    val tripEndEpoch = trip.endDate?.toEpochDays()
     val chartBars = remember(trip.dailySpendBars) { trip.dailySpendBars }
     val headerItemCount = 2 + (if (hasActiveFilter) 1 else 0)
 
@@ -1150,7 +1153,7 @@ private fun TripExpensesTab(
                         bars = chartBars.map { it.second },
                         color = MaterialTheme.colorScheme.primary,
                         onBarClick = { barIndex ->
-                            val dayEpoch = chartBars[barIndex].first.toEpochDay()
+                            val dayEpoch = chartBars[barIndex].first.toEpochDays()
                             val groupIndex = dayGroups.indexOfFirst { it.first == dayEpoch }
                             if (groupIndex >= 0) {
                                 // Each day is a header + its rows.

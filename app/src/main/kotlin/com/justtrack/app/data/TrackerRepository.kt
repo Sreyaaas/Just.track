@@ -31,6 +31,9 @@ import com.justtrack.app.domain.TripSettlementEngine
 import com.justtrack.app.domain.TripShare
 import com.justtrack.app.domain.TripShareFile
 import java.time.LocalDate
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toKotlinDayOfWeek
+import kotlinx.datetime.toKotlinLocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -147,13 +150,13 @@ class TrackerRepository(
         val rules = com.justtrack.app.data.local.RecurringIouStore.all(context)
         var added = 0
         val updated = rules.map { rule ->
-            val due = com.justtrack.app.domain.RecurringIous.dueDates(rule, today)
+            val due = com.justtrack.app.domain.RecurringIous.dueDates(rule, today.toKotlinLocalDate())
             if (due.isEmpty()) return@map rule
             due.forEach { date ->
-                addFriendEntry(rule.friend, rule.amountMinor, rule.currency, rule.theyOweMe, rule.note, date.toEpochDay())
+                addFriendEntry(rule.friend, rule.amountMinor, rule.currency, rule.theyOweMe, rule.note, date.toEpochDays())
                 added++
             }
-            rule.copy(lastAddedMonth = java.time.YearMonth.from(due.last()).toString())
+            rule.copy(lastAddedMonth = java.time.YearMonth.from(due.last().toJavaLocalDate()).toString())
         }
         if (added > 0) {
             // Re-read so a rule added or stopped meanwhile isn't lost.

@@ -1,10 +1,7 @@
 package com.justtrack.app.domain
 
-import java.time.DayOfWeek
-import java.time.LocalDate
-import java.time.YearMonth
-import java.time.format.DateTimeFormatter
-import java.time.temporal.TemporalAdjusters
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
 
 enum class PeriodFilter(val label: String) {
     DAY("Day"),
@@ -30,10 +27,10 @@ data class PeriodWindow(
     val startDate: LocalDate
         get() = when (filter) {
             PeriodFilter.DAY -> anchorDate
-            PeriodFilter.WEEK -> anchorDate.with(TemporalAdjusters.previousOrSame(weekStart))
+            PeriodFilter.WEEK -> anchorDate.previousOrSame(weekStart)
             PeriodFilter.MONTH -> anchorDate.withDayOfMonth(1)
-            PeriodFilter.YEAR -> anchorDate.withDayOfYear(1)
-            PeriodFilter.ALL -> LocalDate.of(1970, 1, 1)
+            PeriodFilter.YEAR -> LocalDate(anchorDate.year, 1, 1)
+            PeriodFilter.ALL -> LocalDate(1970, 1, 1)
             PeriodFilter.CUSTOM -> {
                 val s = customStartDate ?: anchorDate.withDayOfMonth(1)
                 val e = customEndDate ?: anchorDate
@@ -45,9 +42,9 @@ data class PeriodWindow(
         get() = when (filter) {
             PeriodFilter.DAY -> anchorDate
             PeriodFilter.WEEK -> startDate.plusDays(6)
-            PeriodFilter.MONTH -> YearMonth.from(anchorDate).atEndOfMonth()
-            PeriodFilter.YEAR -> anchorDate.withMonth(12).withDayOfMonth(31)
-            PeriodFilter.ALL -> LocalDate.of(2100, 12, 31)
+            PeriodFilter.MONTH -> yearMonthOf(anchorDate).atEndOfMonth()
+            PeriodFilter.YEAR -> LocalDate(anchorDate.year, 12, 31)
+            PeriodFilter.ALL -> LocalDate(2100, 12, 31)
             PeriodFilter.CUSTOM -> {
                 val s = customStartDate ?: anchorDate.withDayOfMonth(1)
                 val e = customEndDate ?: anchorDate
@@ -58,23 +55,24 @@ data class PeriodWindow(
     val startEpochDay: Long get() = startDate.toEpochDay()
     val endEpochDay: Long get() = endDate.toEpochDay()
 
-    fun canShiftForward(today: LocalDate = LocalDate.now()): Boolean = when (filter) {
+    fun canShiftForward(today: LocalDate = todayLocal()): Boolean = when (filter) {
         PeriodFilter.DAY -> anchorDate.isBefore(today)
         PeriodFilter.WEEK -> startDate.plusWeeks(1) <= today
-        PeriodFilter.MONTH -> YearMonth.from(anchorDate) < YearMonth.from(today)
+        PeriodFilter.MONTH -> yearMonthOf(anchorDate) < yearMonthOf(today)
         PeriodFilter.YEAR -> anchorDate.year < today.year
         PeriodFilter.ALL, PeriodFilter.CUSTOM -> false
     }
 
-    fun shift(delta: Long): PeriodWindow {
-        val today = LocalDate.now()
+    fun shift(delta: Long): PeriodWindow = shift(delta, todayLocal())
+
+    fun shift(delta: Long, today: LocalDate): PeriodWindow {
         if (delta > 0L && !canShiftForward(today)) return this
-        val day = stickyDayOfMonth ?: anchorDate.dayOfMonth
+        val day = stickyDayOfMonth ?: anchorDate.day
         val next = when (filter) {
             PeriodFilter.DAY -> anchorDate.plusDays(delta)
             PeriodFilter.WEEK -> anchorDate.plusWeeks(delta)
-            PeriodFilter.MONTH -> YearMonth.from(anchorDate).plusMonths(delta).let { it.atDay(minOf(day, it.lengthOfMonth())) }
-            PeriodFilter.YEAR -> YearMonth.from(anchorDate).plusYears(delta).let { it.atDay(minOf(day, it.lengthOfMonth())) }
+            PeriodFilter.MONTH -> yearMonthOf(anchorDate).plusMonths(delta).let { it.atDay(minOf(day, it.lengthOfMonth())) }
+            PeriodFilter.YEAR -> yearMonthOf(anchorDate).plusYears(delta).let { it.atDay(minOf(day, it.lengthOfMonth())) }
             PeriodFilter.ALL, PeriodFilter.CUSTOM -> anchorDate
         }
         val clamped = if (delta > 0L && next.isAfter(today)) today else next
@@ -82,31 +80,24 @@ data class PeriodWindow(
         return copy(anchorDate = clamped, stickyDayOfMonth = sticky)
     }
 
-    fun formattedTitle(today: LocalDate = LocalDate.now()): String = when (filter) {
+    fun formattedTitle(today: LocalDate = todayLocal()): String = when (filter) {
         PeriodFilter.DAY -> when (anchorDate) {
-            today -> "Today, ${anchorDate.format(dayMonthFormatter)}"
-            today.minusDays(1) -> "Yesterday, ${anchorDate.format(dayMonthFormatter)}"
-            else -> anchorDate.format(fullDayFormatter)
+            today -> "Today, ${DateText.dayMonth(anchorDate)}"
+            today.minusDays(1) -> "Yesterday, ${DateText.dayMonth(anchorDate)}"
+            else -> DateText.fullDay(anchorDate)
         }
         PeriodFilter.WEEK -> {
             val s = startDate
             val e = endDate
             if (s.month == e.month) {
-                "${s.dayOfMonth}–${e.dayOfMonth} ${s.format(monthYearShortFormatter)}"
+                "${s.day}–${e.day} ${DateText.monthYearShort(yearMonthOf(s))}"
             } else {
-                "${s.format(dayMonthFormatter)} – ${e.format(dayMonthFormatter)}"
+                "${DateText.dayMonth(s)} – ${DateText.dayMonth(e)}"
             }
         }
-        PeriodFilter.MONTH -> anchorDate.format(monthYearFormatter)
+        PeriodFilter.MONTH -> DateText.monthYear(yearMonthOf(anchorDate))
         PeriodFilter.YEAR -> anchorDate.year.toString()
         PeriodFilter.ALL -> "All Time"
-        PeriodFilter.CUSTOM -> "${startDate.format(dayMonthFormatter)} – ${endDate.format(dayMonthFormatter)}"
-    }
-
-    companion object {
-        private val dayMonthFormatter = DateTimeFormatter.ofPattern("d MMM")
-        private val fullDayFormatter = DateTimeFormatter.ofPattern("EEE, d MMM yyyy")
-        private val monthYearShortFormatter = DateTimeFormatter.ofPattern("MMM yyyy")
-        private val monthYearFormatter = DateTimeFormatter.ofPattern("MMMM yyyy")
+        PeriodFilter.CUSTOM -> "${DateText.dayMonth(startDate)} – ${DateText.dayMonth(endDate)}"
     }
 }

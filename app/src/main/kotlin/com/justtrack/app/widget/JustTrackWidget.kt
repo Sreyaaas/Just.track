@@ -62,6 +62,9 @@ import com.justtrack.app.domain.PeriodFilter
 import com.justtrack.app.domain.PeriodWindow
 import com.justtrack.app.domain.SpendAnalysisHelper
 import java.time.LocalDate
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toKotlinDayOfWeek
+import kotlinx.datetime.toKotlinLocalDate
 import java.time.YearMonth
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -197,7 +200,7 @@ private suspend fun loadWidgetSnapshot(context: Context): WidgetSnapshot = withC
             ?: balances.sumOf { it.currentBalanceMinor }
         val periodFilter = PeriodFilter.entries.firstOrNull { it.name == prefs.widgetPeriod }
             ?: PeriodFilter.MONTH
-        val window = PeriodWindow(periodFilter, today, weekStart = prefs.weekStart)
+        val window = PeriodWindow(periodFilter, today.toKotlinLocalDate(), weekStart = prefs.weekStart.toKotlinDayOfWeek())
         val cappedPeriodEnd = minOf(window.endEpochDay, todayEpochDay)
         val totals = db.transactionDao().getPeriodTotalsOnce(
             startEpochDay = window.startEpochDay,

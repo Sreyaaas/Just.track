@@ -156,6 +156,11 @@ import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
 import com.justtrack.app.ui.theme.rememberJustTrackHaptics
 import java.time.Instant
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toJavaLocalDateTime
+import kotlinx.datetime.toKotlinDayOfWeek
+import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.datetime.toKotlinLocalDateTime
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -326,8 +331,8 @@ fun HomeScreen(
 
     if (showCustomDatePicker) {
         val rangeState = rememberDateRangePickerState(
-            initialSelectedStartDateMillis = uiState.period.startDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
-            initialSelectedEndDateMillis = uiState.period.endDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+            initialSelectedStartDateMillis = uiState.period.startDate.toJavaLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+            initialSelectedEndDateMillis = uiState.period.endDate.toJavaLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
         )
         DatePickerDialog(
             onDismissRequest = { showCustomDatePicker = false },

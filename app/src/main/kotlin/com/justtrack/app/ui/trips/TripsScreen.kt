@@ -103,6 +103,9 @@ import com.justtrack.app.domain.TripSummary
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
 import java.time.Instant
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toKotlinDayOfWeek
+import kotlinx.datetime.toKotlinLocalDate
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -428,8 +431,8 @@ private fun TripCard(
     val trackerColors = LocalTrackerColors.current
     val today = remember { LocalDate.now() }
     val fmt = remember { DateTimeFormatter.ofPattern("dd MMM") }
-    val tripStart = trip.startDate
-    val tripEnd = trip.endDate
+    val tripStart = trip.startDate?.toJavaLocalDate()
+    val tripEnd = trip.endDate?.toJavaLocalDate()
     val daySpan = if (tripStart != null && tripEnd != null) {
         (tripEnd.toEpochDay() - tripStart.toEpochDay() + 1L).coerceAtLeast(1L)
     } else null
@@ -478,7 +481,7 @@ private fun TripCard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                TripDateTile(date = trip.startDate, highlighted = isActive)
+                TripDateTile(date = trip.startDate?.toJavaLocalDate(), highlighted = isActive)
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
@@ -996,10 +999,10 @@ private fun ActiveTripHero(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    val start = summary?.startDate
+                    val start = summary?.startDate?.toJavaLocalDate()
                     if (start != null) {
                         val dayNumber = (today.toEpochDay() - start.toEpochDay() + 1L)
-                        val end = summary.endDate
+                        val end = summary.endDate?.toJavaLocalDate()
                         Text(
                             text = buildString {
                                 append(start.format(fmt))

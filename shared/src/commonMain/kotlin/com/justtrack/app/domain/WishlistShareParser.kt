@@ -1,8 +1,5 @@
 package com.justtrack.app.domain
 
-import java.math.BigDecimal
-import java.math.RoundingMode
-import java.net.URI
 
 data class ParsedWishlistShare(
     val title: String,
@@ -22,13 +19,7 @@ object WishlistShareParser {
         val storeName = detectStore(url)
 
         val priceMinor = priceRegex.find(text)?.groupValues?.getOrNull(1)?.let { numStr ->
-            runCatching {
-                BigDecimal(numStr.replace(",", ""))
-                    .multiply(BigDecimal(100))
-                    .setScale(0, RoundingMode.HALF_UP)
-                    .toLong()
-                    .takeIf { it > 0L }
-            }.getOrNull()
+            ExactDecimal.parse(numStr)?.rounded(2)?.unscaled?.takeIf { it > 0L }
         }
 
         // Extract title from subjectHint, or text before/around the URL, or URL slug
@@ -57,7 +48,7 @@ object WishlistShareParser {
 
     private fun detectStore(url: String): String {
         if (url.isBlank()) return ""
-        val host = runCatching { URI(url).host?.lowercase() }.getOrNull().orEmpty()
+        val host = WebLink.host(url)?.lowercase().orEmpty()
         return when {
             host.contains("amazon") || host.contains("amzn.") -> "Amazon"
             host.contains("flipkart") || host.contains("fkrt.") -> "Flipkart"
@@ -77,7 +68,7 @@ object WishlistShareParser {
     }
 
     private fun extractTitleFromUrlSlug(url: String): String? {
-        val path = runCatching { URI(url).path }.getOrNull().orEmpty()
+        val path = WebLink.path(url)
         val segments = path.split("/").filter { it.isNotBlank() && it.length > 3 }
         val candidate = segments.firstOrNull { seg ->
             seg.contains("-") && !seg.equals("dp", ignoreCase = true) && !seg.startsWith("B0")

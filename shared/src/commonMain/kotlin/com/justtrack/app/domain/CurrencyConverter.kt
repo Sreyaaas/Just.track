@@ -1,8 +1,5 @@
 package com.justtrack.app.domain
 
-import java.math.BigDecimal
-import java.math.RoundingMode
-
 object CurrencyConverter {
     /**
      * Offline reference rates relative to 1 INR (how many INR per 1 unit of currency).
@@ -37,17 +34,18 @@ object CurrencyConverter {
 
     fun convertMinor(amountMinor: Long, rate: Double): Long {
         if (amountMinor <= 0L || rate <= 0.0) return amountMinor
-        return BigDecimal.valueOf(amountMinor)
-            .multiply(BigDecimal.valueOf(rate))
-            .setScale(0, RoundingMode.HALF_UP)
-            .toLong()
-            .coerceAtLeast(1L)
+        val exact = ExactDecimal.ofDouble(rate)
+        val product = exact?.let { r ->
+            val p = amountMinor * r.unscaled
+            if (r.unscaled != 0L && p / r.unscaled != amountMinor) null else ExactDecimal(p, r.scale)
+        }
+        val rounded = product?.rounded(0)?.unscaled
+            ?: kotlin.math.floor(amountMinor * rate + 0.5).toLong()
+        return rounded.coerceAtLeast(1L)
     }
 
     fun formatRate(rate: Double): String {
-        return BigDecimal.valueOf(rate)
-            .setScale(2, RoundingMode.HALF_UP)
-            .stripTrailingZeros()
-            .toPlainString()
+        val exact = ExactDecimal.ofDouble(rate) ?: return ExactDecimal.formatFixed(rate, 2).trimEnd('0').trimEnd('.')
+        return exact.rounded(2).stripped().plain()
     }
 }

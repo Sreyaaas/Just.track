@@ -2,7 +2,7 @@ package com.justtrack.app.domain
 
 import com.justtrack.app.data.local.BillingCycle
 import com.justtrack.app.data.local.RecurringBillEntity
-import java.time.LocalDate
+import kotlinx.datetime.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

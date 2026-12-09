@@ -1,11 +1,62 @@
 package com.justtrack.app.domain
 
-import java.math.BigDecimal
-import java.math.RoundingMode
-import kotlin.math.roundToLong
-
 object CalculatorEngine {
     private val operators = setOf('+', '-', '*', '/')
+
+    /** An exact fraction n/d with d > 0, so keypad sums never pick up floating-point noise. */
+    private data class Fraction(val n: Long, val d: Long) {
+        fun plus(o: Fraction): Fraction? = combine(o, 1L)
+
+        fun minus(o: Fraction): Fraction? = combine(o, -1L)
+
+        private fun combine(o: Fraction, sign: Long): Fraction? {
+            val left = mul(n, o.d) ?: return null
+            val right = mul(o.n * sign, d) ?: return null
+            val den = mul(d, o.d) ?: return null
+            val sum = left + right
+            if ((left > 0 && right > 0 && sum < 0) || (left < 0 && right < 0 && sum > 0)) return null
+            return of(sum, den)
+        }
+
+        fun times(o: Fraction): Fraction? {
+            val g1 = gcd(n, o.d)
+            val g2 = gcd(o.n, d)
+            val num = mul(n / g1, o.n / g2) ?: return null
+            val den = mul(d / g2, o.d / g1) ?: return null
+            return of(num, den)
+        }
+
+        fun div(o: Fraction): Fraction? {
+            if (o.n == 0L) return null
+            return times(of(o.d, o.n))
+        }
+
+        companion object {
+            fun of(n: Long, d: Long): Fraction {
+                val g = gcd(n, d)
+                val (nn, dd) = n / g to d / g
+                return if (dd < 0) Fraction(-nn, -dd) else Fraction(nn, dd)
+            }
+
+            fun gcd(a: Long, b: Long): Long {
+                var x = kotlin.math.abs(a)
+                var y = kotlin.math.abs(b)
+                while (y != 0L) {
+                    val t = x % y
+                    x = y
+                    y = t
+                }
+                return if (x == 0L) 1L else x
+            }
+
+            fun mul(a: Long, b: Long): Long? {
+                if (a == 0L || b == 0L) return 0L
+                if (a == Long.MIN_VALUE || b == Long.MIN_VALUE) return null
+                val r = a * b
+                return if (r / b != a) null else r
+            }
+        }
+    }
 
     /**
      * Evaluates simple arithmetic expressions entered on the quick-entry keypad
@@ -16,10 +67,11 @@ object CalculatorEngine {
         if (cleaned.isEmpty()) return null
 
         val value = evaluateExpression(cleaned) ?: return null
-        if (value <= BigDecimal.ZERO) return null
-        return value.multiply(BigDecimal(100))
-            .setScale(0, RoundingMode.HALF_UP)
-            .toLong()
+        if (value.n <= 0L) return null
+        val hundredths = Fraction.mul(value.n, 200L) ?: return null
+        val twiceDen = Fraction.mul(value.d, 2L) ?: return null
+        // Half up to whole minor units: floor(n * 100 / d + 1/2).
+        return (hundredths + value.d) / twiceDen
     }
 
     fun evaluateDisplay(expression: String): String? {
@@ -32,7 +84,7 @@ object CalculatorEngine {
         return trimmed.drop(1).any { it in operators }
     }
 
-    private fun evaluateExpression(expr: String): BigDecimal? {
+    private fun evaluateExpression(expr: String): Fraction? {
         val sanitized = if (expr.lastOrNull() in operators) expr.dropLast(1) else expr
         if (sanitized.isEmpty()) return null
 
@@ -45,15 +97,11 @@ object CalculatorEngine {
         while (i < tokens.size) {
             val token = tokens[i]
             if (token == '*' || token == '/') {
-                val left = reduced.removeAt(reduced.lastIndex) as? BigDecimal ?: return null
-                val right = tokens.getOrNull(i + 1) as? BigDecimal ?: return null
-                val result = if (token == '*') {
-                    left.multiply(right)
-                } else {
-                    if (right.compareTo(BigDecimal.ZERO) == 0) return null
-                    left.divide(right, 6, RoundingMode.HALF_UP)
-                }
-                reduced.add(result)
+                if (reduced.isEmpty()) return null
+                val left = reduced.removeAt(reduced.lastIndex) as? Fraction ?: return null
+                val right = tokens.getOrNull(i + 1) as? Fraction ?: return null
+                val result = if (token == '*') left.times(right) else left.div(right)
+                reduced.add(result ?: return null)
                 i += 2
             } else {
                 reduced.add(token)
@@ -62,15 +110,20 @@ object CalculatorEngine {
         }
 
         // Second pass: + and -
-        var acc = reduced.firstOrNull() as? BigDecimal ?: return null
+        var acc = reduced.firstOrNull() as? Fraction ?: return null
         var j = 1
         while (j < reduced.size) {
             val op = reduced[j] as? Char ?: return null
-            val right = reduced.getOrNull(j + 1) as? BigDecimal ?: return null
-            acc = if (op == '+') acc.add(right) else acc.subtract(right)
+            val right = reduced.getOrNull(j + 1) as? Fraction ?: return null
+            acc = (if (op == '+') acc.plus(right) else acc.minus(right)) ?: return null
             j += 2
         }
         return acc
+    }
+
+    private fun number(text: String): Fraction? {
+        val dec = ExactDecimal.parse(text) ?: return null
+        return Fraction.of(dec.unscaled, ExactDecimal.pow10(dec.scale))
     }
 
     private fun tokenize(expr: String): List<Any>? {
@@ -83,9 +136,9 @@ object CalculatorEngine {
                     val numStart = idx
                     idx++
                     while (idx < expr.length && (expr[idx].isDigit() || expr[idx] == '.')) idx++
-                    val num = expr.substring(numStart, idx).toBigDecimalOrNull() ?: return null
+                    val num = number(expr.substring(numStart, idx)) ?: return null
                     result.add(num)
-                } else if (result.lastOrNull() is BigDecimal) {
+                } else if (result.lastOrNull() is Fraction) {
                     result.add(ch)
                     idx++
                 } else {
@@ -102,7 +155,7 @@ object CalculatorEngine {
                 }
                 val sub = expr.substring(numStart, idx)
                 val normalized = if (sub == ".") "0" else sub
-                val num = normalized.toBigDecimalOrNull() ?: return null
+                val num = number(normalized) ?: return null
                 result.add(num)
             } else {
                 return null
@@ -140,13 +193,13 @@ object MoneyFormat {
         val formattedWhole = if (currency.equals("INR", ignoreCase = true)) {
             formatIndianGrouping(whole)
         } else {
-            "%,d".format(whole)
+            formatWesternGrouping(whole)
         }
         val sym = symbolFor(currency)
         return if (fraction == 0) {
             "$sign$sym$formattedWhole"
         } else {
-            "$sign$sym$formattedWhole.${"%02d".format(fraction)}"
+            "$sign$sym$formattedWhole.${fraction.toString().padStart(2, '0')}"
         }
     }
 
@@ -161,9 +214,8 @@ object MoneyFormat {
         val sign = if (amountMinor < 0) "-" else ""
         val rupees = absMinor / 100.0
         return when {
-            rupees >= 10_00_000 -> "$sign$sym${"%.1f".format(rupees / 1_00_000)}L"
-            rupees >= 1_00_000 -> "$sign$sym${"%.1f".format(rupees / 1_00_000)}L"
-            rupees >= 10_000 -> "$sign$sym${"%.1f".format(rupees / 1000)}k"
+            rupees >= 1_00_000 -> "$sign$sym${ExactDecimal.formatFixed(rupees / 1_00_000, 1)}L"
+            rupees >= 10_000 -> "$sign$sym${ExactDecimal.formatFixed(rupees / 1000, 1)}k"
             else -> format(amountMinor, currency)
         }
     }
@@ -172,8 +224,15 @@ object MoneyFormat {
         val absMinor = kotlin.math.abs(amountMinor)
         val whole = absMinor / 100
         val fraction = (absMinor % 100).toInt()
-        return if (fraction == 0) whole.toString() else "$whole.${"%02d".format(fraction)}".trimEnd('0').trimEnd('.')
+        return if (fraction == 0) {
+            whole.toString()
+        } else {
+            "$whole.${fraction.toString().padStart(2, '0')}".trimEnd('0').trimEnd('.')
+        }
     }
+
+    private fun formatWesternGrouping(value: Long): String =
+        value.toString().reversed().chunked(3).joinToString(",").reversed()
 
     private fun formatIndianGrouping(value: Long): String {
         val s = value.toString()

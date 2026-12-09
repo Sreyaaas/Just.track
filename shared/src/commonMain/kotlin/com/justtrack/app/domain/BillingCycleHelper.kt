@@ -2,8 +2,6 @@ package com.justtrack.app.domain
 
 import com.justtrack.app.data.local.BillingCycle
 import com.justtrack.app.data.local.RecurringBillEntity
-import java.time.LocalDate
-import java.time.YearMonth
 
 object BillingCycleHelper {
 
@@ -13,15 +11,15 @@ object BillingCycleHelper {
      * drifting to the 28th for good. Without an anchor, the current date's day is used.
      */
     fun shiftDueDate(currentEpochDay: Long, cycle: BillingCycle, cycles: Long, anchorDay: Int? = null): Long {
-        val date = LocalDate.ofEpochDay(currentEpochDay)
+        val date = dateOfEpochDay(currentEpochDay)
         val months = when (cycle) {
             BillingCycle.WEEKLY -> return date.plusWeeks(cycles).toEpochDay()
             BillingCycle.MONTHLY -> 1L
             BillingCycle.QUARTERLY -> 3L
             BillingCycle.YEARLY -> 12L
         }
-        val target = YearMonth.from(date).plusMonths(months * cycles)
-        val day = (anchorDay ?: date.dayOfMonth).coerceIn(1, 31)
+        val target = yearMonthOf(date).plusMonths(months * cycles)
+        val day = (anchorDay ?: date.day).coerceIn(1, 31)
         return target.atDay(minOf(day, target.lengthOfMonth())).toEpochDay()
     }
 
@@ -39,12 +37,12 @@ object BillingCycleHelper {
         if (bill.billingCycle == BillingCycle.WEEKLY) {
             null
         } else {
-            bill.anchorDayOfMonth ?: LocalDate.ofEpochDay(bill.nextDueEpochDay).dayOfMonth
+            bill.anchorDayOfMonth ?: dateOfEpochDay(bill.nextDueEpochDay).day
         }
 
     /** Anchor to store when a bill's due date is set to [dueEpochDay] by hand. */
     fun anchorForNewDueDate(cycle: BillingCycle, dueEpochDay: Long): Int? =
-        if (cycle == BillingCycle.WEEKLY) null else LocalDate.ofEpochDay(dueEpochDay).dayOfMonth
+        if (cycle == BillingCycle.WEEKLY) null else dateOfEpochDay(dueEpochDay).day
 
     /** How far through the current cycle [today] is, 0 (just renewed) .. 1 (due). */
     fun cycleProgress(nextDueEpochDay: Long, cycle: BillingCycle, todayEpochDay: Long, anchorDay: Int? = null): Float {

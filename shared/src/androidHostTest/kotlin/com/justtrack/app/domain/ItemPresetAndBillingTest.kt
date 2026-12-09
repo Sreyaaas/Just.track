@@ -5,7 +5,7 @@ import com.justtrack.app.data.local.RecurringBillEntity
 import com.justtrack.app.data.local.RecurringBillKind
 import com.justtrack.app.data.local.SavedItemPresetEntity
 import com.justtrack.app.data.local.TransactionType
-import java.time.LocalDate
+import kotlinx.datetime.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

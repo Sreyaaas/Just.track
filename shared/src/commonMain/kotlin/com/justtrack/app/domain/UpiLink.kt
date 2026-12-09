@@ -1,7 +1,5 @@
 package com.justtrack.app.domain
 
-import java.math.BigDecimal
-import java.net.URLEncoder
 
 /**
  * Builds `upi://pay` links that any UPI app (GPay, PhonePe, Paytm, BHIM) opens with the payee,
@@ -16,7 +14,7 @@ object UpiLink {
     fun normalizeId(raw: String): String = raw.trim().lowercase()
 
     /** Rupees with exactly two decimals, as UPI apps expect: 120050 -> "1200.50". */
-    fun amountText(amountMinor: Long): String = BigDecimal.valueOf(amountMinor, 2).toPlainString()
+    fun amountText(amountMinor: Long): String = ExactDecimal(amountMinor, 2).plain()
 
     fun payUri(payeeId: String, payeeName: String, amountMinor: Long, note: String): String {
         require(isValidId(payeeId)) { "Not a UPI ID: $payeeId" }
@@ -32,5 +30,5 @@ object UpiLink {
     }
 
     private fun encode(value: String): String =
-        URLEncoder.encode(value, "UTF-8").replace("+", "%20").replace("%40", "@")
+        UrlEncoding.encode(value).replace("%40", "@")
 }

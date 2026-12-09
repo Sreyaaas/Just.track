@@ -2,8 +2,8 @@ package com.justtrack.app.domain
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import java.time.DayOfWeek
-import java.time.LocalDate
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
 
 class WeekStartTest {
     private val wednesday = LocalDate.of(2026, 12, 9)

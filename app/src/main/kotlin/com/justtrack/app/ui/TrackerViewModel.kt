@@ -43,6 +43,9 @@ import com.justtrack.app.domain.PeriodWindow
 import com.justtrack.app.domain.TripSettlementEngine
 import com.justtrack.app.widget.JustTrackWidgetUpdater
 import java.time.LocalDate
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toKotlinDayOfWeek
+import kotlinx.datetime.toKotlinLocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -164,7 +167,7 @@ data class EntrySheetRequest(
 
 data class TrackerUiState(
     val isReady: Boolean = false,
-    val period: PeriodWindow = PeriodWindow(PeriodFilter.MONTH, LocalDate.now()),
+    val period: PeriodWindow = PeriodWindow(PeriodFilter.MONTH, LocalDate.now().toKotlinLocalDate()),
     val selectedAccountId: Long? = null,
     val breakdownMode: CategoryType = CategoryType.EXPENSE,
     val searchQuery: String = "",
@@ -199,8 +202,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         PeriodWindow(
             filter = PeriodFilter.entries.firstOrNull { it.name == prefs.state.value.defaultPeriod }
                 ?: PeriodFilter.MONTH,
-            anchorDate = LocalDate.now(),
-            weekStart = prefs.state.value.weekStart,
+            anchorDate = LocalDate.now().toKotlinLocalDate(),
+            weekStart = prefs.state.value.weekStart.toKotlinDayOfWeek(),
         ),
     )
     private val selectedAccountIdFlow = MutableStateFlow<Long?>(null)
@@ -417,7 +420,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             val dailyAverage = if (total > 0L) total / dayCount else 0L
 
             val dailySpendBars = expenses
-                .groupBy { LocalDate.ofEpochDay(it.dateEpochDay) }
+                .groupBy { com.justtrack.app.domain.dateOfEpochDay(it.dateEpochDay) }
                 .mapValues { (_, txs) -> txs.sumOf { it.amountMinor } }
                 .entries
                 .sortedBy { it.key }
@@ -435,8 +438,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 totalOwedToYouMinor = totalOwedToYou,
                 dailyAverageMinor = dailyAverage,
                 entryCount = list.size,
-                startDate = startDate,
-                endDate = endDate,
+                startDate = startDate?.toKotlinLocalDate(),
+                endDate = endDate?.toKotlinLocalDate(),
                 members = allMembers,
                 budgetMinor = entity.budgetMinor,
                 memberBalances = memberBalances,
@@ -448,7 +451,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                         .thenByDescending { it.createdAtMillis },
                 ),
             )
-        }.sortedByDescending { it.endDate ?: LocalDate.ofEpochDay(it.tripEntity.createdAtMillis / 86_400_000L) }
+        }.sortedByDescending { it.endDate ?: com.justtrack.app.domain.dateOfEpochDay(it.tripEntity.createdAtMillis / 86_400_000L) }
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -912,10 +915,10 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         val e = if (endDate >= startDate) endDate else startDate
         periodFlow.value = PeriodWindow(
             filter = PeriodFilter.CUSTOM,
-            anchorDate = e,
-            customStartDate = s,
-            customEndDate = e,
-            weekStart = prefs.state.value.weekStart,
+            anchorDate = e.toKotlinLocalDate(),
+            customStartDate = s.toKotlinLocalDate(),
+            customEndDate = e.toKotlinLocalDate(),
+            weekStart = prefs.state.value.weekStart.toKotlinDayOfWeek(),
         )
     }
 
@@ -925,7 +928,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun resetPeriodToToday() {
-        periodFlow.value = periodFlow.value.copy(anchorDate = LocalDate.now(), stickyDayOfMonth = null)
+        periodFlow.value = periodFlow.value.copy(anchorDate = LocalDate.now().toKotlinLocalDate(), stickyDayOfMonth = null)
     }
 
     fun setSelectedAccount(accountId: Long?) {
@@ -1096,9 +1099,9 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.ensureSeeded()
             val today = LocalDate.now()
-            val days = com.justtrack.app.domain.CatchUp.blankDays(repository.latestLoggedMillis(), today).ifEmpty { listOf(today) }
+            val days = com.justtrack.app.domain.CatchUp.blankDays(repository.latestLoggedMillis(), today.toKotlinLocalDate()).map { it.toJavaLocalDate() }.ifEmpty { listOf(today) }
             val rows = repository.observeAllTransactions(null).first()
-            _catchUp.value = CatchUpState(days = days, regulars = com.justtrack.app.domain.CatchUp.regulars(rows, today))
+            _catchUp.value = CatchUpState(days = days, regulars = com.justtrack.app.domain.CatchUp.regulars(rows, today.toKotlinLocalDate()))
         }
     }
 
@@ -1332,7 +1335,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         repository.suggestCategoryIdForNote(type, note)
 
     suspend fun loadCategoryInsights(category: CategoryEntity): CategoryInsightsData {
-        val anchorMonth = YearMonth.from(periodFlow.value.anchorDate)
+        val anchorMonth = YearMonth.from(periodFlow.value.anchorDate.toJavaLocalDate())
         val sixMonthsAgo = anchorMonth.minusMonths(5).atDay(1)
         val txs = repository.getCategoryHistorySince(category.id, sixMonthsAgo.toEpochDay())
         val monthFormatter = DateTimeFormatter.ofPattern("MMM")
@@ -1429,7 +1432,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 val latest = parseResult.latestDate
                 val now = LocalDate.now()
                 if (latest.year != now.year || latest.month != now.month) {
-                    periodFlow.value = PeriodWindow(PeriodFilter.MONTH, latest, weekStart = prefs.state.value.weekStart)
+                    periodFlow.value = PeriodWindow(PeriodFilter.MONTH, latest.toKotlinLocalDate(), weekStart = prefs.state.value.weekStart.toKotlinDayOfWeek())
                 }
             }
             _statusMessage.value = "Imported ${summary.importedCount} records from ${parseResult.sourceName}"
@@ -1693,7 +1696,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     /** Opens the expense sheet pre-filled from [bill]; saving it logs the payment and advances the bill. */
     fun setWeekStartsOnSunday(enabled: Boolean) {
         prefs.setWeekStartsOnSunday(enabled)
-        periodFlow.value = periodFlow.value.copy(weekStart = prefs.state.value.weekStart)
+        periodFlow.value = periodFlow.value.copy(weekStart = prefs.state.value.weekStart.toKotlinDayOfWeek())
         JustTrackWidgetUpdater.refreshAllAsync(appContext)
     }
 
@@ -2101,7 +2104,7 @@ internal fun buildMonthInsights(
             com.justtrack.app.domain.MonthInsights.Expense(
                 categoryId = it.categoryId,
                 amountMinor = it.amountMinor,
-                date = LocalDate.ofEpochDay(it.dateEpochDay),
+                date = com.justtrack.app.domain.dateOfEpochDay(it.dateEpochDay),
                 fixed = isFixed(it.categoryName),
             )
         }
@@ -2129,10 +2132,10 @@ internal fun buildMonthInsights(
     }
 
     val insights = com.justtrack.app.domain.MonthInsights
-    val forecast = insights.forecast(expenses, today, upcomingForForecast)
-    val usualMonth = insights.usualMonthTotal(expenses, today)
+    val forecast = insights.forecast(expenses, today.toKotlinLocalDate(), upcomingForForecast)
+    val usualMonth = insights.usualMonthTotal(expenses, today.toKotlinLocalDate())
     val notable = if (usualMonth != null && usualMonth > 0L) {
-        insights.notable(insights.compareWithUsual(expenses, today), usualMonth)
+        insights.notable(insights.compareWithUsual(expenses, today.toKotlinLocalDate()), usualMonth)
             .map { CategoryUsualRow(it.categoryId?.let(categoryById::get), it.spentMinor, it.usualMinor) }
     } else {
         emptyList()
@@ -2140,7 +2143,7 @@ internal fun buildMonthInsights(
 
     val monthStart = month.atDay(1)
     val spentThisMonthByCategory = expenses
-        .filter { !it.date.isBefore(monthStart) }
+        .filter { !it.date.toJavaLocalDate().isBefore(monthStart) }
         .groupBy { it.categoryId }
         .mapValues { (_, list) -> list.sumOf { it.amountMinor } }
     val budgets = userPrefs.categoryBudgets.mapNotNull { (id, budget) ->
@@ -2160,10 +2163,10 @@ internal fun buildMonthInsights(
         notable = notable,
         budgets = budgets,
         upcomingBills = upcoming,
-        historyMonths = forecast?.historyMonths ?: insights.historyMonths(expenses, today).size,
+        historyMonths = forecast?.historyMonths ?: insights.historyMonths(expenses, today.toKotlinLocalDate()).size,
         month = month,
         isPastMonth = isPastMonth,
-        earliestMonth = expenses.minOfOrNull { it.date }?.let { YearMonth.from(it) }?.takeIf { it.isBefore(month) } ?: month,
+        earliestMonth = expenses.minOfOrNull { it.date }?.let { YearMonth.from(it.toJavaLocalDate()) }?.takeIf { it.isBefore(month) } ?: month,
     )
 }
 

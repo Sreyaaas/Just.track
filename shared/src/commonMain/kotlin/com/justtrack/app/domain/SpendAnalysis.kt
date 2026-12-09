@@ -3,10 +3,9 @@ package com.justtrack.app.domain
 import com.justtrack.app.data.local.RecurringBillEntity
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
-import java.time.DayOfWeek
-import java.time.LocalDate
-import java.time.YearMonth
-import java.time.temporal.ChronoUnit
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.YearMonth
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -20,7 +19,7 @@ object SpendAnalysis {
      * period is the same months shifted back rather than the same number of days.
      */
     data class Period(val start: LocalDate, val end: LocalDate, val months: Int? = null) {
-        val days: Long get() = ChronoUnit.DAYS.between(start, end) + 1
+        val days: Long get() = (end.toEpochDay() - start.toEpochDay()) + 1
 
         fun previous(): Period = if (months != null) {
             Period(start.minusMonths(months.toLong()), start.minusDays(1), months)
@@ -37,7 +36,7 @@ object SpendAnalysis {
             else -> end
         }
 
-        fun countedDays(today: LocalDate): Long = ChronoUnit.DAYS.between(start, countedEnd(today)) + 1
+        fun countedDays(today: LocalDate): Long = (countedEnd(today).toEpochDay() - start.toEpochDay()) + 1
 
         /** The stretch of the previous period that lines up with what has been counted so far. */
         fun comparable(today: LocalDate): Period {
@@ -55,11 +54,11 @@ object SpendAnalysis {
             fun month(month: YearMonth) = Period(month.atDay(1), month.atEndOfMonth(), 1)
 
             fun lastMonths(count: Int, today: LocalDate): Period {
-                val current = YearMonth.from(today)
+                val current = yearMonthOf(today)
                 return Period(current.minusMonths(count - 1L).atDay(1), current.atEndOfMonth(), count)
             }
 
-            fun year(year: Int) = Period(LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31), 12)
+            fun year(year: Int) = Period(LocalDate(year, 1, 1), LocalDate(year, 12, 31), 12)
         }
     }
 
@@ -118,12 +117,12 @@ object SpendAnalysis {
     fun incomeFor(start: LocalDate, end: LocalDate, monthlyIncomeMinor: Long): Double {
         if (monthlyIncomeMinor <= 0L || end.isBefore(start)) return 0.0
         var total = 0.0
-        var month = YearMonth.from(start)
-        val last = YearMonth.from(end)
+        var month = yearMonthOf(start)
+        val last = yearMonthOf(end)
         while (!month.isAfter(last)) {
             val from = maxOf(start, month.atDay(1))
             val to = minOf(end, month.atEndOfMonth())
-            val covered = ChronoUnit.DAYS.between(from, to) + 1
+            val covered = (to.toEpochDay() - from.toEpochDay()) + 1
             total += monthlyIncomeMinor.toDouble() * covered / month.lengthOfMonth()
             month = month.plusMonths(1)
         }
@@ -140,10 +139,10 @@ object SpendAnalysis {
     )
 
     fun monthPace(expenses: List<TransactionDetailRow>, month: YearMonth, today: LocalDate): MonthPace {
-        val thisMonth = YearMonth.from(today)
+        val thisMonth = yearMonthOf(today)
         val shownDays = when {
             month.isAfter(thisMonth) -> 0
-            month == thisMonth -> today.dayOfMonth
+            month == thisMonth -> today.day
             else -> month.lengthOfMonth()
         }
         val current = runningTotals(expenses, month, month.lengthOfMonth()).take(shownDays)
@@ -160,7 +159,7 @@ object SpendAnalysis {
             current = current,
             previous = previous,
             average = average,
-            todayIndex = if (month == thisMonth) today.dayOfMonth - 1 else null,
+            todayIndex = if (month == thisMonth) today.day - 1 else null,
         )
     }
 
@@ -168,7 +167,7 @@ object SpendAnalysis {
     private fun runningTotals(expenses: List<TransactionDetailRow>, month: YearMonth, length: Int): List<Long> {
         val byDay = LongArray(length)
         between(expenses, month.atDay(1), month.atEndOfMonth()).forEach {
-            val day = LocalDate.ofEpochDay(it.dateEpochDay).dayOfMonth - 1
+            val day = dateOfEpochDay(it.dateEpochDay).day - 1
             if (day < length) byDay[day] += it.amountMinor
         }
         var sum = 0L
@@ -180,8 +179,8 @@ object SpendAnalysis {
     fun monthlyTotals(expenses: List<TransactionDetailRow>, period: Period, today: LocalDate): List<MonthTotal> {
         val end = period.countedEnd(today)
         if (end.isBefore(period.start)) return emptyList()
-        val first = YearMonth.from(period.start)
-        val last = YearMonth.from(end)
+        val first = yearMonthOf(period.start)
+        val last = yearMonthOf(end)
         val months = generateSequence(first) { it.plusMonths(1) }.takeWhile { !it.isAfter(last) }.toList()
         val current = between(expenses, period.start, end)
         return months.map { m ->
@@ -193,7 +192,7 @@ object SpendAnalysis {
 
     /** Average of the bars, leaving out a month that is still running unless it is the only one. */
     fun monthlyAverage(totals: List<MonthTotal>, today: LocalDate): Long {
-        val running = YearMonth.from(today)
+        val running = yearMonthOf(today)
         val complete = totals.filter { it.month != running }.ifEmpty { totals }
         return if (complete.isEmpty()) 0L else complete.sumOf { it.totalMinor } / complete.size
     }
@@ -264,7 +263,7 @@ object SpendAnalysis {
         val current = counted(expenses, period, today)
         val total = current.sumOf { it.amountMinor }
         if (total <= 0L) return emptyList()
-        val lastMonth = YearMonth.from(maxOf(period.countedEnd(today), period.start))
+        val lastMonth = yearMonthOf(maxOf(period.countedEnd(today), period.start))
         val months = (5 downTo 0).map { lastMonth.minusMonths(it.toLong()) }
         return current.groupBy { it.categoryId }.map { (id, rows) ->
             val amount = rows.sumOf { it.amountMinor }
@@ -359,10 +358,10 @@ object SpendAnalysis {
             occurrences[d.dayOfWeek] = (occurrences[d.dayOfWeek] ?: 0) + 1
             d = d.plusDays(1)
         }
-        val totals = current.groupBy { LocalDate.ofEpochDay(it.dateEpochDay).dayOfWeek }
+        val totals = current.groupBy { dateOfEpochDay(it.dateEpochDay).dayOfWeek }
             .mapValues { (_, rows) -> rows.sumOf { it.amountMinor } }
         return (0 until 7).map { i ->
-            val day = weekStart.plus(i.toLong())
+            val day = weekStart.plusDays(i.toLong())
             val n = occurrences[day] ?: 0
             WeekdayAverage(day, if (n == 0) 0L else (totals[day] ?: 0L) / n)
         }

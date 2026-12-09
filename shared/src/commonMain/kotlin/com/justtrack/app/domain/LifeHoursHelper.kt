@@ -1,7 +1,5 @@
 package com.justtrack.app.domain
 
-import java.util.Locale
-
 object LifeHoursHelper {
     /**
      * Translates an expense amount into hours of work based on monthly income & work hours.
@@ -19,11 +17,9 @@ object LifeHoursHelper {
         if (hours < 0.5) return null
         return if (hours >= 40.0) {
             val days = hours / 8.0
-            String.format(Locale.getDefault(), "%.0f hrs (%.1fd) of work", hours, days)
-        } else if (hours >= 10.0) {
-            String.format(Locale.getDefault(), "%.1f hrs of work", hours)
+            "${ExactDecimal.formatFixed(hours, 0)} hrs (${ExactDecimal.formatFixed(days, 1)}d) of work"
         } else {
-            String.format(Locale.getDefault(), "%.1f hrs of work", hours)
+            "${ExactDecimal.formatFixed(hours, 1)} hrs of work"
         }
     }
 }

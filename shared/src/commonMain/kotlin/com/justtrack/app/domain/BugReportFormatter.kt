@@ -1,6 +1,5 @@
 package com.justtrack.app.domain
 
-import java.net.URLEncoder
 
 /**
  * Builds the text and the GitHub "new issue" link for Report a bug.
@@ -40,7 +39,7 @@ object BugReportFormatter {
         }
     }
 
-    fun encode(value: String): String = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+    fun encode(value: String): String = UrlEncoding.encode(value)
 
     fun issueUrl(title: String, body: String): String =
         "$REPO_ISSUES_URL?labels=bug&title=${encode(title)}&body=${encode(body)}"

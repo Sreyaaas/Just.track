@@ -49,6 +49,9 @@ import com.justtrack.app.ui.theme.LocalTrackerColors
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toKotlinDayOfWeek
+import kotlinx.datetime.toKotlinLocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
@@ -62,10 +65,10 @@ private fun parseMinor(raw: String): Long? =
 fun TripEntity.savingsPlan(today: LocalDate = LocalDate.now()): TripSavingsPlan? {
     val goal = savingsGoalMinor ?: return null
     val deadline = TripSavingsPlan.deadline(
-        savingsByEpochDay?.let(LocalDate::ofEpochDay),
-        startDateEpochDay?.let(LocalDate::ofEpochDay),
+        savingsByEpochDay?.let { com.justtrack.app.domain.dateOfEpochDay(it) },
+        startDateEpochDay?.let { com.justtrack.app.domain.dateOfEpochDay(it) },
     )
-    return TripSavingsPlan(goal, savedMinor, deadline, today)
+    return TripSavingsPlan(goal, savedMinor, deadline, today.toKotlinLocalDate())
 }
 
 /** Savings progress for a trip, or an invitation to set a goal for trips that haven't started. */
@@ -125,8 +128,8 @@ fun TripSavingsCard(
                 plan.byDate == null -> "${money(plan.remainingMinor)} to go. Add a trip date to see a daily amount."
                 plan.outOfTime -> "${money(plan.remainingMinor)} short of the goal."
                 plan.perDayMinor != null && (plan.daysLeft ?: 0) > 21 ->
-                    "Save ${money(plan.perDayMinor!!)}/day (${money(plan.perWeekMinor!!)}/week) to make it by ${plan.byDate!!.format(dayFmt)}"
-                else -> "Save ${money(plan.perDayMinor ?: plan.remainingMinor)}/day to make it by ${plan.byDate!!.format(dayFmt)}"
+                    "Save ${money(plan.perDayMinor!!)}/day (${money(plan.perWeekMinor!!)}/week) to make it by ${plan.byDate!!.toJavaLocalDate().format(dayFmt)}"
+                else -> "Save ${money(plan.perDayMinor ?: plan.remainingMinor)}/day to make it by ${plan.byDate!!.toJavaLocalDate().format(dayFmt)}"
             }
             Text(
                 pace,

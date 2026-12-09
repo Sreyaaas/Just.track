@@ -1,6 +1,5 @@
 package com.justtrack.app.domain
 
-import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
 /** Plain-text trip summary for the Android share sheet. */
@@ -12,12 +11,10 @@ object TripSummaryFormatter {
         maxDays: Int = 14,
     ): String {
         fun money(minor: Long) = MoneyFormat.format(minor, currency, masked = masked)
-        val dateFmt = DateTimeFormatter.ofPattern("d MMM yyyy")
-        val dayFmt = DateTimeFormatter.ofPattern("EEE d MMM")
         val datePart = when {
             trip.startDate != null && trip.endDate != null ->
-                "${trip.startDate.format(dateFmt)} – ${trip.endDate.format(dateFmt)}"
-            trip.startDate != null -> "From ${trip.startDate.format(dateFmt)}"
+                "${DateText.dayMonthYear(trip.startDate)} – ${DateText.dayMonthYear(trip.endDate)}"
+            trip.startDate != null -> "From ${DateText.dayMonthYear(trip.startDate)}"
             else -> null
         }
 
@@ -44,7 +41,7 @@ object TripSummaryFormatter {
                 val start = trip.startDate
                 trip.dailySpendBars.takeLast(maxDays).forEach { (date, minor) ->
                     val dayNo = start?.let { date.toEpochDay() - it.toEpochDay() + 1L }?.takeIf { it >= 1L }
-                    val label = if (dayNo != null) "Day $dayNo, ${date.format(dayFmt)}" else date.format(dayFmt)
+                    val label = if (dayNo != null) "Day $dayNo, ${DateText.weekdayDayMonth(date)}" else DateText.weekdayDayMonth(date)
                     appendLine("- $label: ${money(minor)}")
                 }
             }

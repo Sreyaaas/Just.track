@@ -1,6 +1,6 @@
 package com.justtrack.app.domain
 
-import java.time.LocalDate
+import kotlinx.datetime.LocalDate
 
 /**
  * Saving up for a trip: how much is left to put aside and at what pace to reach [goalMinor] by

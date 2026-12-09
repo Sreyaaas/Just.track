@@ -2,9 +2,8 @@ package com.justtrack.app.domain
 
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
 
 /** Notices quiet stretches with nothing logged and suggests the expenses you usually log. */
 object CatchUp {
@@ -24,8 +23,8 @@ object CatchUp {
     }
 
     /** The days since the last entry was logged, up to and including today, at most [max]. */
-    fun blankDays(lastLoggedMillis: Long?, today: LocalDate, zone: ZoneId = ZoneId.systemDefault(), max: Int = 7): List<LocalDate> {
-        val lastDay = lastLoggedMillis?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() } ?: today.minusDays(QUIET_DAYS.toLong())
+    fun blankDays(lastLoggedMillis: Long?, today: LocalDate, zone: TimeZone = TimeZone.currentSystemDefault(), max: Int = 7): List<LocalDate> {
+        val lastDay = lastLoggedMillis?.let { localDateOfMillis(it, zone) } ?: today.minusDays(QUIET_DAYS.toLong())
         if (!lastDay.isBefore(today)) return emptyList()
         val first = maxOf(lastDay.plusDays(1), today.minusDays(max - 1L))
         return generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(today) }.toList()

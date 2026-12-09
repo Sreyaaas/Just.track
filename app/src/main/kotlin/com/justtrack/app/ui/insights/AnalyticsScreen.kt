@@ -80,6 +80,12 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlinx.datetime.toJavaDayOfWeek
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toJavaYearMonth
+import kotlinx.datetime.toKotlinDayOfWeek
+import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.datetime.toKotlinYearMonth
 
 private enum class AnalysisRange(val label: String) {
     MONTH("Month"),
@@ -105,6 +111,7 @@ fun AnalyticsScreen(
     val trackerColors = LocalTrackerColors.current
     val privacyBlur = LocalPrivacyBlur.current
     val today = remember { LocalDate.now() }
+    val kToday = remember(today) { today.toKotlinLocalDate() }
     var range by remember { mutableStateOf(AnalysisRange.MONTH) }
     var pickedMonth by remember { mutableStateOf(YearMonth.from(today)) }
     var pickedYear by remember { mutableStateOf(today.year) }
@@ -133,34 +140,34 @@ fun AnalyticsScreen(
 
     val period = remember(range, pickedMonth, pickedYear, customStart, customEnd) {
         when (range) {
-            AnalysisRange.MONTH -> SpendAnalysis.Period.month(pickedMonth)
-            AnalysisRange.THREE_MONTHS -> SpendAnalysis.Period.lastMonths(3, today)
-            AnalysisRange.SIX_MONTHS -> SpendAnalysis.Period.lastMonths(6, today)
+            AnalysisRange.MONTH -> SpendAnalysis.Period.month(pickedMonth.toKotlinYearMonth())
+            AnalysisRange.THREE_MONTHS -> SpendAnalysis.Period.lastMonths(3, kToday)
+            AnalysisRange.SIX_MONTHS -> SpendAnalysis.Period.lastMonths(6, kToday)
             AnalysisRange.YEAR -> SpendAnalysis.Period.year(pickedYear)
-            AnalysisRange.CUSTOM -> SpendAnalysis.Period(customStart ?: today.withDayOfMonth(1), customEnd ?: today)
+            AnalysisRange.CUSTOM -> SpendAnalysis.Period((customStart ?: today.withDayOfMonth(1)).toKotlinLocalDate(), (customEnd ?: today).toKotlinLocalDate())
         }
     }
 
-    val current = remember(expenses, period) { SpendAnalysis.counted(expenses, period, today) }
+    val current = remember(expenses, period) { SpendAnalysis.counted(expenses, period, kToday) }
     val headline = remember(expenses, period, monthlyIncomeMinor) {
-        SpendAnalysis.headline(expenses, period, today, monthlyIncomeMinor)
+        SpendAnalysis.headline(expenses, period, kToday, monthlyIncomeMinor)
     }
     val pace = remember(expenses, period, range) {
-        if (range == AnalysisRange.MONTH) SpendAnalysis.monthPace(expenses, pickedMonth, today) else null
+        if (range == AnalysisRange.MONTH) SpendAnalysis.monthPace(expenses, pickedMonth.toKotlinYearMonth(), kToday) else null
     }
     val monthTotals = remember(expenses, period, range) {
-        if (range == AnalysisRange.MONTH) emptyList() else SpendAnalysis.monthlyTotals(expenses, period, today)
+        if (range == AnalysisRange.MONTH) emptyList() else SpendAnalysis.monthlyTotals(expenses, period, kToday)
     }
-    val monthAverage = remember(monthTotals) { SpendAnalysis.monthlyAverage(monthTotals, today) }
-    val changes = remember(expenses, period) { SpendAnalysis.categoryChanges(expenses, period, today) }
-    val shares = remember(expenses, period) { SpendAnalysis.categoryShares(expenses, period, today) }
+    val monthAverage = remember(monthTotals) { SpendAnalysis.monthlyAverage(monthTotals, kToday) }
+    val changes = remember(expenses, period) { SpendAnalysis.categoryChanges(expenses, period, kToday) }
+    val shares = remember(expenses, period) { SpendAnalysis.categoryShares(expenses, period, kToday) }
     val split = remember(current, bills) { SpendAnalysis.fixedSplit(current, bills) }
     val small = remember(current) { SpendAnalysis.smallSpends(current) }
     val calendar = remember(current, range, pickedMonth) {
-        if (range == AnalysisRange.MONTH) SpendAnalysis.calendar(current, pickedMonth) else emptyList()
+        if (range == AnalysisRange.MONTH) SpendAnalysis.calendar(current, pickedMonth.toKotlinYearMonth()) else emptyList()
     }
     val weekdays = remember(current, period, weekStart) {
-        SpendAnalysis.weekdayAverages(current, period, today, weekStart)
+        SpendAnalysis.weekdayAverages(current, period, kToday, weekStart.toKotlinDayOfWeek())
     }
     val biggest = remember(current) { SpendAnalysis.biggest(current) }
     val categoriesById = remember(allCategories) { allCategories.associateBy { it.id } }
@@ -170,7 +177,7 @@ fun AnalyticsScreen(
         AnalysisRange.THREE_MONTHS -> "in the last 3 months"
         AnalysisRange.SIX_MONTHS -> "in the last 6 months"
         AnalysisRange.YEAR -> "in $pickedYear"
-        AnalysisRange.CUSTOM -> "from ${period.start.format(shortDate)} to ${period.end.format(shortDate)}"
+        AnalysisRange.CUSTOM -> "from ${period.start.toJavaLocalDate().format(shortDate)} to ${period.end.toJavaLocalDate().format(shortDate)}"
     }
     val previousName = when (range) {
         AnalysisRange.MONTH -> monthName(pickedMonth.minusMonths(1))
@@ -326,7 +333,7 @@ fun AnalyticsScreen(
                             !selected -> r.label
                             r == AnalysisRange.MONTH -> pickedMonth.format(DateTimeFormatter.ofPattern("MMM yyyy"))
                             r == AnalysisRange.YEAR -> pickedYear.toString()
-                            r == AnalysisRange.CUSTOM -> "${period.start.format(shortDate)} – ${period.end.format(shortDate)}"
+                            r == AnalysisRange.CUSTOM -> "${period.start.toJavaLocalDate().format(shortDate)} – ${period.end.toJavaLocalDate().format(shortDate)}"
                             else -> r.label
                         }
                         FilterChip(
@@ -413,10 +420,10 @@ fun AnalyticsScreen(
                         )
                         val day = pace.todayIndex ?: (pace.current.size - 1)
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            LegendRow(trackerColors.expense, monthName(pace.month), compact(pace.current.lastOrNull() ?: 0L), dashed = false)
+                            LegendRow(trackerColors.expense, monthName(pace.month.toJavaYearMonth()), compact(pace.current.lastOrNull() ?: 0L), dashed = false)
                             LegendRow(
                                 MaterialTheme.colorScheme.outline,
-                                if (pace.todayIndex != null) "${monthName(pace.month.minusMonths(1))} by this day" else monthName(pace.month.minusMonths(1)),
+                                if (pace.todayIndex != null) "${monthName(pace.month.toJavaYearMonth().minusMonths(1))} by this day" else monthName(pace.month.toJavaYearMonth().minusMonths(1)),
                                 compact(pace.previous.getOrNull(day.coerceAtLeast(0)) ?: pace.previous.lastOrNull() ?: 0L),
                                 dashed = false,
                             )
@@ -447,7 +454,7 @@ fun AnalyticsScreen(
                         )
                         AnimatedVisibility(visible = selectedMonthDrill != null) {
                             selectedMonthDrill?.let { ym ->
-                                val monthTxs = SpendAnalysis.between(current, ym.atDay(1), ym.atEndOfMonth())
+                                val monthTxs = SpendAnalysis.between(current, ym.atDay(1).toKotlinLocalDate(), ym.atEndOfMonth().toKotlinLocalDate())
                                     .sortedByDescending { it.amountMinor }
                                 DrillDownTransactionList(
                                     title = "${ym.format(DateTimeFormatter.ofPattern("MMMM yyyy"))}, ${monthTxs.size} expenses",
@@ -715,7 +722,7 @@ private fun PaceChart(
     averageColor: Color,
     markerColor: Color,
 ) {
-    val length = maxOf(pace.month.lengthOfMonth(), pace.previous.size)
+    val length = maxOf(pace.month.numberOfDays, pace.previous.size)
     val maxValue = listOfNotNull(
         pace.current.maxOrNull(),
         pace.previous.maxOrNull(),
@@ -780,7 +787,7 @@ private fun MonthBars(
                             .weight(1f)
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(6.dp))
-                            .clickable { onSelect(t.month) },
+                            .clickable { onSelect(t.month.toJavaYearMonth()) },
                     ) {
                         Box(
                             Modifier
@@ -810,7 +817,7 @@ private fun MonthBars(
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
             totals.forEach { t ->
                 Text(
-                    text = t.month.month.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(3),
+                    text = t.month.toJavaYearMonth().month.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(3),
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontSize = 10.sp,
                         fontWeight = if (selected == t.month) FontWeight.Bold else FontWeight.Normal,
@@ -916,7 +923,7 @@ private fun CalendarHeatmap(
 ) {
     val trackerColors = LocalTrackerColors.current
     val levels = listOf(0.18f, 0.38f, 0.62f, 0.9f)
-    val lead = (cells.first().date.dayOfWeek.value - weekStart.value + 7) % 7
+    val lead = (cells.first().date.toJavaLocalDate().dayOfWeek.value - weekStart.value + 7) % 7
     val slots: List<SpendAnalysis.DayCell?> = List(lead) { null } + cells
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
@@ -950,10 +957,10 @@ private fun CalendarHeatmap(
                                 .aspectRatio(1f)
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(if (isSelected) MaterialTheme.colorScheme.primary else background)
-                                .clickable(enabled = cell.totalMinor > 0L) { onSelect(cell.date) },
+                                .clickable(enabled = cell.totalMinor > 0L) { onSelect(cell.date.toJavaLocalDate()) },
                         ) {
                             Text(
-                                text = cell.date.dayOfMonth.toString(),
+                                text = cell.date.day.toString(),
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                 color = when {
                                     isSelected -> MaterialTheme.colorScheme.onPrimary
@@ -1009,7 +1016,7 @@ private fun WeekdayBars(weekdays: List<SpendAnalysis.WeekdayAverage>, format: (L
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = w.day.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(3),
+                    text = w.day.toJavaDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(3),
                     style = MaterialTheme.typography.labelSmall,
                 )
             }

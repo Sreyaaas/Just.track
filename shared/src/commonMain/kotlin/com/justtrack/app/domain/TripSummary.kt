@@ -2,7 +2,7 @@ package com.justtrack.app.domain
 
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TripEntity
-import java.time.LocalDate
+import kotlinx.datetime.LocalDate
 
 data class TripSummary(
     val tripEntity: TripEntity,

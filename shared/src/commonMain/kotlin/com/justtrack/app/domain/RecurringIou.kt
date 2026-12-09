@@ -1,7 +1,7 @@
 package com.justtrack.app.domain
 
-import java.time.LocalDate
-import java.time.YearMonth
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.YearMonth
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -31,9 +31,9 @@ object RecurringIous {
      * today. A phone that was off for a while catches up, but never more than a year at once.
      */
     fun dueDates(rule: RecurringIou, today: LocalDate): List<LocalDate> {
-        val thisMonth = YearMonth.from(today)
+        val thisMonth = yearMonthOf(today)
         val first = rule.lastAddedMonth
-            ?.let { runCatching { YearMonth.parse(it) }.getOrNull() }
+            ?.let { parseYearMonth(it) }
             ?.plusMonths(1)
             ?: thisMonth
         return generateSequence(maxOf(first, thisMonth.minusMonths(MAX_CATCH_UP_MONTHS - 1L))) { it.plusMonths(1) }

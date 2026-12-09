@@ -2,8 +2,7 @@ package com.justtrack.app.domain
 
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
-import java.time.LocalDate
-import java.time.ZoneOffset
+import kotlinx.datetime.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -33,11 +32,11 @@ class CatchUpTest {
 
     @Test
     fun blankDaysRunFromTheDayAfterTheLastEntry() {
-        val lastLogged = LocalDate.of(2026, 12, 5).atTime(21, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
-        val days = CatchUp.blankDays(lastLogged, today, ZoneOffset.UTC)
+        val lastLogged = LocalDate.of(2026, 12, 5).atTimeUtcMillis(21, 0)
+        val days = CatchUp.blankDays(lastLogged, today, kotlinx.datetime.TimeZone.UTC)
         assertEquals((6..9).map { LocalDate.of(2026, 12, it) }, days)
-        val longAgo = LocalDate.of(2026, 10, 1).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
-        assertEquals(7, CatchUp.blankDays(longAgo, today, ZoneOffset.UTC).size)
+        val longAgo = LocalDate.of(2026, 10, 1).startOfDayUtcMillis()
+        assertEquals(7, CatchUp.blankDays(longAgo, today, kotlinx.datetime.TimeZone.UTC).size)
     }
 
     @Test

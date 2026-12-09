@@ -17,6 +17,11 @@ import androidx.core.content.ContextCompat
 import com.justtrack.app.domain.SettleReminderTimes
 import com.justtrack.app.notifications.SettleUpReminders
 import java.time.LocalDateTime
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toJavaLocalDateTime
+import kotlinx.datetime.toKotlinDayOfWeek
+import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.datetime.toKotlinLocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import androidx.compose.foundation.background
@@ -928,8 +933,8 @@ fun SettleUpScreen(
                                     if (reminderAt != null && net != 0L) {
                                         Text(
                                             text = "Reminder · " + SettleReminderTimes.describe(
-                                                LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(reminderAt), ZoneId.systemDefault()),
-                                                LocalDateTime.now(),
+                                                LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(reminderAt), ZoneId.systemDefault()).toKotlinLocalDateTime(),
+                                                LocalDateTime.now().toKotlinLocalDateTime(),
                                             ),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.primary,
@@ -1094,7 +1099,7 @@ private fun SettleReminderDialog(
                     enabled = dateState.selectedDateMillis != null,
                     onClick = {
                         dateState.selectedDateMillis?.let { millis ->
-                            onPick(SettleReminderTimes.onDay(LocalDate.ofEpochDay(millis / 86_400_000L)))
+                            onPick(SettleReminderTimes.onDay(LocalDate.ofEpochDay(millis / 86_400_000L).toKotlinLocalDate()).toJavaLocalDateTime())
                         }
                         pickingDate = false
                     },
@@ -1115,21 +1120,21 @@ private fun SettleReminderDialog(
                 if (current != null) {
                     Text(
                         text = "Set for " + SettleReminderTimes.describe(
-                            LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(current), ZoneId.systemDefault()),
-                            now,
+                            LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(current), ZoneId.systemDefault()).toKotlinLocalDateTime(),
+                            now.toKotlinLocalDateTime(),
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(bottom = 8.dp),
                     )
                 }
-                SettleReminderTimes.choices(now).forEach { choice ->
+                SettleReminderTimes.choices(now.toKotlinLocalDateTime()).forEach { choice ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable { onPick(choice.at) }
+                            .clickable { onPick(choice.at.toJavaLocalDateTime()) }
                             .padding(horizontal = 8.dp, vertical = 12.dp),
                     ) {
                         Text(
@@ -1140,7 +1145,7 @@ private fun SettleReminderDialog(
                             modifier = Modifier.weight(1f),
                         )
                         Text(
-                            choice.at.format(DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.US)),
+                            choice.at.toJavaLocalDateTime().format(DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.US)),
                             maxLines = 1,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -1,7 +1,7 @@
 package com.justtrack.app.domain
 
-import java.time.LocalDate
-import java.time.YearMonth
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.YearMonth
 
 /**
  * Personal month insights built only from the user's own history:
@@ -51,9 +51,9 @@ object MonthInsights {
      */
     fun historyMonths(expenses: List<Expense>, today: LocalDate, maxMonths: Int = DEFAULT_HISTORY_MONTHS): List<YearMonth> {
         val first = expenses.minOfOrNull { it.date } ?: return emptyList()
-        val current = YearMonth.from(today)
-        var earliest = YearMonth.from(first)
-        if (first.dayOfMonth > 3) earliest = earliest.plusMonths(1)
+        val current = yearMonthOf(today)
+        var earliest = yearMonthOf(first)
+        if (first.day > 3) earliest = earliest.plusMonths(1)
         return (1..maxMonths)
             .map { current.minusMonths(it.toLong()) }
             .filter { !it.isBefore(earliest) }
@@ -61,11 +61,11 @@ object MonthInsights {
 
     /** Day of the month to compare up to: today's day, or the whole month on its last day. */
     private fun cutoffFor(month: YearMonth, today: LocalDate): Int {
-        val current = YearMonth.from(today)
-        return if (today.dayOfMonth >= current.lengthOfMonth()) {
+        val current = yearMonthOf(today)
+        return if (today.day >= current.lengthOfMonth()) {
             month.lengthOfMonth()
         } else {
-            minOf(today.dayOfMonth, month.lengthOfMonth())
+            minOf(today.day, month.lengthOfMonth())
         }
     }
 
@@ -80,7 +80,7 @@ object MonthInsights {
     fun usualMonthTotal(expenses: List<Expense>, today: LocalDate, maxMonths: Int = DEFAULT_HISTORY_MONTHS): Long? {
         val months = historyMonths(expenses, today, maxMonths)
         if (months.isEmpty()) return null
-        val byMonth = expenses.groupBy { YearMonth.from(it.date) }
+        val byMonth = expenses.groupBy { yearMonthOf(it.date) }
         return median(months.map { m -> byMonth[m].orEmpty().sumOf { it.amountMinor } })
     }
 
@@ -95,9 +95,9 @@ object MonthInsights {
     ): List<CategoryComparison> {
         val months = historyMonths(expenses, today, maxMonths)
         if (months.size < 2) return emptyList()
-        val current = YearMonth.from(today)
+        val current = yearMonthOf(today)
         val variable = expenses.filter { !it.fixed && !it.date.isAfter(today) }
-        val byMonth = variable.groupBy { YearMonth.from(it.date) }
+        val byMonth = variable.groupBy { yearMonthOf(it.date) }
 
         val thisMonth = byMonth[current].orEmpty()
             .groupBy { it.categoryId }
@@ -108,7 +108,7 @@ object MonthInsights {
         months.forEach { m ->
             val cutoff = cutoffFor(m, today)
             val toDate = byMonth[m].orEmpty()
-                .filter { it.date.dayOfMonth <= cutoff }
+                .filter { it.date.day <= cutoff }
                 .groupBy { it.categoryId }
                 .mapValues { (_, list) -> list.sumOf { it.amountMinor } }
             categoryIds.forEach { id -> pastByCategory.getOrPut(id) { mutableListOf() }.add(toDate[id] ?: 0L) }
@@ -167,14 +167,14 @@ object MonthInsights {
         upcomingBills: List<UpcomingBill> = emptyList(),
         maxMonths: Int = DEFAULT_HISTORY_MONTHS,
     ): Forecast? {
-        val current = YearMonth.from(today)
+        val current = yearMonthOf(today)
         val length = current.lengthOfMonth()
-        val day = today.dayOfMonth
+        val day = today.day
         val daysLeft = length - day
         val months = historyMonths(expenses, today, maxMonths)
         if (months.isEmpty() && day < 7) return null
 
-        val byMonth = expenses.groupBy { YearMonth.from(it.date) }
+        val byMonth = expenses.groupBy { yearMonthOf(it.date) }
         val thisMonth = byMonth[current].orEmpty().filter { !it.date.isAfter(today) }
         val spentSoFar = thisMonth.sumOf { it.amountMinor }
         val fixedSoFar = thisMonth.filter { it.fixed }.sumOf { it.amountMinor }
@@ -201,7 +201,7 @@ object MonthInsights {
                 val remainingDays = m.lengthOfMonth() - cutoff
                 if (remainingDays <= 0) return@mapNotNull null
                 val after = byMonth[m].orEmpty()
-                    .filter { !it.fixed && it.date.dayOfMonth > cutoff }
+                    .filter { !it.fixed && it.date.day > cutoff }
                     .sumOf { it.amountMinor }
                 after * 1000L / remainingDays
             }
@@ -213,7 +213,7 @@ object MonthInsights {
             median(
                 months.map { m ->
                     val cutoff = cutoffFor(m, today)
-                    byMonth[m].orEmpty().filter { !it.fixed && it.date.dayOfMonth <= cutoff }.sumOf { it.amountMinor }
+                    byMonth[m].orEmpty().filter { !it.fixed && it.date.day <= cutoff }.sumOf { it.amountMinor }
                 },
             )
         }
@@ -233,7 +233,7 @@ object MonthInsights {
             median(
                 months.map { m ->
                     val cutoff = cutoffFor(m, today)
-                    byMonth[m].orEmpty().filter { it.fixed && it.date.dayOfMonth > cutoff }.sumOf { it.amountMinor }
+                    byMonth[m].orEmpty().filter { it.fixed && it.date.day > cutoff }.sumOf { it.amountMinor }
                 },
             )
         }
@@ -271,7 +271,6 @@ object CategoryBudgetCodec {
 
     fun encode(budgets: Map<Long, Long>): String =
         budgets.filterValues { it > 0L }
-            .toSortedMap()
-            .entries
+            .entries.sortedBy { it.key }
             .joinToString(",") { "${it.key}:${it.value}" }
 }
