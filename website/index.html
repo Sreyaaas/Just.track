@@ -10,7 +10,8 @@
 <meta property="og:title" content="just.track">
 <meta property="og:description" content="An Android expense tracker that never leaves your phone.">
 <meta property="og:type" content="website">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230F3D3E'/%3E%3Ccircle cx='32' cy='32' r='15' fill='none' stroke='%2338D399' stroke-width='5' stroke-linecap='round' stroke-dasharray='70 25' transform='rotate(-90 32 32)'/%3E%3Ccircle cx='45' cy='20' r='4' fill='%2338D399'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,<svg viewBox='18 18 72 72' xmlns='http://www.w3.org/2000/svg'><defs><linearGradient id='fg' x1='0' y1='0' x2='108' y2='108' gradientUnits='userSpaceOnUse'><stop offset='0' stop-color='%230E2A22'/><stop offset='1' stop-color='%23081612'/></linearGradient><clipPath id='fc'><rect x='18' y='18' width='72' height='72' rx='20'/></clipPath></defs><g clip-path='url%28%23fc%29'><rect width='108' height='108' fill='url%28%23fg%29'/><g fill='none' stroke='%23F8FAFC' stroke-width='5.6' stroke-linecap='round' stroke-linejoin='round'><path d='M40.5 48v15.5c0 5-3.7 7.5-8 6.7'/><path d='M64 37.5v24c0 4.3 2.8 6.3 7 5.5'/><path d='M57 48h14'/></g><g fill='%23F8FAFC'><circle cx='40.5' cy='39' r='3.5'/><circle cx='51.5' cy='64.8' r='3.3'/></g></g></svg>">
+<link rel="apple-touch-icon" href="data:image/svg+xml,<svg viewBox='18 18 72 72' xmlns='http://www.w3.org/2000/svg'><defs><linearGradient id='fg' x1='0' y1='0' x2='108' y2='108' gradientUnits='userSpaceOnUse'><stop offset='0' stop-color='%230E2A22'/><stop offset='1' stop-color='%23081612'/></linearGradient><clipPath id='fc'><rect x='18' y='18' width='72' height='72' rx='20'/></clipPath></defs><g clip-path='url%28%23fc%29'><rect width='108' height='108' fill='url%28%23fg%29'/><g fill='none' stroke='%23F8FAFC' stroke-width='5.6' stroke-linecap='round' stroke-linejoin='round'><path d='M40.5 48v15.5c0 5-3.7 7.5-8 6.7'/><path d='M64 37.5v24c0 4.3 2.8 6.3 7 5.5'/><path d='M57 48h14'/></g><g fill='%23F8FAFC'><circle cx='40.5' cy='39' r='3.5'/><circle cx='51.5' cy='64.8' r='3.3'/></g></g></svg>">
 <style>
   :root {
     --paper: #F5F4EF;
@@ -71,7 +72,7 @@
   }
   header.top .wrap { display: flex; align-items: center; height: 64px; gap: 28px; }
   .mark { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 650; letter-spacing: -0.01em; }
-  .mark svg { width: 24px; height: 24px; }
+  .mark svg { width: 28px; height: 28px; }
   nav.links { display: flex; gap: 24px; margin-left: auto; font-size: 15px; }
   nav.links a { text-decoration: none; color: var(--ink-2); }
   nav.links a:hover { color: var(--ink); }
@@ -245,7 +246,7 @@
 <header class="top">
   <div class="wrap">
     <a class="mark" href="#" aria-label="just.track home">
-      <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#0F3D3E"/><circle cx="32" cy="32" r="15" fill="none" stroke="#38D399" stroke-width="5" stroke-linecap="round" stroke-dasharray="70 25" transform="rotate(-90 32 32)"/><circle cx="45" cy="20" r="4" fill="#38D399"/></svg>
+      <svg aria-hidden="true" viewBox="18 18 72 72" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="hg" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0E2A22"/><stop offset="1" stop-color="#081612"/></linearGradient><clipPath id="hc"><rect x="18" y="18" width="72" height="72" rx="20"/></clipPath></defs><g clip-path="url(#hc)"><rect width="108" height="108" fill="url(#hg)"/><g fill="none" stroke="#F8FAFC" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"><path d="M40.5 48v15.5c0 5-3.7 7.5-8 6.7"/><path d="M64 37.5v24c0 4.3 2.8 6.3 7 5.5"/><path d="M57 48h14"/></g><g fill="#F8FAFC"><circle cx="40.5" cy="39" r="3.5"/><circle cx="51.5" cy="64.8" r="3.3"/></g></g></svg>
       just.track
     </a>
     <nav class="links" aria-label="Sections">
@@ -453,7 +454,7 @@
 
 <footer>
   <div class="wrap">
-    <span>just.track</span>
+    <span class="mark" style="font-weight:600;color:var(--ink)"><svg aria-hidden="true" style="width:22px;height:22px" viewBox="18 18 72 72" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="ftg" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0E2A22"/><stop offset="1" stop-color="#081612"/></linearGradient><clipPath id="ftc"><rect x="18" y="18" width="72" height="72" rx="20"/></clipPath></defs><g clip-path="url(#ftc)"><rect width="108" height="108" fill="url(#ftg)"/><g fill="none" stroke="#F8FAFC" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"><path d="M40.5 48v15.5c0 5-3.7 7.5-8 6.7"/><path d="M64 37.5v24c0 4.3 2.8 6.3 7 5.5"/><path d="M57 48h14"/></g><g fill="#F8FAFC"><circle cx="40.5" cy="39" r="3.5"/><circle cx="51.5" cy="64.8" r="3.3"/></g></g></svg>just.track</span>
     <a href="https://github.com/Sreyaaas/Just.track">Source on GitHub</a>
     <a href="https://github.com/Sreyaaas/Just.track/issues/new">Report a bug</a>
     <span class="by">Built by <a href="https://sreyassai.online">Sreyas</a></span>
