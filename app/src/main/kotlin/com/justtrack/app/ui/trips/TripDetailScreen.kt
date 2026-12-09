@@ -198,6 +198,26 @@ fun TripDetailScreen(
     var showAddMemberDialog by remember { mutableStateOf(false) }
     var settleTarget by remember { mutableStateOf<TripMemberBalance?>(null) }
     var showShareMenu by remember { mutableStateOf(false) }
+    var showTripUndo by remember { mutableStateOf(false) }
+    val tripUndo = recentSettlements.filter { it.tripName.equals(trip.tripName, ignoreCase = true) }
+    if (showTripUndo) {
+        AlertDialog(
+            onDismissRequest = { showTripUndo = false },
+            title = { Text("Settled in the last 24 hours") },
+            text = {
+                if (tripUndo.isEmpty()) {
+                    Text("Nothing to undo.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    com.justtrack.app.ui.components.RecentUndoStrip(
+                        title = "Tap Undo to put the amount back as owed.",
+                        entries = tripUndo,
+                        onUndo = onUndoRecent,
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { showTripUndo = false }) { Text("Done") } },
+        )
+    }
     var showSendTripDialog by remember { mutableStateOf(false) }
 
     val isActive = trip.tripName.equals(activeTripTag, ignoreCase = true)
@@ -423,6 +443,13 @@ fun TripDetailScreen(
                                     showSavingsGoalDialog = true
                                 },
                             )
+                            DropdownMenuItem(
+                                text = { Text(if (tripUndo.isEmpty()) "Undo a settle" else "Undo a settle (${tripUndo.size})") },
+                                onClick = {
+                                    showShareMenu = false
+                                    showTripUndo = true
+                                },
+                            )
                         }
                     }
                     IconButton(onClick = { showEditTripDialog = true }) {
@@ -493,15 +520,6 @@ fun TripDetailScreen(
                     onEditTransaction = onEditTransaction,
                 )
                 2 -> Column {
-                    val tripUndo = recentSettlements.filter { it.tripName.equals(trip.tripName, ignoreCase = true) }
-                    if (tripUndo.isNotEmpty()) {
-                        com.justtrack.app.ui.components.RecentUndoStrip(
-                            title = "Settled in the last 24 hours",
-                            entries = tripUndo,
-                            onUndo = onUndoRecent,
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
-                        )
-                    }
                     TripMembersTab(
                     trip = trip,
                     currency = currency,
