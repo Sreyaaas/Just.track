@@ -21,3 +21,12 @@
 
 # Keep Glance widget receivers
 -keep class com.justtrack.app.widget.** { *; }
+
+# WorkManager makes its input mergers and workers by reflection; Glance widgets draw through it.
+# Without these the release build strips the constructors and widgets stay on "Loading".
+-keep class * extends androidx.work.InputMerger { <init>(); }
+-keep class * extends androidx.work.ListenableWorker {
+    <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+-keep class androidx.work.impl.WorkDatabase_Impl { <init>(); }
+-keep class androidx.glance.session.** { <init>(...); }
