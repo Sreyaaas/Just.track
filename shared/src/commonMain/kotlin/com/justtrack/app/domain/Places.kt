@@ -22,7 +22,7 @@ object Places {
         }
         val spendDays = spends.map { it.dateEpochDay }.toSet()
         val days = spendDays + visits.filter { it.placeId == place.id }.map { it.dateEpochDay }
-        val total = spends.sumOf { it.amountMinor }
+        val total = spends.sumOf { it.mySpendMinor }
         return PlaceStats(days.size, days.maxOrNull(), total, if (spendDays.isEmpty()) 0L else total / spendDays.size)
     }
 

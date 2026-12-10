@@ -8,7 +8,9 @@ import com.justtrack.app.data.local.NudgeStore
 import com.justtrack.app.data.local.NudgeStore.Extra
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.domain.NoticeText
+import com.justtrack.app.domain.TripGroup
 import com.justtrack.app.domain.TripSummaries
+import com.justtrack.app.domain.mySpendMinor
 import com.justtrack.app.domain.atDay
 import com.justtrack.app.domain.atEndOfMonth
 import com.justtrack.app.domain.isoText
@@ -57,7 +59,7 @@ internal object EveningNotices {
         if (!prefs.shows(Feature.TRIPS)) return
         val repository = TrackerRepository(context)
         val day = today.toEpochDay()
-        val trips = TripSummaries.build(repository.observeTrips().first(), repository.observeAllTransactions(null).first())
+        val trips = TripSummaries.build(repository.observeTrips().first(), repository.observeAllTransactions(null).first(), repository.observeTripPayments().first())
         if (NudgeStore.enabled(context, Extra.TRIP_DAY)) {
             trips.firstOrNull { trip ->
                 val start = trip.tripEntity.startDateEpochDay
@@ -83,7 +85,7 @@ internal object EveningNotices {
                 val ended = trip.tripEntity.endDateEpochDay?.let { day - it } ?: return@forEach
                 val key = trip.tripEntity.id.toString()
                 if (ended !in 1L..7L || key in NudgeStore.shownFor(context, Extra.TRIP_OVER)) return@forEach
-                val owed = trip.memberBalances.filter { it.netOwedToYouMinor > 0L }.associate { it.memberName to it.netOwedToYouMinor }
+                val owed = trip.group.transfers().filter { it.to == TripGroup.YOU }.associate { it.from to it.amountMinor }
                 val notice = NoticeText.tripOver(trip.tripName, owed, prefs.defaultCurrency, prefs.privacyBlurEnabled) ?: return@forEach
                 val open = Notices.open(context, link("justtrack://trip", "name" to trip.tripName))
                 val shown = Notices.post(
@@ -106,9 +108,9 @@ internal object EveningNotices {
         val rows = TrackerRepository(context).observeAllTransactions(null).first().filter { it.type == TransactionType.EXPENSE }
         fun inMonth(m: YearMonth) = rows.filter { it.dateEpochDay in m.atDay(1).toEpochDay()..m.atEndOfMonth().toEpochDay() }
         val spent = inMonth(month)
-        val top = spent.filter { it.categoryName != null }.groupBy { it.categoryName }.maxByOrNull { (_, list) -> list.sumOf { it.amountMinor } }?.key
+        val top = spent.filter { it.categoryName != null }.groupBy { it.categoryName }.maxByOrNull { (_, list) -> list.sumOf { it.mySpendMinor } }?.key
         val notice = NoticeText.month(
-            month, spent.sumOf { it.amountMinor }, inMonth(month.minusMonths(1)).sumOf { it.amountMinor }, top, prefs.defaultCurrency, prefs.privacyBlurEnabled,
+            month, spent.sumOf { it.mySpendMinor }, inMonth(month.minusMonths(1)).sumOf { it.mySpendMinor }, top, prefs.defaultCurrency, prefs.privacyBlurEnabled,
         ) ?: return
         val shown = Notices.post(
             context, Notices.Channel.MONEY, MONTH_ID,

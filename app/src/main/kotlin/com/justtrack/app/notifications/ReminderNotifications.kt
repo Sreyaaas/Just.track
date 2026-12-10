@@ -13,6 +13,8 @@ import com.justtrack.app.data.local.UserPreferences
 import com.justtrack.app.data.local.NudgeStore
 import com.justtrack.app.diagnostics.AppLog
 import com.justtrack.app.domain.NoticeText
+import com.justtrack.app.domain.isBetweenOthers
+import com.justtrack.app.domain.mySpendMinor
 import com.justtrack.app.domain.todayLocal
 import com.justtrack.app.domain.toEpochDay
 import com.justtrack.app.widget.monthPace
@@ -130,9 +132,9 @@ object ReminderScheduler {
         val prefs = AppPreferences(context).state.value
         val today = LocalDate.now().toEpochDay()
         val spent = JustTrackDatabase.getInstance(context).transactionDao().observeInPeriod(today, today, null).first()
-            .filter { it.type == TransactionType.EXPENSE }
+            .filter { it.type == TransactionType.EXPENSE && !it.isBetweenOthers }
         val pace = monthPace(context, prefs, accountId = null)
-        val notice = NoticeText.daily(spent.sumOf { it.amountMinor }, spent.size, pace?.safePerDayMinor, prefs.defaultCurrency, prefs.privacyBlurEnabled)
+        val notice = NoticeText.daily(spent.sumOf { it.mySpendMinor }, spent.size, pace?.safePerDayMinor, prefs.defaultCurrency, prefs.privacyBlurEnabled)
         val builder = Notices.builder(context, Notices.Channel.DAILY, notice.title, notice.text, "Daily reminder")
             .setContentIntent(Notices.open(context, NoticeActions.ADD_LINK))
             // Already logging today, so no need to buzz.
