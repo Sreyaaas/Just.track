@@ -103,6 +103,14 @@ class ScreenshotsTest {
     fun settleUp() = screen("settle-up") { open("Settle up") }
 
     @Test
+    fun askToPay() = screen("ask-to-pay") {
+        com.justtrack.app.data.local.PaymentStore.setMethod(app, com.justtrack.app.domain.PayService.UPI, "asha@okaxis")
+        open("Settle up")
+        tap("Ask to pay")
+        settle()
+    }
+
+    @Test
     fun analysis() = screen("analysis") { tapIcon("Spend Analysis") }
 
     @Test

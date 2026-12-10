@@ -949,21 +949,38 @@ fun SettleUpScreen(
                                             tint = if (reminderAt != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                    OutlinedButton(
-                                        onClick = { settleTarget = person },
-                                        shape = RoundedCornerShape(10.dp),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                    ) {
-                                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(14.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("Settle", maxLines = 1)
-                                    }
-                                    Spacer(Modifier.width(4.dp))
                                 }
                                 Icon(
                                     if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                                     contentDescription = null,
                                 )
+                            }
+
+                            if (net != 0L) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                                ) {
+                                    PaymentRequestAction(
+                                        friend = person.personName,
+                                        amountMinor = kotlin.math.abs(net),
+                                        currency = currency,
+                                        friendOwesYou = net > 0L,
+                                        note = owedFor(person.recentEntries, person.personName),
+                                        label = if (net > 0L) "Ask to pay" else "Pay",
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    OutlinedButton(
+                                        onClick = { settleTarget = person },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Text("Settle", maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+                                    }
+                                }
                             }
 
                             AnimatedVisibility(visible = isExpanded) {

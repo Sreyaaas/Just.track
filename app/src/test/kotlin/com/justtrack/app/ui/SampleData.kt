@@ -63,6 +63,9 @@ internal object SampleData {
         add(expense, "House", 3_600, spiti.plusDays(1), "Homestay in Kaza", "Spiti", mapOf("Asha" to 900, "Ravi" to 900, "Meera" to 900))
         add(expense, "Food", 1_240, spiti.plusDays(2), "Dinner at Kaza", "Spiti", mapOf("Asha" to 310, "Ravi" to 310, "Meera" to 310))
 
+        add(expense, "Food", 1_860, today.minusDays(3), "Biryani night", shares = mapOf("Swedha" to 620, "Arjun" to 620))
+        add(expense, "Entertainment", 900, today.minusDays(1), "Movie tickets", shares = mapOf("Swedha" to 450))
+
         suspend fun bill(name: String, rupees: Int, inDays: Long) = db.recurringBillDao().upsert(
             RecurringBillEntity(name = name, amountMinor = rupees * 100L, accountId = account, nextDueEpochDay = today.plusDays(inDays).toEpochDay()),
         )

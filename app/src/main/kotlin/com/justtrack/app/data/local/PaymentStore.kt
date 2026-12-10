@@ -9,7 +9,8 @@ import com.justtrack.app.domain.PayService
  */
 object PaymentStore {
     private const val FILE = "just_track_payments"
-    private const val KEY_ENABLED = "enabled"
+    // "enabled" was the same switch when it started off; nobody found it.
+    private const val KEY_ENABLED = "requests_on"
     private const val KEY_SERVICE = "service"
     private const val KEY_HANDLE = "handle"
     private const val KEY_SELF_NAME = "self_name"
@@ -17,7 +18,7 @@ object PaymentStore {
 
     private fun prefs(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    fun enabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ENABLED, false)
+    fun enabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ENABLED, true)
 
     fun setEnabled(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean(KEY_ENABLED, on).apply()
