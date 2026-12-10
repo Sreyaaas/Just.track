@@ -73,6 +73,24 @@ Kotlin Multiplatform · Jetpack Compose · Material 3 · Room · Jetpack Glance 
 - **Pay** opens a filled-in expense you can edit before saving; saving moves the bill to its next due date.
 - Swipe right on a bill to pay it, or left to skip a cycle. Both can be undone for 24 hours.
 - Reminder notifications a chosen number of days before each due date.
+- **Free trials** warn you before they charge, and **refunds** you're waiting for remind you when they're late.
+
+### Cards & coupons
+- Balances for your metro card, FASTag, EV charging, wallets and gift cards, with one-tap top-ups.
+- **Deduct from Metro card** appears on an expense that mentions it. The ride is a normal expense and the balance goes down too; a top-up only moves money, so nothing is counted twice.
+- A warning when a card runs low, and a way to correct the balance.
+- Coupon codes, vouchers and promised cashback, with reminders before they end.
+
+### Side income
+- Jobs go from working on to waiting for payment to paid, with part payments and costs.
+- Payments are logged as income, and you can ask for one with a UPI QR code and a message.
+- What you made after costs, by client and by year.
+
+### Places and Watchlist
+Both are off until you turn them on in Settings → Features.
+- **Places:** where you want to go, where you've been, favourites and a bucket list, saved from Google Maps, Instagram or by name. Shows visits and the usual cost, and turns up on trips to that city.
+- **Watchlist:** films, series, books and games, with the episode you're on. Shows what each subscription costs per title and points out ones you don't use.
+- Nothing is looked up online: they use only what comes with the link.
 
 ### Also included
 - **Spend analysis:** how this period compares with the last, what changed, where it went, small spends that add up, a calendar and the biggest expenses.
@@ -92,6 +110,7 @@ Kotlin Multiplatform · Jetpack Compose · Material 3 · Room · Jetpack Glance 
   They rearrange themselves when you resize them and refresh after every change. Settings → Widgets shows each one exactly as it will look.
 - **Privacy mode:** one tap on the eye icon hides every amount in the app as `₹••••`.
 - **App lock:** optionally require your fingerprint or the phone's screen lock (PIN, pattern or password) when the app opens. Turning it off asks for the same.
+- **Hide what you don't use:** every section has a switch in Settings → Features.
 - **Reminders:** an optional daily nudge to log your spends, and a catch-up list after three quiet days.
 
 ---
@@ -100,7 +119,7 @@ Kotlin Multiplatform · Jetpack Compose · Material 3 · Room · Jetpack Glance 
 
 | What | Where |
 |---|---|
-| Expenses, categories, trips, bills, wishlist, investments | Room (SQLite) database on the phone, `just_track.db` |
+| Expenses, categories, trips, bills, cards, side income, places, watchlist, wishlist, investments | Room (SQLite) database on the phone, `just_track.db` |
 | Settings and theme | SharedPreferences, `just_track_prefs` |
 | 24-hour undo history | SharedPreferences, `just_track_undo` |
 | Monthly settle-up entries | SharedPreferences, `just_track_recurring_ious` |

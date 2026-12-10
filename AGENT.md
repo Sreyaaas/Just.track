@@ -75,6 +75,7 @@ shared/src/                      Kotlin Multiplatform: Android + iPhone
 │   ├── data/local/
 │   │   ├── JustTrackDatabase.kt Room DB v17 definition (@ConstructedBy, shared by both platforms)
 │   │   ├── Entities.kt          Account, Category, Transaction, Investment, Trip, WishlistItem, SavedChat, SavedItemPreset, RecurringBill
+│   │   ├── SectionEntities.kt, SectionDaos.kt  Cards and coupons, places, watchlist, side jobs
 │   │   ├── Daos.kt              DAOs and query projections (all suspend or Flow)
 │   │   ├── PresetCatalog.kt     Default accounts and categories
 │   │   ├── UndoModels.kt        24-hour undo entries and their codec
@@ -106,7 +107,8 @@ app/src/main/kotlin/com/justtrack/app/
 │       ├── MonefyCsvParser.kt         Monefy CSV format
 │       └── AutoBackupManager.kt       Daily JSON to Downloads/JustTrack/
 ├── notifications/
-│   └── ReminderNotifications.kt Daily reminder, bill reminders, boot / update receiver
+│   ├── ReminderNotifications.kt Daily reminder, bill reminders, boot / update receiver
+│   └── EveningNotices.kt, SectionNotices.kt  The evening check, one function per kind of notification
 ├── widget/
 │   ├── JustTrackWidget.kt       LiveWidget base, the money snapshot, the original 4×2 widget
 │   ├── WidgetKit.kt             Colours, buttons, rings, meters and bars the others share
@@ -124,12 +126,17 @@ app/src/main/kotlin/com/justtrack/app/
     ├── subscriptions/SubscriptionsScreen.kt
     ├── wishlist/WishlistScreen.kt
     ├── chats/SavedChatsScreen.kt
+    ├── sections/                SectionKit (shared pieces), SectionsViewModel, SharedItemSheet (what another app shared)
+    ├── cards/                   CardsScreen, CardOnExpense (the "Deduct from" box in the entry sheet)
+    ├── places/, watchlist/, sideincome/
     ├── investments/InvestmentsScreen.kt
     ├── settings/SettingsAndImportScreen.kt  Tabs: Customize, Categories, Widget, Data
     └── theme/                   Color (16 schemes), Theme, Type, Haptics
 ```
 
-Routes in `Navigation.kt`: `Main`, `Analytics`, `Trips`, `TripDetail(…)`, `SettleUp`, `Subscriptions`, `Wishlist`, `SavedChats`, `Investments`, `Settings`.
+Routes in `Navigation.kt`: `Main`, `Analytics`, `Trips`, `TripDetail(…)`, `SettleUp`, `Subscriptions`, `Wishlist`, `SavedChats`, `Investments`, `CardsAndCoupons`, `SideIncome`, `PlacesPage`, `WatchlistPage`, `Settings`.
+
+Every section is a `Feature` (`data/local/Feature.kt`). New ones that aren't about money get `startsOff = true`, so they stay hidden until turned on.
 
 Launch intents handled by `MainActivity`:
 - `justtrack://entry?type=EXPENSE` opens the entry sheet (used by widgets). Add `&trip=Goa` to log it to a trip.

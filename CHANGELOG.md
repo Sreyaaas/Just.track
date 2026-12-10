@@ -2,6 +2,34 @@
 
 All notable changes to just.track. Each version is on the [Releases page](https://github.com/Sreyaaas/Just.track/releases), with the APK attached.
 
+## v1.4.0
+
+### New
+- **Cards & coupons.** Keep the balance of your metro card, FASTag, EV, wallet and gift cards, and top up with one tap. Type "metro" in an expense and tick **Deduct from Metro card**: it's still a normal expense, and the balance goes down too. You hear when a card runs low. Coupons, vouchers and promised cashback remind you before they end.
+- **Side income.** Who the work is for, what you agreed and when it's due. Log part payments as income, add what it cost you, and see what you really made by client and year. Ask a client to pay with a UPI QR on WhatsApp.
+- **Places** (off until you turn it on). Save places from Google Maps or Instagram, or type them: want to go, been, favourites and a **bucket list**. See how often you go and what it usually costs. Places in a trip's city show up on the trip.
+- **Watchlist** (off until you turn it on). Films, series, books and games, with the episode you're on and your rating. Shows what each subscription costs per title you finish, and tells you when you haven't used one in two months.
+- **Free trials and refunds** in Bills: a warning before a trial charges you, and a nudge when a refund is late.
+- **Settle a whole trip with the fewest payments,** including between friends, with part payments and people who left early.
+- **Send trip updates.** Send the trip file again after changes; your friends see what's new, changed or deleted and pick what to take.
+- **Hide what you don't use** in Settings → Features. Nothing in it is deleted.
+- **Ways to afford a wishlist item,** from what you usually spend on small things.
+- **New evening notifications:** budget nearly used, today's trip spending, who owes you after a trip, and last month in one line. Each has its own switch.
+
+### Improved
+- **Friend paid?** Pick who shared the bill, and only your share counts as your spending. Totals for months with such bills can go down, because they counted the whole bill before. Account balances don't change.
+- **Ask friends to pay on WhatsApp** with the QR and a ready message: funny, nice or short.
+- **Notifications** show the amounts and have buttons, so you can log, pay or ask a friend from there.
+- **Reminders** can be set for today, at any time.
+- The app opens on the period you last looked at.
+
+### Fixed
+- **The "Saved" message no longer covers the add buttons,** so you can log the next thing right away.
+- Screen readers now read out the Add buttons in Bills and Trips.
+
+### Behind the scenes
+- The database is now version 17, with new tables for all of the above. Your existing data isn't changed.
+
 ## v1.3.1
 
 ### Fixed
