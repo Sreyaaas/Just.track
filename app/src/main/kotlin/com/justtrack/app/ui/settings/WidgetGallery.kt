@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,16 +64,20 @@ internal fun WidgetCard(entry: WidgetCatalog, redrawOn: Any?, options: (@Composa
             val size = DpSize(min(placed.width, maxWidth), placed.height)
             var views by remember { mutableStateOf<RemoteViews?>(null) }
             LaunchedEffect(redrawOn, size) {
-                views = withContext(Dispatchers.Default) { entry.draw(context, size) }
+                // On the main thread, as Android's own widget drawing does: elsewhere Glance sometimes hung.
+                views = withContext(Dispatchers.Main) { entry.draw(context, size) }
             }
-            AndroidView(
-                factory = { UntouchableFrame(it) },
-                update = { frame -> frame.show(views) },
+            Box(
                 modifier = Modifier
                     .size(size)
                     .clip(RoundedCornerShape(22.dp))
                     .clearAndSetSemantics { contentDescription = "${entry.title} widget preview" },
-            )
+            ) {
+                // A new view for each drawing: one filled in after it was placed could stay empty.
+                views?.let { drawn ->
+                    key(drawn) { AndroidView(factory = { UntouchableFrame(it, drawn) }, modifier = Modifier.fillMaxSize()) }
+                }
+            }
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -106,16 +112,11 @@ private fun place(context: Context, entry: WidgetCatalog) {
 
 /** The preview is only a picture: touches go through, so the page still scrolls and nothing opens. */
 @SuppressLint("ViewConstructor")
-private class UntouchableFrame(context: Context) : FrameLayout(context) {
-    private var shown: RemoteViews? = null
-
-    override fun dispatchTouchEvent(event: MotionEvent): Boolean = false
-
-    fun show(views: RemoteViews?) {
-        if (views == null || views === shown) return
-        shown = views
-        removeAllViews()
+internal class UntouchableFrame(context: Context, views: RemoteViews) : FrameLayout(context) {
+    init {
         runCatching { addView(views.apply(context, this)) }
             .onFailure { AppLog.i("Widget", "Couldn't draw a preview on screen: ${it.javaClass.simpleName}") }
     }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean = false
 }

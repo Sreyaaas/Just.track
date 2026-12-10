@@ -112,7 +112,11 @@ internal object WidgetPickerPreviews {
         WidgetCatalog.entries.filter { done.getString(it.name, null) != stamp }.forEach { entry ->
             runCatching { manager.setWidgetPreviews(entry.receiver) }
                 .onSuccess { if (it == GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS) done.edit().putString(entry.name, stamp).apply() }
-                .onFailure { AppLog.i("Widget", "No picker preview for ${entry.name}: ${it.javaClass.simpleName}") }
+                .onFailure {
+                    // Right after installing, Android may not know the widgets yet. Try again at the next start.
+                    done.edit().remove(TRIED).apply()
+                    AppLog.i("Widget", "No picker preview for ${entry.name}: ${it.javaClass.simpleName}")
+                }
         }
     }
 

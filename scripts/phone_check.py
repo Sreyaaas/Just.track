@@ -61,6 +61,31 @@ def screenshot(name):
     )
 
 
+def empty_previews():
+    """Names of the widget previews on screen that are one flat colour."""
+    raw = adb("exec-out", "screencap", binary=True)
+    width, height = (int.from_bytes(raw[i:i + 4], "little") for i in (0, 4))
+    start = len(raw) - width * height * 4
+    empty, seen = [], []
+    for node in nodes():
+        label = node.get("content-desc", "")
+        if not label.endswith("widget preview"):
+            continue
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+        if y2 - y1 < 60:
+            continue
+        seen.append(label)
+        colours = {
+            raw[at:at + 4]
+            for y in range(y1 + 4, y2 - 4, 4)
+            for x in range(x1 + 4, x2 - 4, 4)
+            for at in [start + (y * width + x) * 4]
+        }
+        if len(colours) < 4:
+            empty.append(label)
+    return empty, seen
+
+
 def launch():
     shell(f"am start -W -n {PACKAGE}/.MainActivity")
     time.sleep(4)
@@ -211,10 +236,20 @@ def main():
         # Draws every widget with the release build, where missing keep rules have broken them before.
         open_from_sidebar("Settings")
         press("Widgets", exact=True, wait=8)
-        for part in range(6):
+        all_seen = set()
+        for part in range(8):
+            empty, seen = empty_previews()
+            if empty:
+                time.sleep(10)
+                empty, seen = empty_previews()
+            all_seen.update(seen)
             screenshot(f"widgets {part + 1}")
-            shell("input swipe 200 1100 200 300 400")
+            failures.extend(f"{label} is empty" for label in empty)
+            shell("input swipe 200 1000 200 500 600")
             time.sleep(2)
+        print(f"Widget previews seen: {sorted(all_seen)}", flush=True)
+        if len(all_seen) != 7:
+            failures.append(f"saw {len(all_seen)} of 7 widget previews")
         crashed("the widgets page")
         # A widget that can't be drawn leaves an empty card, not a crash.
         drawing = [line for line in adb("logcat", "-d", "-v", "time").splitlines() if "JustTrack/Widget" in line]

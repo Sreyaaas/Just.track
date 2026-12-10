@@ -1899,46 +1899,47 @@ private fun WidgetTabContent(
     val context = LocalContext.current
     val canPlace = remember { canPlaceWidgets(context) }
 
-    LazyColumn(
-        contentPadding = PaddingValues(16.dp),
+    // Not a lazy list: that would draw each widget again every time it scrolls back into view.
+    Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
     ) {
-        item {
-            SectionCard(
-                title = "Look",
-                subtitle = "For every just.track widget",
-                icon = Icons.Rounded.Widgets,
+        SectionCard(
+            title = "Look",
+            subtitle = "For every just.track widget",
+            icon = Icons.Rounded.Widgets,
+        ) {
+            ChipRow(WidgetStyle.entries, uiState.preferences.widgetStyle, { it.displayName }, onSelectWidgetStyle)
+            Spacer(Modifier.height(8.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onToggleWidgetHideAmounts(!uiState.preferences.widgetHideAmounts) }
+                    .padding(vertical = 4.dp),
             ) {
-                ChipRow(WidgetStyle.entries, uiState.preferences.widgetStyle, { it.displayName }, onSelectWidgetStyle)
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onToggleWidgetHideAmounts(!uiState.preferences.widgetHideAmounts) }
-                        .padding(vertical = 4.dp),
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Hide amounts",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        )
-                        Text(
-                            text = "Shows •••• on your home screen",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = uiState.preferences.widgetHideAmounts,
-                        onCheckedChange = onToggleWidgetHideAmounts,
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Hide amounts",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    )
+                    Text(
+                        text = "Shows •••• on your home screen",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                Switch(
+                    checked = uiState.preferences.widgetHideAmounts,
+                    onCheckedChange = onToggleWidgetHideAmounts,
+                )
             }
         }
-        items(WidgetCatalog.entries, key = { it.name }) { entry ->
+        WidgetCatalog.entries.forEach { entry ->
             WidgetCard(
                 entry = entry,
                 redrawOn = uiState.preferences,
@@ -1955,14 +1956,12 @@ private fun WidgetTabContent(
             )
         }
         if (!canPlace) {
-            item {
-                Text(
-                    text = "To add one, press and hold an empty spot on your home screen and choose Widgets.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-            }
+            Text(
+                text = "To add one, press and hold an empty spot on your home screen and choose Widgets.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
         }
     }
 }
