@@ -163,6 +163,12 @@ fun MainNavigation(viewModel: TrackerViewModel) {
 
     val openSettleRequest by viewModel.openSettleRequest.collectAsStateWithLifecycle()
     val openBillsRequest by viewModel.openBillsRequest.collectAsStateWithLifecycle()
+    val openAnalysisRequest by viewModel.openAnalysisRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(openAnalysisRequest) {
+        if (!openAnalysisRequest) return@LaunchedEffect
+        if (backStack.lastOrNull() != Analytics) backStack.add(Analytics)
+        viewModel.clearOpenAnalysisRequest()
+    }
     LaunchedEffect(openSettleRequest, openBillsRequest) {
         // The page itself clears a request about one friend, once their balance has loaded.
         if (openSettleRequest != null && backStack.lastOrNull() != SettleUp) backStack.add(SettleUp)

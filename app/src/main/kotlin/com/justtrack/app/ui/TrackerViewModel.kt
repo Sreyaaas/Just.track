@@ -838,6 +838,11 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             intent.data = null
             return
         }
+        if (data.scheme == "justtrack" && data.host == "analysis") {
+            _openAnalysisRequest.value = true
+            intent.data = null
+            return
+        }
         if (data.scheme == "justtrack" && data.host == "bills") {
             _openBillsRequest.value = true
             intent.data = null
@@ -935,6 +940,13 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     fun clearOpenSettleRequest() {
         _openSettleRequest.value = null
+    }
+
+    private val _openAnalysisRequest = MutableStateFlow(false)
+    val openAnalysisRequest: StateFlow<Boolean> = _openAnalysisRequest.asStateFlow()
+
+    fun clearOpenAnalysisRequest() {
+        _openAnalysisRequest.value = false
     }
 
     private val _openBillsRequest = MutableStateFlow(false)

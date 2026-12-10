@@ -25,6 +25,8 @@ internal object Notices {
         BILLS("subscription_renewal_alerts", "Subscriptions and bills", "When a subscription or bill is due"),
         SETTLE("settle_up_reminders", "Settle up", "Reminders you set about a friend"),
         QUIET("quiet_days", "Quiet days", "When nothing has been logged for a few days"),
+        MONEY("budget_and_month", "Budget and monthly summary", "When most of the budget is used, and how last month went"),
+        TRIPS("trips", "Trips", "What you spent today on a trip, and who owes you after it"),
         CHATS("saved_chat_reminders", "Saved chats", "Reminders you set on saved AI chats"),
     }
 

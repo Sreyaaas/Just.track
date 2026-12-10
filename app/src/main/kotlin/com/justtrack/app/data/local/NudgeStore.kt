@@ -19,6 +19,27 @@ object NudgeStore {
         prefs(context).edit().putBoolean(KEY_ENABLED, on).apply()
     }
 
+    /** Evening notifications that can each be turned off. */
+    enum class Extra(val key: String) {
+        BUDGET("extra_budget"),
+        TRIP_DAY("extra_trip_day"),
+        TRIP_OVER("extra_trip_over"),
+        MONTH("extra_month"),
+    }
+
+    fun enabled(context: Context, extra: Extra): Boolean = prefs(context).getBoolean(extra.key, true)
+
+    fun setEnabled(context: Context, extra: Extra, on: Boolean) {
+        prefs(context).edit().putBoolean(extra.key, on).apply()
+    }
+
+    /** The last month or trip [extra] was shown for, so each comes only once. */
+    fun shownFor(context: Context, extra: Extra): Set<String> = prefs(context).getStringSet(extra.key + "_shown", null).orEmpty()
+
+    fun setShownFor(context: Context, extra: Extra, what: String) {
+        prefs(context).edit().putStringSet(extra.key + "_shown", (shownFor(context, extra).toList().takeLast(30) + what).toSet()).apply()
+    }
+
     /** Remembers that nothing was spent on [day], so it isn't asked about again. */
     fun setNothingSpent(context: Context, day: LocalDate) {
         prefs(context).edit().putLong(KEY_NOTHING_SPENT, day.toEpochDay()).putLong(KEY_NOTHING_SPENT_AT, System.currentTimeMillis()).apply()

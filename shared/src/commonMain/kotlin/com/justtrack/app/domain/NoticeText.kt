@@ -4,6 +4,7 @@ import com.justtrack.app.data.local.RecurringBillEntity
 import com.justtrack.app.data.local.TransactionType
 import kotlin.math.abs
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.YearMonth
 
 /** What the notifications say. [masked] follows Hide amounts. */
 object NoticeText {
@@ -65,6 +66,49 @@ object NoticeText {
         }
         return Notice(title, text)
     }
+
+    /** Null until [BUDGET_WARNING] percent of the budget is gone. */
+    fun budget(spentMinor: Long, budgetMinor: Long, leftPerDayMinor: Long, daysLeft: Int, currency: String, masked: Boolean = false): Notice? {
+        if (budgetMinor <= 0L) return null
+        val percent = spentMinor * 100 / budgetMinor
+        if (percent < BUDGET_WARNING) return null
+        val soFar = "${MoneyFormat.format(spentMinor, currency, masked = masked)} of ${MoneyFormat.format(budgetMinor, currency, masked = masked)}"
+        if (percent >= 100) return Notice("This month's budget is used up", soFar)
+        val days = if (daysLeft == 1) "the last day" else "$daysLeft days"
+        return Notice("$percent% of this month's budget is used", "$soFar. ${MoneyFormat.format(leftPerDayMinor / 100 * 100, currency, masked = masked)} a day for $days")
+    }
+
+    fun tripDay(trip: String, day: Long, spentTodayMinor: Long, currency: String, masked: Boolean = false): Notice =
+        if (spentTodayMinor <= 0L) {
+            Notice("$trip, day $day", "Nothing logged today")
+        } else {
+            Notice("$trip, day $day: ${MoneyFormat.format(spentTodayMinor, currency, masked = masked)} today", "Anything missing?")
+        }
+
+    /** [owedToYou] is who still owes you from the trip and how much. Null when nobody does. */
+    fun tripOver(trip: String, owedToYou: Map<String, Long>, currency: String, masked: Boolean = false): Notice? {
+        if (owedToYou.isEmpty()) return null
+        val total = MoneyFormat.format(owedToYou.values.sum(), currency, masked = masked)
+        val who = if (owedToYou.size == 1) "${owedToYou.keys.single()} owes you" else "${owedToYou.size} friends owe you"
+        return Notice("$who $total from $trip", owedToYou.entries.sortedByDescending { it.value }.take(4).joinToString(" · ") { "${it.key} ${MoneyFormat.format(it.value, currency, masked = masked)}" })
+    }
+
+    /** Null when nothing was spent that month. [topCategory] is where most of it went. */
+    fun month(month: YearMonth, spentMinor: Long, beforeMinor: Long, topCategory: String?, currency: String, masked: Boolean = false): Notice? {
+        if (spentMinor <= 0L) return null
+        val change = spentMinor - beforeMinor
+        val compared = when {
+            beforeMinor <= 0L -> null
+            change == 0L -> "The same as ${name(month.minusMonths(1))}"
+            else -> "${MoneyFormat.format(abs(change), currency, masked = masked)} ${if (change < 0L) "less" else "more"} than ${name(month.minusMonths(1))}"
+        }
+        val most = topCategory?.let { if (compared == null) "Most of it on $it" else "most of it on $it" }
+        return Notice("${name(month)}: ${MoneyFormat.format(spentMinor, currency, masked = masked)} spent", listOfNotNull(compared, most).joinToString(", "))
+    }
+
+    private fun name(month: YearMonth) = month.month.name.lowercase().replaceFirstChar { it.uppercase() }
+
+    const val BUDGET_WARNING = 80
 
     fun quietDays(lastLogged: LocalDate, today: LocalDate): String {
         val days = today.toEpochDay() - lastLogged.toEpochDay()

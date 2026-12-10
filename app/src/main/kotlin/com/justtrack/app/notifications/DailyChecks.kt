@@ -50,6 +50,7 @@ object DailyChecks {
     suspend fun run(context: Context) {
         // Quiet days first: entries added automatically shouldn't count as you logging something.
         checkQuietDays(context)
+        EveningNotices.check(context)
         TrackerRepository(context.applicationContext).applyRecurringIous()
         ChatReminders.rearmAll(context)
     }

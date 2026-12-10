@@ -35,6 +35,8 @@ object SettingsSearch {
         Entry("App lock", "REMINDERS", "Reminders & lock", listOf("lock", "fingerprint", "biometric", "security", "pin")),
         Entry("Daily reminder", "REMINDERS", "Reminders & lock", listOf("reminder", "daily", "notification", "time")),
         Entry("Renewal alerts", "REMINDERS", "Reminders & lock", listOf("bills", "renewal", "alerts", "notification", "subscription", "due")),
+        Entry("In the evening", "REMINDERS", "Reminders & lock", listOf("notification", "quiet", "days", "budget", "trip", "month", "summary", "nudge")),
+        Entry("Payment requests", "FEATURES", "Features", listOf("upi", "qr", "whatsapp", "pay", "friends", "request")),
         Entry("Multiple accounts", "FEATURES", "Features", listOf("accounts", "wallets", "transfer", "bank", "multiple")),
         Entry("Subscriptions & bills", "FEATURES", "Features", listOf("subscriptions", "bills", "recurring", "renewal")),
         Entry("Categories", "CATEGORIES", "Categories", listOf("categories", "order", "icon", "colour", "archive", "rename", "add")),

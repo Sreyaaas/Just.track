@@ -143,6 +143,7 @@ import androidx.compose.ui.zIndex
 import com.justtrack.app.data.CsvImportSummary
 import com.justtrack.app.data.local.AccountBalanceRow
 import com.justtrack.app.data.local.AccountEntity
+import com.justtrack.app.data.local.NudgeStore
 import com.justtrack.app.data.local.PaymentStore
 import com.justtrack.app.data.local.AppThemeStyle
 import com.justtrack.app.data.local.CategoryEntity
@@ -1561,11 +1562,45 @@ private fun SettingsPageContent(
                         )
                     }
                 }
+                SettingsGroup("In the evening") {
+                    var quietOn by remember { mutableStateOf(NudgeStore.enabled(context)) }
+                    SettingSwitchRow(
+                        title = "Quiet days",
+                        subtitle = "After 3 days with nothing logged, with your usual spends to catch up",
+                        checked = quietOn,
+                        onCheckedChange = { on ->
+                            fun set() {
+                                NudgeStore.setEnabled(context, on)
+                                quietOn = on
+                            }
+                            if (on) withNotificationPermission { set() } else set()
+                        },
+                    )
+                    listOf(
+                        Triple(NudgeStore.Extra.BUDGET, "Budget running out", "Once a month, when 80% of it is used"),
+                        Triple(NudgeStore.Extra.TRIP_DAY, "On a trip", "What you spent that day, each evening between the trip's dates"),
+                        Triple(NudgeStore.Extra.TRIP_OVER, "After a trip", "Who still owes you, the day after it ends"),
+                        Triple(NudgeStore.Extra.MONTH, "Last month", "What you spent, on the 1st"),
+                    ).forEach { (extra, title, subtitle) ->
+                        var on by remember { mutableStateOf(NudgeStore.enabled(context, extra)) }
+                        SettingSwitchRow(
+                            title = title,
+                            subtitle = subtitle,
+                            checked = on,
+                            onCheckedChange = { wanted ->
+                                fun set() {
+                                    NudgeStore.setEnabled(context, extra, wanted)
+                                    on = wanted
+                                }
+                                if (wanted) withNotificationPermission { set() } else set()
+                            },
+                        )
+                    }
+                }
             }
 
             SettingsPage.FEATURES -> {
                 var paymentsOn by remember { mutableStateOf(PaymentStore.enabled(context)) }
-                var quietNudgeOn by remember { mutableStateOf(com.justtrack.app.data.local.NudgeStore.enabled(context)) }
                 SettingsGroup(null) {
                     SettingSwitchRow(
                         title = "Multiple accounts",
@@ -1586,15 +1621,6 @@ private fun SettingsPageContent(
                         onCheckedChange = {
                             PaymentStore.setEnabled(context, it)
                             paymentsOn = it
-                        },
-                    )
-                    SettingSwitchRow(
-                        title = "Quiet days nudge",
-                        subtitle = "One evening notification after 3 days with nothing logged, with your usual spends to catch up",
-                        checked = quietNudgeOn,
-                        onCheckedChange = {
-                            com.justtrack.app.data.local.NudgeStore.setEnabled(context, it)
-                            quietNudgeOn = it
                         },
                     )
                 }

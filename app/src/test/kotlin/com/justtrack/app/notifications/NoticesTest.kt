@@ -204,6 +204,61 @@ class NoticesTest {
         assertNull(dao.findById(id)!!.remindedAtMillis)
     }
 
+    private suspend fun spend(amount: Long, day: Long, trip: String? = null, splitWith: String? = null, owed: Long = 0L) = repository.saveTransaction(
+        accountId = db.accountDao().getAll().first().id, categoryId = db.categoryDao().getAll().first { it.name == "Food" }.id,
+        type = TransactionType.EXPENSE, amountMinor = amount, dateEpochDay = day, description = "Something", tripTag = trip, tripSplitWith = splitWith, tripOwedMinor = owed,
+    )
+
+    private val on15 = kotlinx.datetime.LocalDate(2026, 12, 15)
+
+    @Test
+    fun `the budget warning comes once a month`() = runBlocking {
+        com.justtrack.app.data.local.AppPreferences(context).setMonthlyBudgetMinor(100_000)
+        spend(50_000, today)
+        EveningNotices.check(context, on15)
+        assertEquals(0, shown.size())
+        spend(35_000, today)
+        EveningNotices.check(context, on15)
+        assertEquals("85% of this month's budget is used", only().title)
+        shown.cancelAllForTest()
+        EveningNotices.check(context, on15)
+        assertEquals(0, shown.size())
+    }
+
+    @Test
+    fun `a trip gets an evening note, then who owes you`() = runBlocking {
+        val day = on15.toEpochDays()
+        db.tripDao().insert(com.justtrack.app.data.local.TripEntity(name = "Himachal", startDateEpochDay = day - 1, endDateEpochDay = day, membersCsv = "Asha"))
+        spend(320_000, day, trip = "Himachal", splitWith = "Asha", owed = 160_000)
+        EveningNotices.check(context, on15)
+        assertEquals("Himachal, day 2: ₹3,200 today", only().title)
+        assertEquals(listOf("Add expense"), only().labels)
+        shown.cancelAllForTest()
+
+        EveningNotices.check(context, kotlinx.datetime.LocalDate(2026, 12, 16))
+        assertEquals("Asha owes you ₹1,600 from Himachal", only().title)
+        shown.cancelAllForTest()
+        EveningNotices.check(context, kotlinx.datetime.LocalDate(2026, 12, 17))
+        assertEquals(0, shown.size())
+    }
+
+    @Test
+    fun `last month is summed up on the 1st, unless it's switched off`() = runBlocking {
+        spend(4_230_000, kotlinx.datetime.LocalDate(2026, 11, 12).toEpochDays())
+        spend(4_810_000, kotlinx.datetime.LocalDate(2026, 10, 12).toEpochDays())
+        EveningNotices.check(context, on15)
+        NudgeStore.setEnabled(context, NudgeStore.Extra.MONTH, false)
+        EveningNotices.check(context, kotlinx.datetime.LocalDate(2026, 12, 1))
+        assertEquals(0, shown.size())
+        NudgeStore.setEnabled(context, NudgeStore.Extra.MONTH, true)
+        EveningNotices.check(context, kotlinx.datetime.LocalDate(2026, 12, 1))
+        assertEquals("November: ₹42,300 spent", only().title)
+        assertEquals("₹5,800 less than October, most of it on Food", only().text)
+    }
+
+    private fun org.robolectric.shadows.ShadowNotificationManager.cancelAllForTest() =
+        (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancelAll()
+
     @Test
     fun `a locked phone changes nothing`() = runBlocking {
         shadowOf(context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).setIsDeviceLocked(true)
