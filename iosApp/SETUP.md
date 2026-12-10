@@ -148,7 +148,7 @@ GitHub Actions builds the app on a Mac for every change (`.github/workflows/ios.
 | Sharing a link to the wishlist from another app | Paste it in the wishlist's editor. TODO: a share extension |
 | Importing Monefy and Wallet Manager CSV files | TODO. Import on Android, then move a backup over |
 | Home layouts and backgrounds | 3 layouts, and one background that can be turned off |
-| Widgets | 2 in place of 5, in the system's colours |
+| Widgets | 2 in place of 7, in the system's colours |
 | Material You colours | Not on iOS. The other 15 themes are the same |
 | Automatic backups | Weekly, when the app is opened, in the app's folder in Files |
 | Monthly settle-ups | Added when the app is opened |
