@@ -42,6 +42,7 @@ import androidx.core.content.FileProvider
 import com.justtrack.app.domain.ImportItem
 import com.justtrack.app.domain.ImportStatus
 import com.justtrack.app.domain.MoneyFormat
+import com.justtrack.app.domain.SharedExpense
 import com.justtrack.app.ui.TripImportState
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import java.io.File
@@ -63,8 +64,7 @@ fun SendTripDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Friends with just.track open the file to add these expenses to their copy of the trip. " +
-                        "Send it again later and only new or changed expenses come through.",
+                    "Friends open the file in just.track and pick what to add. It isn't live, so send it again after changes.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -94,7 +94,7 @@ fun shareTripFile(context: Context, fileName: String, contents: String, tripName
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "application/json"
         putExtra(Intent.EXTRA_STREAM, uri)
-        putExtra(Intent.EXTRA_TEXT, "$tripName expenses. Open this file with just.track to add them to your trip.")
+        putExtra(Intent.EXTRA_TEXT, "$tripName update. Open this file with just.track.")
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     context.startActivity(Intent.createChooser(send, "Send $tripName"))
@@ -111,12 +111,11 @@ fun TripImportSheet(
     val privacyBlur = LocalPrivacyBlur.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val file = state.file
-    val shown = state.items.filter { it.status != ImportStatus.ALREADY_HERE && it.status != ImportStatus.NOT_YOURS }
+    val shown = state.items.filter { it.status != ImportStatus.ALREADY_HERE }.sortedBy { it.status.ordinal }
     var picked by remember(state.me, state.items) {
         mutableStateOf(state.items.filter { it.suggested }.map { it.expense.key }.toSet())
     }
     val alreadyHere = state.items.count { it.status == ImportStatus.ALREADY_HERE }
-    val notYours = state.items.count { it.status == ImportStatus.NOT_YOURS }
     val dayFmt = remember { DateTimeFormatter.ofPattern("d MMM") }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
@@ -133,7 +132,7 @@ fun TripImportSheet(
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
             )
             Text(
-                "From ${file.senderName} · ${file.expenses.size} ${if (file.expenses.size == 1) "expense" else "expenses"}",
+                "From ${file.senderName}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -164,6 +163,10 @@ fun TripImportSheet(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 } else {
+                    Text(
+                        changeCount(shown),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    )
                     LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
                         items(shown, key = { it.expense.key }) { item ->
                             ImportRow(
@@ -181,8 +184,7 @@ fun TripImportSheet(
                 }
                 val footnote = buildList {
                     if (alreadyHere > 0) add("$alreadyHere already on this phone")
-                    if (notYours > 0) add("$notYours between others, left out")
-                    add("Deleted expenses aren't removed here")
+                    add("Not live: this is the trip as it was when ${file.senderName} sent it")
                 }.joinToString(" · ")
                 Text(
                     footnote,
@@ -198,11 +200,33 @@ fun TripImportSheet(
                     onClick = { onImport(picked) },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text(if (picked.isEmpty()) "Add" else "Add ${picked.size}")
+                    Text(if (picked.isEmpty()) "Apply" else "Apply ${picked.size}")
                 }
             }
         }
     }
+}
+
+private fun changeCount(items: List<ImportItem>): String {
+    fun count(vararg statuses: ImportStatus) = items.count { it.status in statuses }
+    return listOf(
+        count(ImportStatus.NEW) to "new",
+        count(ImportStatus.UPDATED, ImportStatus.KEPT) to "changed",
+        count(ImportStatus.DELETED) to "deleted",
+        count(ImportStatus.DELETED_HERE) to "you deleted",
+        count(ImportStatus.MAYBE_DUPLICATE) to "maybe already here",
+    ).filter { it.first > 0 }.joinToString(", ") { "${it.first} ${it.second}" }
+}
+
+/** What this phone has now, for the parts that are different. */
+private fun changedFrom(was: SharedExpense, now: SharedExpense, masked: Boolean): String {
+    val parts = buildList {
+        if (was.totalMinor != now.totalMinor) add(MoneyFormat.format(was.totalMinor, was.currency, masked = masked))
+        if (was.dateEpochDay != now.dateEpochDay) add(LocalDate.ofEpochDay(was.dateEpochDay).format(DateTimeFormatter.ofPattern("d MMM")))
+        if (was.note.trim() != now.note.trim()) add(was.note.ifBlank { "no note" })
+        if (!was.paidBy.equals(now.paidBy, ignoreCase = true)) add("${was.paidBy} paid")
+    }
+    return if (parts.isEmpty()) " who shared it" else " from ${parts.joinToString(", ")}"
 }
 
 @Composable
@@ -215,31 +239,38 @@ private fun ImportRow(
     onToggle: () -> Unit,
 ) {
     val exp = item.expense
+    val was = item.was
     val paidByMe = exp.paidBy.equals(me, ignoreCase = true)
     val myShare = exp.shares.entries.firstOrNull { it.key.equals(me, ignoreCase = true) }?.value
     val detail = buildString {
         append(dateLabel)
         append(" · ")
-        if (paidByMe) {
+        if (item.payment != null) {
+            append("payment")
+        } else if (paidByMe) {
             append("you paid")
         } else {
             append("${exp.paidBy} paid")
             if (myShare != null) append(", your share ${MoneyFormat.format(myShare, exp.currency, masked = masked)}")
         }
         when (item.status) {
-            ImportStatus.UPDATED -> append(" · changed")
+            ImportStatus.UPDATED -> append(" · changed${was?.let { changedFrom(it, exp, masked) }.orEmpty()}")
+            ImportStatus.DELETED -> append(" · deleted by them")
+            ImportStatus.DELETED_HERE -> append(" · you deleted this")
+            ImportStatus.KEPT -> append(" · changed, but already paid back here")
             ImportStatus.MAYBE_DUPLICATE -> append(" · you may have this already")
             else -> Unit
         }
     }
+    val warn = item.status == ImportStatus.MAYBE_DUPLICATE || item.status == ImportStatus.DELETED
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onToggle)
+            .clickable(enabled = item.selectable, onClick = onToggle)
             .padding(vertical = 4.dp),
     ) {
-        Checkbox(checked = checked, onCheckedChange = { onToggle() })
+        Checkbox(checked = checked, onCheckedChange = { onToggle() }, enabled = item.selectable)
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 exp.note.ifBlank { exp.category ?: "Expense" },
@@ -250,7 +281,7 @@ private fun ImportRow(
             Text(
                 detail,
                 style = MaterialTheme.typography.bodySmall,
-                color = if (item.status == ImportStatus.MAYBE_DUPLICATE) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (warn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
             )
         }

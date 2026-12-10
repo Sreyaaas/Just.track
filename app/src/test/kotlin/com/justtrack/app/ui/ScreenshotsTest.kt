@@ -13,12 +13,18 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.justtrack.app.FreshDatabase
 import com.justtrack.app.MainActivity
+import com.justtrack.app.data.TrackerRepository
 import com.justtrack.app.data.local.AppPreferences
+import com.justtrack.app.data.local.PaymentStore
 import com.justtrack.app.data.local.ThemeAppearanceMode
+import com.justtrack.app.domain.SharedDeletion
+import com.justtrack.app.domain.SharedPayment
+import com.justtrack.app.domain.TripShare
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
@@ -48,6 +54,7 @@ class ScreenshotsTest {
 
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val folder = System.getenv("SCREENSHOT_DIR")?.let(::File)
+    private var activity: ActivityScenario<MainActivity>? = null
     private val dark = System.getenv("SCREENSHOT_DARK") == "1"
 
     @Before
@@ -117,6 +124,36 @@ class ScreenshotsTest {
         tap("Members")
         settle()
         compose.onAllNodes(hasText("Mark paid")).onFirst().performScrollTo().performClick()
+    }
+
+    @Test
+    fun tripSend() = screen("trip-send") {
+        openTrip()
+        tapIcon("More")
+        tap("Send update")
+    }
+
+    /** Asha sends her copy back with a new expense, a change, a deletion and a payment. */
+    @Test
+    fun tripUpdate() {
+        PaymentStore.setSelfName(app, "Sreyas")
+        val file = runBlocking { TrackerRepository(app).exportTripShare("Spiti", "Sreyas")!! }
+        val pottery = file.expenses.single { it.note == "Pottery class" }
+        val lunch = file.expenses.single { it.note == "Lunch at Losar" }
+        val now = System.currentTimeMillis()
+        val update = file.copy(
+            senderName = "Asha",
+            expenses = file.expenses - pottery - lunch +
+                lunch.copy(totalMinor = 960_00, shares = listOf("Asha", "Ravi", "Meera", "Sreyas").associateWith { 240_00L }, editedAtMillis = now) +
+                lunch.copy(key = now, note = "Prayer flags", totalMinor = 400_00, paidBy = "Asha", shares = mapOf("Asha" to 200_00L, "Sreyas" to 200_00L)),
+            payments = listOf(SharedPayment(now, "Asha", "Ravi", 2_090_00, "INR", pottery.dateEpochDay + 2)),
+            deletedExpenses = listOf(SharedDeletion(pottery.key, now)),
+        )
+        val saved = File(app.cacheDir, "update.json").apply { writeText(TripShare.encode(update)) }
+        screen("trip-update") {
+            activity!!.onActivity { ViewModelProvider(it)[TrackerViewModel::class.java].openTripFile(android.net.Uri.fromFile(saved)) }
+            settle()
+        }
     }
 
     @Test
@@ -204,7 +241,8 @@ class ScreenshotsTest {
     }
 
     private fun screen(name: String, intent: Intent = Intent(app, MainActivity::class.java), go: () -> Unit) {
-        ActivityScenario.launch<MainActivity>(intent).use {
+        ActivityScenario.launch<MainActivity>(intent).use { launched ->
+            activity = launched
             compose.waitUntil(20_000) {
                 shadowOf(Looper.getMainLooper()).idle()
                 compose.onAllNodes(hasText("records", substring = true)).fetchSemanticsNodes().isNotEmpty() ||

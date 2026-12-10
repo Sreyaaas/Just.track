@@ -1,0 +1,312 @@
+package com.justtrack.app.data
+
+import android.app.Application
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.justtrack.app.data.local.JustTrackDatabase
+import com.justtrack.app.data.local.TransactionEntity
+import com.justtrack.app.data.local.TransactionType
+import com.justtrack.app.data.local.TripEntity
+import com.justtrack.app.domain.ImportItem
+import com.justtrack.app.domain.ImportStatus
+import com.justtrack.app.domain.RecurringIou
+import com.justtrack.app.domain.TripShare
+import com.justtrack.app.domain.TripShareFile
+import com.justtrack.app.domain.TripSplitCodec
+import com.justtrack.app.domain.TripSummaries
+import com.justtrack.app.domain.TripSummary
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Phones sending a trip back and forth, each with its own database. */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [35])
+class TripSyncTest {
+    private val phones = mutableListOf<Phone>()
+
+    private inner class Phone(val owner: String) {
+        val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), JustTrackDatabase::class.java)
+            .allowMainThreadQueries().build()
+        val repository = TrackerRepository(
+            db,
+            object : RecurringIouStorage {
+                override fun load() = emptyList<RecurringIou>()
+                override fun save(rules: List<RecurringIou>) = Unit
+            },
+        )
+
+        init {
+            phones += this
+        }
+
+        suspend fun bill(
+            note: String, amount: Long, paidBy: String, shares: Map<String, Long>, day: Long = 20_000, id: Long? = null, trip: String? = "Goa",
+        ): Long {
+            repository.ensureSeeded()
+            val mine = shares[owner] ?: 0L
+            val others = shares - owner
+            Thread.sleep(2) // creation times are the keys
+            return repository.saveTransaction(
+                existingId = id, accountId = db.accountDao().getAll().first().id, categoryId = null, type = TransactionType.EXPENSE,
+                amountMinor = amount, dateEpochDay = day, description = note, tripTag = trip,
+                tripSplitWith = others.keys.joinToString(",").ifEmpty { if (paidBy == owner) null else paidBy },
+                tripOwedMinor = if (paidBy == owner) others.values.sum() else mine,
+                tripSplitShares = TripSplitCodec.encodeShares(others), tripPaidBy = paidBy.takeIf { it != owner },
+            )
+        }
+
+        suspend fun rows() = db.transactionDao().getForTripOrdered("Goa")
+        suspend fun row(note: String): TransactionEntity = rows().single { it.description == note }
+        suspend fun trip(): TripSummary =
+            TripSummaries.build(repository.observeTrips().first(), repository.observeAllTransactions(null).first(), repository.observeTripPayments().first())
+                .single { it.tripName == "Goa" }
+
+        suspend fun nets(): Map<String, Long> = trip().group.people.associate { it.name.ifEmpty { owner } to it.netMinor }.filterValues { it != 0L }
+
+        /** The file as the other app reads it. */
+        suspend fun send(): TripShareFile = TripShare.decodeOrNull(TripShare.encode(repository.exportTripShare("Goa", owner)!!))!!
+        suspend fun preview(file: TripShareFile): List<ImportItem> =
+            repository.planTripImport(file, owner).filter { it.status != ImportStatus.ALREADY_HERE }
+
+        suspend fun merge(file: TripShareFile, all: Boolean = false): Int =
+            repository.importTripShare(file, owner, preview(file).filter { all || it.suggested }.map { it.expense.key }.toSet())
+    }
+
+    @After
+    fun close() = phones.forEach { it.db.close() }
+
+    private fun four(each: Long) = mapOf("Sam" to each, "Asha" to each, "Ravi" to each, "Meera" to each)
+
+    private suspend fun samsTrip() = Phone("Sam").apply {
+        repository.ensureSeeded()
+        repository.upsertTrip(TripEntity(name = "Goa", membersCsv = "Asha,Ravi,Meera"))
+        bill("Hotel", 400_000, "Sam", four(100_000))
+        bill("Cab", 200_000, "Ravi", four(50_000), day = 20_001)
+        bill("Pottery", 60_000, "Asha", mapOf("Asha" to 30_000L, "Meera" to 30_000L), day = 20_002)
+    }
+
+    @Test
+    fun `balances mirror on every phone and back again`() = runBlocking {
+        val sam = samsTrip()
+        sam.repository.recordTripPayment("Goa", "Meera", "Ravi", 20_000, "INR")
+        sam.repository.recordTripPayment("Goa", "Asha", "", 60_000, "INR")
+        val asha = Phone("Asha")
+        val ravi = Phone("Ravi")
+        val file = sam.send()
+        asha.merge(file)
+        ravi.merge(file)
+        assertEquals(sam.nets(), asha.nets())
+        assertEquals(sam.nets(), ravi.nets())
+        assertEquals(sam.trip().totalPaidGrossMinor, asha.trip().totalPaidGrossMinor)
+        assertEquals(660_000, asha.trip().totalPaidGrossMinor)
+
+        asha.bill("Lunch", 80_000, "Asha", four(20_000), day = 20_003)
+        asha.repository.recordTripPayment("Goa", "", "Sam", 10_000, "INR")
+        sam.merge(asha.send())
+        assertEquals(asha.nets(), sam.nets())
+
+        // Ravi hears about Asha's lunch from Sam.
+        ravi.merge(sam.send())
+        assertEquals(sam.nets(), ravi.nets())
+    }
+
+    @Test
+    fun `merging the same file twice changes nothing`() = runBlocking {
+        val sam = samsTrip()
+        sam.repository.recordTripPayment("Goa", "Meera", "Ravi", 20_000, "INR")
+        sam.repository.recordTripPayment("Goa", "Asha", "", 60_000, "INR")
+        val asha = Phone("Asha")
+        val file = sam.send()
+        assertEquals(5, asha.merge(file))
+        val rows = asha.rows()
+        assertTrue(asha.preview(file).isEmpty())
+        assertEquals(0, asha.merge(file, all = true))
+        assertEquals(rows, asha.rows())
+        // Nor does her copy coming straight back.
+        assertTrue(sam.preview(asha.send()).isEmpty())
+    }
+
+    @Test
+    fun `changes and deletions come through, in both directions`() = runBlocking {
+        val sam = samsTrip()
+        val asha = Phone("Asha")
+        asha.merge(sam.send())
+
+        sam.bill("Hotel", 440_000, "Sam", four(110_000), id = sam.row("Hotel").id)
+        sam.repository.deleteTransaction(sam.row("Cab").id)
+        sam.bill("Ferry", 40_000, "Sam", four(10_000), day = 20_004)
+        val preview = asha.preview(sam.send())
+        assertEquals(
+            mapOf("Hotel" to ImportStatus.UPDATED, "Ferry" to ImportStatus.NEW, "Cab" to ImportStatus.DELETED),
+            preview.associate { it.expense.note to it.status },
+        )
+        assertTrue(preview.all { it.suggested })
+        assertEquals(3, asha.rows().size)
+        asha.merge(sam.send())
+        assertEquals(sam.nets(), asha.nets())
+        assertEquals(setOf("Hotel", "Pottery", "Ferry"), asha.rows().map { it.description }.toSet())
+
+        // Sam paid the ferry, so a change from Asha is shown but left for him to tick.
+        asha.bill("Ferry", 48_000, "Sam", four(12_000), day = 20_004, id = asha.row("Ferry").id)
+        asha.repository.deleteTransaction(asha.row("Pottery").id)
+        val back = sam.preview(asha.send())
+        assertEquals(mapOf("Ferry" to false, "Pottery" to true), back.associate { it.expense.note to it.suggested })
+        sam.merge(asha.send(), all = true)
+        assertEquals(asha.nets(), sam.nets())
+        assertTrue(sam.preview(asha.send()).isEmpty())
+    }
+
+    @Test
+    fun `something changed later here is shown, not ticked`() = runBlocking {
+        val sam = samsTrip()
+        val asha = Phone("Asha")
+        asha.merge(sam.send())
+        val early = sam.send()
+        asha.bill("Cab", 240_000, "Ravi", four(60_000), day = 20_001, id = asha.row("Cab").id)
+        val stale = asha.preview(early).single()
+        assertEquals(ImportStatus.UPDATED, stale.status)
+        assertFalse(stale.suggested)
+
+        sam.repository.deleteTransaction(sam.row("Cab").id)
+        val afterDeletion = sam.send()
+        assertTrue(asha.preview(afterDeletion).single().suggested)
+        asha.bill("Cab", 250_000, "Ravi", mapOf("Sam" to 62_500L, "Asha" to 62_500L, "Ravi" to 62_500L, "Meera" to 62_500L), day = 20_001, id = asha.row("Cab").id)
+        assertFalse(asha.preview(afterDeletion).single().suggested)
+
+        // She deleted the hotel, and an old file doesn't bring it back by itself.
+        asha.repository.deleteTransaction(asha.row("Pottery").id)
+        val again = asha.preview(early).single { it.expense.note == "Pottery" }
+        assertEquals(ImportStatus.DELETED_HERE, again.status)
+        assertFalse(again.suggested)
+    }
+
+    @Test
+    fun `the same thing logged on both phones is flagged`() = runBlocking {
+        val sam = samsTrip()
+        val asha = Phone("Asha")
+        asha.repository.ensureSeeded()
+        asha.repository.upsertTrip(TripEntity(name = "goa", membersCsv = "Sam"))
+        asha.bill("Pots", 60_000, "Asha", mapOf("Asha" to 30_000L, "Meera" to 30_000L), day = 20_002, trip = "goa")
+        sam.repository.recordTripPayment("Goa", "Asha", "", 50_000, "INR")
+        asha.repository.recordTripPayment("goa", "", "Sam", 50_000, "INR")
+        val flagged = asha.preview(sam.send()).filter { it.status == ImportStatus.MAYBE_DUPLICATE }
+        assertEquals(setOf("Pottery", "Asha paid Sam"), flagged.map { it.expense.note }.toSet())
+        assertTrue(flagged.none { it.suggested })
+        // Sam's own record of being paid back wins on his phone too.
+        assertEquals(ImportStatus.MAYBE_DUPLICATE, sam.preview(asha.repository.exportTripShare("goa", "Asha")!!).single { it.payment != null }.status)
+    }
+
+    @Test
+    fun `payments follow their changes`() = runBlocking {
+        val sam = samsTrip()
+        val asha = Phone("Asha")
+        sam.repository.recordTripPayment("Goa", "Asha", "", 30_000, "INR")
+        asha.merge(sam.send())
+        sam.repository.recordTripPayment("Goa", "Asha", "", 20_000, "INR")
+        asha.merge(sam.send())
+        assertEquals(sam.nets(), asha.nets())
+        sam.repository.revertTripMemberSettlements("Goa", "Asha")
+        asha.merge(sam.send())
+        assertTrue(asha.db.tripPaymentDao().getAll().isEmpty())
+        assertEquals(sam.nets(), asha.nets())
+        sam.repository.recordTripPayment("Goa", "Asha", "", 10_000, "INR")
+        asha.merge(sam.send())
+        assertEquals(sam.nets(), asha.nets())
+
+        // Deleted by the one who got it.
+        sam.repository.recordTripPayment("Goa", "Meera", "Ravi", 5_000, "INR")
+        asha.merge(sam.send())
+        sam.repository.deleteTripPayment(sam.db.tripPaymentDao().getAll().single().createdAtMillis)
+        asha.merge(sam.send())
+        assertEquals(sam.nets(), asha.nets())
+    }
+
+    @Test
+    fun `a change never undercuts what was already paid back`() = runBlocking {
+        val sam = samsTrip()
+        val asha = Phone("Asha")
+        asha.merge(sam.send())
+        sam.repository.recordTripPayment("Goa", "Asha", "", 100_000, "INR")
+        asha.bill("Hotel", 200_000, "Sam", four(50_000), id = asha.row("Hotel").id)
+        assertEquals(ImportStatus.KEPT, sam.preview(asha.send()).single { it.expense.note == "Hotel" }.status)
+
+        asha.bill("Hotel", 480_000, "Sam", four(120_000), id = asha.row("Hotel").id)
+        sam.merge(asha.send(), all = true)
+        val hotel = sam.row("Hotel")
+        assertEquals(480_000, hotel.amountMinor + hotel.tripSettledMinor)
+        assertEquals(100_000, hotel.tripSettledMinor)
+        assertEquals(260_000, hotel.tripOwedMinor)
+    }
+
+    @Test
+    fun `a change keeps the card and job of your copy`() = runBlocking {
+        val sam = samsTrip()
+        val asha = Phone("Asha")
+        asha.merge(sam.send())
+        sam.db.transactionDao().update(sam.row("Hotel").copy(cardId = 4, jobId = 9))
+        asha.bill("Hotel", 440_000, "Sam", four(110_000), id = asha.row("Hotel").id)
+        sam.merge(asha.send(), all = true)
+        val hotel = sam.row("Hotel")
+        assertEquals(440_000, hotel.amountMinor)
+        assertEquals(4L to 9L, hotel.cardId to hotel.jobId)
+        sam.repository.recordTripPayment("Goa", "Asha", "", 10_000, "INR")
+        assertEquals(4L to 9L, sam.row("Hotel").let { it.cardId to it.jobId })
+    }
+
+    @Test
+    fun `moving an expense out of the trip deletes it for the others, and a renamed trip is still found`() = runBlocking {
+        val sam = samsTrip()
+        val asha = Phone("Asha")
+        asha.merge(sam.send())
+        sam.bill("Hotel", 400_000, "Sam", four(100_000), id = sam.row("Hotel").id, trip = null)
+        assertEquals(listOf("Hotel" to ImportStatus.DELETED), asha.preview(sam.send()).map { it.expense.note to it.status })
+
+        val goa = asha.repository.observeTrips().first().single()
+        asha.repository.upsertTrip(goa.copy(name = "Beach week"), "Goa")
+        asha.merge(sam.send())
+        assertEquals(listOf("Beach week"), asha.repository.observeTrips().first().map { it.name })
+    }
+
+    @Test
+    fun `an old bill without sharers is filled in by someone who knows`() = runBlocking {
+        val sam = samsTrip()
+        val asha = Phone("Asha")
+        asha.merge(sam.send())
+        val cab = asha.row("Cab")
+        asha.db.transactionDao().update(cab.copy(tripSplitShares = null, tripSplitWith = "Ravi"))
+        // Her copy knows less, so it doesn't touch Sam's.
+        assertTrue(sam.preview(asha.send()).isEmpty())
+        val fill = asha.preview(sam.send()).single()
+        assertTrue(fill.suggested)
+        asha.merge(sam.send())
+        assertEquals(cab, asha.row("Cab"))
+    }
+
+    @Test
+    fun `a version 1 file still opens, and a newer one doesn't`() = runBlocking {
+        val v1 = """{"format":"just.track trip","version":1,"senderName":"Sam","trip":{"name":"Goa","members":["Asha","Ravi","Sam"]},
+            "expenses":[{"key":111,"dateEpochDay":20000,"totalMinor":300000,"currency":"INR","category":"House","note":"Hotel","paidBy":"Sam","shares":{"Asha":100000,"Ravi":100000}},
+            {"key":222,"dateEpochDay":20001,"totalMinor":90000,"currency":"INR","note":"Dinner","paidBy":"Asha","shares":{"Sam":30000}},
+            {"key":333,"dateEpochDay":20002,"totalMinor":60000,"currency":"INR","note":"Cab","paidBy":"Ravi","shares":{"Sam":20000}}]}"""
+        val file = TripShare.decodeOrNull(v1)!!
+        assertEquals(mapOf("Asha" to 100_000L, "Ravi" to 100_000L, "Sam" to 100_000L), file.expenses[0].shares)
+        val asha = Phone("Asha")
+        asha.merge(file)
+        val hotel = asha.row("Hotel")
+        assertEquals(100_000, hotel.tripOwedMinor)
+        assertEquals("Ravi=100000;Sam=100000", hotel.tripSplitShares)
+        assertEquals(30_000, asha.row("Dinner").tripOwedMinor)
+        assertEquals(1, asha.trip().group.billsWithoutSharers)
+        assertTrue(asha.preview(file).isEmpty())
+
+        assertEquals(null, TripShare.decodeOrNull(v1.replace("\"version\":1", "\"version\":3")))
+    }
+}

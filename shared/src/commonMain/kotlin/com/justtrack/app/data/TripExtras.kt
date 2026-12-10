@@ -10,7 +10,37 @@ data class TripExtras(
     val left: Map<String, List<String>> = emptyMap(),
     /** Trips where everyone pays you or is paid by you. */
     val throughYou: Set<String> = emptySet(),
+    /** Expenses and payments deleted here, by creation time, with when. Sent along with the trip. */
+    val deletedExpenses: Map<String, Map<Long, Long>> = emptyMap(),
+    val deletedPayments: Map<String, Map<Long, Long>> = emptyMap(),
+    /** When an expense was last changed, to tell which phone has the newer one. */
+    val edited: Map<String, Map<Long, Long>> = emptyMap(),
 ) {
+    fun deletedExpensesIn(trip: String): Map<Long, Long> = deletedExpenses[key(trip)].orEmpty()
+
+    fun deletedPaymentsIn(trip: String): Map<Long, Long> = deletedPayments[key(trip)].orEmpty()
+
+    fun editedIn(trip: String): Map<Long, Long> = edited[key(trip)].orEmpty()
+
+    private fun Map<String, Map<Long, Long>>.set(trip: String, item: Long, at: Long?): Map<String, Map<Long, Long>> {
+        val now = this[key(trip)].orEmpty()
+        val next = if (at == null) now - item else now + (item to at)
+        return if (next.isEmpty()) this - key(trip) else this + (key(trip) to next)
+    }
+
+    fun expenseDeleted(trip: String, item: Long, at: Long): TripExtras =
+        copy(deletedExpenses = deletedExpenses.set(trip, item, at), edited = edited.set(trip, item, null))
+
+    fun paymentDeleted(trip: String, item: Long, at: Long): TripExtras = copy(deletedPayments = deletedPayments.set(trip, item, at))
+
+    /** [at] is null when it isn't known to have changed since it was made. */
+    fun expenseSaved(trip: String, item: Long, at: Long?): TripExtras = copy(
+        deletedExpenses = deletedExpenses.set(trip, item, null),
+        edited = if (at == null) edited else edited.set(trip, item, at),
+    )
+
+    fun paymentSaved(trip: String, item: Long): TripExtras = copy(deletedPayments = deletedPayments.set(trip, item, null))
+
     fun leftEarly(trip: String): List<String> = left[key(trip)].orEmpty()
 
     fun hasLeft(trip: String, member: String): Boolean = leftEarly(trip).any { it.equals(member.trim(), ignoreCase = true) }
@@ -31,11 +61,20 @@ data class TripExtras(
         fun <V> Map<String, V>.moved(): Map<String, V> = this[key(from)]?.let { this - key(from) + (key(to) to it) } ?: this
         return copy(
             left = left.moved(),
+            deletedExpenses = deletedExpenses.moved(),
+            deletedPayments = deletedPayments.moved(),
+            edited = edited.moved(),
             throughYou = if (key(from) in throughYou) throughYou - key(from) + key(to) else throughYou,
         )
     }
 
-    fun without(trip: String): TripExtras = copy(left = left - key(trip), throughYou = throughYou - key(trip))
+    fun without(trip: String): TripExtras = copy(
+        left = left - key(trip),
+        throughYou = throughYou - key(trip),
+        deletedExpenses = deletedExpenses - key(trip),
+        deletedPayments = deletedPayments - key(trip),
+        edited = edited - key(trip),
+    )
 
     fun encode(): String = json.encodeToString(serializer(), this)
 

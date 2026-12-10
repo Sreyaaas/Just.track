@@ -381,7 +381,7 @@ fun TripDetailScreen(
                         }
                         DropdownMenu(expanded = showShareMenu, onDismissRequest = { showShareMenu = false }) {
                             DropdownMenuItem(
-                                text = { Text("Send to trip members") },
+                                text = { Text("Send update") },
                                 onClick = {
                                     showShareMenu = false
                                     showSendTripDialog = true

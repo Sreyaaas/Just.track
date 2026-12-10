@@ -780,8 +780,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             _pendingTripImport.value = null
             _statusMessage.value = when (count) {
                 0 -> "Nothing new in ${state.file.trip.name}"
-                1 -> "Added 1 expense to ${state.file.trip.name}"
-                else -> "Added $count expenses to ${state.file.trip.name}"
+                1 -> "1 change made to ${state.file.trip.name}"
+                else -> "$count changes made to ${state.file.trip.name}"
             }
         }
     }
