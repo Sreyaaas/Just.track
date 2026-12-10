@@ -6,6 +6,15 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import com.justtrack.app.FreshDatabase
 import com.justtrack.app.data.local.JustTrackDatabase
+import com.justtrack.app.data.local.CardEntity
+import com.justtrack.app.data.local.CardKind
+import com.justtrack.app.data.local.CardMoveEntity
+import com.justtrack.app.data.local.CardMoveKind
+import com.justtrack.app.data.local.CouponEntity
+import com.justtrack.app.data.local.PlaceEntity
+import com.justtrack.app.data.local.PlaceVisitEntity
+import com.justtrack.app.data.local.SideJobEntity
+import com.justtrack.app.data.local.WatchItemEntity
 import com.justtrack.app.data.local.RefundEntity
 import com.justtrack.app.data.local.SavedChatEntity
 import com.justtrack.app.data.local.getInstance
@@ -55,6 +64,16 @@ class DatabaseUpgradeTest {
         assertEquals(false, bill.isTrial)
         db.refundDao().upsert(RefundEntity(title = "Shoes", amountMinor = 100, expectedEpochDay = 20_800))
         assertEquals(1, db.refundDao().getWaiting().size)
+        val card = db.cardDao().upsert(CardEntity(name = "Metro", kind = CardKind.METRO))
+        db.cardDao().addMove(CardMoveEntity(cardId = card, kind = CardMoveKind.TOP_UP, amountMinor = 20_000, dateEpochDay = 20_800))
+        assertEquals(20_000L, db.cardDao().getBalances().single().balanceMinor)
+        val place = db.placeDao().upsert(PlaceEntity(name = "Hampi", isBucket = true))
+        db.placeDao().addVisit(PlaceVisitEntity(placeId = place, dateEpochDay = 20_800))
+        assertEquals(-1L, db.placeDao().addVisit(PlaceVisitEntity(placeId = place, dateEpochDay = 20_800)))
+        db.watchDao().upsert(WatchItemEntity(title = "Dune"))
+        db.sideJobDao().upsert(SideJobEntity(client = "Asha", amountMinor = 100))
+        db.cardDao().upsertCoupon(CouponEntity(title = "10% off"))
+        assertEquals("Asha", db.sideJobDao().getAll().single().client)
     }
 
     /** Set UPGRADE_DB to a copy of a real database to rehearse the update on it. */

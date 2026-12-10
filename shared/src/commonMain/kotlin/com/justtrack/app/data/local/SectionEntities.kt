@@ -1,0 +1,168 @@
+package com.justtrack.app.data.local
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import kotlinx.serialization.Serializable
+
+// The tables behind Cards & coupons, Places, Watchlist and Side income. They go into backups as they are,
+// so every field added later needs a default.
+
+enum class CardKind(val label: String, val hasBalance: Boolean = true) {
+    METRO("Metro card"),
+    FASTAG("FASTag"),
+    EV("EV charging"),
+    WALLET("Wallet"),
+    GIFT("Gift card"),
+    BANK("Bank card", hasBalance = false),
+}
+
+/**
+ * A card with money on it, or a bank card worth remembering at some shops. The balance isn't stored: it is
+ * every top-up and correction, less the expenses paid with it, so editing or deleting an expense puts it right.
+ */
+@Serializable
+@Entity(tableName = "cards")
+data class CardEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val kind: CardKind,
+    val currency: String = "INR",
+    /** Warn when the balance drops below this; null for never. */
+    val lowMinor: Long? = null,
+    /** Offered on expenses whose note has one of these words, comma separated. */
+    val words: String = "",
+    /** And on every expense in this category, when set. */
+    val categoryId: Long? = null,
+    /** What to remember about it, such as "5% back". */
+    val tip: String = "",
+    val expiryEpochDay: Long? = null,
+    val createdAtMillis: Long = nowMillis(),
+)
+
+enum class CardMoveKind { TOP_UP, CORRECTION }
+
+/** Money put on a card, or a correction that can go either way. Paying with a card is an expense, not one of these. */
+@Serializable
+@Entity(tableName = "card_moves", indices = [Index(value = ["cardId"])])
+data class CardMoveEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val cardId: Long,
+    val kind: CardMoveKind,
+    val amountMinor: Long,
+    val dateEpochDay: Long,
+    val createdAtMillis: Long = nowMillis(),
+)
+
+/** What's left on a card, put together by the database. */
+data class CardBalanceRow(
+    val cardId: Long,
+    val balanceMinor: Long,
+)
+
+enum class CouponKind(val label: String) {
+    COUPON("Coupon"),
+    VOUCHER("Voucher"),
+    CASHBACK("Cashback"),
+}
+
+@Serializable
+@Entity(tableName = "coupons")
+data class CouponEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val title: String,
+    val kind: CouponKind = CouponKind.COUPON,
+    val store: String = "",
+    val code: String = "",
+    val valueMinor: Long? = null,
+    val currency: String = "INR",
+    val expiryEpochDay: Long? = null,
+    val usedEpochDay: Long? = null,
+    val notes: String = "",
+    val createdAtMillis: Long = nowMillis(),
+)
+
+enum class PlaceKind(val label: String) {
+    CAFE("Cafe"),
+    FOOD("Food"),
+    STAY("Stay"),
+    SIGHT("Sight"),
+    SHOP("Shop"),
+    THING("Thing to do"),
+}
+
+@Serializable
+@Entity(tableName = "places")
+data class PlaceEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val kind: PlaceKind = PlaceKind.SIGHT,
+    val city: String = "",
+    val note: String = "",
+    val recommendedBy: String = "",
+    val url: String = "",
+    val isBucket: Boolean = false,
+    val isFavourite: Boolean = false,
+    val isDone: Boolean = false,
+    val createdAtMillis: Long = nowMillis(),
+)
+
+/** A day you were there. Days with an expense that names the place count without one of these. */
+@Serializable
+@Entity(tableName = "place_visits", indices = [Index(value = ["placeId", "dateEpochDay"], unique = true)])
+data class PlaceVisitEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val placeId: Long,
+    val dateEpochDay: Long,
+)
+
+enum class WatchKind(val label: String) {
+    MOVIE("Movie"),
+    SERIES("Series"),
+    BOOK("Book"),
+    GAME("Game"),
+}
+
+enum class WatchStatus { WAITING, STARTED, FINISHED }
+
+@Serializable
+@Entity(tableName = "watch_items")
+data class WatchItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val title: String,
+    val kind: WatchKind = WatchKind.MOVIE,
+    val status: WatchStatus = WatchStatus.WAITING,
+    val season: Int = 1,
+    /** The last episode seen; 0 before the first. */
+    val episode: Int = 0,
+    /** 1 to 5, or 0 when not rated. */
+    val rating: Int = 0,
+    val recommendedBy: String = "",
+    /** The service or place it's on, such as "Netflix". */
+    val whereTo: String = "",
+    val url: String = "",
+    val notes: String = "",
+    val finishedEpochDay: Long? = null,
+    /** The last day it was started, moved on or finished. */
+    val touchedEpochDay: Long? = null,
+    val createdAtMillis: Long = nowMillis(),
+)
+
+/**
+ * Paid work. What's been paid and what it cost aren't stored here: they are the income and expenses
+ * that carry its id, so the records and the job can't disagree.
+ */
+@Serializable
+@Entity(tableName = "side_jobs")
+data class SideJobEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val client: String,
+    val work: String = "",
+    val amountMinor: Long,
+    val currency: String = "INR",
+    val dueEpochDay: Long? = null,
+    /** The day the work was handed over; null while still working on it. */
+    val doneEpochDay: Long? = null,
+    val notes: String = "",
+    val createdAtMillis: Long = nowMillis(),
+)

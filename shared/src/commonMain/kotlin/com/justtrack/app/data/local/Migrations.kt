@@ -5,7 +5,7 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
 /** Upgrades used by both the Android and the iPhone app. Older, Android-only ones are in JustTrackDatabaseBuilder. */
-val SHARED_MIGRATIONS: Array<Migration> get() = arrayOf(MIGRATION_14_15)
+val SHARED_MIGRATIONS: Array<Migration> get() = arrayOf(MIGRATION_14_15, MIGRATION_15_16)
 
 /** Free trials and refunds. Adds a column and a table. */
 internal val MIGRATION_14_15 = object : Migration(14, 15) {
@@ -20,6 +20,122 @@ internal val MIGRATION_14_15 = object : Migration(14, 15) {
                 `currency` TEXT NOT NULL,
                 `expectedEpochDay` INTEGER NOT NULL,
                 `receivedEpochDay` INTEGER,
+                `notes` TEXT NOT NULL,
+                `createdAtMillis` INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+    }
+}
+
+/** Cards & coupons, Places, Watchlist and Side income. Adds two columns and seven tables. */
+internal val MIGRATION_15_16 = object : Migration(15, 16) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `transactions` ADD COLUMN `cardId` INTEGER")
+        connection.execSQL("ALTER TABLE `transactions` ADD COLUMN `jobId` INTEGER")
+        connection.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `cards` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `name` TEXT NOT NULL,
+                `kind` TEXT NOT NULL,
+                `currency` TEXT NOT NULL,
+                `lowMinor` INTEGER,
+                `words` TEXT NOT NULL,
+                `categoryId` INTEGER,
+                `tip` TEXT NOT NULL,
+                `expiryEpochDay` INTEGER,
+                `createdAtMillis` INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        connection.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `card_moves` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `cardId` INTEGER NOT NULL,
+                `kind` TEXT NOT NULL,
+                `amountMinor` INTEGER NOT NULL,
+                `dateEpochDay` INTEGER NOT NULL,
+                `createdAtMillis` INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        connection.execSQL("CREATE INDEX IF NOT EXISTS `index_card_moves_cardId` ON `card_moves` (`cardId`)")
+        connection.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `coupons` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `title` TEXT NOT NULL,
+                `kind` TEXT NOT NULL,
+                `store` TEXT NOT NULL,
+                `code` TEXT NOT NULL,
+                `valueMinor` INTEGER,
+                `currency` TEXT NOT NULL,
+                `expiryEpochDay` INTEGER,
+                `usedEpochDay` INTEGER,
+                `notes` TEXT NOT NULL,
+                `createdAtMillis` INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        connection.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `places` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `name` TEXT NOT NULL,
+                `kind` TEXT NOT NULL,
+                `city` TEXT NOT NULL,
+                `note` TEXT NOT NULL,
+                `recommendedBy` TEXT NOT NULL,
+                `url` TEXT NOT NULL,
+                `isBucket` INTEGER NOT NULL,
+                `isFavourite` INTEGER NOT NULL,
+                `isDone` INTEGER NOT NULL,
+                `createdAtMillis` INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        connection.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `place_visits` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `placeId` INTEGER NOT NULL,
+                `dateEpochDay` INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        connection.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_place_visits_placeId_dateEpochDay` ON `place_visits` (`placeId`, `dateEpochDay`)")
+        connection.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `watch_items` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `title` TEXT NOT NULL,
+                `kind` TEXT NOT NULL,
+                `status` TEXT NOT NULL,
+                `season` INTEGER NOT NULL,
+                `episode` INTEGER NOT NULL,
+                `rating` INTEGER NOT NULL,
+                `recommendedBy` TEXT NOT NULL,
+                `whereTo` TEXT NOT NULL,
+                `url` TEXT NOT NULL,
+                `notes` TEXT NOT NULL,
+                `finishedEpochDay` INTEGER,
+                `touchedEpochDay` INTEGER,
+                `createdAtMillis` INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        connection.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `side_jobs` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `client` TEXT NOT NULL,
+                `work` TEXT NOT NULL,
+                `amountMinor` INTEGER NOT NULL,
+                `currency` TEXT NOT NULL,
+                `dueEpochDay` INTEGER,
+                `doneEpochDay` INTEGER,
                 `notes` TEXT NOT NULL,
                 `createdAtMillis` INTEGER NOT NULL
             )

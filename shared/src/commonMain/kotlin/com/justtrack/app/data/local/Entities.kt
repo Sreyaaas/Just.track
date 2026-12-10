@@ -88,6 +88,10 @@ data class TransactionEntity(
     val tripPaidBy: String? = null,
     val tripSettledMinor: Long = 0L,
     val tripSettledShares: String? = null,
+    /** The card it was paid with, whose balance it comes out of. */
+    val cardId: Long? = null,
+    /** The side job it was paid for, or that it was a cost of. */
+    val jobId: Long? = null,
 )
 
 enum class InvestmentKind(val label: String) {

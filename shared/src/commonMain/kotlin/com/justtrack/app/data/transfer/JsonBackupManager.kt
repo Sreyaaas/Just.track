@@ -1,6 +1,13 @@
 package com.justtrack.app.data.transfer
 
 import com.justtrack.app.data.local.AccountEntity
+import com.justtrack.app.data.local.CardEntity
+import com.justtrack.app.data.local.CardMoveEntity
+import com.justtrack.app.data.local.CouponEntity
+import com.justtrack.app.data.local.PlaceEntity
+import com.justtrack.app.data.local.PlaceVisitEntity
+import com.justtrack.app.data.local.WatchItemEntity
+import com.justtrack.app.data.local.SideJobEntity
 import com.justtrack.app.data.local.BillingCycle
 import com.justtrack.app.data.local.RecurringBillEntity
 import com.justtrack.app.data.local.RecurringBillKind
@@ -68,6 +75,8 @@ data class BackupTransactionDto(
     val tripPaidBy: String? = null,
     val tripSettledMinor: Long = 0L,
     val tripSettledShares: String? = null,
+    val cardId: Long? = null,
+    val jobId: Long? = null,
 )
 
 @Serializable
@@ -171,11 +180,11 @@ data class BackupSavedChatDto(
 /**
  * Version 5 added bills, wishlist and saved notes. They are null in older backups, which then
  * leave the phone's current ones untouched on restore. Version 6 added saved chats the same way,
- * and version 7 refunds.
+ * version 7 refunds, and version 8 cards, coupons, places, the watchlist and side income.
  */
 @Serializable
 data class JustTrackBackupPayload(
-    val version: Int = 7,
+    val version: Int = 8,
     val exportedAtMillis: Long = nowMillis(),
     val accounts: List<BackupAccountDto>,
     val categories: List<BackupCategoryDto>,
@@ -187,6 +196,13 @@ data class JustTrackBackupPayload(
     val savedNotes: List<BackupSavedNoteDto>? = null,
     val savedChats: List<BackupSavedChatDto>? = null,
     val refunds: List<BackupRefundDto>? = null,
+    val cards: List<CardEntity>? = null,
+    val cardMoves: List<CardMoveEntity>? = null,
+    val coupons: List<CouponEntity>? = null,
+    val places: List<PlaceEntity>? = null,
+    val placeVisits: List<PlaceVisitEntity>? = null,
+    val watchlist: List<WatchItemEntity>? = null,
+    val sideJobs: List<SideJobEntity>? = null,
 )
 
 object JsonBackupManager {
@@ -207,6 +223,13 @@ object JsonBackupManager {
         savedNotes: List<SavedItemPresetEntity> = emptyList(),
         savedChats: List<SavedChatEntity> = emptyList(),
         refunds: List<RefundEntity> = emptyList(),
+        cards: List<CardEntity> = emptyList(),
+        cardMoves: List<CardMoveEntity> = emptyList(),
+        coupons: List<CouponEntity> = emptyList(),
+        places: List<PlaceEntity> = emptyList(),
+        placeVisits: List<PlaceVisitEntity> = emptyList(),
+        watchlist: List<WatchItemEntity> = emptyList(),
+        sideJobs: List<SideJobEntity> = emptyList(),
     ): String {
         val payload = JustTrackBackupPayload(
             accounts = accounts.map {
@@ -253,6 +276,8 @@ object JsonBackupManager {
                     tripPaidBy = it.tripPaidBy,
                     tripSettledMinor = it.tripSettledMinor,
                     tripSettledShares = it.tripSettledShares,
+                    cardId = it.cardId,
+                    jobId = it.jobId,
                 )
             },
             investments = investments.map {
@@ -353,6 +378,13 @@ object JsonBackupManager {
                     createdAtMillis = it.createdAtMillis,
                 )
             },
+            cards = cards,
+            cardMoves = cardMoves,
+            coupons = coupons,
+            places = places,
+            placeVisits = placeVisits,
+            watchlist = watchlist,
+            sideJobs = sideJobs,
         )
         return json.encodeToString(payload)
     }

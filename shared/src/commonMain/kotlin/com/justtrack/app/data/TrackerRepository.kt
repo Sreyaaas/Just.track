@@ -10,6 +10,14 @@ import com.justtrack.app.data.local.JustTrackDatabase
 import com.justtrack.app.data.local.PresetCatalog
 import com.justtrack.app.data.local.RecurringBillEntity
 import com.justtrack.app.data.local.RefundEntity
+import com.justtrack.app.data.local.CardEntity
+import com.justtrack.app.data.local.CardMoveEntity
+import com.justtrack.app.data.local.CouponEntity
+import com.justtrack.app.data.local.PlaceEntity
+import com.justtrack.app.data.local.PlaceVisitEntity
+import com.justtrack.app.data.local.WatchItemEntity
+import com.justtrack.app.data.local.SideJobEntity
+import com.justtrack.app.data.local.CardMoveKind
 import com.justtrack.app.data.local.SavedItemPresetEntity
 import com.justtrack.app.data.local.SettledTxState
 import com.justtrack.app.data.local.TransactionDetailRow
@@ -67,6 +75,10 @@ class TrackerRepository(
     private val savedItemPresetDao = db.savedItemPresetDao()
     private val recurringBillDao = db.recurringBillDao()
     private val refundDao = db.refundDao()
+    private val cardDao = db.cardDao()
+    private val placeDao = db.placeDao()
+    private val watchDao = db.watchDao()
+    private val sideJobDao = db.sideJobDao()
     private val seedMutex = Mutex()
     @Volatile
     private var seeded = false
@@ -710,6 +722,8 @@ class TrackerRepository(
             tripPaidBy = cleanedPaidBy,
             tripSettledMinor = effectiveSettledMinor,
             tripSettledShares = effectiveSettledShares,
+            cardId = existingRow?.cardId,
+            jobId = existingRow?.jobId,
         )
         val savedId: Long
         if (existingId != null && existingId > 0L) {
@@ -899,6 +913,17 @@ class TrackerRepository(
         return reverted
     }
 
+    /** Call before replacing all entries with ones that don't know about cards: writes down what was spent on each. */
+    suspend fun keepCardBalances() {
+        val moves = cardDao.getMoves().groupBy { it.cardId }
+        cardDao.getBalances().forEach { row ->
+            val spent = moves[row.cardId].orEmpty().sumOf { it.amountMinor } - row.balanceMinor
+            if (spent != 0L) {
+                cardDao.addMove(CardMoveEntity(cardId = row.cardId, kind = CardMoveKind.CORRECTION, amountMinor = -spent, dateEpochDay = todayLocal().toEpochDay()))
+            }
+        }
+    }
+
     suspend fun exportJsonBackup(): String {
         ensureSeeded()
         return JsonBackupManager.encodeBackup(
@@ -912,6 +937,13 @@ class TrackerRepository(
             savedNotes = savedItemPresetDao.getAll(),
             savedChats = savedChatDao.getAll(),
             refunds = refundDao.getAll(),
+            cards = cardDao.getAll(),
+            cardMoves = cardDao.getMoves(),
+            coupons = cardDao.getCoupons(),
+            places = placeDao.getAll(),
+            placeVisits = placeDao.getVisits(),
+            watchlist = watchDao.getAll(),
+            sideJobs = sideJobDao.getAll(),
         )
     }
 
@@ -930,6 +962,11 @@ class TrackerRepository(
         require(payload.accounts.isNotEmpty()) { "This backup has no accounts in it" }
         var restoredTx = 0
         db.inTransaction {
+            if (payload.cards == null) {
+                keepCardBalances()
+                // Categories are about to get new ids.
+                cardDao.getAll().filter { it.categoryId != null }.forEach { cardDao.upsert(it.copy(categoryId = null)) }
+            }
             transactionDao.deleteAll()
             categoryDao.deleteAll()
             accountDao.deleteAll()
@@ -986,6 +1023,8 @@ class TrackerRepository(
                     tripPaidBy = dto.tripPaidBy,
                     tripSettledMinor = dto.tripSettledMinor,
                     tripSettledShares = dto.tripSettledShares,
+                    cardId = dto.cardId,
+                    jobId = dto.jobId,
                 )
             }
             transactionDao.insertAll(txEntities)
@@ -1062,6 +1101,31 @@ class TrackerRepository(
                         ),
                     )
                 }
+            }
+            // These keep their ids, which the entries above point at.
+            payload.cards?.let { cards ->
+                cardDao.deleteAll()
+                cards.forEach { cardDao.upsert(it.copy(categoryId = it.categoryId?.let(catIdMap::get))) }
+                cardDao.deleteAllMoves()
+                payload.cardMoves.orEmpty().forEach { cardDao.addMove(it) }
+            }
+            payload.coupons?.let { coupons ->
+                cardDao.deleteAllCoupons()
+                coupons.forEach { cardDao.upsertCoupon(it) }
+            }
+            payload.places?.let { places ->
+                placeDao.deleteAll()
+                places.forEach { placeDao.upsert(it) }
+                placeDao.deleteAllVisits()
+                payload.placeVisits.orEmpty().forEach { placeDao.addVisit(it) }
+            }
+            payload.watchlist?.let { items ->
+                watchDao.deleteAll()
+                items.forEach { watchDao.upsert(it) }
+            }
+            payload.sideJobs?.let { jobs ->
+                sideJobDao.deleteAll()
+                jobs.forEach { sideJobDao.upsert(it) }
             }
             payload.wishlist?.let { items ->
                 wishlistDao.deleteAll()

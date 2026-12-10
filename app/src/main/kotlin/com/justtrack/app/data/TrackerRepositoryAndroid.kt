@@ -46,6 +46,7 @@ suspend fun TrackerRepository.importMonefyCsv(
 
     db.inTransaction {
         if (replaceExisting) {
+            keepCardBalances()
             db.transactionDao().deleteAll()
         }
 
