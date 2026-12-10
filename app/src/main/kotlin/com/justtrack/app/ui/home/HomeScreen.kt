@@ -135,6 +135,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.animation.core.animate
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
+import com.justtrack.app.data.local.Feature
 import com.justtrack.app.data.local.CategoryEntity
 import com.justtrack.app.data.local.CategoryIconCatalog
 import com.justtrack.app.data.local.CategoryType
@@ -582,68 +583,79 @@ fun HomeScreen(
                         }
                     }
 
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
-
-                    Text(
-                        text = "TRACKERS",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
-                    )
-                    NavigationDrawerItem(
-                        label = {
-                            val activeTrip = uiState.preferences.activeTripTag
-                            Text(if (activeTrip != null) "Trips ($activeTrip)" else "Trips")
-                        },
-                        selected = false,
-                        onClick = {
-                            scope.launch { drawerState.close() }
-                            onOpenTrips()
-                        },
-                        icon = { Icon(Icons.Rounded.FlightTakeoff, contentDescription = null) },
-                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("Investments") },
-                        selected = false,
-                        onClick = {
-                            scope.launch { drawerState.close() }
-                            onOpenInvestments()
-                        },
-                        icon = { Icon(Icons.AutoMirrored.Rounded.TrendingUp, contentDescription = null) },
-                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("Wishlist") },
-                        selected = false,
-                        onClick = {
-                            scope.launch { drawerState.close() }
-                            onOpenWishlist()
-                        },
-                        icon = { Icon(Icons.Rounded.BookmarkAdded, contentDescription = null) },
-                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("Saved chats") },
-                        selected = false,
-                        onClick = {
-                            scope.launch { drawerState.close() }
-                            onOpenSavedChats()
-                        },
-                        icon = { Icon(Icons.Rounded.Forum, contentDescription = null) },
-                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("Settle up") },
-                        selected = false,
-                        onClick = {
-                            scope.launch { drawerState.close() }
-                            onOpenSettleUp()
-                        },
-                        icon = { Icon(Icons.Rounded.Handshake, contentDescription = null) },
-                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
-                    )
-                    if (uiState.preferences.subscriptionsAndRecurringEnabled) {
+                    if (Feature.entries.any { uiState.preferences.shows(it) }) {
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+                        Text(
+                            text = "TRACKERS",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
+                        )
+                    }
+                    if (uiState.preferences.shows(Feature.TRIPS)) {
+                        NavigationDrawerItem(
+                            label = {
+                                val activeTrip = uiState.preferences.currentTrip
+                                Text(if (activeTrip != null) "Trips ($activeTrip)" else "Trips")
+                            },
+                            selected = false,
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                onOpenTrips()
+                            },
+                            icon = { Icon(Icons.Rounded.FlightTakeoff, contentDescription = null) },
+                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                        )
+                    }
+                    if (uiState.preferences.shows(Feature.INVESTMENTS)) {
+                        NavigationDrawerItem(
+                            label = { Text("Investments") },
+                            selected = false,
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                onOpenInvestments()
+                            },
+                            icon = { Icon(Icons.AutoMirrored.Rounded.TrendingUp, contentDescription = null) },
+                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                        )
+                    }
+                    if (uiState.preferences.shows(Feature.WISHLIST)) {
+                        NavigationDrawerItem(
+                            label = { Text("Wishlist") },
+                            selected = false,
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                onOpenWishlist()
+                            },
+                            icon = { Icon(Icons.Rounded.BookmarkAdded, contentDescription = null) },
+                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                        )
+                    }
+                    if (uiState.preferences.shows(Feature.CHATS)) {
+                        NavigationDrawerItem(
+                            label = { Text("Saved chats") },
+                            selected = false,
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                onOpenSavedChats()
+                            },
+                            icon = { Icon(Icons.Rounded.Forum, contentDescription = null) },
+                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                        )
+                    }
+                    if (uiState.preferences.shows(Feature.SETTLE_UP)) {
+                        NavigationDrawerItem(
+                            label = { Text("Settle up") },
+                            selected = false,
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                onOpenSettleUp()
+                            },
+                            icon = { Icon(Icons.Rounded.Handshake, contentDescription = null) },
+                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                        )
+                    }
+                    if (uiState.preferences.shows(Feature.BILLS)) {
                         NavigationDrawerItem(
                             label = { Text("Bills & subscriptions") },
                             selected = false,
@@ -851,7 +863,7 @@ fun HomeScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            val activeTrip = uiState.preferences.activeTripTag
+                            val activeTrip = uiState.preferences.currentTrip
                             if (activeTrip != null) {
                                 Text(
                                     text = "Trip Mode: $activeTrip",

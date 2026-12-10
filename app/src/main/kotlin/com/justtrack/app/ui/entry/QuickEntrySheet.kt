@@ -163,6 +163,8 @@ fun QuickEntrySheet(
     keypadCalculatorLayout: Boolean = false,
     multiAccountEnabled: Boolean = false,
     activeTripTag: String? = null,
+    tripsShown: Boolean = true,
+    settleUpShown: Boolean = true,
     existingTripNames: List<String> = emptyList(),
     tripMembersByTrip: Map<String, List<String>> = emptyMap(),
     monthlyIncomeMinor: Long = 0L,
@@ -924,7 +926,7 @@ fun QuickEntrySheet(
                         }
                     }
 
-                    if (txType == TransactionType.EXPENSE) {
+                    if (txType == TransactionType.EXPENSE && (tripsShown || tripTag != null)) {
                         FilterChip(
                             selected = tripTag != null,
                             onClick = {
@@ -988,7 +990,7 @@ fun QuickEntrySheet(
                                 }
                             }
                         }
-                        if (tripTag == null) {
+                        if (tripTag == null && settleUpShown) {
                             FilterChip(
                                 selected = friendSplitOn,
                                 onClick = {

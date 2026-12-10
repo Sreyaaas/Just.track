@@ -107,6 +107,7 @@ data class UserPreferences(
     val reminderTimesCsv: String = "21:00",
     val multiAccountAndTransferEnabled: Boolean = false,
     val subscriptionsAndRecurringEnabled: Boolean = true,
+    val hiddenFeatures: Set<Feature> = emptySet(),
     val subscriptionRenewalAlertsEnabled: Boolean = true,
     /** Monthly budget per category, "categoryId:amountMinor,…" (see CategoryBudgetCodec). */
     val categoryBudgetsCsv: String = "",
@@ -116,6 +117,13 @@ data class UserPreferences(
     val showMonthStrip: Boolean = true,
     val showBudgetRings: Boolean = true,
 ) {
+    fun shows(feature: Feature): Boolean =
+        if (feature == Feature.BILLS) subscriptionsAndRecurringEnabled else feature !in hiddenFeatures
+
+    /** The trip new spends go to, unless trips are hidden. */
+    val currentTrip: String?
+        get() = activeTripTag?.takeIf { shows(Feature.TRIPS) }
+
     val weekStart: java.time.DayOfWeek
         get() = if (weekStartsOnSunday) java.time.DayOfWeek.SUNDAY else java.time.DayOfWeek.MONDAY
 
@@ -219,6 +227,8 @@ class AppPreferences(context: Context) {
             },
             multiAccountAndTransferEnabled = prefs.getBoolean(KEY_MULTI_ACCOUNT_TRANSFER, false),
             subscriptionsAndRecurringEnabled = prefs.getBoolean(KEY_SUBSCRIPTIONS_RECURRING, true),
+            hiddenFeatures = prefs.getStringSet(KEY_HIDDEN_FEATURES, null).orEmpty()
+                .mapNotNull { name -> Feature.entries.firstOrNull { it.name == name } }.toSet(),
             subscriptionRenewalAlertsEnabled = prefs.getBoolean(KEY_SUBSCRIPTION_ALERTS, true),
             categoryBudgetsCsv = prefs.getString(KEY_CATEGORY_BUDGETS, "").orEmpty(),
             weekStartsOnSunday = prefs.getBoolean(KEY_WEEK_STARTS_SUNDAY, false),
@@ -426,6 +436,13 @@ class AppPreferences(context: Context) {
         _state.value = _state.value.copy(multiAccountAndTransferEnabled = enabled)
     }
 
+    fun setFeatureShown(feature: Feature, shown: Boolean) {
+        if (feature == Feature.BILLS) return setSubscriptionsAndRecurringEnabled(shown)
+        val hidden = if (shown) _state.value.hiddenFeatures - feature else _state.value.hiddenFeatures + feature
+        prefs.edit().putStringSet(KEY_HIDDEN_FEATURES, hidden.map { it.name }.toSet()).apply()
+        _state.value = _state.value.copy(hiddenFeatures = hidden)
+    }
+
     fun setSubscriptionsAndRecurringEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_SUBSCRIPTIONS_RECURRING, enabled).apply()
         _state.value = _state.value.copy(subscriptionsAndRecurringEnabled = enabled)
@@ -479,6 +496,7 @@ class AppPreferences(context: Context) {
         private const val KEY_SHOW_RING_PCT = "show_ring_pct"
         private const val KEY_SHOW_BOTTOM_STRIP = "show_bottom_strip"
         private const val KEY_SMART_NOTE_AUTO_CAT = "smart_note_auto_cat"
+        private const val KEY_HIDDEN_FEATURES = "hidden_features"
         private const val KEY_DEFAULT_PERIOD = "default_period"
         private const val KEY_DEFAULT_LEDGER_BY_DAY = "default_ledger_by_day"
         private const val KEY_HAPTICS_ENABLED = "haptics_enabled"

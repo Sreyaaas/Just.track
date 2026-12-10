@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import com.justtrack.app.OpenChatActivity
+import com.justtrack.app.data.local.AppPreferences
+import com.justtrack.app.data.local.Feature
 import com.justtrack.app.data.local.JustTrackDatabase
 import com.justtrack.app.data.local.SavedChatEntity
 import com.justtrack.app.data.local.getInstance
@@ -41,6 +43,8 @@ object ChatReminders {
 
     internal suspend fun fire(context: Context, intent: Intent?) {
         val id = intent?.getLongExtra(EXTRA_ID, 0L)?.takeIf { it != 0L } ?: return
+        // It comes once saved chats are shown again.
+        if (!AppPreferences(context).state.value.shows(Feature.CHATS)) return
         val dao = JustTrackDatabase.getInstance(context).savedChatDao()
         val chat = dao.findById(id) ?: return
         val now = System.currentTimeMillis()

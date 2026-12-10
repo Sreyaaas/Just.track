@@ -77,6 +77,11 @@ class EveryScreenTest(
                 if (centre.fetchSemanticsNodes().isNotEmpty()) {
                     centre.onFirst().performClick()
                     draw()
+                    // The other side's totals load in the background.
+                    compose.waitUntil(20_000) {
+                        shadowOf(Looper.getMainLooper()).idle()
+                        compose.onAllNodes(hasText("RECEIVED") and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
+                    }
                     compose.onAllNodes(hasText("RECEIVED") and hasClickAction()).onFirst().performClick()
                     draw()
                 }

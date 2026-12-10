@@ -12,6 +12,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
+import com.justtrack.app.data.local.AppPreferences
+import com.justtrack.app.data.local.Feature
 import com.justtrack.app.ui.drawOn
 
 /** Share-sheet entry that always saves to Saved chats, even for links from an AI app we don't know. */
@@ -26,11 +28,12 @@ object ShareTargets {
      * with the lowest rank, so Saved chats comes first. Pushing them one at a time gives the last one rank 0.
      */
     fun publish(context: Context) {
+        val prefs = AppPreferences(context).state.value
         ShortcutManagerCompat.setDynamicShortcuts(
             context,
-            listOf(
-                target(context, CHAT_SHARE_SHORTCUT, "Saved chats", "Save this chat", "chats", "CHAT", Icons.Rounded.Forum, 0),
-                target(context, WISHLIST_SHARE_SHORTCUT, "Wishlist", "Add to wishlist", "wishlist", "WISHLIST", Icons.Rounded.ShoppingBag, 1),
+            listOfNotNull(
+                target(context, CHAT_SHARE_SHORTCUT, "Saved chats", "Save this chat", "chats", "CHAT", Icons.Rounded.Forum, 0).takeIf { prefs.shows(Feature.CHATS) },
+                target(context, WISHLIST_SHARE_SHORTCUT, "Wishlist", "Add to wishlist", "wishlist", "WISHLIST", Icons.Rounded.ShoppingBag, 1).takeIf { prefs.shows(Feature.WISHLIST) },
             ),
         )
     }

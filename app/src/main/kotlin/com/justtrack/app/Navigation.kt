@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import com.justtrack.app.data.local.Feature
 import com.justtrack.app.ui.components.LocalWindowLayout
 import com.justtrack.app.ui.components.ReadableWidthPage
 import com.justtrack.app.ui.components.WindowLayout
@@ -350,7 +351,15 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onSetReminderTime = viewModel::setReminderTime,
                             onAddReminderTime = viewModel::addReminderTime,
                             onRemoveReminderTime = viewModel::removeReminderTime,
-                            onToggleSubscriptionsRecurring = viewModel::setSubscriptionsAndRecurringEnabled,
+                            onShowFeature = viewModel::setFeatureShown,
+                            kept = mapOf(
+                                Feature.TRIPS to trips.size,
+                                Feature.SETTLE_UP to settleUpPeople.size,
+                                Feature.BILLS to recurringBills.size,
+                                Feature.WISHLIST to wishlistItems.size,
+                                Feature.INVESTMENTS to investments.size,
+                                Feature.CHATS to savedChats.orEmpty().size,
+                            ),
                             onToggleSubscriptionAlerts = viewModel::setSubscriptionRenewalAlertsEnabled,
                             onTestReminder = viewModel::sendTestReminderNotification,
                             onToggleAutoBackup = viewModel::setAutoBackupEnabled,
@@ -588,7 +597,9 @@ fun MainNavigation(viewModel: TrackerViewModel) {
             smartNoteEnabled = uiState.preferences.smartNoteAutoCategory,
             keypadCalculatorLayout = uiState.preferences.keypadCalculatorLayout,
             multiAccountEnabled = uiState.preferences.multiAccountAndTransferEnabled,
-            activeTripTag = uiState.preferences.activeTripTag,
+            activeTripTag = uiState.preferences.currentTrip,
+            tripsShown = uiState.preferences.shows(Feature.TRIPS),
+            settleUpShown = uiState.preferences.shows(Feature.SETTLE_UP),
             existingTripNames = trips.map { it.tripName },
             tripMembersByTrip = trips.associate { it.tripName.trim().lowercase() to it.members },
             monthlyIncomeMinor = uiState.preferences.monthlyIncomeMinor,

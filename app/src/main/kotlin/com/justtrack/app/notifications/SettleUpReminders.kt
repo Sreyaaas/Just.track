@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import com.justtrack.app.data.TrackerRepository
 import com.justtrack.app.data.local.AppPreferences
+import com.justtrack.app.data.local.Feature
 import com.justtrack.app.data.local.PaymentStore
 import com.justtrack.app.diagnostics.AppLog
 import com.justtrack.app.domain.NoticeText
@@ -82,6 +83,8 @@ object SettleUpReminders {
 
     internal suspend fun fire(context: Context, intent: Intent?) {
         val name = intent?.getStringExtra(EXTRA_NAME) ?: return
+        // It comes once Settle up is shown again.
+        if (!AppPreferences(context).state.value.shows(Feature.SETTLE_UP)) return
         val appContext = context.applicationContext
         prefs(appContext).edit().remove(name).apply()
         show(appContext, name)

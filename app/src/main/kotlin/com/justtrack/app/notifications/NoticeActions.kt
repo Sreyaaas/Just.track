@@ -169,7 +169,7 @@ internal object NoticeActions {
         val db = JustTrackDatabase.getInstance(context)
         val categories = db.categoryDao().getAll().associateBy { it.id }
         val account = db.accountDao().getAll().firstOrNull()
-        val trip = prefs.activeTripTag
+        val trip = prefs.currentTrip
         val ids = mutableListOf<Long>()
         val lines = items.map { item ->
             val category = repository.suggestCategoryIdForNote(TransactionType.EXPENSE, item.name)

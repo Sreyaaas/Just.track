@@ -1,5 +1,15 @@
 package com.justtrack.app.ui.settings
 
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.BookmarkAdded
+import androidx.compose.material.icons.rounded.EventRepeat
+import androidx.compose.material.icons.rounded.Handshake
+import androidx.compose.material.icons.rounded.FlightTakeoff
+import com.justtrack.app.data.local.Feature
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
 import com.justtrack.app.widget.WidgetCatalog
 import com.justtrack.app.domain.BackupCrypto
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -193,7 +203,8 @@ fun SettingsAndImportScreen(
     onSetReminderTime: (Int, Int) -> Unit,
     onAddReminderTime: (Int, Int) -> Unit = { h, m -> onSetReminderTime(h, m) },
     onRemoveReminderTime: (Int, Int) -> Unit = { _, _ -> },
-    onToggleSubscriptionsRecurring: (Boolean) -> Unit = {},
+    onShowFeature: (Feature, Boolean) -> Unit = { _, _ -> },
+    kept: Map<Feature, Int> = emptyMap(),
     onToggleSubscriptionAlerts: (Boolean) -> Unit = {},
     onTestReminder: () -> Unit,
     onToggleAutoBackup: (Boolean) -> Unit,
@@ -724,7 +735,8 @@ fun SettingsAndImportScreen(
                     onSetReminderTime = onSetReminderTime,
                     onAddReminderTime = onAddReminderTime,
                     onRemoveReminderTime = onRemoveReminderTime,
-                    onToggleSubscriptionsRecurring = onToggleSubscriptionsRecurring,
+                    onShowFeature = onShowFeature,
+                    kept = kept,
                     onToggleSubscriptionAlerts = onToggleSubscriptionAlerts,
                     onTestReminder = onTestReminder,
                     onSelectMainLayoutStyle = onSelectMainLayoutStyle,
@@ -1161,7 +1173,8 @@ private fun SettingsPageContent(
     onSetReminderTime: (Int, Int) -> Unit,
     onAddReminderTime: (Int, Int) -> Unit = { h, m -> onSetReminderTime(h, m) },
     onRemoveReminderTime: (Int, Int) -> Unit = { _, _ -> },
-    onToggleSubscriptionsRecurring: (Boolean) -> Unit = {},
+    onShowFeature: (Feature, Boolean) -> Unit = { _, _ -> },
+    kept: Map<Feature, Int> = emptyMap(),
     onToggleSubscriptionAlerts: (Boolean) -> Unit = {},
     onTestReminder: () -> Unit,
     onSelectMainLayoutStyle: (MainLayoutStyle) -> Unit,
@@ -1601,18 +1614,34 @@ private fun SettingsPageContent(
 
             SettingsPage.FEATURES -> {
                 var paymentsOn by remember { mutableStateOf(PaymentStore.enabled(context)) }
-                SettingsGroup(null) {
+                SettingsGroup("In the menu") {
+                    Text(
+                        "Turn off what you don't use. It's only hidden: everything in it is kept and comes back when you turn it on.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Feature.entries.forEach { feature ->
+                        val shown = prefs.shows(feature)
+                        val count = kept[feature] ?: 0
+                        FeatureRow(
+                            icon = feature.icon,
+                            title = feature.title,
+                            subtitle = when {
+                                shown -> feature.about
+                                count > 0 -> "Hidden, $count kept"
+                                else -> "Hidden"
+                            },
+                            shown = shown,
+                            onChange = { onShowFeature(feature, it) },
+                        )
+                    }
+                }
+                SettingsGroup("Extras") {
                     SettingSwitchRow(
                         title = "Multiple accounts",
                         subtitle = "Separate wallets, an account filter and transfers",
                         checked = prefs.multiAccountAndTransferEnabled,
                         onCheckedChange = onToggleMultiAccountTransfer,
-                    )
-                    SettingSwitchRow(
-                        title = "Subscriptions & bills",
-                        subtitle = "Track renewals and pay them from the menu",
-                        checked = prefs.subscriptionsAndRecurringEnabled,
-                        onCheckedChange = onToggleSubscriptionsRecurring,
                     )
                     SettingSwitchRow(
                         title = "Payment requests",
@@ -2251,6 +2280,42 @@ private fun DataAndAccountsTab(
                 }
             }
         }
+    }
+}
+
+private val Feature.icon: ImageVector
+    get() = when (this) {
+        Feature.TRIPS -> Icons.Rounded.FlightTakeoff
+        Feature.SETTLE_UP -> Icons.Rounded.Handshake
+        Feature.BILLS -> Icons.Rounded.EventRepeat
+        Feature.WISHLIST -> Icons.Rounded.BookmarkAdded
+        Feature.INVESTMENTS -> Icons.AutoMirrored.Rounded.TrendingUp
+        Feature.CHATS -> Icons.Rounded.Forum
+    }
+
+@Composable
+private fun FeatureRow(icon: ImageVector, title: String, subtitle: String, shown: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .toggleable(value = shown, role = Role.Switch, onValueChange = onChange)
+            .padding(vertical = 4.dp),
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = if (shown) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = if (shown) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.padding(9.dp).size(20.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = shown, onCheckedChange = null)
     }
 }
 

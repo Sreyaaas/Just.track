@@ -16,6 +16,7 @@ import com.justtrack.app.data.local.AppPreferences
 import com.justtrack.app.data.local.AppThemeStyle
 import com.justtrack.app.data.local.CategoryEntity
 import com.justtrack.app.data.local.CategoryType
+import com.justtrack.app.data.local.Feature
 import com.justtrack.app.data.local.InvestmentEntity
 import com.justtrack.app.data.local.InvestmentKind
 import com.justtrack.app.data.local.RecurringBillEntity
@@ -1471,13 +1472,16 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         com.justtrack.app.notifications.ReminderScheduler.sync(appContext, prefs.state.value)
     }
 
-    fun setSubscriptionsAndRecurringEnabled(enabled: Boolean) {
-        prefs.setSubscriptionsAndRecurringEnabled(enabled)
+    /** Hiding only takes a part of the app out of sight; its reminders wait until it's back. */
+    fun setFeatureShown(feature: Feature, shown: Boolean) {
+        prefs.setFeatureShown(feature, shown)
         com.justtrack.app.notifications.ReminderScheduler.sync(appContext, prefs.state.value)
-        _statusMessage.value = if (enabled) {
-            "Subscriptions & Recurring Bills enabled"
-        } else {
-            "Subscriptions & Recurring Bills hidden"
+        com.justtrack.app.ShareTargets.publish(appContext)
+        if (!shown) return
+        when (feature) {
+            Feature.SETTLE_UP -> com.justtrack.app.notifications.SettleUpReminders.rearmAll(appContext)
+            Feature.CHATS -> viewModelScope.launch { ChatReminders.rearmAll(appContext) }
+            else -> Unit
         }
     }
 

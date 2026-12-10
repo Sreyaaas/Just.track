@@ -98,6 +98,16 @@ class ScreenshotsTest {
     }
 
     @Test
+    fun hiddenFeatures() = screen("hidden-features") {
+        open("Settings")
+        tap("Features")
+        settle()
+        tap("Investments")
+        tap("Saved chats")
+        settle()
+    }
+
+    @Test
     fun eveningNotifications() = screen("evening-notifications") {
         open("Settings")
         tap("Reminders & lock")

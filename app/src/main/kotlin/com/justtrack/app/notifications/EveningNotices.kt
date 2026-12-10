@@ -3,6 +3,7 @@ package com.justtrack.app.notifications
 import android.content.Context
 import com.justtrack.app.data.TrackerRepository
 import com.justtrack.app.data.local.AppPreferences
+import com.justtrack.app.data.local.Feature
 import com.justtrack.app.data.local.NudgeStore
 import com.justtrack.app.data.local.NudgeStore.Extra
 import com.justtrack.app.data.local.TransactionType
@@ -53,6 +54,7 @@ internal object EveningNotices {
 
     private suspend fun trips(context: Context, today: LocalDate) {
         val prefs = AppPreferences(context).state.value
+        if (!prefs.shows(Feature.TRIPS)) return
         val repository = TrackerRepository(context)
         val day = today.toEpochDay()
         val trips = TripSummaries.build(repository.observeTrips().first(), repository.observeAllTransactions(null).first())
