@@ -46,6 +46,9 @@ import com.justtrack.app.ui.toBitmap
 // The parts every widget but the original is built from. They use the original's card, tile and text
 // colours, so any of them looks right next to it on a home screen.
 
+/** Room that lines of text adding up to [sp] need, at the phone's text size. */
+internal fun textHeight(context: Context, sp: Int): Dp = (sp * 1.35f * context.resources.configuration.fontScale).dp
+
 internal class WidgetInk(
     val card: ColorProvider,
     val tile: ColorProvider,

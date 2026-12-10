@@ -418,7 +418,9 @@ private fun JustTrackWidgetContent(
     snapshot: WidgetSnapshot,
 ) {
     val size = LocalSize.current
-    val showShortcuts = snapshot.widgetStyle != WidgetStyle.COMPACT && size.height >= 96.dp
+    val showFlows = snapshot.displayMetric != WidgetDisplayMetric.SPENT_ONLY && size.height >= 16.dp + textHeight(context, 39)
+    val header = maxOf(40.dp, textHeight(context, if (showFlows) 39 else 28))
+    val showShortcuts = snapshot.widgetStyle != WidgetStyle.COMPACT && size.height >= header + 59.dp + textHeight(context, 10)
     val colors = resolveWidgetColors(snapshot.widgetStyle)
 
     val expenseIntent = entryIntent(context, TransactionType.EXPENSE)
@@ -476,7 +478,7 @@ private fun JustTrackWidgetContent(
                     ),
                     maxLines = 1,
                 )
-                if (size.height >= 64.dp && snapshot.displayMetric != WidgetDisplayMetric.SPENT_ONLY) {
+                if (showFlows) {
                     val incStr = if (snapshot.hideAmounts) "••••" else "+${MoneyFormat.formatCompact(snapshot.periodIncomeMinor, snapshot.currency)}"
                     val expStr = if (snapshot.hideAmounts) "••••" else "-${MoneyFormat.formatCompact(snapshot.periodExpenseMinor, snapshot.currency)}"
                     val paceStr = snapshot.pace?.let { p ->

@@ -161,9 +161,8 @@ class WidgetsTest {
         val problems = mutableListOf<String>()
         for (textSize in listOf(1f, 1.15f)) {
             org.robolectric.RuntimeEnvironment.setFontScale(textSize)
-            WidgetCatalog.entries.filter { it != WidgetCatalog.SPENT }.forEach { entry ->
-                for (height in listOf(80, 84, 100, 112, 120, 130, 140, 150, 166, 180, 220)) {
-                    if (height < entry.widget.placedSize.height.value && height < 100) continue
+            WidgetCatalog.entries.forEach { entry ->
+                for (height in listOf(72, 80, 84, 98, 100, 112, 120, 130, 140, 150, 166, 180, 220)) {
                     val cut = cutOff(entry.widget, DpSize(entry.widget.placedSize.width, height.dp))
                     if (cut.isNotEmpty()) problems += "${entry.name} $height x$textSize $cut"
                 }

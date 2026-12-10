@@ -67,7 +67,7 @@ internal class PaceWidget : SnapshotGlanceWidget() {
         @Composable
         fun words() {
             WidgetText(label, ink.muted, 12.sp, FontWeight.Medium)
-            WidgetText(number, if (over) ink.over else ink.text, fitText(number, if (size.height >= 220.dp) 30f else if (tall) 22f else 20f, room), FontWeight.Bold)
+            WidgetText(number, if (over) ink.over else ink.text, fitText(number, if (size.height >= 220.dp) 30f else if (tall) 22f else if (size.height < 8.dp + textHeight(context, 44)) 17f else 20f, room), FontWeight.Bold)
             WidgetText(below, ink.muted, 12.sp)
         }
 
@@ -192,7 +192,7 @@ internal class TodayPulseWidget : SnapshotGlanceWidget() {
         ) {
             Column(modifier = GlanceModifier.defaultWeight()) {
                 WidgetText("Spent today", ink.muted, 12.sp, FontWeight.Medium)
-                WidgetText(number, ink.text, fitText(number, 20f, size.width - 44.dp - bars - buttons), FontWeight.Bold)
+                WidgetText(number, ink.text, fitText(number, if (size.height < 8.dp + textHeight(context, 44)) 17f else 20f, size.width - 44.dp - bars - buttons), FontWeight.Bold)
                 WidgetText(month, ink.muted, 12.sp)
             }
             if (bars > 0.dp) {
