@@ -87,6 +87,11 @@ object NoticeText {
         return Notice("${held.card.name} is running low", if (held.balanceMinor > 0L) "$left left on it" else "Nothing left on it")
     }
 
+    fun lateJob(job: SideJob, dueText: String, masked: Boolean = false) = Notice(
+        "${job.job.client} still owes ${MoneyFormat.format(job.leftMinor, job.job.currency, masked = masked)}",
+        listOfNotNull(job.job.work.ifBlank { null }, "due $dueText").joinToString(", ").replaceFirstChar { it.uppercase() },
+    )
+
     fun unused(service: ServiceUse, masked: Boolean = false) =
         Notice("Nothing on ${service.name} in two months", "It's ${MoneyFormat.format(service.monthlyMinor, service.currency, masked = masked)} a month. Still worth it?")
 

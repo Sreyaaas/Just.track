@@ -130,6 +130,8 @@ fun PaymentFlow(
     friendOwesYou: Boolean,
     note: String,
     onDone: () -> Unit,
+    /** Asks a client, so the message is polite instead of funny. */
+    forWork: Boolean = false,
 ) {
     val context = LocalContext.current
 
@@ -149,6 +151,7 @@ fun PaymentFlow(
             initialAmountMinor = amountMinor,
             currency = currency,
             initialNote = note,
+            tones = if (forWork) PayMessages.forClients else PayMessages.forFriends,
             onDismiss = onDone,
         )
         return
@@ -188,6 +191,7 @@ private fun PaymentRequestSheet(
     initialAmountMinor: Long,
     currency: String,
     initialNote: String,
+    tones: List<PayMessages.Tone>,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -198,8 +202,8 @@ private fun PaymentRequestSheet(
     }
     var amountText by remember { mutableStateOf(MoneyFormat.formatPlainNumber(initialAmountMinor)) }
     var note by remember { mutableStateOf(initialNote) }
-    var tone by remember { mutableStateOf(PayMessages.Tone.FUNNY) }
-    var pick by remember { mutableIntStateOf(Random.nextInt(100)) }
+    var tone by remember { mutableStateOf(tones.first()) }
+    var pick by remember { mutableIntStateOf(if (tones.first() == PayMessages.Tone.FUNNY) Random.nextInt(100) else 0) }
     // Your own words, once you change the suggested ones.
     var typed by remember { mutableStateOf<String?>(null) }
     val amountMinor = parseMinor(amountText)
@@ -226,7 +230,7 @@ private fun PaymentRequestSheet(
             val h = handle
             if (editingMethod || s == null || h == null) {
                 Text(
-                    "How should friends pay you? This goes into the QR code and link.",
+                    "How should people pay you? This goes into the QR code and link.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth(),
@@ -315,7 +319,7 @@ private fun PaymentRequestSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                PayMessages.Tone.entries.forEach { option ->
+                tones.forEach { option ->
                     FilterChip(
                         selected = typed == null && option == tone,
                         onClick = { tone = option; pick = 0; typed = null },

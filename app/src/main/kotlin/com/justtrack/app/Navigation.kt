@@ -65,6 +65,8 @@ import com.justtrack.app.ui.places.PlacesScreen
 import com.justtrack.app.ui.sections.SHARE_TO
 import com.justtrack.app.ui.sections.SectionsViewModel
 import com.justtrack.app.ui.sections.SharedItemSheet
+import com.justtrack.app.ui.sideincome.SideIncomeActions
+import com.justtrack.app.ui.sideincome.SideIncomeScreen
 import com.justtrack.app.ui.watchlist.WatchlistScreen
 
 private fun pageOf(feature: Feature): androidx.navigation3.runtime.NavKey = when (feature) {
@@ -76,6 +78,7 @@ private fun pageOf(feature: Feature): androidx.navigation3.runtime.NavKey = when
     Feature.INVESTMENTS -> Investments
     Feature.CHATS -> SavedChats
     Feature.PLACES -> PlacesPage
+    Feature.SIDE_INCOME -> SideIncome
     Feature.WATCHLIST -> WatchlistPage
 }
 
@@ -109,6 +112,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val places by sections.places.collectAsStateWithLifecycle()
     val placeVisits by sections.placeVisits.collectAsStateWithLifecycle()
     val watchlist by sections.watchlist.collectAsStateWithLifecycle()
+    val sideJobs by sections.sideJobs.collectAsStateWithLifecycle()
     val pendingShare by viewModel.pendingShare.collectAsStateWithLifecycle()
     val sectionMessage by sections.message.collectAsStateWithLifecycle()
     val entryRequest by viewModel.entryRequest.collectAsStateWithLifecycle()
@@ -406,6 +410,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 Feature.BILLS to recurringBills.size + refunds.size,
                                 Feature.CARDS to cards.size + coupons.size,
                                 Feature.PLACES to places.size,
+                                Feature.SIDE_INCOME to sideJobs.size,
                                 Feature.WATCHLIST to watchlist.size,
                                 Feature.WISHLIST to wishlistItems.size,
                                 Feature.INVESTMENTS to investments.size,
@@ -558,6 +563,30 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 onSave = sections::saveTitle,
                                 onDelete = sections::deleteTitle,
                                 onOpenBills = { backStack.add(Subscriptions) },
+                            )
+                        }
+                    }
+                    entry<SideIncome> {
+                        ReadableWidthPage {
+                            SideIncomeScreen(
+                                jobs = sideJobs,
+                                transactions = allTransactionsForAnalysis,
+                                currency = uiState.preferences.defaultCurrency,
+                                onBack = { backStack.removeLastOrNull() },
+                                actions = SideIncomeActions(
+                                    save = sections::saveJob,
+                                    delete = sections::deleteJob,
+                                    logPayment = { job ->
+                                        viewModel.openQuickEntry(
+                                            type = TransactionType.INCOME,
+                                            initialAmountMinor = job.leftMinor.takeIf { it > 0L },
+                                            initialDescription = listOf(job.job.work, job.job.client).filter { it.isNotBlank() }.joinToString(", "),
+                                            jobId = job.job.id,
+                                        )
+                                    },
+                                    logCost = { job -> viewModel.openQuickEntry(jobId = job.job.id) },
+                                    openEntry = { viewModel.openQuickEntry(editing = it) },
+                                ),
                             )
                         }
                     }

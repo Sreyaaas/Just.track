@@ -1591,6 +1591,7 @@ private fun SettingsPageContent(
                         Triple(NudgeStore.Extra.MONTH, "Last month", "What you spent, on the 1st"),
                         Triple(NudgeStore.Extra.CARD_LOW, "Cards running low", "Once, when a balance drops below the limit you set"),
                         Triple(NudgeStore.Extra.COUPON, "Coupons ending", "Three days before, and on the last day"),
+                        Triple(NudgeStore.Extra.JOB_LATE, "Late payments for side work", "Once, after the day a payment was due"),
                         Triple(NudgeStore.Extra.UNUSED, "Subscriptions you don't use", "When nothing on one was watched in two months, going by your watchlist"),
                     ).forEach { (extra, title, subtitle) ->
                         var on by remember { mutableStateOf(NudgeStore.enabled(context, extra)) }

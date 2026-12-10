@@ -8,6 +8,7 @@ import com.justtrack.app.data.local.RefundEntity
 import com.justtrack.app.data.local.AppPreferences
 import com.justtrack.app.data.local.Feature
 import com.justtrack.app.data.local.PlaceEntity
+import com.justtrack.app.data.local.SideJobEntity
 import com.justtrack.app.data.local.WatchItemEntity
 import com.justtrack.app.data.local.WatchKind
 import com.justtrack.app.data.local.WatchStatus
@@ -125,6 +126,16 @@ internal object SampleData {
             WatchItemEntity(title = "Dune: Part Two", status = WatchStatus.FINISHED, rating = 5, whereTo = "Netflix", finishedEpochDay = ago(20), touchedEpochDay = ago(20), createdAtMillis = old),
             WatchItemEntity(title = "Dark", kind = WatchKind.SERIES, status = WatchStatus.FINISHED, rating = 4, whereTo = "Netflix", finishedEpochDay = ago(40), touchedEpochDay = ago(40), createdAtMillis = old),
         ).forEach { db.watchDao().upsert(it) }
+
+        val logo = db.sideJobDao().upsert(SideJobEntity(client = "Studio Kite", work = "Logo design", amountMinor = 18_000_00, dueEpochDay = ago(2), doneEpochDay = ago(9)))
+        db.sideJobDao().upsert(SideJobEntity(client = "Farah", work = "Wedding photos", amountMinor = 25_000_00, dueEpochDay = ago(-12)))
+        val website = db.sideJobDao().upsert(SideJobEntity(client = "Studio Kite", work = "Website text", amountMinor = 6_000_00, doneEpochDay = ago(30)))
+        suspend fun logged(type: TransactionType, amount: Long, note: String, day: Long, job: Long) = db.transactionDao().insert(
+            TransactionEntity(accountId = account, type = type, amountMinor = amount, currency = "INR", dateEpochDay = day, description = note, jobId = job),
+        )
+        logged(TransactionType.INCOME, 8_000_00, "Logo, first half", ago(9), logo)
+        logged(TransactionType.INCOME, 6_000_00, "Website text", ago(25), website)
+        logged(TransactionType.EXPENSE, 900_00, "Font licence", ago(14), logo)
 
         db.wishlistDao().upsert(WishlistItemEntity(title = "Noise cancelling headphones", storeName = "Amazon", url = "https://amazon.in/dp/1", priceMinor = 7_999_00, coolDownDays = 2, createdAtEpochDay = today.minusDays(6).toEpochDay()))
         db.wishlistDao().upsert(WishlistItemEntity(title = "Trekking shoes", storeName = "Decathlon", url = "https://decathlon.in/1", priceMinor = 3_499_00, coolDownDays = 1, createdAtEpochDay = today.minusDays(2).toEpochDay()))

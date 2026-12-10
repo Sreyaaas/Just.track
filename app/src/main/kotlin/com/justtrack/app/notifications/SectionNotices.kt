@@ -11,12 +11,15 @@ import com.justtrack.app.data.local.NudgeStore.Extra
 import com.justtrack.app.domain.Cards
 import com.justtrack.app.domain.NoticeText
 import com.justtrack.app.domain.ServiceUse
+import com.justtrack.app.domain.SideJobs
+import com.justtrack.app.ui.sections.dayText
+import kotlinx.coroutines.flow.first
 import com.justtrack.app.domain.Watchlist
 import com.justtrack.app.domain.toEpochDay
 import com.justtrack.app.domain.todayLocal
 import kotlinx.datetime.LocalDate
 
-/** Evening notifications from Cards & coupons and the Watchlist. */
+/** Evening notifications from Cards & coupons, Side income and the Watchlist. */
 internal object SectionNotices {
     fun cardNoticeId(cardId: Long) = 6_000_000 + (cardId % 1_000_000).toInt()
     private fun couponNoticeId(couponId: Long) = 7_000_000 + (couponId % 1_000_000).toInt()
@@ -30,6 +33,7 @@ internal object SectionNotices {
             lowCards(context, prefs.privacyBlurEnabled)
             coupons(context, today, prefs.privacyBlurEnabled)
         }
+        if (prefs.shows(Feature.SIDE_INCOME)) lateJobs(context, today, prefs.privacyBlurEnabled)
         if (prefs.shows(Feature.WATCHLIST) && prefs.shows(Feature.BILLS)) unused(context, today, prefs.privacyBlurEnabled)
     }
 
@@ -52,6 +56,29 @@ internal object SectionNotices {
                     .build(),
             )
             if (shown) NudgeStore.setShownFor(context, Extra.CARD_LOW, key)
+        }
+    }
+
+    /** Once per job and due date. Ones that were due long ago stay quiet. */
+    private suspend fun lateJobs(context: Context, today: LocalDate, masked: Boolean) {
+        if (!NudgeStore.enabled(context, Extra.JOB_LATE)) return
+        val repository = TrackerRepository(context)
+        val told = NudgeStore.shownFor(context, Extra.JOB_LATE)
+        val day = today.toEpochDay()
+        SideJobs.build(repository.db.sideJobDao().getAll(), repository.observeAllTransactions(null).first()).forEach { job ->
+            val due = job.job.dueEpochDay ?: return@forEach
+            val key = "${job.job.id}:$due"
+            if (!job.isLate(day) || day - due > 7L || key in told) return@forEach
+            val notice = NoticeText.lateJob(job, dayText(due), masked)
+            val open = Notices.open(context, pageLink(Feature.SIDE_INCOME))
+            val shown = Notices.post(
+                context, Notices.Channel.JOBS, 9_000_000 + (job.job.id % 1_000_000).toInt(),
+                Notices.builder(context, Notices.Channel.JOBS, notice.title, notice.text, "A payment is late")
+                    .setContentIntent(open)
+                    .addAction(Notices.openAction("Ask for it", open))
+                    .build(),
+            )
+            if (shown) NudgeStore.setShownFor(context, Extra.JOB_LATE, key)
         }
     }
 

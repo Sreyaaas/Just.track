@@ -10,6 +10,7 @@ import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Handshake
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Work
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.justtrack.app.data.local.Feature
 
@@ -19,6 +20,7 @@ internal val Feature.icon: ImageVector
         Feature.SETTLE_UP -> Icons.Rounded.Handshake
         Feature.BILLS -> Icons.Rounded.EventRepeat
         Feature.CARDS -> Icons.Rounded.CreditCard
+        Feature.SIDE_INCOME -> Icons.Rounded.Work
         Feature.WISHLIST -> Icons.Rounded.BookmarkAdded
         Feature.INVESTMENTS -> Icons.AutoMirrored.Rounded.TrendingUp
         Feature.CHATS -> Icons.Rounded.Forum

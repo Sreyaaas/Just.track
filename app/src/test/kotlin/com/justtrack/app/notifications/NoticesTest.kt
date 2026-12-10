@@ -14,6 +14,7 @@ import com.justtrack.app.data.local.JustTrackDatabase
 import com.justtrack.app.data.local.NudgeStore
 import com.justtrack.app.data.local.RecurringBillEntity
 import com.justtrack.app.data.local.RefundEntity
+import com.justtrack.app.data.local.SideJobEntity
 import com.justtrack.app.data.local.WatchItemEntity
 import com.justtrack.app.data.setCardBalance
 import com.justtrack.app.data.topUpCard
@@ -380,6 +381,20 @@ class NoticesTest {
         SectionNotices.check(context)
         assertEquals("Nothing on Netflix in two months", only().title)
         assertEquals("It's ₹649 a month. Still worth it?", only().text)
+        (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancelAll()
+        SectionNotices.check(context)
+        assertEquals(0, shown.size())
+    }
+
+    @Test
+    fun `a late payment for side work is mentioned once`() = runBlocking {
+        val id = db.sideJobDao().upsert(SideJobEntity(client = "Studio Kite", work = "Logo", amountMinor = 1_800_000, dueEpochDay = today))
+        db.sideJobDao().upsert(SideJobEntity(client = "Old one", amountMinor = 100, dueEpochDay = today - 60))
+        SectionNotices.check(context)
+        assertEquals("not late yet", 0, shown.size())
+        db.sideJobDao().upsert(db.sideJobDao().getAll().first { it.id == id }.copy(dueEpochDay = today - 1))
+        SectionNotices.check(context)
+        assertEquals("Studio Kite still owes ₹18,000", only().title)
         (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancelAll()
         SectionNotices.check(context)
         assertEquals(0, shown.size())
