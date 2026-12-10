@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,8 +50,6 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -62,16 +61,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -100,14 +96,13 @@ import com.justtrack.app.domain.AiApp
 import com.justtrack.app.domain.ChatLink
 import com.justtrack.app.domain.ChatLinkParser
 import com.justtrack.app.domain.SettleReminderTimes
+import com.justtrack.app.ui.components.ReminderPicker
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
-import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import kotlinx.datetime.toJavaLocalDateTime
-import kotlinx.datetime.toKotlinLocalDate
 import kotlinx.datetime.toKotlinLocalDateTime
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -466,11 +461,14 @@ private fun ChatEditorSheet(
     }
 
     if (pickingDate) {
-        ReminderDatePicker(
+        ReminderPicker(
+            title = "Remind me about this chat",
+            current = remindAt?.let(::localTime),
             onPick = {
-                remind(SettleReminderTimes.onDay(it.toKotlinLocalDate()).toJavaLocalDateTime())
+                remind(it)
                 pickingDate = false
             },
+            onRemove = null,
             onDismiss = { pickingDate = false },
         )
     }
@@ -586,8 +584,17 @@ private fun ChatEditorSheet(
                     val custom = chosen?.takeIf { at -> choices.none { it.second == at } }
                     FilterChip(
                         selected = custom != null,
-                        onClick = { if (custom != null) remindAt = null else pickingDate = true },
-                        label = { Text(custom?.let { describeReminder(it, now) } ?: "Pick a day") },
+                        onClick = { pickingDate = true },
+                        label = { Text(custom?.let { describeReminder(it, now) } ?: "Pick a time") },
+                        trailingIcon = if (custom == null) null else {
+                            {
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = "Remove reminder",
+                                    modifier = Modifier.size(18.dp).clickable { remindAt = null },
+                                )
+                            }
+                        },
                     )
                 }
             }
@@ -611,28 +618,6 @@ private fun ChatEditorSheet(
             ) { Text("Save") }
         }
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ReminderDatePicker(onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
-    val first = remember { LocalDate.now().plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli() }
-    val state = rememberDatePickerState(
-        initialSelectedDateMillis = first,
-        selectableDates = object : SelectableDates {
-            override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis >= first
-        },
-    )
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(
-                enabled = state.selectedDateMillis != null,
-                onClick = { state.selectedDateMillis?.let { onPick(LocalDate.ofEpochDay(it / 86_400_000L)) } },
-            ) { Text("Remind me at 10 AM") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    ) { DatePicker(state = state) }
 }
 
 private fun describeReminder(at: LocalDateTime, now: LocalDateTime): String =

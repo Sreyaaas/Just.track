@@ -27,6 +27,21 @@ class SettleReminderTimesTest {
     }
 
     @Test
+    fun `today offers only the times still ahead`() {
+        val today = morning.date
+        assertEquals(listOf(13, 18, 21), SettleReminderTimes.timesOn(today, morning).map { it.hour })
+        assertEquals(listOf(21), SettleReminderTimes.timesOn(today, lateEvening).map { it.hour })
+        assertEquals(emptyList<Int>(), SettleReminderTimes.timesOn(today, LocalDateTime.of(2026, 12, 8, 20, 57)).map { it.hour })
+        assertEquals(4, SettleReminderTimes.timesOn(today.plusDays(1), lateEvening).size)
+    }
+
+    @Test
+    fun `the picker starts on the next time that makes sense`() {
+        assertEquals(LocalDateTime.of(2026, 12, 8, 13, 0), SettleReminderTimes.suggestion(morning))
+        assertEquals(LocalDateTime.of(2026, 12, 9, 9, 0), SettleReminderTimes.suggestion(LocalDateTime.of(2026, 12, 8, 22, 0)))
+    }
+
+    @Test
     fun `next week is the coming monday morning`() {
         val next = SettleReminderTimes.choices(morning).first { it.label == "Next week" }.at
         assertEquals(LocalDateTime.of(2026, 12, 14, 10, 0), next)

@@ -111,6 +111,12 @@ class ScreenshotsTest {
     }
 
     @Test
+    fun reminder() = screen("reminder") {
+        open("Settle up")
+        tapIcon("Remind me")
+    }
+
+    @Test
     fun analysis() = screen("analysis") { tapIcon("Spend Analysis") }
 
     @Test

@@ -25,6 +25,17 @@ object SettleReminderTimes {
         add(Choice("Next week", now.date.next(DayOfWeek.MONDAY).atTime(MORNING)))
     }
 
+    private val DAY_TIMES = listOf(LocalTime(9, 0), LocalTime(13, 0), LocalTime(18, 0), LocalTime(21, 0))
+
+    /** The usual times on [day] that are still ahead, with a few minutes to spare. */
+    fun timesOn(day: LocalDate, now: LocalDateTime): List<LocalTime> = DAY_TIMES.filter { time ->
+        day > now.date || (day == now.date && time.toSecondOfDay() > now.time.toSecondOfDay() + 300)
+    }
+
+    /** Where the picker starts: the next usual time today, or tomorrow morning when today is done. */
+    fun suggestion(now: LocalDateTime): LocalDateTime =
+        timesOn(now.date, now).firstOrNull()?.let { now.date.atTime(it) } ?: now.date.plusDays(1).atTime(DAY_TIMES.first())
+
     /** A picked calendar day becomes 10 AM that day. */
     fun onDay(day: LocalDate): LocalDateTime = day.atTime(MORNING)
 

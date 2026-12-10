@@ -8,22 +8,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsNone
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.SelectableDates
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.core.content.ContextCompat
 import com.justtrack.app.domain.SettleReminderTimes
+import com.justtrack.app.ui.components.ReminderPicker
 import com.justtrack.app.notifications.SettleUpReminders
 import java.time.LocalDateTime
-import kotlinx.datetime.toJavaLocalDate
-import kotlinx.datetime.toJavaLocalDateTime
-import kotlinx.datetime.toKotlinDayOfWeek
-import kotlinx.datetime.toKotlinLocalDate
 import kotlinx.datetime.toKotlinLocalDateTime
 import java.time.ZoneId
-import java.time.ZoneOffset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,7 +47,6 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Handshake
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -411,9 +402,9 @@ fun SettleUpScreen(
     }
 
     reminderTarget?.let { name ->
-        SettleReminderDialog(
-            name = name,
-            current = reminderFor(name),
+        ReminderPicker(
+            title = "Remind me about $name",
+            current = reminderFor(name)?.let { LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(it), ZoneId.systemDefault()) },
             onPick = { at ->
                 setReminder(name, at)
                 reminderTarget = null
@@ -422,7 +413,7 @@ fun SettleUpScreen(
                 SettleUpReminders.cancel(context, name)
                 reminderVersion++
                 reminderTarget = null
-            },
+            }.takeIf { reminderFor(name) != null },
             onDismiss = { reminderTarget = null },
         )
     }
@@ -1086,106 +1077,4 @@ fun SettleUpScreen(
             }
         }
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SettleReminderDialog(
-    name: String,
-    current: Long?,
-    onPick: (LocalDateTime) -> Unit,
-    onRemove: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var pickingDate by remember { mutableStateOf(false) }
-    val now = remember { LocalDateTime.now() }
-
-    if (pickingDate) {
-        val today = LocalDate.now()
-        val dateState = rememberDatePickerState(
-            initialSelectedDateMillis = today.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli(),
-            selectableDates = object : SelectableDates {
-                override fun isSelectableDate(utcTimeMillis: Long): Boolean =
-                    utcTimeMillis >= today.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
-            },
-        )
-        DatePickerDialog(
-            onDismissRequest = { pickingDate = false },
-            confirmButton = {
-                TextButton(
-                    enabled = dateState.selectedDateMillis != null,
-                    onClick = {
-                        dateState.selectedDateMillis?.let { millis ->
-                            onPick(SettleReminderTimes.onDay(LocalDate.ofEpochDay(millis / 86_400_000L).toKotlinLocalDate()).toJavaLocalDateTime())
-                        }
-                        pickingDate = false
-                    },
-                ) { Text("Set reminder") }
-            },
-            dismissButton = { TextButton(onClick = { pickingDate = false }) { Text("Cancel") } },
-        ) {
-            DatePicker(state = dateState)
-        }
-        return
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Remind me to settle with $name") },
-        text = {
-            Column {
-                if (current != null) {
-                    Text(
-                        text = "Set for " + SettleReminderTimes.describe(
-                            LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(current), ZoneId.systemDefault()).toKotlinLocalDateTime(),
-                            now.toKotlinLocalDateTime(),
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
-                }
-                SettleReminderTimes.choices(now.toKotlinLocalDateTime()).forEach { choice ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onPick(choice.at.toJavaLocalDateTime()) }
-                            .padding(horizontal = 8.dp, vertical = 12.dp),
-                    ) {
-                        Text(
-                            choice.label,
-                            style = MaterialTheme.typography.bodyLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            choice.at.toJavaLocalDateTime().format(DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.US)),
-                            maxLines = 1,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { pickingDate = true }
-                        .padding(horizontal = 8.dp, vertical = 12.dp),
-                ) {
-                    Text("Pick a date", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
-        dismissButton = if (current != null) {
-            { TextButton(onClick = onRemove) { Text("Remove reminder") } }
-        } else {
-            null
-        },
-    )
 }
