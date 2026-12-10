@@ -922,8 +922,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     fun saveChat(chat: SavedChatEntity) {
         AppLog.i("Do", "Saved a chat link")
         viewModelScope.launch {
-            val id = repository.saveChat(chat)
-            ChatReminders.sync(appContext, chat.copy(id = id))
+            repository.saveChat(chat) { ChatReminders.sync(appContext, it) }
         }
     }
 
@@ -933,8 +932,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     fun deleteChat(chat: SavedChatEntity) {
         viewModelScope.launch {
-            repository.deleteSavedChat(chat.id)
             ChatReminders.cancel(appContext, chat.id)
+            repository.deleteSavedChat(chat.id)
         }
     }
 

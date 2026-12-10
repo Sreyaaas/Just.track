@@ -183,7 +183,14 @@ class TrackerRepository(
 
     fun observeSavedChats(): Flow<List<SavedChatEntity>> = savedChatDao.observeAll()
 
-    suspend fun saveChat(chat: SavedChatEntity): Long = savedChatDao.upsert(chat).let { if (chat.id != 0L) chat.id else it }.also { notifyChanged() }
+    /** [onSaved] gets the chat with its id before the widgets are refreshed, which can take a while. */
+    suspend fun saveChat(chat: SavedChatEntity, onSaved: (SavedChatEntity) -> Unit = {}): Long {
+        val written = savedChatDao.upsert(chat)
+        val id = if (chat.id != 0L) chat.id else written
+        onSaved(chat.copy(id = id))
+        notifyChanged()
+        return id
+    }
 
     suspend fun markChatOpened(id: Long) {
         savedChatDao.markOpened(id, nowMillis())
