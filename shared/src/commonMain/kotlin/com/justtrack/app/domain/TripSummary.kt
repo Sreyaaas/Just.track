@@ -23,4 +23,5 @@ data class TripSummary(
     val biggestExpense: TransactionDetailRow?,
     val categories: List<TripCategoryBreakdown>,
     val transactions: List<TransactionDetailRow>,
+    val group: TripGroup = TripGroup.EMPTY,
 )

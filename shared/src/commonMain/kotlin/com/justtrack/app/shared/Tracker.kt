@@ -16,6 +16,7 @@ import com.justtrack.app.data.local.SettledTxState
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.data.local.TripEntity
+import com.justtrack.app.data.local.TripPaymentEntity
 import com.justtrack.app.data.local.UndoEntry
 import com.justtrack.app.data.local.UndoKind
 import com.justtrack.app.data.local.WishlistItemEntity
@@ -101,7 +102,7 @@ class Tracker(
     private val db: JustTrackDatabase,
     private val settings: KeyValueStore,
 ) {
-    val repository = TrackerRepository(db, KeyValueIouStorage(settings))
+    val repository = TrackerRepository(db, KeyValueIouStorage(settings), KeyValueTripExtras(settings))
     val undoBook = UndoBook(settings)
 
     private fun String.orNull(): String? = trim().takeIf { it.isNotEmpty() }
@@ -122,6 +123,7 @@ class Tracker(
             repository.observeInvestments(),
             repository.observeRecurringBills(),
             repository.observeSavedItemPresets(),
+            repository.observeTripPayments(),
         )
         combine(flows) { parts ->
             @Suppress("UNCHECKED_CAST")
@@ -132,7 +134,7 @@ class Tracker(
                 balances = parts[1] as List<AccountBalanceRow>,
                 categories = parts[2] as List<CategoryEntity>,
                 transactions = txs,
-                trips = TripSummaries.build(parts[4] as List<TripEntity>, txs),
+                trips = TripSummaries.build(parts[4] as List<TripEntity>, txs, parts[9] as List<TripPaymentEntity>),
                 wishlist = parts[5] as List<WishlistItemEntity>,
                 investments = parts[6] as List<InvestmentEntity>,
                 bills = parts[7] as List<RecurringBillEntity>,

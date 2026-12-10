@@ -106,6 +106,20 @@ class ScreenshotsTest {
     }
 
     @Test
+    fun tripMembers() = screen("trip-members") {
+        openTrip()
+        tap("Members")
+    }
+
+    @Test
+    fun tripMarkPaid() = screen("trip-mark-paid") {
+        openTrip()
+        tap("Members")
+        settle()
+        compose.onAllNodes(hasText("Mark paid")).onFirst().performScrollTo().performClick()
+    }
+
+    @Test
     fun bills() = screen("bills") { open("Bills & subscriptions") }
 
     @Test
@@ -222,7 +236,8 @@ class ScreenshotsTest {
             compose.mainClock.advanceTimeBy(600)
             Thread.sleep(80)
         }
-        compose.waitForIdle()
+        // A dialog with a text field never counts as idle here, but it is drawn by now.
+        runCatching { compose.waitForIdle() }
     }
 
     private fun openTrip() {

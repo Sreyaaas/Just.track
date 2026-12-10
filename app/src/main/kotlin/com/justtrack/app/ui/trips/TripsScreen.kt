@@ -460,7 +460,7 @@ private fun TripCard(
     }
 
     val unsettledOwedToYou = trip.totalOwedToYouMinor
-    val unsettledYouOwe = trip.memberBalances.filter { it.netOwedToYouMinor < 0L }.sumOf { -it.netOwedToYouMinor }
+    val unsettledYouOwe = (-trip.group.you.netMinor).coerceAtLeast(0L)
     val hasUnsettled = unsettledOwedToYou > 0L || unsettledYouOwe > 0L
 
     Surface(

@@ -109,7 +109,7 @@ Kotlin Multiplatform · Jetpack Compose · Material 3 · Room · Jetpack Glance 
 
 - **Import** history from a CSV, including exports from Monefy and Wallet Manager.
 - **Restore** a full JSON backup at any time.
-- **Updates never delete data.** Every database change ships with an explicit migration; the database is currently version 14.
+- **Updates never delete data.** Every database change ships with an explicit migration; the database is currently version 17.
 - **A note on Android backup:** the app has no network access of its own. However, `android:allowBackup` is on, so if you have Google device backup turned on, Android itself may include the app's data in your device backup.
 
 ---

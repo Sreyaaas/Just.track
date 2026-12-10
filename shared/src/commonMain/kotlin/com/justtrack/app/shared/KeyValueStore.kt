@@ -1,6 +1,8 @@
 package com.justtrack.app.shared
 
 import com.justtrack.app.data.RecurringIouStorage
+import com.justtrack.app.data.TripExtras
+import com.justtrack.app.data.TripExtrasStorage
 import com.justtrack.app.data.local.UndoEntry
 import com.justtrack.app.data.local.UndoJournalCodec
 import com.justtrack.app.data.local.nowMillis
@@ -33,6 +35,12 @@ internal class KeyValueIouStorage(private val store: KeyValueStore) : RecurringI
     companion object {
         const val KEY = "recurring_ious"
     }
+}
+
+internal class KeyValueTripExtras(private val store: KeyValueStore) : TripExtrasStorage {
+    override fun load(): TripExtras = TripExtras.decode(store.getString("trip_extras"))
+
+    override fun save(extras: TripExtras) = store.putString("trip_extras", extras.encode())
 }
 
 /** Settle-ups and bill payments from the last 24 hours, the same as Android's undo journal. */

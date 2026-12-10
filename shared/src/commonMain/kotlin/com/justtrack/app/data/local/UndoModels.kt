@@ -78,6 +78,8 @@ data class UndoEntry(
     val billAfter: BillState? = null,
     val loggedTransactionId: Long? = null,
     val refundId: Long? = null,
+    /** A trip payment recorded along with the settle. */
+    val tripPaymentKey: Long? = null,
 ) {
     fun expiresAtMillis(): Long = createdAtMillis + UndoJournalCodec.WINDOW_MILLIS
 }

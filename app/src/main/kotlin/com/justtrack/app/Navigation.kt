@@ -68,6 +68,7 @@ fun MainNavigation(viewModel: TrackerViewModel) {
     val globalSearchResults by viewModel.globalSearchResults.collectAsStateWithLifecycle()
     val allTransactionsForAnalysis by viewModel.allTransactionsForAnalysis.collectAsStateWithLifecycle()
     val trips by viewModel.trips.collectAsStateWithLifecycle()
+    val tripExtras by viewModel.tripExtras.collectAsStateWithLifecycle()
     val monthlyPace by viewModel.monthlyPace.collectAsStateWithLifecycle()
     val monthInsights by viewModel.monthInsights.collectAsStateWithLifecycle()
     val sheetInsights by viewModel.sheetInsights.collectAsStateWithLifecycle()
@@ -572,6 +573,16 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onAddSavings = viewModel::addTripSavings,
                             onSetSavingsGoal = viewModel::setTripSavingsGoal,
                             onSendTrip = viewModel::buildTripShare,
+                            extras = tripExtras,
+                            settleActions = com.justtrack.app.ui.trips.TripSettleActions(
+                                onPaid = { from, to, minor ->
+                                    viewModel.recordTripPayment(key.tripName, from, to, minor, uiState.preferences.defaultCurrency)
+                                },
+                                onRemovePayment = viewModel::removeTripPayment,
+                                onRemoveSettled = { viewModel.removeTripMemberSettlements(key.tripName, it) },
+                                onThroughYou = { viewModel.setTripThroughYou(key.tripName, it) },
+                                onLeftEarly = { member, gone -> viewModel.setTripMemberLeft(key.tripName, member, gone) },
+                            ),
                         )
                         }
                     }
@@ -611,6 +622,7 @@ fun MainNavigation(viewModel: TrackerViewModel) {
             settleUpShown = uiState.preferences.shows(Feature.SETTLE_UP),
             existingTripNames = trips.map { it.tripName },
             tripMembersByTrip = trips.associate { it.tripName.trim().lowercase() to it.members },
+            tripMembersLeft = tripExtras.left,
             monthlyIncomeMinor = uiState.preferences.monthlyIncomeMinor,
             monthlyWorkHours = uiState.preferences.monthlyWorkHours,
             itemSuggestions = itemSuggestions,

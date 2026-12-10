@@ -95,7 +95,7 @@ class WidgetsTest {
     fun `the trip widget shows the trip with money to settle`() = runBlocking {
         SampleData.fill(app)
         val words = wordsOn(WidgetCatalog.TRIP.widget)
-        assertTrue(words.toString(), words.containsAll(listOf("Spiti", "Ended 4 days ago · 4 people", "₹4,210", "your share", "₹7,230", "owed to you")))
+        assertTrue(words.toString(), words.containsAll(listOf("Spiti", "Ended 4 days ago · 4 people", "₹4,210", "your share", "₹5,430", "owed to you")))
 
         prefs.setActiveTripTag("Goa")
         val goa = wordsOn(WidgetCatalog.TRIP.widget)

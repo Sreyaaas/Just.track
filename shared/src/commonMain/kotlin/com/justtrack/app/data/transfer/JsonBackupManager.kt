@@ -23,6 +23,8 @@ import com.justtrack.app.data.local.InvestmentKind
 import com.justtrack.app.data.local.TransactionEntity
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.data.local.TripEntity
+import com.justtrack.app.data.local.TripPaymentEntity
+import com.justtrack.app.data.TripExtras
 import com.justtrack.app.data.local.nowMillis
 import com.justtrack.app.domain.DateText
 import com.justtrack.app.domain.dateOfEpochDay
@@ -181,11 +183,12 @@ data class BackupSavedChatDto(
 /**
  * Version 5 added bills, wishlist and saved notes. They are null in older backups, which then
  * leave the phone's current ones untouched on restore. Version 6 added saved chats the same way,
- * version 7 refunds, and version 8 cards, coupons, places, the watchlist and side income.
+ * version 7 refunds, version 8 cards, coupons, places, the watchlist and side income, and version 9
+ * payments between people on a trip. Trips are always replaced, so an older backup clears those.
  */
 @Serializable
 data class JustTrackBackupPayload(
-    val version: Int = 8,
+    val version: Int = 9,
     val exportedAtMillis: Long = nowMillis(),
     val accounts: List<BackupAccountDto>,
     val categories: List<BackupCategoryDto>,
@@ -204,6 +207,8 @@ data class JustTrackBackupPayload(
     val placeVisits: List<PlaceVisitEntity>? = null,
     val watchlist: List<WatchItemEntity>? = null,
     val sideJobs: List<SideJobEntity>? = null,
+    val tripPayments: List<TripPaymentEntity>? = null,
+    val tripExtras: TripExtras? = null,
 )
 
 object JsonBackupManager {
@@ -231,6 +236,8 @@ object JsonBackupManager {
         placeVisits: List<PlaceVisitEntity> = emptyList(),
         watchlist: List<WatchItemEntity> = emptyList(),
         sideJobs: List<SideJobEntity> = emptyList(),
+        tripPayments: List<TripPaymentEntity> = emptyList(),
+        tripExtras: TripExtras? = null,
     ): String {
         val payload = JustTrackBackupPayload(
             accounts = accounts.map {
@@ -386,6 +393,8 @@ object JsonBackupManager {
             placeVisits = placeVisits,
             watchlist = watchlist,
             sideJobs = sideJobs,
+            tripPayments = tripPayments,
+            tripExtras = tripExtras,
         )
         return json.encodeToString(payload)
     }

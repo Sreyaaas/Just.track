@@ -530,3 +530,36 @@ data class PeriodTotalsTuple(
     val incomeMinor: Long,
     val expenseMinor: Long,
 )
+
+@Dao
+interface TripPaymentDao {
+    @Query("SELECT * FROM trip_payments ORDER BY dateEpochDay DESC, createdAtMillis DESC")
+    fun observeAll(): Flow<List<TripPaymentEntity>>
+
+    @Query("SELECT * FROM trip_payments ORDER BY dateEpochDay DESC, createdAtMillis DESC")
+    suspend fun getAll(): List<TripPaymentEntity>
+
+    @Query("SELECT * FROM trip_payments WHERE LOWER(tripName) = LOWER(:tripName) ORDER BY dateEpochDay, createdAtMillis")
+    suspend fun getForTrip(tripName: String): List<TripPaymentEntity>
+
+    @Query("SELECT * FROM trip_payments WHERE createdAtMillis = :key LIMIT 1")
+    suspend fun findByKey(key: Long): TripPaymentEntity?
+
+    @Insert
+    suspend fun insert(payment: TripPaymentEntity): Long
+
+    @Update
+    suspend fun update(payment: TripPaymentEntity)
+
+    @Query("UPDATE trip_payments SET tripName = :newName WHERE LOWER(tripName) = LOWER(:oldName)")
+    suspend fun renameTrip(oldName: String, newName: String)
+
+    @Query("DELETE FROM trip_payments WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM trip_payments WHERE LOWER(tripName) = LOWER(:tripName)")
+    suspend fun deleteForTrip(tripName: String)
+
+    @Query("DELETE FROM trip_payments")
+    suspend fun deleteAll()
+}

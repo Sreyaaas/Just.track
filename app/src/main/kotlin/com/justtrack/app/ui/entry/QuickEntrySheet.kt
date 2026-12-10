@@ -196,6 +196,8 @@ fun QuickEntrySheet(
     onDelete: (Long) -> Unit,
     /** Names already in Friend Settle-Up, offered as one-tap chips when splitting. */
     friendSuggestions: List<String> = emptyList(),
+    /** Left the trip early, so not ticked on a new expense. Keyed by lowercase trip name. */
+    tripMembersLeft: Map<String, List<String>> = emptyMap(),
 ) {
     val trackerColors = LocalTrackerColors.current
     val haptics = rememberJustTrackHaptics()
@@ -963,7 +965,8 @@ fun QuickEntrySheet(
                                     val next = !tripSplitEnabled
                                     tripSplitEnabled = next
                                     if (next && selectedTripMembers.isEmpty() && availableTripMembers.isNotEmpty()) {
-                                        selectedTripMembers = availableTripMembers
+                                        val left = tripMembersLeft[tripTag?.trim()?.lowercase()].orEmpty()
+                                        selectedTripMembers = availableTripMembers.filter { m -> left.none { it.equals(m, ignoreCase = true) } }
                                     }
                                 },
                                 leadingIcon = {

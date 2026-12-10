@@ -33,6 +33,13 @@ class TripSummaryFormatterTest {
         biggestExpense = null,
         categories = listOf(TripCategoryBreakdown("Food", null, 0xFF000000, 900_00L, 1f)),
         transactions = emptyList(),
+        group = TripGroup(
+            listOf(
+                TripStand("", 900_00L, 300_00L, 600_00L),
+                TripStand("Priya", 0L, 300_00L, -300_00L),
+                TripStand("Rahul", 0L, 300_00L, -300_00L),
+            ),
+        ),
     )
 
     @Test
@@ -44,6 +51,14 @@ class TripSummaryFormatterTest {
         assertTrue(text, text.contains("Priya pays me"))
         assertTrue(text, text.contains("Rahul pays me"))
         assertTrue(text, text.contains("Food"))
+    }
+
+    @Test
+    fun listsEveryonesSpendAndWhereToPay() {
+        val text = TripSummaryFormatter.buildWhatsAppSummary(trip(), "INR", payTo = { if (it.isEmpty()) "me@upi" else null })
+        assertTrue(text, text.contains("- Me: "))
+        assertTrue(text, text.contains("- Rahul: "))
+        assertTrue(text, text.lines().count { it.contains("pays me") && it.endsWith("(me@upi)") } == 2)
     }
 
     @Test

@@ -16,7 +16,6 @@ import com.justtrack.app.domain.PeriodFilter
 import com.justtrack.app.domain.PeriodWindow
 import com.justtrack.app.domain.SpendAnalysis
 import com.justtrack.app.domain.SpendAnalysisHelper
-import com.justtrack.app.domain.TripDebtSimplifier
 import com.justtrack.app.domain.TripSavingsPlan
 import com.justtrack.app.domain.TripSummary
 import com.justtrack.app.domain.atDay
@@ -279,7 +278,9 @@ object Screens {
         return TripSavingsPlan(goal, trip.savedMinor, by, todayLocal())
     }
 
-    fun tripTransfers(trip: TripSummary) = TripDebtSimplifier.simplify(trip.memberBalances)
+    fun tripTransfers(trip: TripSummary) = trip.group.transfers().map { t ->
+        t.copy(from = t.from.ifEmpty { "You" }, to = t.to.ifEmpty { "You" })
+    }
 
     fun tripDailyBars(trip: TripSummary): List<LabelledAmount> =
         trip.dailySpendBars.map { (day, amount) -> LabelledAmount(DateText.dayMonth(day), amount) }

@@ -24,6 +24,7 @@ import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionEntity
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.data.local.TripEntity
+import com.justtrack.app.data.local.TripPaymentEntity
 import com.justtrack.app.data.local.SavedChatEntity
 import com.justtrack.app.data.local.WishlistItemEntity
 import com.justtrack.app.data.local.inTransaction
@@ -45,6 +46,8 @@ import com.justtrack.app.domain.todayLocal
 import com.justtrack.app.domain.yearMonthOf
 import kotlin.concurrent.Volatile
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.LocalDate
@@ -57,11 +60,16 @@ interface RecurringIouStorage {
 }
 
 private val recurringIouMutex = Mutex()
+private val tripExtrasMutex = Mutex()
+
+/** Counts up whenever trip extras are saved, for every repository in the app. */
+private val tripExtrasChanges = MutableStateFlow(0)
 
 /** The only class that writes to the database, on both Android and iPhone. */
 class TrackerRepository(
     val db: JustTrackDatabase,
     private val recurringIouStorage: RecurringIouStorage,
+    private val tripExtrasStorage: TripExtrasStorage = TripExtrasStorage.InMemory(),
     /** Runs after a backup has replaced everything, to set its reminders again. */
     private val onRestored: suspend () -> Unit = {},
 ) {
@@ -70,6 +78,7 @@ class TrackerRepository(
     private val transactionDao = db.transactionDao()
     private val investmentDao = db.investmentDao()
     private val tripDao = db.tripDao()
+    private val tripPaymentDao = db.tripPaymentDao()
     private val wishlistDao = db.wishlistDao()
     private val savedChatDao = db.savedChatDao()
     private val savedItemPresetDao = db.savedItemPresetDao()
@@ -192,6 +201,19 @@ class TrackerRepository(
     fun observeInvestments(): Flow<List<InvestmentEntity>> = investmentDao.observeAll()
 
     fun observeTrips(): Flow<List<TripEntity>> = tripDao.observeAll()
+
+    fun observeTripPayments(): Flow<List<TripPaymentEntity>> = tripPaymentDao.observeAll()
+
+    fun observeTripExtras(): Flow<TripExtras> = tripExtrasChanges.map { tripExtrasStorage.load() }
+
+    suspend fun updateTripExtras(change: (TripExtras) -> TripExtras) = tripExtrasMutex.withLock {
+        val now = tripExtrasStorage.load()
+        val next = change(now)
+        if (next != now) {
+            tripExtrasStorage.save(next)
+            tripExtrasChanges.value++
+        }
+    }
 
     fun observeWishlist(): Flow<List<WishlistItemEntity>> = wishlistDao.observeAll()
 
@@ -351,17 +373,21 @@ class TrackerRepository(
                 tripDao.update(trip.copy(name = cleanedName))
                 if (previousName != null && !previousName.equals(cleanedName, ignoreCase = true)) {
                     transactionDao.renameTripTag(previousName, cleanedName)
+                    tripPaymentDao.renameTrip(previousName, cleanedName)
                 }
             }
         }
+        if (trip.id != 0L && previousName != null) updateTripExtras { it.renamed(previousName, cleanedName) }
         notifyChanged()
     }
 
     suspend fun deleteTrip(trip: TripEntity) {
         db.inTransaction {
             transactionDao.clearTripTag(trip.name)
+            tripPaymentDao.deleteForTrip(trip.name)
             tripDao.deleteById(trip.id)
         }
+        updateTripExtras { it.without(trip.name) }
         notifyChanged()
     }
 
@@ -793,6 +819,8 @@ class TrackerRepository(
         val appliedMinor: Long,
         val preSettlementSnapshots: List<TransactionEntity>,
         val postSettlementSnapshots: List<TransactionEntity> = emptyList(),
+        /** The trip payment recorded for what no bill covered. */
+        val paymentKey: Long? = null,
     )
 
     suspend fun settleTripMemberExpenseReduction(
@@ -802,33 +830,99 @@ class TrackerRepository(
         targetTransactionId: Long? = null,
     ): TripSettlementOutcome {
         if (amountMinor <= 0L) return TripSettlementOutcome(0L, emptyList())
-        var applied = 0L
-        val snapshots = mutableListOf<TransactionEntity>()
-        val postSnapshots = mutableListOf<TransactionEntity>()
-        db.inTransaction {
-            val allTripTxs = transactionDao.getForTripOrdered(tripName)
-            val candidateTxs = if (targetTransactionId != null) {
-                allTripTxs.filter { it.id == targetTransactionId }
-            } else {
-                allTripTxs
-            }
-            val result = TripSettlementEngine.applySettlementAllocation(
-                tripExpenses = candidateTxs,
-                memberName = memberName,
-                settleAmountMinor = amountMinor,
-            )
-            val beforeById = candidateTxs.associateBy { it.id }
-            result.updatedTransactions.forEach { updatedTx ->
-                beforeById[updatedTx.id]?.let { snapshots.add(it) }
-                postSnapshots.add(updatedTx)
-                transactionDao.update(updatedTx)
-            }
-            applied = result.appliedMinor
-        }
-        if (applied > 0L) {
+        var outcome = TripSettlementOutcome(0L, emptyList())
+        db.inTransaction { outcome = settleOnBills(tripName, memberName, amountMinor, targetTransactionId) }
+        if (outcome.appliedMinor > 0L) {
             notifyChanged()
         }
-        return TripSettlementOutcome(appliedMinor = applied, preSettlementSnapshots = snapshots, postSettlementSnapshots = postSnapshots)
+        return outcome
+    }
+
+    /** Takes [amountMinor] off what [memberName] owes on the bills you paid. Call inside a transaction. */
+    private suspend fun settleOnBills(
+        tripName: String,
+        memberName: String,
+        amountMinor: Long,
+        targetTransactionId: Long? = null,
+    ): TripSettlementOutcome {
+        val bills = transactionDao.getForTripOrdered(tripName).filter { targetTransactionId == null || it.id == targetTransactionId }
+        val result = TripSettlementEngine.applySettlementAllocation(
+            tripExpenses = bills,
+            memberName = memberName,
+            settleAmountMinor = amountMinor,
+        )
+        result.updatedTransactions.forEach { transactionDao.update(it) }
+        val changed = result.updatedTransactions.map { it.id }
+        return TripSettlementOutcome(
+            appliedMinor = result.appliedMinor,
+            preSettlementSnapshots = changed.mapNotNull { id -> bills.firstOrNull { it.id == id } },
+            postSettlementSnapshots = result.updatedTransactions,
+        )
+    }
+
+    /**
+     * Records that one person on a trip paid another; an empty name is you. What a friend pays you
+     * first comes off the bills you paid for them, and only what's left becomes a payment, so it is
+     * never counted twice.
+     */
+    suspend fun recordTripPayment(
+        tripName: String,
+        from: String,
+        to: String,
+        amountMinor: Long,
+        currency: String,
+        dateEpochDay: Long = todayLocal().toEpochDay(),
+        note: String = "",
+    ): TripSettlementOutcome {
+        val payer = from.trim()
+        val payee = to.trim()
+        if (amountMinor <= 0L || payer.equals(payee, ignoreCase = true)) return TripSettlementOutcome(0L, emptyList())
+        var outcome = TripSettlementOutcome(0L, emptyList())
+        db.inTransaction {
+            if (payee.isEmpty()) outcome = settleOnBills(tripName, payer, amountMinor)
+            val rest = amountMinor - outcome.appliedMinor
+            if (rest > 0L) {
+                var key = nowMillis()
+                while (tripPaymentDao.findByKey(key) != null) key++
+                tripPaymentDao.insert(
+                    TripPaymentEntity(
+                        tripName = tripDao.findByNameIgnoreCase(tripName)?.name ?: tripName.trim(),
+                        fromName = payer,
+                        toName = payee,
+                        amountMinor = rest,
+                        currency = currency,
+                        dateEpochDay = dateEpochDay,
+                        createdAtMillis = key,
+                        note = note.trim(),
+                    ),
+                )
+                outcome = outcome.copy(appliedMinor = amountMinor, paymentKey = key)
+            }
+        }
+        notifyChanged()
+        return outcome
+    }
+
+    suspend fun deleteTripPayment(key: Long): Boolean {
+        val payment = tripPaymentDao.findByKey(key) ?: return false
+        tripPaymentDao.deleteById(payment.id)
+        notifyChanged()
+        return true
+    }
+
+    /** Puts back everything [memberName] has paid back on the bills you paid for a trip. */
+    suspend fun revertTripMemberSettlements(tripName: String, memberName: String): Boolean {
+        var reverted = false
+        db.inTransaction {
+            transactionDao.getForTripOrdered(tripName).forEach { tx ->
+                TripSettlementEngine.revertMemberSettlement(tx, memberName)?.let {
+                    transactionDao.update(it)
+                    reverted = true
+                }
+            }
+        }
+        if (reverted) notifyChanged()
+        return reverted
     }
 
     suspend fun restoreTransactionSnapshots(snapshots: List<TransactionEntity>) {
@@ -947,6 +1041,8 @@ class TrackerRepository(
             placeVisits = placeDao.getVisits(),
             watchlist = watchDao.getAll(),
             sideJobs = sideJobDao.getAll(),
+            tripPayments = tripPaymentDao.getAll(),
+            tripExtras = tripExtrasStorage.load(),
         )
     }
 
@@ -1065,6 +1161,8 @@ class TrackerRepository(
                     ),
                 )
             }
+            tripPaymentDao.deleteAll()
+            payload.tripPayments.orEmpty().forEach { tripPaymentDao.insert(it) }
             payload.recurringBills?.let { bills ->
                 recurringBillDao.deleteAll()
                 bills.forEach { dto ->
@@ -1187,6 +1285,7 @@ class TrackerRepository(
             restoredTx = txEntities.size
         }
         seeded = true
+        updateTripExtras { payload.tripExtras ?: TripExtras() }
         onRestored()
         notifyChanged()
         return restoredTx

@@ -5,6 +5,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.TypeConverter
+import kotlinx.serialization.Serializable
 
 enum class CategoryType {
     EXPENSE,
@@ -132,6 +133,26 @@ data class TripEntity(
     val savedMinor: Long = 0L,
     /** Save by this day; null means by the trip's start date. */
     val savingsByEpochDay: Long? = null,
+)
+
+/**
+ * Money that changed hands to settle a trip. An empty name is you. What a friend pays back on a
+ * bill you paid is kept on that bill instead (tripSettledShares), so it isn't repeated here. It goes
+ * into backups as it is, so every field added later needs a default.
+ */
+@Serializable
+@Entity(tableName = "trip_payments")
+data class TripPaymentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val tripName: String,
+    val fromName: String,
+    val toName: String,
+    val amountMinor: Long,
+    val currency: String = "INR",
+    val dateEpochDay: Long,
+    /** Also says which payment is which when a trip is shared between phones. */
+    val createdAtMillis: Long = nowMillis(),
+    val note: String = "",
 )
 
 enum class WishlistStatus(val label: String) {

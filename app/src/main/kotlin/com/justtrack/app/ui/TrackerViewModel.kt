@@ -280,13 +280,17 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     val trips: StateFlow<List<TripSummary>> = combine(
         repository.observeTrips(),
         allTransactionsForAnalysis,
-    ) { tripEntities, allTxs ->
-        com.justtrack.app.domain.TripSummaries.build(tripEntities, allTxs)
+        repository.observeTripPayments(),
+    ) { tripEntities, allTxs, payments ->
+        com.justtrack.app.domain.TripSummaries.build(tripEntities, allTxs, payments)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = emptyList(),
     )
+
+    val tripExtras: StateFlow<com.justtrack.app.data.TripExtras> = repository.observeTripExtras()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), com.justtrack.app.data.TripExtras())
 
     val monthlyPace: StateFlow<MonthlyPaceState?> = combine(
         allTransactionsForAnalysis,
@@ -1712,6 +1716,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             tripName = tripName,
             txBefore = outcome.preSettlementSnapshots.map { SettledTxState.of(it) },
             txAfter = outcome.postSettlementSnapshots.map { SettledTxState.of(it) },
+            tripPaymentKey = outcome.paymentKey,
         )
         undoJournal.add(entry)
         _lastSettlementUndoState.value = entry.id
@@ -1964,6 +1969,40 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 _statusMessage.value = "No unsettled split expenses found for $memberName"
             }
         }
+    }
+
+    /** [from] paid [to] on a trip; an empty name is you. */
+    fun recordTripPayment(tripName: String, from: String, to: String, amountMinor: Long, currency: String) {
+        viewModelScope.launch {
+            val outcome = repository.recordTripPayment(tripName, from, to, amountMinor, currency)
+            if (outcome.appliedMinor <= 0L) return@launch
+            val who = listOf(from, to).filter { it.isNotBlank() }.joinToString(" and ")
+            recordSettlementUndo(UndoKind.TRIP_SETTLEMENT, who, tripName, currency, outcome)
+            _statusMessage.value = "Marked ${MoneyFormat.formatCompact(outcome.appliedMinor, currency)} as paid"
+        }
+    }
+
+    fun removeTripPayment(key: Long) {
+        viewModelScope.launch {
+            if (repository.deleteTripPayment(key)) _statusMessage.value = "Payment removed"
+        }
+    }
+
+    fun removeTripMemberSettlements(tripName: String, memberName: String) {
+        viewModelScope.launch {
+            if (repository.revertTripMemberSettlements(tripName, memberName)) {
+                _lastSettlementUndoState.value = null
+                _statusMessage.value = "Payment removed"
+            }
+        }
+    }
+
+    fun setTripThroughYou(tripName: String, on: Boolean) {
+        viewModelScope.launch { repository.updateTripExtras { it.withThroughYou(tripName, on) } }
+    }
+
+    fun setTripMemberLeft(tripName: String, memberName: String, gone: Boolean) {
+        viewModelScope.launch { repository.updateTripExtras { it.withLeft(tripName, memberName, gone) } }
     }
 
     fun undoLastTripSettlement() {

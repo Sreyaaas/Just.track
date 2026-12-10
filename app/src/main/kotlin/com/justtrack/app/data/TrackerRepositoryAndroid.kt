@@ -25,6 +25,15 @@ fun TrackerRepository(context: Context): TrackerRepository =
 
             override fun save(rules: List<RecurringIou>) = RecurringIouStore.save(context, rules)
         },
+        tripExtrasStorage = object : TripExtrasStorage {
+            private val prefs = context.getSharedPreferences("just_track_trips", Context.MODE_PRIVATE)
+
+            override fun load(): TripExtras = TripExtras.decode(prefs.getString("extras", null))
+
+            override fun save(extras: TripExtras) {
+                prefs.edit().putString("extras", extras.encode()).commit()
+            }
+        },
         onRestored = { ChatReminders.rearmAll(context) },
     )
 
