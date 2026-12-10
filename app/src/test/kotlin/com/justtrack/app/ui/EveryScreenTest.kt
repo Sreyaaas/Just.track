@@ -94,7 +94,7 @@ class EveryScreenTest(
                 draw()
             }
             goBack()
-            for (page in listOf("Trips", "Investments", "Wishlist", "Saved chats", "Settle up", "Bills & subscriptions", "Cards & coupons", "Places")) {
+            for (page in listOf("Trips", "Investments", "Wishlist", "Saved chats", "Settle up", "Bills & subscriptions", "Cards & coupons", "Places", "Watchlist")) {
                 tapIcon("Open menu")
                 compose.onAllNodes(hasText(page)).onLast().performScrollTo().performClick()
                 draw()

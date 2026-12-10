@@ -87,6 +87,9 @@ object NoticeText {
         return Notice("${held.card.name} is running low", if (held.balanceMinor > 0L) "$left left on it" else "Nothing left on it")
     }
 
+    fun unused(service: ServiceUse, masked: Boolean = false) =
+        Notice("Nothing on ${service.name} in two months", "It's ${MoneyFormat.format(service.monthlyMinor, service.currency, masked = masked)} a month. Still worth it?")
+
     /** [daysLeft] until a coupon ends, or until cashback is due. */
     fun coupon(coupon: CouponEntity, daysLeft: Long, masked: Boolean = false): Notice {
         val worth = coupon.valueMinor?.let { MoneyFormat.format(it, coupon.currency, masked = masked) }

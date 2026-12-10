@@ -27,6 +27,7 @@ object NudgeStore {
         MONTH("extra_month"),
         CARD_LOW("extra_card_low"),
         COUPON("extra_coupon"),
+        UNUSED("extra_unused"),
     }
 
     fun enabled(context: Context, extra: Extra): Boolean = prefs(context).getBoolean(extra.key, true)

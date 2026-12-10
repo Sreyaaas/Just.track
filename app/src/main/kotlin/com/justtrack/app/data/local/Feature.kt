@@ -14,4 +14,5 @@ enum class Feature(val title: String, val about: String, val startsOff: Boolean 
     INVESTMENTS("Investments", "What you've put in and what it's worth"),
     CHATS("Saved chats", "AI chats to come back to"),
     PLACES("Places", "Where you want to go, where you've been, and your bucket list", startsOff = true),
+    WATCHLIST("Watchlist", "Films, series, books and games, and whether each subscription is worth it", startsOff = true),
 }

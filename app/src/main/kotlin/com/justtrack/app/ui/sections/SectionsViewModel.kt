@@ -13,6 +13,7 @@ import com.justtrack.app.data.local.CardMoveEntity
 import com.justtrack.app.data.local.CouponEntity
 import com.justtrack.app.data.local.PlaceEntity
 import com.justtrack.app.data.local.PlaceVisitEntity
+import com.justtrack.app.data.local.WatchItemEntity
 import com.justtrack.app.data.setCardBalance
 import com.justtrack.app.data.topUpCard
 import com.justtrack.app.domain.Cards
@@ -83,6 +84,12 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun removeVisit(place: PlaceEntity, day: Long) = act { db.placeDao().deleteVisit(place.id, day) }
+
+    val watchlist: StateFlow<List<WatchItemEntity>> = db.watchDao().observeAll().held()
+
+    fun saveTitle(item: WatchItemEntity) = act(if (item.id == 0L) "Added to your watchlist" else null) { db.watchDao().upsert(item) }
+
+    fun deleteTitle(item: WatchItemEntity) = act("${item.title} removed") { db.watchDao().deleteById(item.id) }
 
     fun deleteCoupon(coupon: CouponEntity) = act("${coupon.title} removed") { db.cardDao().deleteCoupon(coupon.id) }
 }
