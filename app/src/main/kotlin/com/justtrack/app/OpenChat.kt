@@ -11,6 +11,7 @@ import com.justtrack.app.data.local.JustTrackDatabase
 import com.justtrack.app.data.local.SavedChatEntity
 import com.justtrack.app.data.local.getInstance
 import com.justtrack.app.domain.AiApp
+import com.justtrack.app.widget.JustTrackWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -18,13 +19,20 @@ import kotlinx.coroutines.launch
 /** Opens a chat link in its own app when that's installed, otherwise wherever links open. */
 object OpenChat {
 
+    /** Grok links open in X too, but most of what X shares isn't a chat. */
+    private const val X_APP = "com.twitter.android"
+
+    /** Owns share.gemini.google links and hands them to Gemini, but shares plenty that isn't a chat. */
+    private const val GOOGLE_APP = "com.google.android.googlequicksearchbox"
+
     private fun packagesFor(app: AiApp): List<String> = when (app) {
         AiApp.CHATGPT -> listOf("com.openai.chatgpt")
         AiApp.CLAUDE -> listOf("com.anthropic.claude")
-        AiApp.GEMINI -> listOf("com.google.android.apps.bard")
+        AiApp.GEMINI -> listOf("com.google.android.apps.bard", GOOGLE_APP)
+        AiApp.GOOGLE_AI_MODE -> listOf(GOOGLE_APP)
         AiApp.DEEPSEEK -> listOf("com.deepseek.chat")
         AiApp.KIMI -> listOf("com.moonshot.kimichat", "com.moonshot.kimi")
-        AiApp.GROK -> listOf("ai.x.grok", "com.twitter.android")
+        AiApp.GROK -> listOf("ai.x.grok", X_APP)
         AiApp.PERPLEXITY -> listOf("ai.perplexity.app.android")
         AiApp.COPILOT -> listOf("com.microsoft.copilot")
         AiApp.META_AI -> listOf("com.facebook.stella")
@@ -35,6 +43,10 @@ object OpenChat {
         AiApp.MANUS -> listOf("tech.butterfly.app")
         else -> emptyList()
     }
+
+    /** Whether [packageName] is an AI app, so what it shares is a chat whatever the link looks like. */
+    fun isAiApp(packageName: String?): Boolean =
+        packageName != null && packageName != X_APP && packageName != GOOGLE_APP && AiApp.entries.any { packageName in packagesFor(it) }
 
     /** Returns false when nothing on the phone can open the link. */
     fun open(context: Context, url: String): Boolean {
@@ -68,6 +80,7 @@ class OpenChatActivity : Activity() {
             val appContext = applicationContext
             CoroutineScope(Dispatchers.IO).launch {
                 runCatching { JustTrackDatabase.getInstance(appContext).savedChatDao().markOpened(id, System.currentTimeMillis()) }
+                JustTrackWidgetUpdater.refreshAll(appContext)
             }
         }
         finish()

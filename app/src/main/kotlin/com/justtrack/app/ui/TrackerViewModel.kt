@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.justtrack.app.data.CsvImportSummary
 import com.justtrack.app.CHAT_SHARE_SHORTCUT
+import com.justtrack.app.OpenChat
 import com.justtrack.app.data.TrackerRepository
 import com.justtrack.app.data.importMonefyCsv
 import com.justtrack.app.data.local.AccountBalanceRow
@@ -161,6 +162,8 @@ data class EntrySheetRequest(
     val initialAmountMinor: Long? = null,
     val initialDescription: String? = null,
     val preselectedAccountId: Long? = null,
+    /** The trip to log this to, instead of the one switched on in the app. */
+    val tripTag: String? = null,
     /** Set when this entry pays a subscription/bill: saving it moves the bill to its next cycle. */
     val sourceBill: RecurringBillEntity? = null,
     val requestNonce: Long = System.currentTimeMillis(),
@@ -700,6 +703,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         editing: TransactionDetailRow? = null,
         initialAmountMinor: Long? = null,
         initialDescription: String? = null,
+        tripTag: String? = null,
     ) {
         AppLog.i("Do", "Opened an entry")
         _entryRequest.value = EntrySheetRequest(
@@ -708,6 +712,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             editingTransaction = editing,
             initialAmountMinor = initialAmountMinor,
             initialDescription = initialDescription,
+            tripTag = tripTag,
         )
     }
 
@@ -778,7 +783,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun handleLaunchIntent(intent: Intent?) {
+    /** [sharedFrom] is the package of the app that shared, when Android says. */
+    fun handleLaunchIntent(intent: Intent?, sharedFrom: String? = null) {
         if (intent == null) return
         val stream = if (intent.action == Intent.ACTION_SEND && intent.type != "text/plain") {
             @Suppress("DEPRECATION")
@@ -799,8 +805,14 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             val sharedSubject = intent.getStringExtra(Intent.EXTRA_SUBJECT)
             val chat = ChatLinkParser.parse(sharedText, sharedSubject)
             val pickedChats = intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID) == CHAT_SHARE_SHORTCUT
-            if (chat != null && (pickedChats || chat.app != AiApp.OTHER)) {
+            val fromAiApp = OpenChat.isAiApp(sharedFrom)
+            if (chat != null && (pickedChats || fromAiApp || chat.app != AiApp.OTHER)) {
                 _pendingSharedChat.value = chat
+                intent.action = null
+                return
+            }
+            if (pickedChats || fromAiApp) {
+                _statusMessage.value = "There's no link in that. Share the whole chat from the AI app instead"
                 intent.action = null
                 return
             }
@@ -821,6 +833,11 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             intent.data = null
             return
         }
+        if (data.scheme == "justtrack" && data.host == "trip") {
+            _openTripRequest.value = data.getQueryParameter("name").orEmpty()
+            intent.data = null
+            return
+        }
         if (data.scheme == "justtrack" && data.host == "wishlist") {
             _pendingSharedWishlist.value = com.justtrack.app.domain.ParsedWishlistShare(title = "", storeName = "", url = "", priceMinor = null)
             intent.data = null
@@ -830,7 +847,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             val typeStr = data.getQueryParameter("type")
             val catId = data.getQueryParameter("categoryId")?.toLongOrNull()
             val txType = TransactionType.entries.firstOrNull { it.name == typeStr } ?: TransactionType.EXPENSE
-            openQuickEntry(type = txType, categoryId = catId)
+            openQuickEntry(type = txType, categoryId = catId, tripTag = data.getQueryParameter("trip"))
             intent.data = null
         }
     }
@@ -892,6 +909,14 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     fun clearOpenChatsRequest() {
         _openChatsRequest.value = false
+    }
+
+    /** A trip to open from a widget; empty for the list of trips. */
+    private val _openTripRequest = MutableStateFlow<String?>(null)
+    val openTripRequest: StateFlow<String?> = _openTripRequest.asStateFlow()
+
+    fun clearOpenTripRequest() {
+        _openTripRequest.value = null
     }
 
     fun saveChat(chat: SavedChatEntity) {
@@ -1631,6 +1656,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             viewModelScope.launch { repository.upsertTrip(TripEntity(name = cleaned)) }
         }
         prefs.setActiveTripTag(cleaned)
+        JustTrackWidgetUpdater.refreshAllAsync(appContext)
         _statusMessage.value = if (cleaned == null) "Trip Mode turned off" else "Trip Mode active: $cleaned"
     }
 

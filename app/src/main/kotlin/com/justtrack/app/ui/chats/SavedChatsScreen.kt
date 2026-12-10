@@ -180,12 +180,7 @@ fun SavedChatsScreen(
                 words.isEmpty() || it.title.contains(words, ignoreCase = true) || it.notes.contains(words, ignoreCase = true) ||
                     AiApp.fromUrl(it.url).label.contains(words, ignoreCase = true)
             }
-            // Reminders that have come up go first, then pinned chats, then the newest.
-            .sortedWith(
-                compareByDescending<SavedChatEntity> { it.remindedAtMillis != null && it.remindAtMillis != null }
-                    .thenByDescending { it.isPinned }
-                    .thenByDescending { it.createdAtMillis },
-            )
+            .inReadingOrder()
     }
 
     Scaffold(
@@ -647,12 +642,19 @@ private fun localTime(millis: Long): LocalDateTime = LocalDateTime.ofInstant(Ins
 
 private fun hostOf(url: String) = url.substringAfter("://").substringBefore("/").removePrefix("www.")
 
-private fun sourceName(chat: SavedChatEntity): String {
+/** Reminders that have come up go first, then pinned chats, then the newest. */
+internal fun List<SavedChatEntity>.inReadingOrder(): List<SavedChatEntity> = sortedWith(
+    compareByDescending<SavedChatEntity> { it.remindedAtMillis != null && it.remindAtMillis != null }
+        .thenByDescending { it.isPinned }
+        .thenByDescending { it.createdAtMillis },
+)
+
+internal fun sourceName(chat: SavedChatEntity): String {
     val app = AiApp.fromUrl(chat.url)
     return if (app == AiApp.OTHER) hostOf(chat.url) else app.label
 }
 
-private fun savedAgo(millis: Long): String {
+internal fun savedAgo(millis: Long): String {
     val day = localTime(millis).toLocalDate()
     val today = LocalDate.now()
     val days = today.toEpochDay() - day.toEpochDay()

@@ -14,7 +14,7 @@ This file is for anyone changing the code, human or AI agent. It covers the tool
 | Database | Room (Kotlin Multiplatform), **version 14**, file `just_track.db`, defined in `shared/` |
 | Settings | SharedPreferences `just_track_prefs` through `AppPreferences` |
 | Undo history | SharedPreferences `just_track_undo` through `UndoJournal` |
-| Widgets | Jetpack Glance, 5 widgets |
+| Widgets | Jetpack Glance, 7 widgets |
 | Serialization | kotlinx.serialization (JSON backup, undo journal) |
 | Build | AGP 9, compileSdk 36, minSdk 26; iOS 17+ via XcodeGen |
 | Version | From git: `versionName` = latest `v*` tag (+ commits since), `versionCode` = commit count |
@@ -108,7 +108,11 @@ app/src/main/kotlin/com/justtrack/app/
 ├── notifications/
 │   └── ReminderNotifications.kt Daily reminder, bill reminders, boot / update receiver
 ├── widget/
-│   └── JustTrackWidget.kt       SnapshotGlanceWidget base + 5 widgets and receivers
+│   ├── JustTrackWidget.kt       LiveWidget base, the money snapshot, the original 4×2 widget
+│   ├── WidgetKit.kt             Colours, buttons, rings, meters and bars the others share
+│   ├── MoneyWidgets.kt          Budget, today, quick add, daily allowance
+│   ├── ChatsWidget.kt, TripWidget.kt
+│   └── WidgetCatalog.kt         The list of widgets, previews for settings and the picker, sample data
 └── ui/
     ├── TrackerViewModel.kt      Builds TrackerUiState; every user action goes through here
     ├── components/              RadialDonutChart, HomeBackdrop, RecentUndoStrip
@@ -128,8 +132,12 @@ app/src/main/kotlin/com/justtrack/app/
 Routes in `Navigation.kt`: `Main`, `Analytics`, `Trips`, `TripDetail(…)`, `SettleUp`, `Subscriptions`, `Wishlist`, `SavedChats`, `Investments`, `Settings`.
 
 Launch intents handled by `MainActivity`:
-- `justtrack://entry?type=EXPENSE` opens the entry sheet (used by widgets).
-- `ACTION_SEND` with `text/plain`: a link to an AI chat opens Saved chats, any other link adds a wishlist item.
+- `justtrack://entry?type=EXPENSE` opens the entry sheet (used by widgets). Add `&trip=Goa` to log it to a trip.
+- `justtrack://trip?name=Goa` opens a trip; without a name, the list of trips.
+- `justtrack://chats` opens Saved chats.
+- `ACTION_SEND` with `text/plain`: a link to an AI chat, or anything shared by an AI app, opens Saved chats; any other link adds a wishlist item. `ShareTargets` puts both in the share sheet, Saved chats first.
+
+After changing how a widget looks, redraw its picker pictures: `WIDGET_PREVIEWS=1 ./gradlew :app:testDebugUnitTest --tests "*WidgetPreviewsTest*"`.
 
 ---
 

@@ -125,6 +125,10 @@ def add_entry(button, digits, category):
 
 
 def open_from_sidebar(label):
+    if find("Open menu", exact=True) is None:
+        # Lost: start from the home screen, so one wrong turn doesn't fail everything after it.
+        shell(f"am force-stop {PACKAGE}")
+        launch()
     press("Open menu", exact=True, wait=1.5)
     if not press(label, exact=True, required=False, wait=3):
         shell("input swipe 200 1100 200 400 300")
@@ -202,6 +206,17 @@ def main():
         shell(f"am start -W -n {PACKAGE}/.MainActivity")
         time.sleep(2)
         back("leaving settings search")
+        back("leaving settings")
+
+        # Draws every widget with the release build, where missing keep rules have broken them before.
+        open_from_sidebar("Settings")
+        press("Widgets", exact=True, wait=8)
+        for part in range(4):
+            screenshot(f"widgets {part + 1}")
+            shell("input swipe 200 1100 200 300 400")
+            time.sleep(2)
+        crashed("the widgets page")
+        back("leaving widgets")
         back("leaving settings")
 
     sidebar = ["Trips", "Investments", "Wishlist", "Saved chats", "Settle up", "Settings"]

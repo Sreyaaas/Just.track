@@ -153,6 +153,14 @@ fun MainNavigation(viewModel: TrackerViewModel) {
         if (openChatsRequest) viewModel.clearOpenChatsRequest()
     }
 
+    val openTripRequest by viewModel.openTripRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(openTripRequest) {
+        val name = openTripRequest ?: return@LaunchedEffect
+        val page = if (name.isEmpty()) Trips else TripDetail(tripName = name)
+        if (backStack.lastOrNull() != page) backStack.add(page)
+        viewModel.clearOpenTripRequest()
+    }
+
     LaunchedEffect(pendingSharedWishlist) {
         if (pendingSharedWishlist != null && backStack.lastOrNull() != Wishlist) {
             backStack.add(Wishlist)

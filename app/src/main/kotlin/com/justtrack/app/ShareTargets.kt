@@ -1,0 +1,59 @@
+package com.justtrack.app
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.net.Uri
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
+import com.justtrack.app.ui.drawOn
+
+/** Share-sheet entry that always saves to Saved chats, even for links from an AI app we don't know. */
+const val CHAT_SHARE_SHORTCUT = "chat_share"
+const val WISHLIST_SHARE_SHORTCUT = "wishlist_share"
+
+/** "Saved chats" and "Wishlist" in the system share sheet. */
+object ShareTargets {
+
+    /**
+     * Android doesn't say what is being shared, and when there's only room for one entry it shows the one
+     * with the lowest rank, so Saved chats comes first. Pushing them one at a time gives the last one rank 0.
+     */
+    fun publish(context: Context) {
+        ShortcutManagerCompat.setDynamicShortcuts(
+            context,
+            listOf(
+                target(context, CHAT_SHARE_SHORTCUT, "Saved chats", "Save this chat", "chats", "CHAT", Icons.Rounded.Forum, 0),
+                target(context, WISHLIST_SHARE_SHORTCUT, "Wishlist", "Add to wishlist", "wishlist", "WISHLIST", Icons.Rounded.ShoppingBag, 1),
+            ),
+        )
+    }
+
+    private fun target(
+        context: Context, id: String, name: String, longName: String, host: String, category: String, icon: ImageVector, rank: Int,
+    ) = ShortcutInfoCompat.Builder(context, id)
+        .setShortLabel(name)
+        .setLongLabel(longName)
+        .setIcon(IconCompat.createWithAdaptiveBitmap(tile(context, icon)))
+        .setIntent(Intent(Intent.ACTION_VIEW, Uri.parse("justtrack://$host"), context, MainActivity::class.java))
+        .setCategories(setOf("com.justtrack.app.category.$category"))
+        .setLongLived(true)
+        .setRank(rank)
+        .build()
+
+    /** The launcher cuts an adaptive icon to its own shape; only the middle 66 of 108dp is always visible. */
+    private fun tile(context: Context, icon: ImageVector): Bitmap {
+        val dp = context.resources.displayMetrics.density
+        val size = (108 * dp).toInt()
+        return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also {
+            it.eraseColor(0xFF1F8A5B.toInt())
+            icon.drawOn(Canvas(it), 36 * dp, 36 * dp, 36 * dp, android.graphics.Color.WHITE)
+        }
+    }
+}

@@ -1,0 +1,149 @@
+package com.justtrack.app.widget
+
+import android.content.Context
+import android.os.Build
+import androidx.annotation.RequiresApi
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.DpSize
+import androidx.glance.GlanceId
+import androidx.glance.GlanceTheme
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.compose
+import androidx.glance.appwidget.provideContent
+import com.justtrack.app.data.local.AppPreferences
+import com.justtrack.app.data.local.PresetCatalog
+import com.justtrack.app.data.local.SavedChatEntity
+import com.justtrack.app.data.local.TripEntity
+import com.justtrack.app.data.local.WidgetDisplayMetric
+import com.justtrack.app.data.local.WidgetStyle
+import com.justtrack.app.diagnostics.AppLog
+import com.justtrack.app.domain.TripTotals
+import java.time.LocalDate
+import kotlin.reflect.KClass
+
+/** Every widget, in the order the app lists them. */
+internal enum class WidgetCatalog(
+    val title: String,
+    val about: String,
+    val cells: String,
+    val widget: LiveWidget<*>,
+    val receiver: KClass<out GlanceAppWidgetReceiver>,
+) {
+    SPENT("Spent and quick add", "Your total, − and +, and five categories", "4 × 2", JustTrackWidget(), JustTrackWidgetReceiver::class),
+    BUDGET("Monthly budget", "What's left, and whether you're ahead of today", "4 × 2", BudgetBarWidget(), BudgetBarWidgetReceiver::class),
+    CHATS("Saved chats", "Open a chat in its own app", "4 × 2", ChatsWidget(), ChatsWidgetReceiver::class),
+    TRIP("Trip", "Countdown, your share and what friends owe", "4 × 2", TripWidget(), TripWidgetReceiver::class),
+    TODAY("Today", "Today's spending next to the past week", "4 × 1", TodayPulseWidget(), TodayPulseWidgetReceiver::class),
+    QUICK_ADD("Quick add", "One tap for each category", "4 × 1", QuickCategoriesWidget(), QuickCategoriesWidgetReceiver::class),
+    PACE("Daily allowance", "What you can spend each day", "3 × 1", PaceWidget(), PaceWidgetReceiver::class),
+    ;
+
+    /** Draws the widget exactly as a launcher would, with the data and look it would have there. */
+    suspend fun draw(context: Context, size: DpSize = widget.placedSize): android.widget.RemoteViews =
+        drawing(widget, context).compose(context, size = size)
+
+    private suspend fun <T : Any> drawing(widget: LiveWidget<T>, context: Context): GlanceAppWidget {
+        val data = widget.load(context)
+        return object : GlanceAppWidget() {
+            override val sizeMode: SizeMode = SizeMode.Exact
+            override suspend fun provideGlance(context: Context, id: GlanceId) =
+                provideContent { GlanceTheme { WidgetContent(widget, context, data) } }
+        }
+    }
+}
+
+@Composable
+private fun <T : Any> WidgetContent(widget: LiveWidget<T>, context: Context, data: T) = widget.Content(context, data)
+
+/**
+ * Android 15 and up let the app draw its own previews in the widget picker. Android only allows this a few
+ * times an hour, so it's done once for each version of the app and each look.
+ */
+internal object WidgetPickerPreviews {
+    suspend fun publish(context: Context) {
+        if (Build.VERSION.SDK_INT >= 35) publishAll(context)
+    }
+
+    @RequiresApi(35)
+    private suspend fun publishAll(context: Context) {
+        val style = AppPreferences(context).state.value.widgetStyle
+        val updated = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+        val stamp = "$updated-$style"
+        val done = context.getSharedPreferences("widget_previews", Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (done.getString(TRIED, null) == stamp && now - done.getLong(TRIED_AT, 0L) < RETRY_MILLIS) return
+        done.edit().putString(TRIED, stamp).putLong(TRIED_AT, now).apply()
+        val manager = GlanceAppWidgetManager(context)
+        WidgetCatalog.entries.filter { done.getString(it.name, null) != stamp }.forEach { entry ->
+            runCatching { manager.setWidgetPreviews(entry.receiver) }
+                .onSuccess { if (it == GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS) done.edit().putString(entry.name, stamp).apply() }
+                .onFailure { AppLog.i("Widget", "No picker preview for ${entry.name}: ${it.javaClass.simpleName}") }
+        }
+    }
+
+    private const val TRIED = "tried"
+    private const val TRIED_AT = "tried_at"
+    private const val RETRY_MILLIS = 60 * 60 * 1000L
+}
+
+/** Made-up numbers for the widget picker, which can be open in front of anyone. */
+internal object WidgetSamples {
+    private fun style(context: Context): WidgetStyle = AppPreferences(context).state.value.widgetStyle
+
+    fun money(context: Context) = WidgetSnapshot(
+        accountLabel = "All",
+        balanceMinor = 38_600_00,
+        periodIncomeMinor = 52_000_00,
+        periodExpenseMinor = 18_420_00,
+        todayExpenseMinor = 340_00,
+        monthExpenseMinor = 18_420_00,
+        periodLabel = "Month",
+        widgetStyle = style(context).takeIf { it != WidgetStyle.COMPACT } ?: WidgetStyle.CLASSIC,
+        displayMetric = WidgetDisplayMetric.SPENT_AND_RECEIVED,
+        hideAmounts = false,
+        currency = "INR",
+        quickCategories = PresetCatalog.defaultCategories.take(5),
+        pace = LocalDate.now().let { today ->
+            val left = today.lengthOfMonth() - today.dayOfMonth + 1
+            val spent = 30_000_00L * today.dayOfMonth / today.lengthOfMonth() * 85 / 100
+            WidgetPaceInfo(30_000_00, spent, 30_000_00 - spent, (30_000_00 - spent) / left / 10_00 * 10_00, left)
+        },
+        recentDaysMinor = listOf(420_00, 180_00, 760_00, 250_00, 910_00, 130_00, 340_00),
+        moreCategories = PresetCatalog.defaultCategories.take(10),
+    )
+
+    fun chats(context: Context): ChatsWidgetData {
+        val now = System.currentTimeMillis()
+        val day = 86_400_000L
+        return ChatsWidgetData(
+            chats = listOf(
+                SavedChatEntity(id = -1, title = "Five days in Spiti without rushing", url = "https://chatgpt.com/share/1", createdAtMillis = now),
+                SavedChatEntity(id = -2, title = "Explain my salary slip", url = "https://claude.ai/share/2", createdAtMillis = now - day),
+                SavedChatEntity(id = -3, title = "Index funds or fixed deposits", url = "https://gemini.google.com/share/3", createdAtMillis = now - 2 * day),
+                SavedChatEntity(id = -4, title = "Best phone under ₹25,000", url = "https://www.perplexity.ai/search/4", createdAtMillis = now - 4 * day),
+            ),
+            style = style(context),
+        )
+    }
+
+    fun trip(context: Context): TripWidgetData {
+        val today = LocalDate.now()
+        val start = today.minusDays(2)
+        val end = today.plusDays(3)
+        return TripWidgetData(
+            trip = TripEntity(
+                name = "Spiti", startDateEpochDay = start.toEpochDay(), endDateEpochDay = end.toEpochDay(),
+                membersCsv = "Asha,Ravi,Meera", budgetMinor = 12_000_00,
+            ),
+            totals = TripTotals(spentMinor = 19_280_00, yourShareMinor = 4_820_00, owedToYouMinor = 3_610_00),
+            start = start,
+            end = end,
+            style = style(context),
+            currency = "INR",
+            hideAmounts = false,
+        )
+    }
+}

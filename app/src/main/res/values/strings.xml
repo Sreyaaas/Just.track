@@ -1,8 +1,10 @@
 <resources>
     <string name="app_name">just.track</string>
-    <string name="widget_description">just.track quick expense &amp; income widget with category shortcuts</string>
-    <string name="pace_widget_description">just.track daily safe-to-spend pace &amp; monthly budget tracker</string>
-    <string name="quick_categories_widget_description">just.track 1-tap category spend shortcuts &amp; today total</string>
-    <string name="today_pulse_widget_description">just.track today spend, monthly total &amp; quick +/-</string>
-    <string name="budget_bar_widget_description">just.track monthly budget progress bar &amp; quick categories</string>
+    <string name="widget_description">Your total, − and +, and five categories</string>
+    <string name="pace_widget_description">What you can spend each day to stay on budget</string>
+    <string name="quick_categories_widget_description">One tap for each category</string>
+    <string name="today_pulse_widget_description">Today\'s spending next to the past week</string>
+    <string name="budget_bar_widget_description">What\'s left of the month\'s budget, and whether you\'re ahead of today</string>
+    <string name="chats_widget_description">Your saved AI chats, each a tap away from its own app</string>
+    <string name="trip_widget_description">Countdown to your trip, then your share and what friends owe you</string>
 </resources>

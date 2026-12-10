@@ -144,19 +144,7 @@ object TripSummaries {
 
             val totalPaidGross = expenses.sumOf { it.amountMinor + it.tripSettledMinor }
             val totalSettledBack = expenses.sumOf { it.tripSettledMinor }
-            val remainingOwedFromExpenses = expenses
-                .filter { it.tripPaidBy.isNullOrBlank() }
-                .sumOf { it.tripOwedMinor.coerceAtMost(it.amountMinor) }
-            val totalPaidBackLegacy = list.filter { it.type == TransactionType.INCOME && !it.tripSplitWith.isNullOrBlank() }
-                .sumOf { if (it.tripOwedMinor > 0L) it.tripOwedMinor else it.amountMinor }
-            val totalOwedToYou = (remainingOwedFromExpenses - totalPaidBackLegacy).coerceAtLeast(0L)
-            val yourNetSpent = expenses.sumOf { tx ->
-                if (!tx.tripPaidBy.isNullOrBlank()) {
-                    tx.tripOwedMinor.coerceIn(0L, tx.amountMinor)
-                } else {
-                    (tx.amountMinor - tx.tripOwedMinor.coerceAtMost(tx.amountMinor)).coerceAtLeast(0L)
-                }
-            }
+            val totals = TripTotals.of(list)
 
             val dayCount = if (startDate != null && endDate != null) {
                 (endDate.toEpochDay() - startDate.toEpochDay() + 1L).coerceAtLeast(1L)
@@ -180,8 +168,8 @@ object TripSummaries {
                 totalSpentMinor = total,
                 totalPaidGrossMinor = totalPaidGross,
                 totalSettledBackMinor = totalSettledBack,
-                yourNetSpentMinor = yourNetSpent,
-                totalOwedToYouMinor = totalOwedToYou,
+                yourNetSpentMinor = totals.yourShareMinor,
+                totalOwedToYouMinor = totals.owedToYouMinor,
                 dailyAverageMinor = dailyAverage,
                 entryCount = list.size,
                 startDate = startDate,

@@ -1,56 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- A picture of the real widget, drawn by WidgetPreviewsTest. Android 15 and up draw it live instead. -->
+<ImageView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#181C20"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:padding="10dp">
-
-    <TextView
-        android:layout_width="0dp"
-        android:layout_height="44dp"
-        android:layout_marginEnd="6dp"
-        android:layout_weight="1"
-        android:background="#23282E"
-        android:gravity="center"
-        android:text="F\nFood"
-        android:textColor="#F1F3F4"
-        android:textSize="10sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:layout_width="0dp"
-        android:layout_height="44dp"
-        android:layout_marginEnd="6dp"
-        android:layout_weight="1"
-        android:background="#23282E"
-        android:gravity="center"
-        android:text="T\nTravel"
-        android:textColor="#F1F3F4"
-        android:textSize="10sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:layout_width="0dp"
-        android:layout_height="44dp"
-        android:layout_marginEnd="6dp"
-        android:layout_weight="1"
-        android:background="#23282E"
-        android:gravity="center"
-        android:text="B\nBills"
-        android:textColor="#F1F3F4"
-        android:textSize="10sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:layout_width="0dp"
-        android:layout_height="44dp"
-        android:layout_weight="1"
-        android:background="#23282E"
-        android:gravity="center"
-        android:text="S\nShop"
-        android:textColor="#F1F3F4"
-        android:textSize="10sp"
-        android:textStyle="bold" />
-</LinearLayout>
+    android:contentDescription="@null"
+    android:scaleType="fitCenter"
+    android:src="@drawable/widget_preview_quick_add" />

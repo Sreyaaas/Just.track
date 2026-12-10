@@ -92,6 +92,14 @@ class ScreenshotsTest {
     fun wishlist() = screen("wishlist") { open("Wishlist") }
 
     @Test
+    fun widgets() = screen("widgets") {
+        open("Settings")
+        compose.onAllNodes(hasText("Widget", substring = true)).onFirst().performScrollTo().performClick()
+        // The previews are drawn in the background.
+        Thread.sleep(6_000)
+    }
+
+    @Test
     fun settleUp() = screen("settle-up") { open("Settle up") }
 
     @Test
