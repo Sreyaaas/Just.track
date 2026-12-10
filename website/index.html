@@ -3,709 +3,243 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>just.track — an expense tracker that stays on your phone</title>
-<meta name="description" content="Log a spend in two taps. See the month on one screen. Split with friends and trips. No account, no ads, and no internet permission.">
-<meta name="theme-color" content="#F5F4EF">
+<title>just.track: see where your money went</title>
+<meta name="description" content="An expense tracker for Android that works without the internet. Log a spend in two taps, split trips, track bills. Free and open source.">
+<link rel="canonical" href="https://just-track.netlify.app/">
+<meta name="theme-color" content="#F5F8F6">
 <meta name="color-scheme" content="only light">
-<meta property="og:title" content="just.track">
-<meta property="og:description" content="An Android expense tracker that never leaves your phone.">
+<meta property="og:title" content="just.track: see where your money went">
+<meta property="og:description" content="An expense tracker for Android that works without the internet. Log a spend in two taps, split trips, track bills. Free and open source.">
 <meta property="og:type" content="website">
-<link rel="icon" href="data:image/svg+xml,<svg viewBox='18 18 72 72' xmlns='http://www.w3.org/2000/svg'><defs><linearGradient id='fg' x1='0' y1='0' x2='108' y2='108' gradientUnits='userSpaceOnUse'><stop offset='0' stop-color='%230E2A22'/><stop offset='1' stop-color='%23081612'/></linearGradient><clipPath id='fc'><rect x='18' y='18' width='72' height='72' rx='20'/></clipPath></defs><g clip-path='url%28%23fc%29'><rect width='108' height='108' fill='url%28%23fg%29'/><g fill='none' stroke='%23F8FAFC' stroke-width='5.6' stroke-linecap='round' stroke-linejoin='round'><path d='M40.5 48v15.5c0 5-3.7 7.5-8 6.7'/><path d='M64 37.5v24c0 4.3 2.8 6.3 7 5.5'/><path d='M57 48h14'/></g><g fill='%23F8FAFC'><circle cx='40.5' cy='39' r='3.5'/><circle cx='51.5' cy='64.8' r='3.3'/></g></g></svg>">
-<link rel="apple-touch-icon" href="data:image/svg+xml,<svg viewBox='18 18 72 72' xmlns='http://www.w3.org/2000/svg'><defs><linearGradient id='fg' x1='0' y1='0' x2='108' y2='108' gradientUnits='userSpaceOnUse'><stop offset='0' stop-color='%230E2A22'/><stop offset='1' stop-color='%23081612'/></linearGradient><clipPath id='fc'><rect x='18' y='18' width='72' height='72' rx='20'/></clipPath></defs><g clip-path='url%28%23fc%29'><rect width='108' height='108' fill='url%28%23fg%29'/><g fill='none' stroke='%23F8FAFC' stroke-width='5.6' stroke-linecap='round' stroke-linejoin='round'><path d='M40.5 48v15.5c0 5-3.7 7.5-8 6.7'/><path d='M64 37.5v24c0 4.3 2.8 6.3 7 5.5'/><path d='M57 48h14'/></g><g fill='%23F8FAFC'><circle cx='40.5' cy='39' r='3.5'/><circle cx='51.5' cy='64.8' r='3.3'/></g></g></svg>">
-<style>
-  :root {
-    --paper: #F5F4EF;
-    --paper-2: #ECEAE3;
-    --ink: #121413;
-    --ink-2: #4A4F4C;
-    --ink-3: #7D827F;
-    --rule: #D9D6CC;
-    --brand: #0F3D3E;
-    --brand-2: #006E5C;
-    --mint: #38D399;
-    --screen: #101513;
-    --screen-2: #18201D;
-    --screen-ink: #E8EEEA;
-    --screen-ink-2: #8D9A94;
-    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Charter, Georgia, serif;
-    --sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
-    --wrap: 1120px;
-  }
-
-  *, *::before, *::after { box-sizing: border-box; }
-  html { color-scheme: only light; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-  body {
-    margin: 0;
-    background: var(--paper);
-    color: var(--ink);
-    font: 17px/1.55 var(--sans);
-    -webkit-font-smoothing: antialiased;
-    text-rendering: optimizeLegibility;
-    font-feature-settings: "kern", "liga";
-  }
-  a { color: inherit; }
-  img, svg { display: block; }
-  .wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 28px; }
-  .num { font-variant-numeric: tabular-nums; }
-  :focus-visible { outline: 2px solid var(--brand-2); outline-offset: 3px; border-radius: 4px; }
-
-  /* Header */
-  header.top {
-    position: sticky; top: 0; z-index: 10;
-    background: color-mix(in srgb, var(--paper) 92%, transparent);
-    backdrop-filter: saturate(1.2) blur(10px);
-    -webkit-backdrop-filter: saturate(1.2) blur(10px);
-    border-bottom: 1px solid transparent;
-  }
-  header.top .wrap { display: flex; align-items: center; height: 64px; gap: 28px; }
-  .mark { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 650; letter-spacing: -0.01em; }
-  .mark svg { width: 28px; height: 28px; }
-  nav.links { display: flex; gap: 24px; margin-left: auto; font-size: 15px; }
-  nav.links a { text-decoration: none; color: var(--ink-2); }
-  nav.links a:hover { color: var(--ink); }
-  .btn {
-    display: inline-flex; align-items: center; gap: 10px;
-    padding: 12px 20px; border-radius: 999px;
-    background: var(--ink); color: var(--paper);
-    text-decoration: none; font-weight: 600; font-size: 15px;
-    transition: transform .15s ease, background .15s ease;
-  }
-  .btn:hover { transform: translateY(-1px); }
-  .btn svg { width: 16px; height: 16px; }
-  .btn.small { padding: 8px 14px; font-size: 14px; }
-  .btn.ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); }
-  @media (max-width: 760px) { nav.links { display: none; } header.top .btn.small { margin-left: auto; } }
-
-  /* Hero */
-  .hero { padding: 72px 0 96px; }
-  .hero .wrap { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 64px; align-items: center; }
-  .eyebrow { font: 500 15px/1.4 var(--sans); color: var(--ink-3); display: flex; align-items: center; gap: 12px; align-self: start; }
-  .block-head .eyebrow { padding-top: 14px; }
-  .eyebrow::before { content: ""; width: 18px; height: 1px; background: currentColor; }
-  h1 {
-    text-wrap: balance;
-    font-family: var(--serif); font-weight: 500;
-    font-size: clamp(44px, 6.4vw, 84px); line-height: 1.0; letter-spacing: -0.025em;
-    margin: 18px 0 24px;
-  }
-  h1 em { font-style: italic; color: var(--brand-2); }
-  .lede { font-size: clamp(18px, 1.6vw, 21px); color: var(--ink-2); max-width: 34ch; text-wrap: pretty; margin: 0 0 36px; }
-  .cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-  .fine { margin-top: 18px; font-size: 14px; color: var(--ink-3); }
-  .fine span + span::before { content: "·"; margin: 0 8px; }
-  @media (max-width: 900px) {
-    .hero { padding: 40px 0 72px; }
-    .hero .wrap { grid-template-columns: 1fr; gap: 56px; }
-    .lede { max-width: 40ch; }
-  }
-
-  /* Phone */
-  .phone {
-    justify-self: center;
-    width: min(330px, 86vw); aspect-ratio: 9 / 19.2;
-    background: #0A0D0C; border-radius: 46px; padding: 11px;
-    box-shadow: 0 1px 0 rgba(255,255,255,.06) inset, 0 30px 60px -20px rgba(15,61,62,.35), 0 12px 24px -12px rgba(0,0,0,.35);
-  }
-  .screen {
-    height: 100%; border-radius: 36px; overflow: hidden;
-    background: var(--screen); color: var(--screen-ink);
-    font: 13px/1.35 var(--sans); padding: 18px 18px 0;
-    display: flex; flex-direction: column;
-  }
-  .status { display: flex; justify-content: space-between; font-size: 11px; color: var(--screen-ink-2); padding: 0 6px 14px; }
-  .s-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
-  .s-head b { font-size: 17px; font-weight: 600; }
-  .s-head i { width: 18px; height: 2px; background: var(--screen-ink-2); position: relative; display: block; }
-  .s-head i::before, .s-head i::after { content: ""; position: absolute; left: 0; width: 18px; height: 2px; background: inherit; }
-  .s-head i::before { top: -5px; } .s-head i::after { top: 5px; }
-  .donut { position: relative; width: 78%; margin: 6px auto 4px; }
-  .donut .center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
-  .donut .center small { font-size: 10px; letter-spacing: .14em; color: var(--screen-ink-2); }
-  .donut .center strong { font-size: 25px; font-weight: 650; letter-spacing: -0.01em; color: #F28B82; }
-  .pace { background: var(--screen-2); border-radius: 14px; padding: 11px 12px; margin: 8px 0 10px; }
-  .pace .row { display: flex; justify-content: space-between; font-size: 12px; }
-  .pace .row span:last-child { color: var(--screen-ink-2); }
-  .bar { height: 5px; border-radius: 3px; background: #2A3330; margin-top: 8px; overflow: hidden; }
-  .bar > div { height: 100%; width: 62%; background: var(--mint); border-radius: 3px; }
-  .list { display: grid; gap: 2px; }
-  .item { display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: center; padding: 7px 2px; }
-  .dot { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 600; }
-  .item small { display: block; color: var(--screen-ink-2); font-size: 11px; }
-  .item .amt { font-variant-numeric: tabular-nums; }
-  .fab { margin: auto -18px 0; padding: 12px 18px 16px; display: flex; gap: 10px; justify-content: center; background: linear-gradient(transparent, var(--screen) 30%); }
-  .fab span { flex: 1; text-align: center; padding: 11px 0; border-radius: 14px; font-weight: 600; font-size: 13px; }
-
-  /* Facts */
-  .facts { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
-  .facts .wrap { display: grid; grid-template-columns: repeat(4, 1fr); }
-  .fact { padding: 30px 24px 30px 0; }
-  .fact + .fact { padding-left: 24px; border-left: 1px solid var(--rule); }
-  .fact b { display: block; font-family: var(--serif); font-weight: 500; font-size: 40px; line-height: 1; letter-spacing: -0.02em; margin-bottom: 10px; }
-  .fact span { color: var(--ink-2); font-size: 15px; }
-  @media (max-width: 760px) {
-    .facts .wrap { grid-template-columns: 1fr 1fr; }
-    .fact:nth-child(3) { padding-left: 0; border-left: 0; }
-    .fact:nth-child(n+3) { border-top: 1px solid var(--rule); }
-  }
-
-  /* Sections */
-  section.block { padding: 112px 0; }
-  section.block + section.block { border-top: 1px solid var(--rule); }
-  .block-head { display: grid; grid-template-columns: 220px 1fr; gap: 40px; margin-bottom: 56px; }
-  h2 { font-family: var(--serif); font-weight: 500; font-size: clamp(32px, 3.8vw, 48px); line-height: 1.08; letter-spacing: -0.02em; margin: 0; max-width: 22ch; text-wrap: balance; }
-  .block-head p { grid-column: 2; margin: 16px 0 0; color: var(--ink-2); max-width: 52ch; font-size: 18px; }
-  @media (max-width: 760px) {
-    section.block { padding: 80px 0; }
-    .block-head { grid-template-columns: 1fr; gap: 14px; margin-bottom: 40px; }
-    .block-head p { grid-column: 1; }
-  }
-
-  /* Feature rows */
-  .rows { border-top: 1px solid var(--rule); }
-  .row-f { display: grid; grid-template-columns: 220px 1fr 1fr; gap: 40px; padding: 36px 0; border-bottom: 1px solid var(--rule); align-items: start; }
-  .row-f h3 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
-  .row-f p { margin: 0; color: var(--ink-2); max-width: 44ch; }
-  .row-f .demo { justify-self: end; width: 100%; max-width: 380px; }
-  @media (max-width: 900px) {
-    .row-f { grid-template-columns: 1fr; gap: 14px; }
-    .row-f .demo { justify-self: start; margin-top: 10px; }
-  }
-
-  /* Demo pieces (light UI cards) */
-  .card { background: var(--paper-2); border-radius: 16px; padding: 16px 18px; font-size: 15px; }
-  .keypad { font-family: var(--mono); }
-  .keypad .expr { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 12px; border-bottom: 1px solid var(--rule); }
-  .keypad .expr span { color: var(--ink-3); }
-  .keypad .expr b { font: 600 26px/1 var(--sans); font-variant-numeric: tabular-nums; }
-  .keypad .note { padding-top: 12px; font-family: var(--sans); display: flex; justify-content: space-between; color: var(--ink-2); }
-  .chip { display: inline-block; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--brand-2) 14%, transparent); color: var(--brand-2); font-size: 13px; font-weight: 600; }
-  .pool .who { display: grid; grid-template-columns: 1fr auto; padding: 8px 0; border-top: 1px solid var(--rule); font-size: 15px; }
-  .pool .who:first-of-type { border-top: 0; }
-  .pool .who span:last-child { font-variant-numeric: tabular-nums; color: var(--ink-2); }
-  .pool .who.paid span:last-child { color: var(--brand-2); }
-  .pool .meter { height: 5px; background: var(--rule); border-radius: 3px; margin: 10px 0 8px; overflow: hidden; }
-  .pool .meter div { width: 50%; height: 100%; background: var(--brand-2); }
-  .pool .title { display: flex; justify-content: space-between; font-weight: 600; }
-  .pool small { color: var(--ink-3); font-size: 13px; }
-  .days { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; align-items: end; height: 92px; }
-  .days div { background: var(--brand-2); border-radius: 5px 5px 2px 2px; opacity: .85; }
-  .days-l { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 8px; font-size: 12px; color: var(--ink-3); text-align: center; }
-  .widget { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 14px; background: var(--screen); color: var(--screen-ink); border-radius: 22px; padding: 16px 18px; }
-  .widget small { display: block; color: var(--screen-ink-2); font-size: 12px; }
-  .widget b { font-size: 22px; font-variant-numeric: tabular-nums; font-weight: 650; }
-  .widget .plus { width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--mint); color: var(--mint); display: grid; place-items: center; font-size: 24px; line-height: 1; }
-
-  /* Privacy */
-  .ledger { width: 100%; border-collapse: collapse; font-size: 16px; }
-  .ledger th, .ledger td { text-align: left; padding: 16px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
-  .ledger th { font: 500 13px/1 var(--mono); text-transform: uppercase; letter-spacing: .04em; color: var(--ink-3); padding-top: 0; }
-  .ledger td:first-child, .ledger th:first-child { width: 260px; padding-right: 40px; }
-  .ledger td:first-child { font-weight: 550; }
-  @media (max-width: 760px) { .ledger td:first-child, .ledger th:first-child { width: 42%; padding-right: 20px; } }
-  .ledger td:last-child { color: var(--ink-2); }
-  .ledger code { font: 14px var(--mono); background: var(--paper-2); padding: 2px 6px; border-radius: 5px; color: var(--ink); }
-  .statement { font-family: var(--serif); font-size: clamp(24px, 2.6vw, 32px); line-height: 1.3; letter-spacing: -0.01em; max-width: 30ch; margin: 0 0 56px; }
-  .statement span { color: var(--ink-3); }
-
-  /* Changelog */
-  .log { display: grid; grid-template-columns: 220px 1fr; gap: 40px; }
-  .log h3 { margin: 0; font: 500 15px/1.6 var(--sans); color: var(--ink-3); }
-  .log ul { margin: 0; padding: 0; list-style: none; columns: 2; column-gap: 48px; }
-  .log li { break-inside: avoid; padding: 0 0 14px; color: var(--ink-2); }
-  .log li b { color: var(--ink); font-weight: 600; }
-  @media (max-width: 760px) { .log { grid-template-columns: 1fr; gap: 16px; } .log ul { columns: 1; } }
-
-  /* Closing */
-  .closing { padding: 128px 0; border-top: 1px solid var(--rule); }
-  .closing h2 { max-width: 16ch; margin-bottom: 28px; }
-  .closing p { color: var(--ink-2); max-width: 52ch; margin: 0 0 36px; }
-
-  /* Compare */
-  .compare-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .compare { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 16px; }
-  .compare th, .compare td { padding: 18px 20px; text-align: left; border-bottom: 1px solid var(--rule); vertical-align: top; }
-  .compare th:first-child, .compare td:first-child { padding-left: 0; width: 30%; }
-  .compare thead th { font-size: 15px; font-weight: 600; color: var(--ink-2); padding-top: 14px; vertical-align: bottom; }
-  .compare thead th.us { color: var(--ink); }
-  .compare td { color: var(--ink-2); }
-  .compare td:first-child { color: var(--ink); font-weight: 550; }
-  .compare .us { background: color-mix(in srgb, var(--brand-2) 7%, transparent); color: var(--ink); }
-  .compare thead .us { border-radius: 12px 12px 0 0; }
-  .compare tbody tr:last-child .us { border-radius: 0 0 12px 12px; }
-  .compare .note { margin-top: 18px; font-size: 14px; color: var(--ink-3); max-width: 70ch; }
-
-  /* Closing + file details */
-  .closing .wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; align-items: start; }
-  .file { border-top: 1px solid var(--ink); margin: 0; }
-  .file div { display: grid; grid-template-columns: 120px 1fr; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--rule); font-size: 15px; }
-  .file dt { color: var(--ink-3); }
-  .file dd { margin: 0; }
-  .file code { font: 13px/1.6 var(--mono); word-break: break-all; color: var(--ink-2); }
-  .file .hint { grid-column: 2; font-size: 13px; color: var(--ink-3); margin-top: -6px; }
-  @media (max-width: 900px) { .closing .wrap { grid-template-columns: 1fr; gap: 48px; } }
-  @media (max-width: 480px) { .file div { grid-template-columns: 1fr; gap: 4px; } .file .hint { grid-column: 1; } }
-
-  /* Footer */
-  footer { background: #0B1714; color: #C9D3CE; padding: 88px 0 0; overflow: hidden; }
-  footer a { color: #C9D3CE; text-decoration: none; }
-  footer a:hover { color: #FFFFFF; }
-  .f-top { display: grid; grid-template-columns: 1.3fr 2fr; gap: 64px; padding-bottom: 72px; }
-  .f-brand { display: flex; flex-direction: column; gap: 20px; }
-  .f-brand .f-logo { width: 44px; height: 44px; box-shadow: 0 0 0 1px rgba(255,255,255,.08); border-radius: 13px; }
-  .f-brand p { margin: 0; font-family: var(--serif); font-size: 24px; line-height: 1.3; color: #F2F5F3; max-width: 18ch; letter-spacing: -0.01em; }
-  .f-brand .f-dl { align-self: flex-start; margin-top: 8px; background: #F2F5F3; color: #0B1714; }
-  .f-cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; }
-  .f-cols h4 { margin: 0 0 16px; font-size: 13px; font-weight: 600; color: #7F8F88; letter-spacing: .01em; }
-  .f-cols ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 11px; font-size: 15px; }
-  .f-cols a { display: inline-flex; align-items: center; gap: 6px; }
-  .f-cols a .ext { font-size: 12px; color: #7F8F88; }
-  .f-word { font-family: var(--serif); font-weight: 500; font-size: clamp(88px, 19vw, 260px); line-height: .78; letter-spacing: -0.045em; color: #14251F; margin: 0 0 -0.12em; white-space: nowrap; user-select: none; }
-  .f-word span { color: #1D3A30; }
-  .f-base { border-top: 1px solid #1C2B26; display: flex; flex-wrap: wrap; gap: 10px 28px; padding: 22px 0 28px; font-size: 13px; color: #7F8F88; position: relative; }
-  .f-base .right { margin-left: auto; }
-  .f-base a { color: #C9D3CE; text-decoration: underline; text-decoration-color: #3A4C45; text-underline-offset: 3px; }
-  @media (max-width: 900px) { .f-top { grid-template-columns: 1fr; gap: 48px; } }
-  @media (max-width: 560px) { .f-cols { grid-template-columns: 1fr 1fr; } .f-base .right { margin-left: 0; } }
-
-
-  /* Pain points */
-  .pains { border-top: 1px solid var(--rule); }
-  .pain { display: grid; grid-template-columns: 220px 1fr 1fr; gap: 40px; padding: 30px 0; border-bottom: 1px solid var(--rule); align-items: baseline; }
-  .pain .tag { font: 500 15px/1.6 var(--sans); color: var(--ink-3); }
-  .pain q { font-family: var(--serif); font-size: 23px; line-height: 1.3; letter-spacing: -0.01em; quotes: "“" "”"; max-width: 24ch; }
-  .pain p { margin: 0; color: var(--ink-2); max-width: 46ch; }
-  .pain p b { color: var(--ink); font-weight: 600; }
-  @media (max-width: 900px) { .pain { grid-template-columns: 1fr; gap: 10px; } }
-
-  /* A day */
-  .day { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
-  .day li { display: grid; grid-template-columns: 220px 1fr 1fr; gap: 40px; padding: 24px 0; border-bottom: 1px solid var(--rule); align-items: baseline; }
-  .day time { font: 500 15px/1.4 var(--mono); color: var(--ink-3); font-variant-numeric: tabular-nums; }
-  .day b { font-weight: 600; }
-  .day span { color: var(--ink-2); }
-  @media (max-width: 900px) { .day li { grid-template-columns: 72px 1fr; gap: 6px 16px; } .day span { grid-column: 2; } }
-
-  /* Everything */
-  .all { display: grid; grid-template-columns: repeat(3, 1fr); gap: 48px 40px; }
-  .all h3 { margin: 0 0 14px; font-size: 15px; font-weight: 650; padding-bottom: 12px; border-bottom: 1px solid var(--ink); }
-  .all ul { margin: 0; padding: 0; list-style: none; }
-  .all li { padding: 7px 0; color: var(--ink-2); font-size: 15px; border-bottom: 1px solid var(--rule); }
-  @media (max-width: 900px) { .all { grid-template-columns: 1fr 1fr; } }
-  @media (max-width: 560px) { .all { grid-template-columns: 1fr; } }
-
-  /* FAQ */
-  .faq { border-top: 1px solid var(--rule); }
-  .faq details { border-bottom: 1px solid var(--rule); }
-  .faq summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; gap: 24px; padding: 22px 0; font-size: 18px; font-weight: 600; }
-  .faq summary::-webkit-details-marker { display: none; }
-  .faq summary::after { content: "+"; font: 400 24px/1 var(--sans); color: var(--ink-3); transition: transform .2s ease; }
-  .faq details[open] summary::after { transform: rotate(45deg); }
-  .faq details p { margin: -6px 0 24px; color: var(--ink-2); max-width: 64ch; }
-
-  @media (prefers-reduced-motion: reduce) { .btn { transition: none; } .btn:hover { transform: none; } }
-</style>
+<meta property="og:url" content="https://just-track.netlify.app/">
+<meta property="og:image" content="https://just-track.netlify.app/img/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='18 18 72 72' xmlns='http://www.w3.org/2000/svg'%3E%3Cdefs%3E%3ClinearGradient id='f' x1='0' y1='0' x2='108' y2='108' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0' stop-color='%230E2A22'/%3E%3Cstop offset='1' stop-color='%23081612'/%3E%3C/linearGradient%3E%3CclipPath id='fc'%3E%3Crect x='18' y='18' width='72' height='72' rx='20'/%3E%3C/clipPath%3E%3C/defs%3E%3Cg clip-path='url(%23fc)'%3E%3Crect width='108' height='108' fill='url(%23f)'/%3E%3Cg fill='none' stroke='%23F8FAFC' stroke-width='5.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M40.5 48v15.5c0 5-3.7 7.5-8 6.7'/%3E%3Cpath d='M64 37.5v24c0 4.3 2.8 6.3 7 5.5'/%3E%3Cpath d='M57 48h14'/%3E%3C/g%3E%3Cg fill='%23F8FAFC'%3E%3Ccircle cx='40.5' cy='39' r='3.5'/%3E%3Ccircle cx='51.5' cy='64.8' r='3.3'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="/fonts/google-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/site.css">
 </head>
 <body>
-
+<a class="skip" href="#main">Skip to the page</a>
 <header class="top">
   <div class="wrap">
-    <a class="mark" href="#" aria-label="just.track home">
-      <svg aria-hidden="true" viewBox="18 18 72 72" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="hg" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0E2A22"/><stop offset="1" stop-color="#081612"/></linearGradient><clipPath id="hc"><rect x="18" y="18" width="72" height="72" rx="20"/></clipPath></defs><g clip-path="url(#hc)"><rect width="108" height="108" fill="url(#hg)"/><g fill="none" stroke="#F8FAFC" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"><path d="M40.5 48v15.5c0 5-3.7 7.5-8 6.7"/><path d="M64 37.5v24c0 4.3 2.8 6.3 7 5.5"/><path d="M57 48h14"/></g><g fill="#F8FAFC"><circle cx="40.5" cy="39" r="3.5"/><circle cx="51.5" cy="64.8" r="3.3"/></g></g></svg>
-      just.track
-    </a>
-    <nav class="links" aria-label="Sections">
-      <a href="#why">Why</a>
-      <a href="#features">Features</a>
-      <a href="#privacy">Privacy</a>
-      <a href="#faq">FAQ</a>
+    <a class="mark" href="/" aria-label="just.track home"><svg aria-hidden="true" viewBox="18 18 72 72" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="h" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0E2A22"/><stop offset="1" stop-color="#081612"/></linearGradient><clipPath id="hc"><rect x="18" y="18" width="72" height="72" rx="20"/></clipPath></defs><g clip-path="url(#hc)"><rect width="108" height="108" fill="url(#h)"/><g fill="none" stroke="#F8FAFC" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"><path d="M40.5 48v15.5c0 5-3.7 7.5-8 6.7"/><path d="M64 37.5v24c0 4.3 2.8 6.3 7 5.5"/><path d="M57 48h14"/></g><g fill="#F8FAFC"><circle cx="40.5" cy="39" r="3.5"/><circle cx="51.5" cy="64.8" r="3.3"/></g></g></svg><span>just.track</span></a>
+    <nav aria-label="Main">
+      <a href="/#inside">What it does</a>
+      <a href="/#offline">Privacy</a>
+      <a class="keep" href="/guide">Guide</a>
       <a href="https://github.com/Sreyaaas/Just.track">GitHub</a>
     </nav>
     <a class="btn small" href="https://github.com/Sreyaaas/Just.track/releases/latest">Download</a>
   </div>
 </header>
 
-<main>
-  <section class="hero">
-    <div class="wrap">
+<main id="main">
+
+<section class="hero">
+  <div class="wrap">
+    <div>
+      <h1>You got paid on the 1st. <span>Where did it go?</span></h1>
+      <p class="lead">just.track is an expense tracker for Android. Tap in what you spend and the ring shows where the month is going. It can’t go online, so nobody else ever sees it.</p>
+      <div class="hero-cta">
+        <a class="btn" href="https://github.com/Sreyaaas/Just.track/releases/latest"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10M5.5 9 10 13.5 14.5 9M4 17h12"/></svg>Download for Android</a>
+        <a class="link" href="https://github.com/Sreyaaas/Just.track">Read the source code</a>
+      </div>
+      <p class="fine">Free. 6 MB. Android 8 or newer. No account.</p>
+    </div>
+    <div class="play">
+      <svg class="ring" id="ring" viewBox="0 0 540 556" role="group" aria-label="A working copy of the just.track home screen"></svg>
+      <noscript><img src="/img/home.webp" alt="The just.track home screen: a ring of this month’s spending" width="380"></noscript>
+      <div class="spends" aria-label="Add a spend">
+        <button data-spend="food" data-amount="20" style="--c:#4CAF50"><i></i>Chai <b class="num">₹20</b></button>
+        <button data-spend="transport" data-amount="120" style="--c:#2196F3"><i></i>Auto <b class="num">₹120</b></button>
+        <button data-spend="food" data-amount="640" style="--c:#4CAF50"><i></i>Dinner <b class="num">₹640</b></button>
+        <button data-spend="movies" data-amount="350" style="--c:#E91E63"><i></i>Movie <b class="num">₹350</b></button>
+        <button data-spend="petrol" data-amount="1500" style="--c:#FF9800"><i></i>Petrol <b class="num">₹1,500</b></button>
+      </div>
+      <p class="hint">Go on, spend something. Tap the middle to see what came in. <button id="again" type="button">Start over</button></p>
+    </div>
+  </div>
+</section>
+
+<section class="story" id="inside">
+  <div class="wrap">
+    <div class="story-head">
+      <h2>Five things you ask yourself before the month ends</h2>
+      <p class="lead">Most trackers give you a total. A total doesn’t answer any of these.</p>
+    </div>
+    <div class="story-grid">
       <div>
-        <div class="eyebrow">Expense tracker for Android</div>
-        <h1>Know where the money <em>went.</em></h1>
-        <p class="lede">Log a spend in two taps and see the whole month on one screen. Everything stays on your phone.</p>
-        <div class="cta">
-          <a class="btn" href="https://github.com/Sreyaaas/Just.track/releases/latest">
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v9M4 7.5 8 11.5l4-4M3 14h10"/></svg>
-            Download the APK
-          </a>
-          <a class="btn ghost" href="#features">See what it does</a>
-        </div>
-        <div class="fine num"><span>v1.2.0</span><span>6.3 MB</span><span>Android 8.0 and up</span><span>Free</span></div>
+        <article class="step">
+          <h3>Am I spending faster than last month?</h3>
+          <p>Last month only helps if you compare the same day. just.track draws both months on one line, so on the 10th you see how the 10th looked before.</p>
+          <ul><li style="--c:#D94645">What went up, and by how much</li><li style="--c:#4CAF50">What went down</li><li style="--c:#2196F3">Where the month will probably end</li></ul>
+          <div class="shot"><img src="/img/analysis.webp" alt="Spend analysis: this month against last month" width="760" height="1645" loading="lazy"></div>
+        </article>
+        <article class="step">
+          <h3>What’s about to leave my account?</h3>
+          <p>Rent, Wi-Fi, Netflix, the gym you forgot. Each one shows the days left, and paying it logs the expense and moves it to next month.</p>
+          <ul><li style="--c:#1F8A5B">What you pay every month and every year</li><li style="--c:#FF9800">A reminder before each one is due</li></ul>
+          <div class="shot"><img src="/img/bills.webp" alt="Bills and subscriptions, with days left" width="760" height="1645" loading="lazy"></div>
+        </article>
+        <article class="step">
+          <h3>Who still owes me for the trip?</h3>
+          <p>Split the hotel, the cab and the dinner as you go. Share the trip as a file and your friends’ expenses merge with yours.</p>
+          <ul><li style="--c:#9C27B0">Ask for money with a UPI QR code</li><li style="--c:#2196F3">See the trip day by day</li></ul>
+          <div class="shot"><img src="/img/trip.webp" alt="A trip with each person’s share" width="760" height="1645" loading="lazy"></div>
+        </article>
+        <article class="step">
+          <h3>Do I want it, or did I just see it?</h3>
+          <p>Share a product to just.track instead of buying it. Come back in a week. It can also show the price in hours of your work.</p>
+          <ul><li style="--c:#E91E63">How long it has been waiting</li><li style="--c:#4CAF50">What you kept by skipping</li></ul>
+          <div class="shot"><img src="/img/wishlist.webp" alt="Wishlist with prices" width="760" height="1645" loading="lazy"></div>
+        </article>
+        <article class="step">
+          <h3>Where was that chat about the budget?</h3>
+          <p>Share a chat from ChatGPT, Claude, Gemini or 18 others. It keeps the link with a title and a reminder, and opens it again in the right app.</p>
+<div class="logos"><img src="/logos/chatgpt.svg" alt="ChatGPT" title="ChatGPT" width="42" height="42" loading="lazy"><img src="/logos/claude.svg" alt="Claude" title="Claude" width="42" height="42" loading="lazy"><img src="/logos/gemini.svg" alt="Gemini" title="Gemini" width="42" height="42" loading="lazy"><img src="/logos/deepseek.svg" alt="DeepSeek" title="DeepSeek" width="42" height="42" loading="lazy"><img src="/logos/kimi.svg" alt="Kimi" title="Kimi" width="42" height="42" loading="lazy"><img src="/logos/grok.svg" alt="Grok" title="Grok" width="42" height="42" loading="lazy"><img src="/logos/perplexity.svg" alt="Perplexity" title="Perplexity" width="42" height="42" loading="lazy"><img src="/logos/copilot.svg" alt="Copilot" title="Copilot" width="42" height="42" loading="lazy"><img src="/logos/meta-ai.svg" alt="Meta AI" title="Meta AI" width="42" height="42" loading="lazy"><img src="/logos/mistral.svg" alt="Mistral" title="Mistral" width="42" height="42" loading="lazy"><img src="/logos/qwen.svg" alt="Qwen" title="Qwen" width="42" height="42" loading="lazy"><img src="/logos/zai.svg" alt="Z.ai" title="Z.ai" width="42" height="42" loading="lazy"><img src="/logos/minimax.svg" alt="MiniMax" title="MiniMax" width="42" height="42" loading="lazy"><img src="/logos/doubao.svg" alt="Doubao" title="Doubao" width="42" height="42" loading="lazy"><img src="/logos/manus.svg" alt="Manus" title="Manus" width="42" height="42" loading="lazy"><img src="/logos/poe.svg" alt="Poe" title="Poe" width="42" height="42" loading="lazy"><img src="/logos/notebooklm.svg" alt="NotebookLM" title="NotebookLM" width="42" height="42" loading="lazy"><img src="/logos/ai-studio.svg" alt="AI Studio" title="AI Studio" width="42" height="42" loading="lazy"><img src="/logos/hugging-chat.svg" alt="HuggingChat" title="HuggingChat" width="42" height="42" loading="lazy"><img src="/logos/pi.svg" alt="Pi" title="Pi" width="42" height="42" loading="lazy"><img src="/logos/yuanbao.svg" alt="Yuanbao" title="Yuanbao" width="42" height="42" loading="lazy"></div>
+          <div class="shot"><img src="/img/chats.webp" alt="Saved chats from AI apps" width="760" height="1645" loading="lazy"></div>
+        </article>
       </div>
-
-      <div class="phone" role="img" aria-label="The just.track home screen showing a month's spending">
-        <div class="screen">
-          <div class="status num"><span>9:41</span><span>●●● 82%</span></div>
-          <div class="s-head"><i></i><b>December</b><span style="width:18px"></span></div>
-          <div class="donut">
-            <svg viewBox="0 0 120 120" aria-hidden="true">
-              <g fill="none" stroke-width="15" transform="rotate(-90 60 60)">
-                <circle cx="60" cy="60" r="46" stroke="#8D6E63" stroke-dasharray="118 171" />
-                <circle cx="60" cy="60" r="46" stroke="#5C6BC0" stroke-dasharray="58 231" stroke-dashoffset="-121" />
-                <circle cx="60" cy="60" r="46" stroke="#AB47BC" stroke-dasharray="40 249" stroke-dashoffset="-182" />
-                <circle cx="60" cy="60" r="46" stroke="#4CAF50" stroke-dasharray="34 255" stroke-dashoffset="-225" />
-                <circle cx="60" cy="60" r="46" stroke="#29B6F6" stroke-dasharray="14 275" stroke-dashoffset="-262" />
-                <circle cx="60" cy="60" r="46" stroke="#FFB74D" stroke-dasharray="8 281" stroke-dashoffset="-279" />
-              </g>
-            </svg>
-            <div class="center"><small>SPENT</small><strong class="num">₹18,240</strong></div>
-          </div>
-          <div class="pace">
-            <div class="row num"><span>₹412/day left for 23 days</span><span>₹18.2k / ₹28k</span></div>
-            <div class="bar"><div></div></div>
-          </div>
-          <div class="list">
-            <div class="item"><span class="dot" style="background:#3A2E2A;color:#D7B8A8">H</span><span>Rent share<small>House · 2 Dec</small></span><span class="amt num">₹7,500</span></div>
-            <div class="item"><span class="dot" style="background:#262B45;color:#9FA8DA">T</span><span>Goa flights<small>Trip · split 3 ways</small></span><span class="amt num">₹3,620</span></div>
-            <div class="item"><span class="dot" style="background:#1F3322;color:#A5D6A7">F</span><span>Chai and samosa<small>Food · today</small></span><span class="amt num">₹60</span></div>
-            <div class="item"><span class="dot" style="background:#14303A;color:#81D4FA">M</span><span>Metro card top-up<small>Transport · yesterday</small></span><span class="amt num">₹500</span></div>
-            <div class="item"><span class="dot" style="background:#3A3020;color:#FFCC80">B</span><span>Wi-Fi<small>Bills · paid on the 5th</small></span><span class="amt num">₹799</span></div>
-          </div>
-          <div class="fab"><span style="background:#3B1F1F;color:#F28B82">− Expense</span><span style="background:#173327;color:#7EE2BF">+ Income</span></div>
-        </div>
-      </div>
+      <div class="stage" aria-hidden="true"><div class="phone">
+        <img src="/img/analysis.webp" alt="" width="760" height="1645" loading="lazy"><img src="/img/bills.webp" alt="" width="760" height="1645" loading="lazy"><img src="/img/trip.webp" alt="" width="760" height="1645" loading="lazy"><img src="/img/wishlist.webp" alt="" width="760" height="1645" loading="lazy"><img src="/img/chats.webp" alt="" width="760" height="1645" loading="lazy">
+      </div></div>
     </div>
-  </section>
+  </div>
+</section>
 
-  <section class="facts" aria-label="At a glance">
-    <div class="wrap">
-      <div class="fact"><b class="num">0</b><span>network permissions. It can’t send your data anywhere.</span></div>
-      <div class="fact"><b class="num">2</b><span>taps to log an expense, from the app or a widget.</span></div>
-      <div class="fact"><b class="num">6 MB</b><span>install. Opens instantly, works offline.</span></div>
-      <div class="fact"><b class="num">₹0</b><span>No account, no ads, no subscription.</span></div>
+<section class="back">
+  <div class="wrap">
+    <div>
+      <h2>Getting paid back isn’t income</h2>
+      <p class="lead">You pay ₹14,000 for a stay. Three friends send you their share. In many trackers, that month looks like your most expensive one and your best-paid one at the same time.</p>
+      <p class="lead">just.track takes what they paid off the expense itself. What’s left is what it cost you.</p>
     </div>
-  </section>
-
-  <section class="block" id="why">
-    <div class="wrap">
-      <div class="block-head">
-        <div class="eyebrow">Why it exists</div>
-        <div>
-          <h2>Money apps fail in the same few ways.</h2>
-          <p>Either logging is so slow you give up by the second week, or the app wants your bank login to do it for you. just.track takes neither route: it makes the manual way fast enough to stick.</p>
-        </div>
+    <div class="bill" id="bill">
+      <div class="pick" role="group" aria-label="Compare">
+        <button type="button" data-view="others" aria-pressed="true">The usual way</button>
+        <button type="button" data-view="fair" aria-pressed="false">just.track</button>
       </div>
-
-      <div class="pains">
-        <div class="pain">
-          <span class="tag">Giving up</span>
-          <q>I tracked for a week, then forgot.</q>
-          <p><b>Two taps from a widget</b> and the keypad does the maths. Notes you repeat come back with their usual amount and category. Miss three days and one evening reminder opens a catch-up list of what you usually buy.</p>
-        </div>
-        <div class="pain">
-          <span class="tag">Month-end surprise</span>
-          <q>Where did all the money go this month?</q>
-          <p>The home screen answers that before the month ends: <b>what you can still spend each day</b>, where the month is heading, and which categories are above your usual.</p>
-        </div>
-        <div class="pain">
-          <span class="tag">Friends</span>
-          <q>Who owes whom? Let me scroll the group chat.</q>
-          <p><b>One running balance per friend</b>, from dinners, shared rent and trips. Split any way, settle part or all, and send a UPI QR with the exact amount instead of a reminder message.</p>
-        </div>
-        <div class="pain">
-          <span class="tag">Trips</span>
-          <q>The trip spreadsheet never gets finished.</q>
-          <p>Expenses on a trip tag themselves. The app works out <b>the fewest payments to settle everyone</b>, and the trip can be sent to the others so their phones show the same totals.</p>
-        </div>
-        <div class="pain">
-          <span class="tag">Subscriptions</span>
-          <q>That renewed again? I forgot I had it.</q>
-          <p>Every bill and subscription in one list, grouped by when it’s due, with <b>a reminder days before it renews</b> and its real yearly cost.</p>
-        </div>
-        <div class="pain">
-          <span class="tag">Impulse buys</span>
-          <q>I’ll just add it to the cart.</q>
-          <p>Share it to the <b>wishlist</b> instead. It shows how many hours of work it costs, and how much you’ve kept by skipping the things you didn’t buy.</p>
-        </div>
-        <div class="pain">
-          <span class="tag">Privacy</span>
-          <q>Why does a budget app need my bank password?</q>
-          <p>It doesn’t. just.track <b>can’t connect to the internet at all</b>. No sign-up, no SMS reading, no bank linking, no ads.</p>
-        </div>
-      </div>
+      <div class="stay"><span>Stay in Manali</span><span class="num">₹14,000</span></div>
+      <div class="parts num" aria-hidden="true"><span>You<br>₹3,500</span><span>Asha<br>₹3,500</span><span>Ravi<br>₹3,500</span><span>Meera<br>₹3,500</span></div>
+      <dl class="sum num" aria-live="polite">
+        <div><dt>Spent</dt><dd id="out">₹14,000</dd></div>
+        <div><dt>Income</dt><dd id="into">₹10,500</dd></div>
+      </dl>
+      <p class="verdict" id="why">Your friends paid their share, so the app says you earned ₹10,500 and overspent by the same.</p>
     </div>
-  </section>
+  </div>
+</section>
 
-  <section class="block" id="features">
-    <div class="wrap">
-      <div class="block-head">
-        <div class="eyebrow">Features</div>
-        <div>
-          <h2>Built for the ten seconds after you pay.</h2>
-          <p>Most trackers fail because logging is a chore. just.track is fast enough to use at the counter, and it does the rest of the thinking later.</p>
-        </div>
+<section class="offline" id="offline">
+  <div class="wrap">
+    <h2>It can’t send your data anywhere. It has no internet.</h2>
+    <div class="cols">
+      <div class="lead">
+        <p>An Android app has to ask for internet access before it can use it. just.track never asks, so Android blocks it from connecting to anything.</p>
+        <p>That means no account, no ads and no tracking. Links, like the one to GitHub, open in your browser. You can check all of this in the <a class="link" href="https://github.com/Sreyaaas/Just.track/blob/main/app/src/main/AndroidManifest.xml">app’s manifest</a>.</p>
       </div>
-
-      <div class="rows">
-        <div class="row-f">
-          <h3>A keypad that does maths</h3>
-          <p>Type <span class="num">120+45×2</span> and it works out the total. Write “petrol” or “rapido” and it picks the category it learned from your history.</p>
-          <div class="demo card keypad">
-            <div class="expr"><span>120 + 45 × 2</span><b class="num">₹210</b></div>
-            <div class="note"><span>Lunch with Anu</span><span class="chip">Food</span></div>
-          </div>
-        </div>
-
-        <div class="row-f">
-          <h3>The month on one screen</h3>
-          <p>A ring of categories, a daily pace that tells you what you can still spend each day, and a forecast based only on your own past months.</p>
-          <div class="demo card">
-            <div style="display:flex;justify-content:space-between" class="num"><span>₹412/day for 23 days</span><span style="color:var(--ink-3)">₹18.2k of ₹28k</span></div>
-            <div class="bar" style="background:var(--rule)"><div style="background:var(--brand-2)"></div></div>
-            <div style="margin-top:10px;font-size:14px;color:var(--ink-3)">Heading ₹1,900 under · Food ₹640 above usual</div>
-          </div>
-        </div>
-
-        <div class="row-f">
-          <h3>Friends, splits and gift pools</h3>
-          <p>One balance per person. Split a bill any way, repeat your half of the Wi-Fi every month, and collect for a birthday gift. Ask anyone to pay with a UPI QR code.</p>
-          <div class="demo card pool">
-            <div class="title"><span>Riya’s birthday</span><span class="num">₹4,000</span></div>
-            <div class="meter"><div></div></div>
-            <small class="num">₹1,500 of ₹3,000 in · 2 of 4 paid</small>
-            <div style="margin-top:10px">
-              <div class="who paid num"><span>Anu</span><span>Paid ₹750</span></div>
-              <div class="who paid num"><span>Ravi</span><span>Paid ₹750</span></div>
-              <div class="who num"><span>Sam</span><span>₹750 to go</span></div>
-              <div class="who num"><span>Kabir</span><span>₹750 to go</span></div>
-            </div>
-          </div>
-        </div>
-
-        <div class="row-f">
-          <h3>Trips, day by day</h3>
-          <p>Expenses tag themselves to the trip you’re on. See spend per day and per person, then send the trip to everyone on it, so their phones show the same numbers.</p>
-          <div class="demo card">
-            <div class="days" aria-hidden="true">
-              <div style="height:48%"></div><div style="height:100%"></div><div style="height:66%"></div><div style="height:38%"></div><div style="height:22%"></div>
-            </div>
-            <div class="days-l"><span>Fri</span><span>Sat</span><span>Sun</span><span>Mon</span><span>Tue</span></div>
-            <div style="margin-top:12px;display:flex;justify-content:space-between;font-size:14px" class="num"><span>Goa · Day 3 of 5</span><span style="color:var(--ink-3)">Your share ₹9,480</span></div>
-          </div>
-        </div>
-
-        <div class="row-f">
-          <h3>Widgets and quiet reminders</h3>
-          <p>Five home-screen widgets, from a quick-add button to a budget bar. If three days pass with nothing logged, one evening nudge opens a list of the things you usually buy.</p>
-          <div class="demo">
-            <div class="widget">
-              <div><small>Today</small><b class="num">₹340</b><small class="num">₹412 a day keeps you on budget</small></div>
-              <span class="plus" aria-hidden="true">+</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="row-f">
-          <h3>Bills, wishlist, investments</h3>
-          <p>Subscriptions grouped by when they’re due, a wishlist you add to from any shopping app’s share button, and your funds and stocks, all in the same place.</p>
-          <div class="demo card">
-            <div style="display:flex;justify-content:space-between"><span>Wi-Fi</span><span class="num" style="color:var(--ink-3)">Due in 3 days · ₹799</span></div>
-            <div style="display:flex;justify-content:space-between;margin-top:8px"><span>Running shoes</span><span class="num" style="color:var(--ink-3)">₹6,499 · 11 hours of work</span></div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="block" id="day">
-    <div class="wrap">
-      <div class="block-head">
-        <div class="eyebrow">In practice</div>
-        <div>
-          <h2>What a normal day looks like.</h2>
-          <p>A few seconds here and there. The app does the adding up.</p>
-        </div>
-      </div>
-      <ol class="day">
-        <li><time>08:40</time><b>Chai and the metro.</b><span>Tap the widget, type 20, pick Food. The metro card top-up comes back as a suggestion with last month’s amount.</span></li>
-        <li><time>13:15</time><b>Lunch, split three ways.</b><span>Type 960, add Anu and Ravi. Each owes you ₹320, added to what they already owe.</span></li>
-        <li><time>18:30</time><b>Something in a shopping app.</b><span>Share it to just.track. It lands in the wishlist at 6 hours of work, not in the cart.</span></li>
-        <li><time>20:30</time><b>A glance at the month.</b><span>₹412 a day left for 23 days. Food is a little above usual; everything else is fine.</span></li>
-        <li><time>1st</time><b>Rent and Wi-Fi.</b><span>Your half adds itself to Settle up. The Wi-Fi reminder came three days ago.</span></li>
-      </ol>
-    </div>
-  </section>
-
-  <section class="block" id="compare">
-    <div class="wrap">
-      <div class="block-head">
-        <div class="eyebrow">The trade-off</div>
-        <div>
-          <h2>What you give up, and what you don’t.</h2>
-          <p>just.track asks you to type what you spend. In return, nothing about your money ever leaves your phone, and you notice your spending because you logged it.</p>
-        </div>
-      </div>
-      <div class="compare-wrap">
-        <table class="compare">
-          <thead><tr><th></th><th class="us">just.track</th><th>Apps that read SMS or link your bank</th><th>A spreadsheet</th></tr></thead>
-          <tbody>
-            <tr><td>Logs payments by itself</td><td class="us">No. Two taps per spend</td><td>Mostly</td><td>No</td></tr>
-            <tr><td>Needs your SMS or bank login</td><td class="us">Never</td><td>Yes</td><td>No</td></tr>
-            <tr><td>Works with no internet</td><td class="us">Always</td><td>Usually not</td><td>Yes</td></tr>
-            <tr><td>Friends, splits and trips</td><td class="us">Built in</td><td>Rarely</td><td>If you build it</td></tr>
-            <tr><td>Where the month is heading</td><td class="us">Every day, on the home screen</td><td>Often</td><td>If you build it</td></tr>
-            <tr><td>Cost</td><td class="us">Free</td><td>Often a subscription</td><td>Free</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p class="note">Automatic tracking is convenient, until you look at what it can read. If you want it automatic, just.track isn’t that app.</p>
-    </div>
-  </section>
-
-  <section class="block" id="all">
-    <div class="wrap">
-      <div class="block-head">
-        <div class="eyebrow">Everything in it</div>
-        <div><h2>The full list.</h2></div>
-      </div>
-      <div class="all">
-        <div><h3>Logging</h3><ul>
-          <li>Calculator keypad</li><li>Category picked from the note</li><li>Saved items with their usual amount</li><li>Expense, income and transfers</li><li>Other currencies, converted to yours</li><li>Future-dated entries</li><li>Catch-up list after quiet days</li>
-        </ul></div>
-        <div><h3>Seeing the month</h3><ul>
-          <li>Category ring and five home layouts</li><li>Daily pace against your budget</li><li>Month-end forecast</li><li>Category budgets</li><li>Spend analysis: what changed, where it went</li><li>Calendar and weekday patterns</li><li>Search across everything</li>
-        </ul></div>
-        <div><h3>Friends and trips</h3><ul>
-          <li>Per-friend balances</li><li>Equal or custom splits</li><li>Monthly shared entries</li><li>Gift pools</li><li>UPI QR and pay links</li><li>Trip timeline and per-person totals</li><li>Trips shared between phones</li>
-        </ul></div>
-        <div><h3>Bills and plans</h3><ul>
-          <li>Subscriptions by due date</li><li>Reminders before renewals</li><li>Wishlist from the share sheet</li><li>Cost in hours of work</li><li>Trip savings goals</li><li>Investments: funds and stocks</li>
-        </ul></div>
-        <div><h3>Your phone, your way</h3><ul>
-          <li>Five home-screen widgets</li><li>Colour themes, light and dark</li><li>Hide amounts with one tap</li><li>Fingerprint or screen-lock</li><li>Separate accounts, if you want them</li><li>Week starts Sunday or Monday</li>
-        </ul></div>
-        <div><h3>Your data</h3><ul>
-          <li>No internet permission</li><li>Daily backup to Downloads</li><li>Password-locked backups</li><li>CSV and JSON export</li><li>Import from Monefy and Wallet Manager</li><li>24-hour undo on settles</li>
-        </ul></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="block" id="privacy">
-    <div class="wrap">
-      <div class="block-head">
-        <div class="eyebrow">Privacy</div>
-        <div>
-          <p class="statement" style="margin:0">The app has no permission to use the internet. <span>That’s enforced by Android, not promised in a policy.</span></p>
-        </div>
-      </div>
-
-      <table class="ledger">
-        <thead><tr><th>Your data</th><th>Where it lives</th></tr></thead>
-        <tbody>
-          <tr><td>Expenses, trips, bills, wishlist</td><td>A database on your phone, <code>just_track.db</code></td></tr>
-          <tr><td>Backups</td><td>Files you save where you choose, with an optional password</td></tr>
-          <tr><td>Accounts, sign-in, analytics</td><td>None. There’s nothing to sign in to.</td></tr>
-          <tr><td>Who can open the app</td><td>Anyone with your phone, unless you turn on the fingerprint lock</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <section class="block" id="changes">
-    <div class="wrap log">
-      <h3>New in <span style="text-transform:none">v1.2.0</span></h3>
-      <ul>
-        <li><b>Gift pools.</b> Collect for a gift and see who has paid in.</li>
-        <li><b>Monthly settle-up entries.</b> Your half of the rent adds itself.</li>
-        <li><b>Quiet days nudge.</b> A catch-up list after three empty days.</li>
-        <li><b>Ask friends to pay</b> with a UPI QR code or link.</li>
-        <li><b>Share trips</b> between phones, with duplicates flagged.</li>
-        <li><b>Spend analysis, rebuilt.</b> What changed and where it went.</li>
-        <li><b>Wishlist from the share sheet</b> of any shopping app.</li>
-        <li><b>Widgets fixed</b> on phones that showed “Loading”.</li>
+      <ul class="perms">
+        <li class="no"><b>Internet</b><em>Not asked for</em><span>So nothing can be uploaded, even by mistake.</span></li>
+        <li class="no"><b>SMS and contacts</b><em>Not asked for</em><span>Your messages and friends are your business.</span></li>
+        <li><b>Notifications</b><em>Optional</em><span>For bill, chat and daily reminders.</span></li>
+        <li><b>Fingerprint</b><em>Optional</em><span>Only if you turn on app lock.</span></li>
+        <li><b>Run after restart</b><em>Yes</em><span>So reminders still work once the phone restarts.</span></li>
       </ul>
     </div>
-  </section>
+  </div>
+</section>
 
-  <section class="block" id="faq">
-    <div class="wrap">
-      <div class="block-head">
-        <div class="eyebrow">Questions</div>
-        <div><h2>Before you install.</h2></div>
-      </div>
-      <div class="faq">
-        <details><summary>Is it really free?</summary><p>Yes. No ads, no subscription, no paid tier. There’s no server to pay for, because nothing leaves your phone.</p></details>
-        <details><summary>Does it read my SMS or link to my bank?</summary><p>No. You log what you spend. That takes a couple of seconds, and it’s also why people remember where their money went.</p></details>
-        <details><summary>How do I install and update it?</summary><p>Download the APK from GitHub and open it; Android will ask you to allow installs from your browser once. To update, install the newer APK over it. Your data stays.</p></details>
-        <details><summary>What if I lose or change my phone?</summary><p>Turn on the daily backup, which saves to Downloads/JustTrack, or export a backup with a password. Restore it on the new phone from Settings.</p></details>
-        <details><summary>Can I bring my history from another app?</summary><p>Yes. It imports CSV exports from Monefy and Wallet Manager, and its own full backups.</p></details>
-        <details><summary>Is there an iPhone version?</summary><p>It’s being built on the same code as the Android app, so your logic and numbers will behave the same. It isn’t on the App Store yet.</p></details>
-      </div>
-    </div>
-  </section>
+<section class="rest">
+  <div class="wrap">
+    <h2>Also in there</h2>
+    <dl>
+      <div><dt>Type sums as you go</dt><dd>120 + 45 × 2 works right on the keypad.</dd></div>
+      <div><dt>It learns your words</dt><dd>Write “petrol” in the note and Petrol gets picked.</dd></div>
+      <div><dt>Search anything you bought</dt><dd>See how often you order it and what it usually costs.</dd></div>
+      <div><dt>Budgets for the month or a category</dt><dd>A small ring fills up around the icon as you spend.</dd></div>
+      <div><dt>Gift pools</dt><dd>Collect for a birthday and see who has paid in.</dd></div>
+      <div><dt>Widgets</dt><dd>Log a spend from the home screen without opening the app.</dd></div>
+      <div><dt>Hide amounts</dt><dd>One switch turns every number into dots.</dd></div>
+      <div><dt>App lock</dt><dd>Fingerprint or your screen lock.</dd></div>
+      <div><dt>Accounts and transfers</dt><dd>Off until you want them.</dd></div>
+      <div><dt>Investments</dt><dd>Kept apart from your spending.</dd></div>
+      <div><dt>Backups you can open</dt><dd>A weekly file in Downloads, with a password if you like.</dd></div>
+      <div><dt>16 themes</dt><dd>And five layouts for the home screen.</dd></div>
+    </dl>
+  </div>
+</section>
 
-  <section class="closing" id="download">
-    <div class="wrap">
-      <div>
-      <h2>Your money, kept on your phone.</h2>
-      <p>Install the APK from GitHub and update the same way. An iPhone version is being built on the same code.</p>
-      <div class="cta">
-        <a class="btn" href="https://github.com/Sreyaaas/Just.track/releases/latest">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v9M4 7.5 8 11.5l4-4M3 14h10"/></svg>
-          Download for Android
-        </a>
-        <a class="btn ghost" href="https://github.com/Sreyaaas/Just.track/blob/main/CHANGELOG.md">Full changelog</a>
-      </div>
-      </div>
-      <dl class="file">
-        <div><dt>File</dt><dd><code>just-track-v1.2.0.apk</code></dd></div>
-        <div><dt>Size</dt><dd class="num">6.3 MB</dd></div>
-        <div><dt>Needs</dt><dd>Android 8.0 or newer</dd></div>
-        <div><dt>SHA-256</dt><dd><code>7a969f1b9d8c81ca6f04f8ab0622ce977dadec60e16836499685c6004ef23056</code></dd></div>
-        <div><dt>Signed by</dt><dd><code>68:BA:44:B5:87:A9:9A:96:69:51:D5:0D:4E:4A:54:EF:88:01:6A:72:3F:03:3A:59:24:EC:0A:FF:43:4C:6A:D2</code></dd>
-          <span class="hint">Every release is signed with this key. Android refuses an update signed with any other.</span></div>
-      </dl>
+<section class="start" id="install">
+  <div class="wrap">
+    <div class="install">
+      <h2>Install it in a minute</h2>
+      <ol>
+        <li><div><h3>Download the APK</h3><p>It’s the file ending in .apk on the <a class="link" href="https://github.com/Sreyaaas/Just.track/releases/latest">latest release</a>.</p></div></li>
+        <li><div><h3>Open it</h3><p>Android asks if your browser may install apps. Allow it this once. It asks this for every app from outside the Play Store.</p></div></li>
+        <li><div><h3>Log your last spend</h3><p>Press the red minus, type the amount and pick a category. That’s all the setup there is.</p></div></li>
+      </ol>
     </div>
-  </section>
+    <div class="faq" id="faq">
+      <h2>Questions</h2>
+      <details><summary>Is it on the Play Store?</summary><p>Not yet. You download the APK from GitHub. GitHub shows a SHA-256 checksum next to the file, so you can check it’s the real one.</p></details>
+      <details><summary>Can I bring my history from another app?</summary><p>Yes, from Monefy and Wallet Manager. Export a CSV there and open it in Settings → Backup &amp; import. You see a summary before anything is added.</p></details>
+      <details><summary>Why doesn’t it read my bank SMS?</summary><p>It would need permission to read all your messages, and it would still get many UPI payments wrong. Typing the amount takes a few seconds.</p></details>
+      <details><summary>What if I lose my phone?</summary><p>Your data is only on the phone, so copy a backup somewhere safe now and then. The weekly backup file is in your Downloads folder.</p></details>
+      <details><summary>Will updating delete my data?</summary><p>No. Install the new APK over the old one and everything stays.</p></details>
+      <details><summary>Is there an iPhone version?</summary><p>It’s being worked on. There’s nothing to download yet.</p></details>
+    </div>
+  </div>
+</section>
+
 </main>
 
-<footer>
-  <div class="wrap">
-    <div class="f-top">
-      <div class="f-brand">
-        <svg aria-hidden="true" class="f-logo" viewBox="18 18 72 72" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="fbg" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0E2A22"/><stop offset="1" stop-color="#081612"/></linearGradient><clipPath id="fbc"><rect x="18" y="18" width="72" height="72" rx="20"/></clipPath></defs><g clip-path="url(#fbc)"><rect width="108" height="108" fill="url(#fbg)"/><g fill="none" stroke="#F8FAFC" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"><path d="M40.5 48v15.5c0 5-3.7 7.5-8 6.7"/><path d="M64 37.5v24c0 4.3 2.8 6.3 7 5.5"/><path d="M57 48h14"/></g><g fill="#F8FAFC"><circle cx="40.5" cy="39" r="3.5"/><circle cx="51.5" cy="64.8" r="3.3"/></g></g></svg>
-        <p>An expense tracker that keeps your money on your phone.</p>
-        <a class="btn f-dl" href="https://github.com/Sreyaaas/Just.track/releases/latest">Download for Android</a>
+<footer class="foot">
+  <div class="foot-top">
+    <svg class="horizon" viewBox="0 0 1400 640" aria-hidden="true"><g fill="none" stroke-width="150" transform="translate(0 -60)"><path d="M140.0 700.0A560 560 0 0 1 458.5 194.8" stroke="#795548"/><path d="M464.7 191.8A560 560 0 0 1 801.6 149.3" stroke="#2196F3"/><path d="M808.3 150.6A560 560 0 0 1 1067.8 277.7" stroke="#4CAF50"/><path d="M1072.9 282.2A560 560 0 0 1 1180.3 412.0" stroke="#E91E63"/><path d="M1183.7 417.9A560 560 0 0 1 1241.5 557.4" stroke="#FF9800"/><path d="M1243.2 564.0A560 560 0 0 1 1257.2 643.9" stroke="#F44336"/><path d="M1257.8 650.7A560 560 0 0 1 1260.0 696.6" stroke="#9C27B0"/></g></svg>
+    <div class="foot-cta">
+      <h2>Find out where this month went</h2>
+      <a class="btn mint" href="https://github.com/Sreyaaas/Just.track/releases/latest"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10M5.5 9 10 13.5 14.5 9M4 17h12"/></svg>Download for Android</a>
+      <p>Free, and nothing to sign up for.</p>
+    </div>
+  </div>
+  <div class="foot-in">
+    <div class="wrap">
+      <div class="about">
+        <a class="mark" href="/"><svg aria-hidden="true" viewBox="18 18 72 72" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="k" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0E2A22"/><stop offset="1" stop-color="#081612"/></linearGradient><clipPath id="kc"><rect x="18" y="18" width="72" height="72" rx="20"/></clipPath></defs><g clip-path="url(#kc)"><rect width="108" height="108" fill="url(#k)"/><g fill="none" stroke="#F8FAFC" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"><path d="M40.5 48v15.5c0 5-3.7 7.5-8 6.7"/><path d="M64 37.5v24c0 4.3 2.8 6.3 7 5.5"/><path d="M57 48h14"/></g><g fill="#F8FAFC"><circle cx="40.5" cy="39" r="3.5"/><circle cx="51.5" cy="64.8" r="3.3"/></g></g></svg>just.track</a>
+        <p>An expense tracker that stays on your phone.</p>
       </div>
-      <nav class="f-cols" aria-label="Footer">
-        <div><h4>App</h4><ul>
-          <li><a href="#why">Why it exists</a></li>
-          <li><a href="#features">Features</a></li>
-          <li><a href="#all">Full list</a></li>
-          <li><a href="#privacy">Privacy</a></li>
-        </ul></div>
-        <div><h4>Get it</h4><ul>
-          <li><a href="https://github.com/Sreyaaas/Just.track/releases/latest">Latest release</a></li>
-          <li><a href="#download">Verify the file</a></li>
-          <li><a href="https://github.com/Sreyaaas/Just.track/blob/main/CHANGELOG.md">Changelog</a></li>
-          <li><a href="#faq">Install and update</a></li>
-        </ul></div>
-        <div><h4>Project</h4><ul>
-          <li><a href="https://github.com/Sreyaaas/Just.track">Source code <span class="ext">↗</span></a></li>
-          <li><a href="https://github.com/Sreyaaas/Just.track/issues/new">Report a bug <span class="ext">↗</span></a></li>
-          <li><a href="https://github.com/Sreyaaas/Just.track/tree/main/iosApp">iPhone app <span class="ext">↗</span></a></li>
-          <li><a href="https://sreyassai.online">Sreyas <span class="ext">↗</span></a></li>
-        </ul></div>
-      </nav>
+      <div>
+        <h3>App</h3>
+        <ul>
+          <li><a href="https://github.com/Sreyaaas/Just.track/releases/latest">Download</a></li>
+          <li><a href="https://github.com/Sreyaaas/Just.track/blob/main/CHANGELOG.md">What’s new</a></li>
+          <li><a href="/guide">Guide</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Help</h3>
+        <ul>
+          <li><a href="/#install">How to install</a></li>
+          <li><a href="/guide#migration">Bring your old data</a></li>
+          <li><a href="https://github.com/Sreyaaas/Just.track/issues/new">Report a bug</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Open source</h3>
+        <ul>
+          <li><a href="https://github.com/Sreyaaas/Just.track">Source code</a></li>
+          <li><a href="https://github.com/Sreyaaas/Just.track/releases">All versions</a></li>
+          <li><a href="https://sreyassai.online">Made by Sreyas</a></li>
+        </ul>
+      </div>
     </div>
-    <div class="f-word" aria-hidden="true">just<span>.</span>track</div>
-    <div class="f-base">
-      <span class="num">v1.2.0 · December 2026</span>
-      <span>This page has no cookies, scripts or trackers.</span>
-      <span class="right">Built by <a href="https://sreyassai.online">Sreyas</a></span>
-    </div>
+    <div class="foot-end"><div class="wrap">
+      <span>This site has no cookies and no trackers either.</span>
+      <span>AI app logos belong to their owners.</span>
+    </div></div>
   </div>
 </footer>
 
+<script src="/site.js" defer></script>
 </body>
 </html>

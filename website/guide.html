@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>just.track guide: how everything works</title>
+<meta name="description" content="How to log spends, split trips, track bills, save AI chats and bring your old data into just.track.">
+<link rel="canonical" href="https://just-track.netlify.app/guide">
+<meta name="theme-color" content="#F5F8F6">
+<meta name="color-scheme" content="only light">
+<meta property="og:title" content="just.track guide: how everything works">
+<meta property="og:description" content="How to log spends, split trips, track bills, save AI chats and bring your old data into just.track.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://just-track.netlify.app/guide">
+<meta property="og:image" content="https://just-track.netlify.app/img/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='18 18 72 72' xmlns='http://www.w3.org/2000/svg'%3E%3Cdefs%3E%3ClinearGradient id='f' x1='0' y1='0' x2='108' y2='108' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0' stop-color='%230E2A22'/%3E%3Cstop offset='1' stop-color='%23081612'/%3E%3C/linearGradient%3E%3CclipPath id='fc'%3E%3Crect x='18' y='18' width='72' height='72' rx='20'/%3E%3C/clipPath%3E%3C/defs%3E%3Cg clip-path='url(%23fc)'%3E%3Crect width='108' height='108' fill='url(%23f)'/%3E%3Cg fill='none' stroke='%23F8FAFC' stroke-width='5.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M40.5 48v15.5c0 5-3.7 7.5-8 6.7'/%3E%3Cpath d='M64 37.5v24c0 4.3 2.8 6.3 7 5.5'/%3E%3Cpath d='M57 48h14'/%3E%3C/g%3E%3Cg fill='%23F8FAFC'%3E%3Ccircle cx='40.5' cy='39' r='3.5'/%3E%3Ccircle cx='51.5' cy='64.8' r='3.3'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="/fonts/google-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top">
+  <div class="wrap">
+    <a class="mark" href="/" aria-label="just.track home"><svg aria-hidden="true" viewBox="18 18 72 72" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="h" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0E2A22"/><stop offset="1" stop-color="#081612"/></linearGradient><clipPath id="hc"><rect x="18" y="18" width="72" height="72" rx="20"/></clipPath></defs><g clip-path="url(#hc)"><rect width="108" height="108" fill="url(#h)"/><g fill="none" stroke="#F8FAFC" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"><path d="M40.5 48v15.5c0 5-3.7 7.5-8 6.7"/><path d="M64 37.5v24c0 4.3 2.8 6.3 7 5.5"/><path d="M57 48h14"/></g><g fill="#F8FAFC"><circle cx="40.5" cy="39" r="3.5"/><circle cx="51.5" cy="64.8" r="3.3"/></g></g></svg><span>just.track</span></a>
+    <nav aria-label="Main">
+      <a href="/#inside">What it does</a>
+      <a href="/#offline">Privacy</a>
+      <a class="keep" href="/guide">Guide</a>
+      <a href="https://github.com/Sreyaaas/Just.track">GitHub</a>
+    </nav>
+    <a class="btn small" href="https://github.com/Sreyaaas/Just.track/releases/latest">Download</a>
+  </div>
+</header>
+
+<main id="main" class="wrap guide">
+  <div class="guide-head">
+    <h1>How everything works</h1>
+    <p class="lead">You can use just.track with one button. This is for when you want the rest.</p>
+  </div>
+  <div class="guide-grid">
+    <nav class="toc" aria-label="On this page">
+      <a href="#logging">Logging a spend</a>
+      <a href="#home">Home and the month</a>
+      <a href="#analysis">Spend analysis</a>
+      <a href="#trips">Trips</a>
+      <a href="#settle-up">Settle up with friends</a>
+      <a href="#bills">Bills and subscriptions</a>
+      <a href="#chats">Saved chats</a>
+      <a href="#wishlist">Wishlist</a>
+      <a href="#settings">Making it yours</a>
+      <a href="#migration">Backups and old data</a>
+    </nav>
+    <div>
+    <section id="logging" class="has-shot">
+      <div>
+        <h2>Logging a spend</h2>
+        <p class="lead">Press the red minus on Home, type the amount, pick a category. The green plus does the same for money coming in.</p>
+        <dl><div><dt>Sums on the keypad</dt><dd>Type 120 + 45 × 2 or 850 ÷ 2. The answer is what gets saved.</dd></div><div><dt>Notes that learn</dt><dd>Write “petrol” and Petrol is picked, going by what you chose before. Tap another category any time.</dd></div><div><dt>Saved items</dt><dd>Tap the bookmark in the note field to keep a name, like “Veg thali, Anand”. Search for it later to see how often you order it and the usual price.</dd></div><div><dt>Another currency or day</dt><dd>Change the currency on one entry and edit the rate, or pick a future date to keep it separate until then.</dd></div></dl>
+      </div>
+      <figure class="g-shot"><img src="/img/entry.webp" alt="The entry screen: an amount, a note and a keypad" width="760" height="1645" loading="lazy"></figure>
+    </section>
+    <section id="home" class="has-shot">
+      <div>
+        <h2>Home and the month</h2>
+        <p class="lead">The ring is the month by category. Swipe left or right for other months. Tap the middle to switch between spent and received.</p>
+        <dl><div><dt>Daily pace</dt><dd>Set a monthly budget and the bar at the top shows what’s left per day.</dd></div><div><dt>Where the month is heading</dt><dd>Tap the bar for a forecast, category budgets and anything unusual, compared only with your own past months.</dd></div><div><dt>Five layouts</dt><dd>Ring, pie with recent entries, bars, cards or a day-by-day list. Settings → Home screen.</dd></div></dl>
+      </div>
+      <figure class="g-shot"><img src="/img/home.webp" alt="Home: the ring, the daily pace and recent categories" width="760" height="1645" loading="lazy"></figure>
+    </section>
+    <section id="analysis" class="has-shot">
+      <div>
+        <h2>Spend analysis</h2>
+        <p class="lead">The chart icon on Home. It compares this month with the same days last month and your three-month average.</p>
+        <dl><div><dt>What changed</dt><dd>Categories that went up or down the most. Tap one to see the entries.</dd></div><div><dt>Leave out rent</dt><dd>Rent and one-off buys can be left out of the daily average so it stays realistic.</dd></div><div><dt>Hours of work</dt><dd>Add your income and hours in Settings and prices also show as time.</dd></div></dl>
+      </div>
+      <figure class="g-shot"><img src="/img/analysis.webp" alt="Spend analysis for December" width="760" height="1645" loading="lazy"></figure>
+    </section>
+    <section id="trips" class="has-shot">
+      <div>
+        <h2>Trips</h2>
+        <p class="lead">Start a trip from the sidebar. While it’s active, new expenses are added to it.</p>
+        <dl><div><dt>Splitting</dt><dd>Split equally, set custom shares, or mark that a friend paid.</dd></div><div><dt>Sharing with friends</dt><dd>Send the trip as a file. When they import it, their expenses merge and likely duplicates are pointed out.</dd></div><div><dt>Adding older expenses</dt><dd>“Tag past” finds expenses from the trip dates and adds them in one go.</dd></div><div><dt>Saving up</dt><dd>Set a goal for a trip and see how much to put aside each day.</dd></div></dl>
+      </div>
+      <figure class="g-shot"><img src="/img/trip.webp" alt="A trip with your share, what friends owe and each day" width="760" height="1645" loading="lazy"></figure>
+    </section>
+    <section id="settle-up">
+      <div>
+        <h2>Settle up with friends</h2>
+        <p class="lead">For money between you and friends outside trips, like a dinner you paid for.</p>
+        <dl><div><dt>Paid back</dt><dd>What a friend pays back comes off the original expense. It isn’t counted as income.</dd></div><div><dt>Part payments</dt><dd>Settle one item, a part of it, or everything. Undo is in the ⋮ menu.</dd></div><div><dt>Asking for money</dt><dd>Show a UPI QR code or send a pay link. just.track only makes the link. Your UPI app does the paying.</dd></div><div><dt>Every month</dt><dd>Your half of the Wi-Fi can add itself on the same day each month.</dd></div></dl>
+      </div>
+
+    </section>
+    <section id="bills" class="has-shot">
+      <div>
+        <h2>Bills and subscriptions</h2>
+        <p class="lead">Rent, Wi-Fi, EMIs and streaming, each with the days left.</p>
+        <dl><div><dt>Paying</dt><dd>“Pay” logs the expense and moves the due date to the next cycle.</dd></div><div><dt>What it all costs</dt><dd>Weekly, monthly and yearly plans are added up into one monthly amount.</dd></div><div><dt>Reminders</dt><dd>A notification before a bill is due. Turn it off in Settings → Reminders &amp; lock.</dd></div></dl>
+      </div>
+      <figure class="g-shot"><img src="/img/bills.webp" alt="Bills with the days left for each" width="760" height="1645" loading="lazy"></figure>
+    </section>
+    <section id="chats" class="has-shot">
+      <div>
+        <h2>Saved chats</h2>
+        <p class="lead">A place for AI chats worth going back to, with a title, a note and a reminder.</p>
+        <dl><div><dt>Saving one</dt><dd>Tap Share in ChatGPT, Claude, Gemini or another AI app and pick just.track. Or copy the link and paste it.</dd></div><div><dt>Going back</dt><dd>Tap a chat to open it in its own app. If that app isn’t installed, it opens in your browser.</dd></div><div><dt>What’s kept</dt><dd>Only the link and what you write. just.track can’t read the chat itself.</dd></div></dl>
+      </div>
+      <figure class="g-shot"><img src="/img/chats.webp" alt="Saved chats from ChatGPT, Claude, Gemini and others" width="760" height="1645" loading="lazy"></figure>
+    </section>
+    <section id="wishlist" class="has-shot">
+      <div>
+        <h2>Wishlist</h2>
+        <p class="lead">Share a product link from a shopping app and decide later.</p>
+        <dl><div><dt>Bought or skipped</dt><dd>Bought logs the expense. Skipped adds the price to what you’ve kept.</dd></div></dl>
+      </div>
+      <figure class="g-shot"><img src="/img/wishlist.webp" alt="Wishlist with two things on it" width="760" height="1645" loading="lazy"></figure>
+    </section>
+    <section id="settings">
+      <div>
+        <h2>Making it yours</h2>
+        <p class="lead">Everything here is in Settings, which has a search box at the top.</p>
+        <dl><div><dt>Looks</dt><dd>16 themes, light or dark, and how many icons sit around the ring.</dd></div><div><dt>Hide and lock</dt><dd>Hide every amount with one switch, and lock the app with your fingerprint or screen lock.</dd></div><div><dt>Features you may not need</dt><dd>Accounts, subscriptions and payment requests can each be turned off.</dd></div><div><dt>Widgets</dt><dd>Hold your home screen, choose Widgets and look for just.track.</dd></div><div><dt>Report a bug</dt><dd>Settings → Help &amp; about. It opens GitHub with the details filled in, without your amounts, notes or names.</dd></div></dl>
+      </div>
+
+    </section>
+    <section id="migration">
+      <div>
+        <h2>Backups and old data</h2>
+        <p class="lead">Everything is stored on your phone, so keep a copy somewhere else too.</p>
+        <dl><div><dt>Weekly backup</dt><dd>A file in your Downloads folder every week. You can lock it with a password.</dd></div><div><dt>From Monefy</dt><dd>Export a CSV in Monefy, then Settings → Backup &amp; import → Monefy. You see accounts, categories and totals before importing.</dd></div><div><dt>From Wallet Manager</dt><dd>The same, with its CSV export. Accounts are recognised.</dd></div><div><dt>Taking it with you</dt><dd>Export everything as JSON or CSV whenever you like.</dd></div></dl>
+      </div>
+
+    </section>
+    </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="foot-top">
+    <svg class="horizon" viewBox="0 0 1400 640" aria-hidden="true"><g fill="none" stroke-width="150" transform="translate(0 -60)"><path d="M140.0 700.0A560 560 0 0 1 458.5 194.8" stroke="#795548"/><path d="M464.7 191.8A560 560 0 0 1 801.6 149.3" stroke="#2196F3"/><path d="M808.3 150.6A560 560 0 0 1 1067.8 277.7" stroke="#4CAF50"/><path d="M1072.9 282.2A560 560 0 0 1 1180.3 412.0" stroke="#E91E63"/><path d="M1183.7 417.9A560 560 0 0 1 1241.5 557.4" stroke="#FF9800"/><path d="M1243.2 564.0A560 560 0 0 1 1257.2 643.9" stroke="#F44336"/><path d="M1257.8 650.7A560 560 0 0 1 1260.0 696.6" stroke="#9C27B0"/></g></svg>
+    <div class="foot-cta">
+      <h2>Find out where this month went</h2>
+      <a class="btn mint" href="https://github.com/Sreyaaas/Just.track/releases/latest"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10M5.5 9 10 13.5 14.5 9M4 17h12"/></svg>Download for Android</a>
+      <p>Free, and nothing to sign up for.</p>
+    </div>
+  </div>
+  <div class="foot-in">
+    <div class="wrap">
+      <div class="about">
+        <a class="mark" href="/"><svg aria-hidden="true" viewBox="18 18 72 72" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="k" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0E2A22"/><stop offset="1" stop-color="#081612"/></linearGradient><clipPath id="kc"><rect x="18" y="18" width="72" height="72" rx="20"/></clipPath></defs><g clip-path="url(#kc)"><rect width="108" height="108" fill="url(#k)"/><g fill="none" stroke="#F8FAFC" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"><path d="M40.5 48v15.5c0 5-3.7 7.5-8 6.7"/><path d="M64 37.5v24c0 4.3 2.8 6.3 7 5.5"/><path d="M57 48h14"/></g><g fill="#F8FAFC"><circle cx="40.5" cy="39" r="3.5"/><circle cx="51.5" cy="64.8" r="3.3"/></g></g></svg>just.track</a>
+        <p>An expense tracker that stays on your phone.</p>
+      </div>
+      <div>
+        <h3>App</h3>
+        <ul>
+          <li><a href="https://github.com/Sreyaaas/Just.track/releases/latest">Download</a></li>
+          <li><a href="https://github.com/Sreyaaas/Just.track/blob/main/CHANGELOG.md">What’s new</a></li>
+          <li><a href="/guide">Guide</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Help</h3>
+        <ul>
+          <li><a href="/#install">How to install</a></li>
+          <li><a href="/guide#migration">Bring your old data</a></li>
+          <li><a href="https://github.com/Sreyaaas/Just.track/issues/new">Report a bug</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Open source</h3>
+        <ul>
+          <li><a href="https://github.com/Sreyaaas/Just.track">Source code</a></li>
+          <li><a href="https://github.com/Sreyaaas/Just.track/releases">All versions</a></li>
+          <li><a href="https://sreyassai.online">Made by Sreyas</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="foot-end"><div class="wrap">
+      <span>This site has no cookies and no trackers either.</span>
+      <span>AI app logos belong to their owners.</span>
+    </div></div>
+  </div>
+</footer>
+
+</body>
+</html>
