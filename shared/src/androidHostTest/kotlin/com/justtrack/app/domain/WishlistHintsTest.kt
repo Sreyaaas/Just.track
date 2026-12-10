@@ -82,6 +82,22 @@ class WishlistHintsTest {
     }
 
     @Test
+    fun `the same treat under different names is one habit`() {
+        val names = listOf("biriyani", "Cool land biriyani", "Nandhanas biriyani + coke", "briyani")
+        val rows = (0L until 60L step 5).map { row(it, names[(it / 5 % 4).toInt()], 20_000, "Food") }
+        val hints = WishlistHints.learn(rows, today, "INR").hints(200_000)
+        assertEquals("Skip biriyani 10 times and it's yours", hints.first { it.kind == Kind.SKIP }.title)
+    }
+
+    @Test
+    fun `food is trimmed, never halved`() {
+        val rows = (0L until 60L step 2).map { row(it, "Place $it", 20_000, "Food") }
+        val cut = WishlistHints.learn(rows, today, "INR").hints(200_000).first { it.kind == Kind.CUT }
+        // 700 a week; a quarter of that is 175.
+        assertEquals("Spend a quarter less on Food for 3 months and it's yours", cut.title)
+    }
+
+    @Test
     fun `split bills aren't habits`() {
         val rows = (0L until 60L step 4).map { row(it, "Pizza", 24_000, with = "Asha") }
         assertFalse(WishlistHints.learn(rows, today, "INR").hints(240_000).any { it.kind == Kind.SKIP })

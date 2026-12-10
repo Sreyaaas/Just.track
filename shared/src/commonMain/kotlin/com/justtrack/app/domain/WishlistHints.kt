@@ -15,7 +15,8 @@ object WishlistHints {
 
     internal data class Treat(val name: String, val eachMinor: Long, val timesPerDay: Double)
 
-    internal data class Category(val name: String, val perWeekMinor: Long)
+    /** [food] is only ever trimmed by a quarter: nobody should be told to eat half as much. */
+    internal data class Category(val name: String, val perWeekMinor: Long, val food: Boolean)
 
     /** What [learn] found out, ready to be asked about any price. */
     class Habits internal constructor(
@@ -43,13 +44,14 @@ object WishlistHints {
                 )
             }
             val cuts = categories.mapNotNull { category ->
-                val saved = category.perWeekMinor / 2
+                val saved = category.perWeekMinor / if (category.food) 4 else 2
                 if (saved <= 0L) return@mapNotNull null
                 val days = ceilDiv(priceMinor * 7, saved).toInt()
                 if (days !in 7..LONGEST_DAYS) return@mapNotNull null
                 Hint(
                     Kind.CUT,
-                    "Cut ${category.name} in half for ${span(days)} and it's yours",
+                    if (category.food) "Spend a quarter less on ${category.name} for ${span(days)} and it's yours"
+                    else "Cut ${category.name} in half for ${span(days)} and it's yours",
                     "You spend about ${money(roundTo(category.perWeekMinor, 1_000))} a week on it.",
                     days,
                 )
@@ -97,12 +99,13 @@ object WishlistHints {
         val enough = span >= MIN_DAYS
         val treats = if (!enough) emptyList() else everyday
             .filter { it.description.isNotBlank() }
-            .groupBy { it.description.trim().lowercase() }
+            .groupBy { row -> treatIn(row.description)?.first ?: row.description.trim().lowercase() }
             .values
             .filter { group -> group.size >= MIN_TIMES && group.maxOf { it.dateEpochDay } > end - 30 }
             .map { group ->
                 val amounts = group.map { it.amountMinor }.sorted()
-                Treat(group.maxBy { it.createdAtMillis }.description.trim().take(24), amounts[amounts.size / 2], group.size / span.toDouble())
+                val latest = group.maxBy { it.createdAtMillis }.description.trim()
+                Treat((treatIn(latest)?.second ?: latest).take(24), amounts[amounts.size / 2], group.size / span.toDouble())
             }
         val categories = if (!enough) emptyList() else everyday
             .filter { it.categoryName != null }
@@ -112,7 +115,7 @@ object WishlistHints {
                 // One big purchase isn't a habit that can be halved.
                 val amounts = list.map { it.amountMinor }.sorted()
                 val usual = amounts[amounts.size / 2] * 4
-                Category(name.trim().take(24), list.filter { it.amountMinor <= usual }.sumOf { it.amountMinor } * 7 / span)
+                Category(name.trim().take(24), list.filter { it.amountMinor <= usual }.sumOf { it.amountMinor } * 7 / span, foodWords.containsMatchIn(name))
             }
         val perDay = if (enough) everyday.sumOf { it.amountMinor } / span else 0L
         return Habits(today, currency, treats, categories, spare(mine, today, monthlyIncomeMinor), perDay)
@@ -129,6 +132,19 @@ object WishlistHints {
         }.sorted()
         return if (kept.size < 2) 0L else kept[(kept.size - 1) / 2]
     }
+
+    private val foodWords = Regex("\\b(food|eat|dining|restaurant|canteen|mess)", RegexOption.IGNORE_CASE)
+
+    /** The same treat under different names: "Biriyani" and "Cool Land briyani + coke" are one habit. */
+    private val treatWords = listOf(
+        "b[iu]?r+[iy]+[iy]?ani", "shawa?rma", "pizzas?", "burgers?", "momos?", "fried rice", "noodles", "manchurian", "rolls?",
+        "ice ?creams?", "milkshakes?", "juice", "coffee", "chai", "tea", "coke", "pepsi", "chips", "chocolates?", "cakes?",
+        "cigarettes?", "beers?", "swiggy", "zomato",
+    ).map { Regex("\\b(?:$it)\\b", RegexOption.IGNORE_CASE) }
+
+    /** Which treat a note is about, and how it was written. */
+    private fun treatIn(note: String): Pair<String, String>? =
+        treatWords.firstNotNullOfOrNull { word -> word.find(note)?.let { word.pattern to it.value } }
 
     private val neededWords = listOf(
         "breakfast", "lunch", "dinner", "meal", "water", "medic", "doctor", "hospital", "health", "pharma", "tablet", "grocer", "milk",
