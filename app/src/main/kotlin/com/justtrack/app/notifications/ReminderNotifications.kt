@@ -296,5 +296,15 @@ class BootCompletedReceiver : BroadcastReceiver() {
         ReminderScheduler.sync(context, AppPreferences(context).state.value)
         SettleUpReminders.rearmAll(context)
         DailyChecks.schedule(context)
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                ChatReminders.rearmAll(context)
+            } catch (_: Exception) {
+                // The daily check arms them again.
+            } finally {
+                pending.finish()
+            }
+        }
     }
 }

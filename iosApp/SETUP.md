@@ -125,9 +125,9 @@ Backups go both ways. They hold entries, accounts, categories, trips, bills, the
 
 ## 6. What has and hasn't been checked
 
-GitHub Actions builds the app on a Mac for every change (`.github/workflows/ios.yml`). It then starts a simulator, runs the self-check and takes a picture of each screen. Open a run and download `screenshots` to see them.
+GitHub Actions builds the app on a Mac for every change (`.github/workflows/ios.yml`). It then starts a simulator, runs the self-check, opens every screen and sheet with sample data and takes a picture of each. Open a run and download `screenshots` to see them.
 
-**The self-check covers** saving and deleting entries, search, splits, settling and undoing, paying a bill, backups with and without a password, opening a backup that was locked on Android, trip files, the keychain and the category icons.
+**The self-check covers** saving and deleting entries, search, splits, settling and undoing, paying a bill, backups with and without a password, opening a backup that was locked on Android, trip files, category budgets, the keychain and the category icons.
 
 **Not checked yet.** Nobody has used the app by hand or run it on a real iPhone.
 
@@ -144,6 +144,7 @@ GitHub Actions builds the app on a Mac for every change (`.github/workflows/ios.
 
 | Feature | On the iPhone |
 |---|---|
+| Saved chats | TODO. Restoring an Android backup keeps them, and they go back to Android with the next one |
 | Sharing a link to the wishlist from another app | Paste it in the wishlist's editor. TODO: a share extension |
 | Importing Monefy and Wallet Manager CSV files | TODO. Import on Android, then move a backup over |
 | Home layouts and backgrounds | 3 layouts, and one background that can be turned off |

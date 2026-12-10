@@ -1,0 +1,682 @@
+package com.justtrack.app.ui.chats
+
+import android.Manifest
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.justtrack.app.OpenChat
+import com.justtrack.app.data.local.SavedChatEntity
+import com.justtrack.app.domain.AiApp
+import com.justtrack.app.domain.ChatLink
+import com.justtrack.app.domain.ChatLinkParser
+import com.justtrack.app.domain.SettleReminderTimes
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import kotlinx.datetime.toJavaLocalDateTime
+import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.datetime.toKotlinLocalDateTime
+import java.util.Locale
+import kotlinx.coroutines.launch
+
+/** What the editor opens with: a chat being changed, a link that was shared in, or nothing yet. */
+private data class Draft(val editing: SavedChatEntity? = null, val link: ChatLink? = null)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SavedChatsScreen(
+    chats: List<SavedChatEntity>?,
+    pendingShared: ChatLink?,
+    onClearPendingShared: () -> Unit,
+    onBack: () -> Unit,
+    onSave: (SavedChatEntity) -> Unit,
+    onOpened: (Long) -> Unit,
+    onDelete: (SavedChatEntity) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    var draft by remember { mutableStateOf<Draft?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var appFilter by rememberSaveable { mutableStateOf<AiApp?>(null) }
+
+    // Wait for the list, so a chat that's already saved opens for editing instead of doubling up.
+    LaunchedEffect(pendingShared, chats) {
+        if (pendingShared != null && chats != null) {
+            val known = chats.firstOrNull { ChatLinkParser.sameChat(it.url, pendingShared.url) }
+            draft = Draft(editing = known, link = pendingShared)
+            onClearPendingShared()
+        }
+    }
+
+    fun open(chat: SavedChatEntity) {
+        if (OpenChat.open(context, chat.url)) onOpened(chat.id)
+    }
+
+    fun delete(chat: SavedChatEntity) {
+        onDelete(chat)
+        scope.launch {
+            val result = snackbar.showSnackbar("Deleted \"${chat.title.take(40)}\"", actionLabel = "Undo", duration = SnackbarDuration.Short)
+            if (result == SnackbarResult.ActionPerformed) onSave(chat)
+        }
+    }
+
+    draft?.let { current ->
+        ChatEditorSheet(
+            draft = current,
+            saved = chats.orEmpty(),
+            onDismiss = { draft = null },
+            onSave = {
+                onSave(it)
+                draft = null
+            },
+            onDelete = {
+                draft = null
+                delete(it)
+            },
+        )
+    }
+
+    val all = chats.orEmpty()
+    val apps = remember(all) { all.groupingBy { AiApp.fromUrl(it.url) }.eachCount().entries.sortedByDescending { it.value } }
+    val activeFilter = appFilter?.takeIf { wanted -> apps.any { it.key == wanted } }
+    val shown = remember(all, activeFilter, query) {
+        val words = query.trim()
+        all.filter { activeFilter == null || AiApp.fromUrl(it.url) == activeFilter }
+            .filter {
+                words.isEmpty() || it.title.contains(words, ignoreCase = true) || it.notes.contains(words, ignoreCase = true) ||
+                    AiApp.fromUrl(it.url).label.contains(words, ignoreCase = true)
+            }
+            // Reminders that have come up go first, then pinned chats, then the newest.
+            .sortedWith(
+                compareByDescending<SavedChatEntity> { it.remindedAtMillis != null && it.remindAtMillis != null }
+                    .thenByDescending { it.isPinned }
+                    .thenByDescending { it.createdAtMillis },
+            )
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Saved chats") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                },
+            )
+        },
+        floatingActionButton = {
+            if (all.isNotEmpty()) {
+                FloatingActionButton(onClick = { draft = Draft() }) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Save a chat")
+                }
+            }
+        },
+    ) { padding ->
+        if (chats == null) return@Scaffold
+        if (all.isEmpty()) {
+            EmptyChats(
+                onPaste = { draft = Draft(link = clipboardLink(context)) },
+                modifier = Modifier.padding(padding).fillMaxSize(),
+            )
+            return@Scaffold
+        }
+        LazyColumn(
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = padding.calculateTopPadding() + 4.dp,
+                bottom = padding.calculateBottomPadding() + 96.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            if (all.size > 5) {
+                item(key = "search") {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = { Text("Search titles and notes") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        trailingIcon = if (query.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { query = "" }) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            if (apps.size > 1) {
+                item(key = "apps") {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    ) {
+                        FilterChip(
+                            selected = activeFilter == null,
+                            onClick = { appFilter = null },
+                            label = { Text("All ${all.size}") },
+                        )
+                        apps.forEach { (app, count) ->
+                            FilterChip(
+                                selected = activeFilter == app,
+                                onClick = { appFilter = if (activeFilter == app) null else app },
+                                leadingIcon = { AiAppLogo(app, 20.dp) },
+                                label = { Text("${if (app == AiApp.OTHER) "Other" else app.label} $count") },
+                            )
+                        }
+                    }
+                }
+            }
+            if (shown.isEmpty()) {
+                item(key = "none") {
+                    Text(
+                        text = "Nothing matches \"${query.trim()}\".",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 24.dp, horizontal = 4.dp),
+                    )
+                }
+            }
+            items(shown, key = { it.id }) { chat ->
+                ChatCard(
+                    chat = chat,
+                    onOpen = { open(chat) },
+                    onEdit = { draft = Draft(editing = chat) },
+                    onTogglePin = { onSave(chat.copy(isPinned = !chat.isPinned)) },
+                    onShare = { shareLink(context, chat) },
+                    onDelete = { delete(chat) },
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ChatCard(
+    chat: SavedChatEntity,
+    onOpen: () -> Unit,
+    onEdit: () -> Unit,
+    onTogglePin: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val app = AiApp.fromUrl(chat.url)
+    val due = chat.remindAtMillis != null && chat.remindedAtMillis != null
+    var menu by remember { mutableStateOf(false) }
+    val onCard = if (due) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+    val quiet = if (due) onCard.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val accent = if (due) onCard else MaterialTheme.colorScheme.primary
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = if (due) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = onCard,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .clip(RoundedCornerShape(20.dp))
+                .combinedClickable(
+                    onClick = onOpen,
+                    onLongClick = onEdit,
+                    onClickLabel = "Open in ${sourceName(chat)}",
+                    onLongClickLabel = "Edit",
+                )
+                .padding(start = 14.dp, top = 14.dp, bottom = 14.dp),
+        ) {
+            AiAppLogo(app, 46.dp)
+            Spacer(Modifier.width(14.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
+                Text(
+                    text = chat.title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${sourceName(chat)} · ${savedAgo(chat.createdAtMillis)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = quiet,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (chat.notes.isNotBlank()) {
+                    Text(
+                        text = chat.notes,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = quiet,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                chat.remindAtMillis?.let { at ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(top = 4.dp),
+                    ) {
+                        Icon(
+                            if (due) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsNone,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = if (due) "You asked to come back to this" else describeReminder(localTime(at), LocalDateTime.now()),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = accent,
+                        )
+                    }
+                }
+            }
+            if (chat.isPinned) {
+                Icon(
+                    Icons.Rounded.PushPin,
+                    contentDescription = "Pinned",
+                    tint = accent,
+                    modifier = Modifier.padding(start = 8.dp).size(16.dp),
+                )
+            }
+            Box {
+                IconButton(onClick = { menu = true }) {
+                    Icon(Icons.Rounded.MoreVert, contentDescription = "More for ${chat.title}", tint = quiet)
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    MenuAction("Edit", Icons.Rounded.Edit) { menu = false; onEdit() }
+                    MenuAction(if (chat.isPinned) "Unpin" else "Pin to top", Icons.Rounded.PushPin) { menu = false; onTogglePin() }
+                    MenuAction("Share link", Icons.Rounded.Share) { menu = false; onShare() }
+                    MenuAction("Delete", Icons.Rounded.DeleteOutline) { menu = false; onDelete() }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuAction(label: String, icon: ImageVector, onClick: () -> Unit) {
+    DropdownMenuItem(text = { Text(label) }, leadingIcon = { Icon(icon, contentDescription = null) }, onClick = onClick)
+}
+
+@Composable
+private fun EmptyChats(onPaste: () -> Unit, modifier: Modifier) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = modifier.verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 24.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf(AiApp.CHATGPT, AiApp.CLAUDE, AiApp.GEMINI, AiApp.DEEPSEEK, AiApp.KIMI).forEach { AiAppLogo(it, 44.dp) }
+        }
+        Spacer(Modifier.height(24.dp))
+        Text(
+            "Keep the chats worth reopening",
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "In ChatGPT, Claude, Gemini or any AI app, tap Share and pick just.track. Or copy the link and paste it here.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(24.dp))
+        Button(onClick = onPaste) {
+            Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Paste a link")
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun ChatEditorSheet(
+    draft: Draft,
+    saved: List<SavedChatEntity>,
+    onDismiss: () -> Unit,
+    onSave: (SavedChatEntity) -> Unit,
+    onDelete: (SavedChatEntity) -> Unit,
+) {
+    val context = LocalContext.current
+    val editing = draft.editing
+    var linkText by remember { mutableStateOf(editing?.url ?: draft.link?.url.orEmpty()) }
+    var title by remember { mutableStateOf(editing?.title ?: draft.link?.title.orEmpty()) }
+    var notes by remember { mutableStateOf(editing?.notes.orEmpty()) }
+    // A reminder that has already come up counts as done once the chat is edited.
+    var remindAt by remember { mutableStateOf(editing?.remindAtMillis?.takeIf { editing.remindedAtMillis == null }) }
+    var pickingDate by remember { mutableStateOf(false) }
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
+    val parsed = remember(linkText) { ChatLinkParser.parse(linkText) }
+    val app = parsed?.app
+    val duplicate = remember(parsed, saved) {
+        parsed?.let { link -> saved.firstOrNull { it.id != editing?.id && ChatLinkParser.sameChat(it.url, link.url) } }
+    }
+    val fallbackTitle = "${if (app == null || app == AiApp.OTHER) "Chat" else "${app.label} chat"}, " +
+        LocalDate.now().format(DateTimeFormatter.ofPattern("d MMM", Locale.US))
+
+    fun remind(at: LocalDateTime) {
+        remindAt = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    if (pickingDate) {
+        ReminderDatePicker(
+            onPick = {
+                remind(SettleReminderTimes.onDay(it.toKotlinLocalDate()).toJavaLocalDateTime())
+                pickingDate = false
+            },
+            onDismiss = { pickingDate = false },
+        )
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 20.dp)
+                .navigationBarsPadding(),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AiAppLogo(app ?: AiApp.OTHER, 46.dp)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (editing == null) "Save a chat" else "Edit chat",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    )
+                    Text(
+                        text = when {
+                            parsed == null -> "ChatGPT, Claude, Gemini and ${AiApp.entries.size - 4} more"
+                            app == AiApp.OTHER -> hostOf(parsed.url)
+                            else -> "Opens in ${app?.label}"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (editing != null) {
+                    IconButton(onClick = { onDelete(editing) }) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+
+            val linkProblem = when {
+                duplicate != null -> "Already saved as \"${duplicate.title}\""
+                linkText.isNotBlank() && parsed == null -> "That doesn't look like a link"
+                else -> null
+            }
+            OutlinedTextField(
+                value = linkText,
+                onValueChange = { typed ->
+                    val link = ChatLinkParser.parse(typed)
+                    // Pasting a whole share message: keep the link here and move the words to the title.
+                    if (link != null && typed.trim().any { it.isWhitespace() }) {
+                        linkText = link.url
+                        if (title.isBlank()) title = link.title
+                    } else {
+                        linkText = typed
+                    }
+                },
+                label = { Text("Link") },
+                placeholder = { Text("https://") },
+                singleLine = true,
+                isError = linkProblem != null,
+                supportingText = linkProblem?.let { problem -> { Text(problem) } },
+                trailingIcon = {
+                    IconButton(
+                        onClick = {
+                            val copied = clipboardLink(context)
+                            if (copied == null) {
+                                Toast.makeText(context, "No link copied yet", Toast.LENGTH_SHORT).show()
+                            } else {
+                                linkText = copied.url
+                                if (title.isBlank()) title = copied.title
+                            }
+                        },
+                    ) { Icon(Icons.Rounded.ContentPaste, contentDescription = "Paste link") }
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it.take(160) },
+                label = { Text("Title") },
+                placeholder = { Text(fallbackTitle) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = notes,
+                onValueChange = { notes = it },
+                label = { Text("Note (optional)") },
+                maxLines = 4,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Remind me", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val now = remember { LocalDateTime.now() }
+                val chosen = remindAt?.let(::localTime)
+                val choices = remember { SettleReminderTimes.choices(now.toKotlinLocalDateTime()).map { it.label to it.at.toJavaLocalDateTime() } }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    choices.forEach { (label, at) ->
+                        val selected = chosen == at
+                        FilterChip(
+                            selected = selected,
+                            onClick = { if (selected) remindAt = null else remind(at) },
+                            label = { Text(label) },
+                        )
+                    }
+                    val custom = chosen?.takeIf { at -> choices.none { it.second == at } }
+                    FilterChip(
+                        selected = custom != null,
+                        onClick = { if (custom != null) remindAt = null else pickingDate = true },
+                        label = { Text(custom?.let { describeReminder(it, now) } ?: "Pick a day") },
+                    )
+                }
+            }
+
+            Button(
+                enabled = parsed != null && duplicate == null,
+                onClick = {
+                    parsed?.let { link ->
+                        onSave(
+                            (editing ?: SavedChatEntity(title = "", url = "")).copy(
+                                title = title.trim().ifEmpty { fallbackTitle },
+                                url = link.url,
+                                notes = notes.trim(),
+                                remindAtMillis = remindAt,
+                                remindedAtMillis = null,
+                            ),
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+            ) { Text("Save") }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReminderDatePicker(onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
+    val first = remember { LocalDate.now().plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli() }
+    val state = rememberDatePickerState(
+        initialSelectedDateMillis = first,
+        selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis >= first
+        },
+    )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                enabled = state.selectedDateMillis != null,
+                onClick = { state.selectedDateMillis?.let { onPick(LocalDate.ofEpochDay(it / 86_400_000L)) } },
+            ) { Text("Remind me at 10 AM") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    ) { DatePicker(state = state) }
+}
+
+private fun describeReminder(at: LocalDateTime, now: LocalDateTime): String =
+    SettleReminderTimes.describe(at.toKotlinLocalDateTime(), now.toKotlinLocalDateTime())
+
+private fun localTime(millis: Long): LocalDateTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneId.systemDefault())
+
+private fun hostOf(url: String) = url.substringAfter("://").substringBefore("/").removePrefix("www.")
+
+private fun sourceName(chat: SavedChatEntity): String {
+    val app = AiApp.fromUrl(chat.url)
+    return if (app == AiApp.OTHER) hostOf(chat.url) else app.label
+}
+
+private fun savedAgo(millis: Long): String {
+    val day = localTime(millis).toLocalDate()
+    val today = LocalDate.now()
+    val days = today.toEpochDay() - day.toEpochDay()
+    return when {
+        days <= 0L -> "today"
+        days == 1L -> "yesterday"
+        days < 7L -> "$days days ago"
+        day.year == today.year -> day.format(DateTimeFormatter.ofPattern("d MMM", Locale.US))
+        else -> day.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US))
+    }
+}
+
+/** Only read when someone taps Paste. */
+private fun clipboardLink(context: Context): ChatLink? = runCatching {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+    val text = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+    text?.take(4_000)?.let { ChatLinkParser.parse(it) }
+}.getOrNull()
+
+private fun shareLink(context: Context, chat: SavedChatEntity) {
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, chat.title)
+        putExtra(Intent.EXTRA_TEXT, "${chat.title}\n${chat.url}")
+    }
+    runCatching { context.startActivity(Intent.createChooser(send, "Share chat link")) }
+}

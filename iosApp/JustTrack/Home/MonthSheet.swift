@@ -193,7 +193,7 @@ struct MonthBars: View {
     var body: some View {
         Chart {
             ForEach(Array(months.enumerated()), id: \.offset) { index, month in
-                BarMark(x: .value("Month", index), y: .value("Spent", Double(month.amountMinor) / 100), width: .ratio(0.6))
+                BarMark(x: .value("Month", String(index)), y: .value("Spent", Double(month.amountMinor) / 100), width: .ratio(0.6))
                     .foregroundStyle(tint)
                     .cornerRadius(4)
             }
@@ -201,11 +201,11 @@ struct MonthBars: View {
                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [4]))
                 .foregroundStyle(.secondary)
         }
-        .chartXScale(domain: -0.6...(Double(max(months.count, 1)) - 0.4))
+        .chartXScale(domain: months.indices.map(String.init))
         .chartXAxis {
-            AxisMarks(values: Array(months.indices)) { value in
+            AxisMarks { value in
                 AxisValueLabel {
-                    if let index = value.as(Int.self), months.indices.contains(index) { Text(months[index].label) }
+                    if let index = value.as(String.self).flatMap(Int.init), months.indices.contains(index) { Text(months[index].label) }
                 }
             }
         }

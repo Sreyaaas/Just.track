@@ -6,7 +6,7 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.atTime
 
-/** Quick choices for "remind me to settle up", relative to [now]. */
+/** Quick choices for "remind me", relative to [now]. */
 object SettleReminderTimes {
 
     data class Choice(val label: String, val at: LocalDateTime)

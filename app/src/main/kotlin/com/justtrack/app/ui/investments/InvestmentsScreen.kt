@@ -229,6 +229,8 @@ fun InvestmentsScreen(
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.weight(1f),
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(

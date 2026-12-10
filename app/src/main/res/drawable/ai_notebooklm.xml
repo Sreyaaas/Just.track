@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- From Lobe Icons (MIT), github.com/lobehub/lobe-icons. The logo belongs to its owner. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M11.999,3.14 C5.372,3.14,0,8.588,0,15.312 v5.828 h2.212 v-0.58 c0,-2.728,2.178,-4.938,4.866,-4.938,2.688,0,4.866,2.21,4.866,4.937 v0.581 h2.212 v-0.58 c0,-3.967,-3.17,-7.18,-7.078,-7.18 a6.966,6.966,0,0,0,-4.086,1.318 C4.2,12.262,6.687,10.59,9.56,10.59 c4.057,0,7.347,3.338,7.347,7.453 v3.097 h2.212 v-3.097 c0,-5.355,-4.28,-9.698,-9.56,-9.698 a9.438,9.438,0,0,0,-6.217,2.332 C4.984,7.528,8.244,5.383,12,5.383 c5.406,0,9.788,4.446,9.788,9.93 v5.827 H24 v-5.828 C23.999,8.588,18.627,3.14,11.999,3.14 z" />
+</vector>

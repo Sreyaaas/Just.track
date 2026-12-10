@@ -151,6 +151,22 @@ data class WishlistItemEntity(
     val notes: String = "",
 )
 
+/** A chat with an AI app, kept as a link to come back to. Which app it is comes from the link. */
+@Entity(tableName = "saved_chats")
+data class SavedChatEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val title: String,
+    val url: String,
+    val notes: String = "",
+    val isPinned: Boolean = false,
+    val createdAtMillis: Long = nowMillis(),
+    val lastOpenedAtMillis: Long? = null,
+    /** When to be reminded; stays set after the notification until the chat is opened. */
+    val remindAtMillis: Long? = null,
+    /** When the notification was shown, so a restart doesn't show it again. */
+    val remindedAtMillis: Long? = null,
+)
+
 @Entity(
     tableName = "saved_item_presets",
     indices = [Index(value = ["normalizedKey"], unique = true)],

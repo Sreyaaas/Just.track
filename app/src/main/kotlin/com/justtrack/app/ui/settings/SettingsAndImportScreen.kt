@@ -20,7 +20,7 @@ import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import com.justtrack.app.diagnostics.ReportBugSheet
+import com.justtrack.app.diagnostics.ReportBug
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -234,12 +234,9 @@ fun SettingsAndImportScreen(
     val scope = rememberCoroutineScope()
 
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
-    var showReportBug by remember { mutableStateOf(false) }
     BackHandler(enabled = page != null) { page = null }
 
-    if (showReportBug) {
-        ReportBugSheet(preferences = uiState.preferences, onDismiss = { showReportBug = false })
-    }
+    val reportBug = { ReportBug.openOnGitHub(context, scope, uiState.preferences) }
 
     var selectedMigrationSource by remember { mutableStateOf(MigrationSource.MONEFY) }
     var pendingCsvPreview by remember { mutableStateOf<MonefyCsvParseResult?>(null) }
@@ -412,6 +409,7 @@ fun SettingsAndImportScreen(
                     val extras = buildList {
                         summary.recurringBills?.let { add("${it.size} bills") }
                         summary.wishlist?.let { add("${it.size} wishlist items") }
+                        summary.savedChats?.let { add("${it.size} saved chats") }
                         add("${summary.trips.size} trips")
                     }.joinToString(", ")
                     Text(
@@ -644,7 +642,7 @@ fun SettingsAndImportScreen(
                 null -> SettingsIndex(
                     uiState = uiState,
                     onOpen = { page = it },
-                    onReportBug = { showReportBug = true },
+                    onReportBug = reportBug,
                 )
                 SettingsPage.CATEGORIES -> CategoriesDragGridTab(
                     allCategories = uiState.allCategories,
@@ -704,7 +702,7 @@ fun SettingsAndImportScreen(
                     onToggleKeypadCalculator = onToggleKeypadCalculator,
                     onToggleShowMonthStrip = onToggleShowMonthStrip,
                     onToggleShowBudgetRings = onToggleShowBudgetRings,
-                    onReportBug = { showReportBug = true },
+                    onReportBug = reportBug,
                     onSelectAppearanceMode = onSelectAppearanceMode,
                     onSelectThemeStyle = onSelectThemeStyle,
                     onToggleAnimations = onToggleAnimations,
@@ -900,7 +898,7 @@ private fun SettingsIndex(
                         SettingsIndexRow(
                             icon = Icons.Rounded.BugReport,
                             title = "Report a bug",
-                            summary = "Opens a pre-filled GitHub issue",
+                            summary = "Opens GitHub with the log filled in",
                             onClick = onReportBug,
                         )
                     }
@@ -1172,6 +1170,7 @@ private fun SettingsPageContent(
     onToggleMultiAccountTransfer: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
+    val reportScope = rememberCoroutineScope()
     val prefs = uiState.preferences
     var showReminderTimePicker by remember { mutableStateOf(false) }
     val notifPermissionLauncher = rememberLauncherForActivityResult(
@@ -1618,7 +1617,7 @@ private fun SettingsPageContent(
                 }
                 SettingsGroup("Something not working?") {
                     Text(
-                        text = "Describe the problem and open a pre-filled issue on GitHub, with an optional diagnostic log.",
+                        text = "Opens GitHub with your phone model, the app's recent log and any crash already filled in. You just press Create. Amounts, notes and names are never included.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1627,6 +1626,10 @@ private fun SettingsPageContent(
                         Spacer(Modifier.width(8.dp))
                         Text("Report a bug")
                     }
+                    TextButton(
+                        onClick = { ReportBug.share(context, reportScope, prefs) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("No GitHub account? Send it another way") }
                 }
                 SettingsGroup("About") {
                     Text(
@@ -1704,6 +1707,10 @@ private fun CategoriesDragGridTab(
                 text = "Hold & drag to reorder",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = 8.dp),
             )
         }
 
@@ -2175,7 +2182,7 @@ private fun DataAndAccountsTab(
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 ) {
-                                    Text("Import CSV", maxLines = 1)
+                                    Text("Import", maxLines = 1)
                                 }
                             }
                         }

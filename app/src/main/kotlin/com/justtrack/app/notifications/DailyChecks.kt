@@ -55,6 +55,7 @@ object DailyChecks {
         // Quiet days first: entries added automatically shouldn't count as you logging something.
         checkQuietDays(context)
         com.justtrack.app.data.TrackerRepository(context.applicationContext).applyRecurringIous()
+        ChatReminders.rearmAll(context)
     }
 
     private suspend fun checkQuietDays(context: Context) {

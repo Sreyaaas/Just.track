@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -360,9 +361,10 @@ private fun TripDateTile(date: LocalDate?, highlighted: Boolean) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = Modifier
-            .size(48.dp)
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(container),
+            .background(container)
+            .padding(horizontal = 4.dp, vertical = 2.dp),
     ) {
         if (date == null) {
             Icon(Icons.Rounded.FlightTakeoff, contentDescription = null, tint = content, modifier = Modifier.size(20.dp))

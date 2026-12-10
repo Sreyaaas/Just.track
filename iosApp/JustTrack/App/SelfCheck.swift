@@ -116,6 +116,13 @@ enum SelfCheck {
             let newFood = data.categories.first { $0.name == food.name && $0.type == food.type }
             return app.tracker.monthlyBudgets().amountMinor(categoryId: newFood?.id ?? 0) == 90_000
         })
+        var fields = try JSONSerialization.jsonObject(with: Data(plain.utf8)) as? [String: Any] ?? [:]
+        fields["savedChats"] = [["title": "Trip plan", "url": "https://claude.ai/chat/1", "createdAtMillis": 1_700_000_000_000]]
+        let fromAndroid = String(decoding: try JSONSerialization.data(withJSONObject: fields), as: UTF8.self)
+        _ = try await app.tracker.restoreBackup(text: fromAndroid, password: "")
+        check("chats saved on Android stay in the backup", try await app.tracker.exportBackup(password: "").contains("Trip plan"))
+        _ = await waitFor(app) { $0.transactions.count == before.count }
+
         let file = try await AutoBackup.run(tracker: app.tracker, prefs: app.prefs)
         check("automatic backups are written", FileManager.default.fileExists(atPath: file.path()))
     }

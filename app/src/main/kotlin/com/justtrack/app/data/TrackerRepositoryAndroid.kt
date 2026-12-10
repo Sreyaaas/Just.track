@@ -14,6 +14,7 @@ import com.justtrack.app.data.local.inTransaction
 import com.justtrack.app.data.transfer.MonefyCsvParseResult
 import com.justtrack.app.data.transfer.MonefyCsvParser
 import com.justtrack.app.domain.RecurringIou
+import com.justtrack.app.notifications.ChatReminders
 
 /** The repository with this phone's database and monthly settle-up rules. */
 fun TrackerRepository(context: Context): TrackerRepository =
@@ -24,6 +25,7 @@ fun TrackerRepository(context: Context): TrackerRepository =
 
             override fun save(rules: List<RecurringIou>) = RecurringIouStore.save(context, rules)
         },
+        onRestored = { ChatReminders.rearmAll(context) },
     )
 
 data class CsvImportSummary(

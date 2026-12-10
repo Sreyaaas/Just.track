@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://just-track.netlify.app/sitemap.xml

@@ -77,6 +77,7 @@ Kotlin Multiplatform · Jetpack Compose · Material 3 · Room · Jetpack Glance 
 ### Also included
 - **Spend analysis:** how this period compares with the last, what changed, where it went, small spends that add up, a calendar and the biggest expenses.
 - **Wishlist:** save things you're thinking of buying, straight from the share sheet of any shopping app, and mark each one bought or skipped.
+- **Saved chats:** share a ChatGPT, Claude, Gemini or other AI chat to keep its link with a title, a note and a reminder, and open it in its own app again.
 - **Investments:** mutual funds and stocks, with amount invested, current value and gain or loss.
 - **Accounts:** optional separate wallets with transfers between them; the sidebar list can be collapsed.
 - **Home-screen widgets** (5 kinds):
@@ -106,7 +107,7 @@ Kotlin Multiplatform · Jetpack Compose · Material 3 · Room · Jetpack Glance 
 
 - **Import** history from a CSV, including exports from Monefy and Wallet Manager.
 - **Restore** a full JSON backup at any time.
-- **Updates never delete data.** Every database change ships with an explicit migration; the database is currently version 13.
+- **Updates never delete data.** Every database change ships with an explicit migration; the database is currently version 14.
 - **A note on Android backup:** the app has no network access of its own. However, `android:allowBackup` is on, so if you have Google device backup turned on, Android itself may include the app's data in your device backup.
 
 ---

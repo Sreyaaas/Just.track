@@ -3,6 +3,7 @@ package com.justtrack.app.data.transfer
 import com.justtrack.app.data.local.AccountEntity
 import com.justtrack.app.data.local.BillingCycle
 import com.justtrack.app.data.local.RecurringBillEntity
+import com.justtrack.app.data.local.SavedChatEntity
 import com.justtrack.app.data.local.SavedItemPresetEntity
 import com.justtrack.app.data.local.WishlistItemEntity
 import com.justtrack.app.data.local.WishlistStatus
@@ -13,7 +14,7 @@ import org.junit.Test
 class BackupCompletenessTest {
 
     @Test
-    fun `bills, wishlist and saved notes are in the backup`() {
+    fun `bills, wishlist, saved notes and saved chats are in the backup`() {
         val raw = JsonBackupManager.encodeBackup(
             accounts = listOf(AccountEntity(id = 1, name = "Cash")),
             categories = emptyList(),
@@ -25,13 +26,20 @@ class BackupCompletenessTest {
                 WishlistItemEntity(title = "Headphones", priceMinor = 799_900, status = WishlistStatus.BOUGHT, createdAtEpochDay = 20_700),
             ),
             savedNotes = listOf(SavedItemPresetEntity(title = "Chai", normalizedKey = "chai", isPinned = true)),
+            savedChats = listOf(
+                SavedChatEntity(title = "Spiti plan", url = "https://claude.ai/share/1", notes = "Day 3", isPinned = true, createdAtMillis = 5, remindAtMillis = 9),
+            ),
         )
         val back = JsonBackupManager.decodeBackup(raw)
-        assertEquals(5, back.version)
+        assertEquals(6, back.version)
         assertEquals("Rent", back.recurringBills!!.single().name)
         assertEquals("MONTHLY", back.recurringBills!!.single().billingCycle)
         assertEquals("BOUGHT", back.wishlist!!.single().status)
         assertEquals(true, back.savedNotes!!.single().isPinned)
+        assertEquals(
+            BackupSavedChatDto("Spiti plan", "https://claude.ai/share/1", "Day 3", true, createdAtMillis = 5, remindAtMillis = 9),
+            back.savedChats!!.single(),
+        )
     }
 
     @Test
@@ -44,5 +52,6 @@ class BackupCompletenessTest {
         assertNull(back.recurringBills)
         assertNull(back.wishlist)
         assertNull(back.savedNotes)
+        assertNull(back.savedChats)
     }
 }

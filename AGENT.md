@@ -11,7 +11,7 @@ This file is for anyone changing the code, human or AI agent. It covers the tool
 | Language | Kotlin 2.3 (Multiplatform), JVM target 17; Swift for the iPhone screens |
 | UI | Jetpack Compose (BOM 2026.03), Material 3 |
 | Navigation | Navigation 3 (`NavDisplay` with `NavKey` routes) |
-| Database | Room (Kotlin Multiplatform), **version 13**, file `just_track.db`, defined in `shared/` |
+| Database | Room (Kotlin Multiplatform), **version 14**, file `just_track.db`, defined in `shared/` |
 | Settings | SharedPreferences `just_track_prefs` through `AppPreferences` |
 | Undo history | SharedPreferences `just_track_undo` through `UndoJournal` |
 | Widgets | Jetpack Glance, 5 widgets |
@@ -73,8 +73,8 @@ Release builds are shrunk by R8; debug builds are not. Anything created by refle
 shared/src/                      Kotlin Multiplatform: Android + iPhone
 ├── commonMain/kotlin/com/justtrack/app/
 │   ├── data/local/
-│   │   ├── JustTrackDatabase.kt Room DB v13 definition (@ConstructedBy, shared by both platforms)
-│   │   ├── Entities.kt          Account, Category, Transaction, Investment, Trip, WishlistItem, SavedItemPreset, RecurringBill
+│   │   ├── JustTrackDatabase.kt Room DB v14 definition (@ConstructedBy, shared by both platforms)
+│   │   ├── Entities.kt          Account, Category, Transaction, Investment, Trip, WishlistItem, SavedChat, SavedItemPreset, RecurringBill
 │   │   ├── Daos.kt              DAOs and query projections (all suspend or Flow)
 │   │   ├── PresetCatalog.kt     Default accounts and categories
 │   │   ├── UndoModels.kt        24-hour undo entries and their codec
@@ -85,7 +85,7 @@ shared/src/                      Kotlin Multiplatform: Android + iPhone
 │   ├── domain/                  All the money, date, split, period, billing and analysis rules
 │   └── shared/                  What the iPhone app calls: Tracker (reads and writes), Screens, MonthView, Splits, Texts
 ├── androidMain/kotlin/com/justtrack/app/
-│   ├── data/local/JustTrackDatabaseBuilder.kt  getInstance(context) + MIGRATION_1_2 … MIGRATION_12_13
+│   ├── data/local/JustTrackDatabaseBuilder.kt  getInstance(context) + MIGRATION_1_2 … MIGRATION_13_14
 │   └── domain/JcaBackupCipher.kt  Backup encryption with javax.crypto
 ├── androidHostTest/             JUnit tests for the shared logic
 └── iosMain/kotlin/com/justtrack/app/shared/IosStore.kt  sharedTracker(): database in Application Support
@@ -119,16 +119,17 @@ app/src/main/kotlin/com/justtrack/app/
     ├── trips/                   TripsScreen (list), TripDetailScreen (timeline, members, share)
     ├── subscriptions/SubscriptionsScreen.kt
     ├── wishlist/WishlistScreen.kt
+    ├── chats/SavedChatsScreen.kt
     ├── investments/InvestmentsScreen.kt
     ├── settings/SettingsAndImportScreen.kt  Tabs: Customize, Categories, Widget, Data
     └── theme/                   Color (16 schemes), Theme, Type, Haptics
 ```
 
-Routes in `Navigation.kt`: `Main`, `Analytics`, `Trips`, `TripDetail(…)`, `SettleUp`, `Subscriptions`, `Wishlist`, `Investments`, `Settings`.
+Routes in `Navigation.kt`: `Main`, `Analytics`, `Trips`, `TripDetail(…)`, `SettleUp`, `Subscriptions`, `Wishlist`, `SavedChats`, `Investments`, `Settings`.
 
 Launch intents handled by `MainActivity`:
 - `justtrack://entry?type=EXPENSE` opens the entry sheet (used by widgets).
-- `ACTION_SEND` with `text/plain` adds a wishlist item.
+- `ACTION_SEND` with `text/plain`: a link to an AI chat opens Saved chats, any other link adds a wishlist item.
 
 ---
 

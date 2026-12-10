@@ -413,6 +413,41 @@ interface WishlistDao {
 }
 
 @Dao
+interface SavedChatDao {
+    @Query("SELECT * FROM saved_chats ORDER BY isPinned DESC, createdAtMillis DESC, id DESC")
+    fun observeAll(): Flow<List<SavedChatEntity>>
+
+    @Query("SELECT * FROM saved_chats ORDER BY id ASC")
+    suspend fun getAll(): List<SavedChatEntity>
+
+    @Query("SELECT * FROM saved_chats WHERE id = :id LIMIT 1")
+    suspend fun findById(id: Long): SavedChatEntity?
+
+    @Query("SELECT * FROM saved_chats WHERE remindAtMillis IS NOT NULL AND remindedAtMillis IS NULL")
+    suspend fun waitingForReminder(): List<SavedChatEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: SavedChatEntity): Long
+
+    @Query("UPDATE saved_chats SET remindedAtMillis = :atMillis WHERE id = :id")
+    suspend fun markReminded(id: Long, atMillis: Long)
+
+    /** Opening a chat ends a reminder that has already come up, but not one still ahead. */
+    @Query(
+        "UPDATE saved_chats SET lastOpenedAtMillis = :atMillis, " +
+            "remindedAtMillis = CASE WHEN remindAtMillis <= :atMillis THEN NULL ELSE remindedAtMillis END, " +
+            "remindAtMillis = CASE WHEN remindAtMillis <= :atMillis THEN NULL ELSE remindAtMillis END WHERE id = :id",
+    )
+    suspend fun markOpened(id: Long, atMillis: Long)
+
+    @Query("DELETE FROM saved_chats WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM saved_chats")
+    suspend fun deleteAll()
+}
+
+@Dao
 interface SavedItemPresetDao {
     @Query("SELECT * FROM saved_item_presets ORDER BY isPinned DESC, useCount DESC, lastUsedMillis DESC")
     fun observeAll(): Flow<List<SavedItemPresetEntity>>

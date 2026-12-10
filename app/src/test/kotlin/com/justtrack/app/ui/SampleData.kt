@@ -1,0 +1,90 @@
+package com.justtrack.app.ui
+
+import android.app.Application
+import com.justtrack.app.data.TrackerRepository
+import com.justtrack.app.data.local.JustTrackDatabase
+import com.justtrack.app.data.local.RecurringBillEntity
+import com.justtrack.app.data.local.SavedChatEntity
+import com.justtrack.app.data.local.TransactionEntity
+import com.justtrack.app.data.local.TransactionType
+import com.justtrack.app.data.local.TripEntity
+import com.justtrack.app.data.local.WishlistItemEntity
+import com.justtrack.app.data.local.getInstance
+import java.time.LocalDate
+
+/** A believable month for someone made up. Nothing here comes from a real person. */
+internal object SampleData {
+    suspend fun fill(app: Application) {
+        TrackerRepository(app).ensureSeeded()
+        val db = JustTrackDatabase.getInstance(app)
+        val account = db.accountDao().getAll().first().id
+        val categories = db.categoryDao().getAll().associateBy { it.name }
+        val today = LocalDate.now()
+        val month = today.withDayOfMonth(1)
+
+        suspend fun add(
+            type: TransactionType, category: String, rupees: Int, day: LocalDate, note: String,
+            trip: String? = null, shares: Map<String, Int> = emptyMap(),
+        ) {
+            if (day.isAfter(today)) return
+            db.transactionDao().insert(
+                TransactionEntity(
+                    accountId = account,
+                    categoryId = categories[category]?.id,
+                    type = type,
+                    amountMinor = rupees * 100L,
+                    dateEpochDay = day.toEpochDay(),
+                    createdAtMillis = day.toEpochDay() * 86_400_000L + 36_000_000L + rupees,
+                    description = note,
+                    tripTag = trip,
+                    tripSplitWith = shares.keys.joinToString(",").ifEmpty { null },
+                    tripOwedMinor = shares.values.sum() * 100L,
+                    tripSplitShares = if (shares.isEmpty()) null else com.justtrack.app.domain.TripSplitCodec.encodeShares(shares.mapValues { it.value * 100L }),
+                ),
+            )
+        }
+        val expense = TransactionType.EXPENSE
+        val habits = listOf("Food" to "Lunch", "Transport" to "Metro", "Food" to "Chai", "Petrol" to "Petrol", "Food" to "Groceries", "Entertainment" to "Movie", "Sports" to "Badminton court", "Health" to "Pharmacy")
+        val amounts = listOf(160, 60, 20, 600, 740, 350, 250, 180)
+        for (back in 0..5) {
+            val start = month.minusMonths(back.toLong())
+            add(TransactionType.INCOME, "Salary", 52_000, start, "Salary")
+            add(expense, "House", 12_000, start, "Rent")
+            for (d in 0 until start.lengthOfMonth()) {
+                val i = (d * 5 + back * 3) % habits.size
+                add(expense, habits[i].first, amounts[i] + (d * 37 + back * 53) % 90, start.plusDays(d.toLong()), habits[i].second)
+                if (d % 3 == 0) add(expense, "Food", 90 + d * 11, start.plusDays(d.toLong()), "Dinner")
+            }
+        }
+        val spiti = today.minusDays(9)
+        db.tripDao().insert(TripEntity(name = "Spiti", startDateEpochDay = spiti.toEpochDay(), endDateEpochDay = spiti.plusDays(5).toEpochDay(), membersCsv = "Asha,Ravi,Meera", budgetMinor = 25_000_00))
+        db.tripDao().insert(TripEntity(name = "Goa", startDateEpochDay = today.plusDays(40).toEpochDay(), endDateEpochDay = today.plusDays(44).toEpochDay(), membersCsv = "Asha,Dev", savingsGoalMinor = 18_000_00, savedMinor = 7_500_00))
+        add(expense, "Transport", 4_800, spiti, "Cab from Manali", "Spiti", mapOf("Asha" to 1_200, "Ravi" to 1_200, "Meera" to 1_200))
+        add(expense, "House", 3_600, spiti.plusDays(1), "Homestay in Kaza", "Spiti", mapOf("Asha" to 900, "Ravi" to 900, "Meera" to 900))
+        add(expense, "Food", 1_240, spiti.plusDays(2), "Dinner at Kaza", "Spiti", mapOf("Asha" to 310, "Ravi" to 310, "Meera" to 310))
+
+        suspend fun bill(name: String, rupees: Int, inDays: Long) = db.recurringBillDao().upsert(
+            RecurringBillEntity(name = name, amountMinor = rupees * 100L, accountId = account, nextDueEpochDay = today.plusDays(inDays).toEpochDay()),
+        )
+        bill("Netflix", 199, 2)
+        bill("Spotify", 119, 6)
+        bill("iCloud+", 75, 11)
+        bill("Wi-Fi", 590, 15)
+
+        db.wishlistDao().upsert(WishlistItemEntity(title = "Noise cancelling headphones", storeName = "Amazon", url = "https://amazon.in/dp/1", priceMinor = 7_999_00, coolDownDays = 2, createdAtEpochDay = today.minusDays(6).toEpochDay()))
+        db.wishlistDao().upsert(WishlistItemEntity(title = "Trekking shoes", storeName = "Decathlon", url = "https://decathlon.in/1", priceMinor = 3_499_00, coolDownDays = 1, createdAtEpochDay = today.minusDays(2).toEpochDay()))
+
+        val now = System.currentTimeMillis()
+        val day = 86_400_000L
+        val tomorrow = today.plusDays(1).atTime(10, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        listOf(
+            SavedChatEntity(title = "Spiti in five days, without rushing", url = "https://chatgpt.com/share/1", notes = "Check the Kunzum pass dates", isPinned = true, createdAtMillis = now - 2 * day, remindAtMillis = tomorrow),
+            SavedChatEntity(title = "Explain my salary slip", url = "https://claude.ai/share/2", createdAtMillis = now),
+            SavedChatEntity(title = "Index funds vs fixed deposits", url = "https://gemini.google.com/share/3", notes = "Compare after tax", createdAtMillis = now - day),
+            SavedChatEntity(title = "Meal plan for two, ₹4,000 a month", url = "https://chat.deepseek.com/share/4", createdAtMillis = now - 3 * day),
+            SavedChatEntity(title = "Shorten my resume to one page", url = "https://www.kimi.com/share/5", createdAtMillis = now - 5 * day),
+            SavedChatEntity(title = "Best phone under ₹25,000", url = "https://www.perplexity.ai/search/6", createdAtMillis = now - 8 * day),
+            SavedChatEntity(title = "Grok on the new tax slabs", url = "https://grok.com/share/7", createdAtMillis = now - 12 * day),
+        ).forEach { db.savedChatDao().upsert(it) }
+    }
+}

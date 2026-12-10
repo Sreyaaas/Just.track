@@ -30,3 +30,4 @@ xcuserdata/
 DerivedData/
 iosApp/Pods/
 .kotlin/
+.netlify/

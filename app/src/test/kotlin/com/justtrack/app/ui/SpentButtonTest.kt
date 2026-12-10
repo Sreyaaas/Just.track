@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import com.justtrack.app.FreshDatabase
 import com.justtrack.app.MainActivity
 import com.justtrack.app.data.local.JustTrackDatabase
 import com.justtrack.app.data.local.TransactionEntity
@@ -26,7 +27,10 @@ import java.time.LocalDate
 @Config(sdk = [26, 29, 33, 35])
 class SpentButtonTest(private val qualifiers: String, private val fontScale: Float, private val entries: Int) {
 
-    @get:Rule
+    @get:Rule(order = 0)
+    val fresh = FreshDatabase()
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Test

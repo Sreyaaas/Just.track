@@ -54,6 +54,7 @@ import com.justtrack.app.data.local.UndoKind
 import com.justtrack.app.ui.theme.LocalAnimationsEnabled
 import com.justtrack.app.ui.trips.TripDetailScreen
 import com.justtrack.app.ui.trips.TripsScreen
+import com.justtrack.app.ui.chats.SavedChatsScreen
 import com.justtrack.app.ui.wishlist.WishlistScreen
 import kotlinx.coroutines.launch
 
@@ -96,7 +97,6 @@ fun MainNavigation(viewModel: TrackerViewModel) {
     // After a crash, offer once to report it.
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     var showCrashFollowUp by remember { mutableStateOf(false) }
-    var showCrashReport by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         showCrashFollowUp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             com.justtrack.app.diagnostics.CrashLog.hasUnseenCrash(appContext)
@@ -106,7 +106,8 @@ fun MainNavigation(viewModel: TrackerViewModel) {
         com.justtrack.app.diagnostics.CrashFollowUpDialog(
             onReport = {
                 showCrashFollowUp = false
-                showCrashReport = true
+                com.justtrack.app.diagnostics.CrashLog.markSeen(appContext)
+                com.justtrack.app.diagnostics.ReportBug.openOnGitHub(appContext, scope, uiState.preferences, aboutCrash = true)
             },
             onDismiss = {
                 showCrashFollowUp = false
@@ -114,17 +115,6 @@ fun MainNavigation(viewModel: TrackerViewModel) {
             },
         )
     }
-    if (showCrashReport) {
-        com.justtrack.app.diagnostics.ReportBugSheet(
-            preferences = uiState.preferences,
-            initialDescription = "The app closed unexpectedly while I was ",
-            onDismiss = {
-                showCrashReport = false
-                com.justtrack.app.diagnostics.CrashLog.markSeen(appContext)
-            },
-        )
-    }
-
     val openCategoryInsights: (CategoryEntity) -> Unit = { cat ->
         scope.launch {
             activeCategoryInsights = viewModel.loadCategoryInsights(cat)
@@ -151,6 +141,16 @@ fun MainNavigation(viewModel: TrackerViewModel) {
             onImport = viewModel::confirmTripImport,
             onDismiss = viewModel::dismissTripImport,
         )
+    }
+
+    val savedChats by viewModel.savedChats.collectAsStateWithLifecycle()
+    val pendingSharedChat by viewModel.pendingSharedChat.collectAsStateWithLifecycle()
+    val openChatsRequest by viewModel.openChatsRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingSharedChat, openChatsRequest) {
+        if ((pendingSharedChat != null || openChatsRequest) && backStack.lastOrNull() != SavedChats) {
+            backStack.add(SavedChats)
+        }
+        if (openChatsRequest) viewModel.clearOpenChatsRequest()
     }
 
     LaunchedEffect(pendingSharedWishlist) {
@@ -270,6 +270,11 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                                     backStack.add(Investments)
                                 }
                             },
+                            onOpenSavedChats = {
+                                if (backStack.lastOrNull() != SavedChats) {
+                                    backStack.add(SavedChats)
+                                }
+                            },
                             onOpenWishlist = {
                                 if (backStack.lastOrNull() != Wishlist) {
                                     backStack.add(Wishlist)
@@ -372,6 +377,19 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onBack = { backStack.removeLastOrNull() },
                             onSaveInvestment = viewModel::saveInvestment,
                             onDeleteInvestment = viewModel::deleteInvestment,
+                        )
+                        }
+                    }
+                    entry<SavedChats> {
+                        ReadableWidthPage {
+                        SavedChatsScreen(
+                            chats = savedChats,
+                            pendingShared = pendingSharedChat,
+                            onClearPendingShared = viewModel::clearPendingSharedChat,
+                            onBack = { backStack.removeLastOrNull() },
+                            onSave = viewModel::saveChat,
+                            onOpened = viewModel::openedChat,
+                            onDelete = viewModel::deleteChat,
                         )
                         }
                     }

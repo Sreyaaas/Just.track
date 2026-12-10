@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -62,171 +63,190 @@ class MainActivity : FragmentActivity() {
             )
         }
         viewModel.handleLaunchIntent(intent)
-        runCatching { publishWishlistShareTarget() }
+        runCatching { publishShareTargets() }
         runCatching { com.justtrack.app.notifications.DailyChecks.schedule(applicationContext) }
 
         setContent {
-            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-            val prefs = uiState.preferences
-            val systemDark = isSystemInDarkTheme()
-            val useDark = when {
-                prefs.themeStyle == AppThemeStyle.AMOLED_BLACK &&
-                    prefs.appearanceMode == ThemeAppearanceMode.SYSTEM -> true
-                prefs.appearanceMode == ThemeAppearanceMode.DARK -> true
-                prefs.appearanceMode == ThemeAppearanceMode.LIGHT -> false
-                else -> systemDark
+            // The app is in English only, so it reads left to right on Arabic, Hebrew and Urdu phones too.
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr,
+            ) {
+                AppContent()
             }
+        }
+    }
 
-            var unlocked by rememberSaveable { mutableStateOf(!prefs.biometricLockEnabled) }
-            var authError by rememberSaveable { mutableStateOf<String?>(null) }
+    @Composable
+    private fun AppContent() {
+        val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+        val prefs = uiState.preferences
+        val systemDark = isSystemInDarkTheme()
+        val useDark = when {
+            prefs.themeStyle == AppThemeStyle.AMOLED_BLACK &&
+                prefs.appearanceMode == ThemeAppearanceMode.SYSTEM -> true
+            prefs.appearanceMode == ThemeAppearanceMode.DARK -> true
+            prefs.appearanceMode == ThemeAppearanceMode.LIGHT -> false
+            else -> systemDark
+        }
 
-            val triggerBiometric: () -> Unit = {
-                val manager = BiometricManager.from(this)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                        BiometricManager.Authenticators.DEVICE_CREDENTIAL
-                    if (manager.canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS) {
-                        val executor = ContextCompat.getMainExecutor(this)
-                        val prompt = BiometricPrompt(
-                            this,
-                            executor,
-                            object : BiometricPrompt.AuthenticationCallback() {
-                                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                                    unlocked = true
-                                    authError = null
-                                }
+        var unlocked by rememberSaveable { mutableStateOf(!prefs.biometricLockEnabled) }
+        var authError by rememberSaveable { mutableStateOf<String?>(null) }
 
-                                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                                    authError = errString.toString()
-                                }
-                            },
-                        )
-                        val info = BiometricPrompt.PromptInfo.Builder()
-                            .setTitle("Unlock just.track")
-                            .setSubtitle("Verify your identity to open your tracker")
-                            .setAllowedAuthenticators(authenticators)
-                            .build()
-                        prompt.authenticate(info)
-                    } else {
-                        unlocked = true
-                    }
+        val triggerBiometric: () -> Unit = {
+            val manager = BiometricManager.from(this)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                    BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                if (manager.canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS) {
+                    val executor = ContextCompat.getMainExecutor(this)
+                    val prompt = BiometricPrompt(
+                        this,
+                        executor,
+                        object : BiometricPrompt.AuthenticationCallback() {
+                            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                                unlocked = true
+                                authError = null
+                            }
+
+                            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                                authError = errString.toString()
+                            }
+                        },
+                    )
+                    val info = BiometricPrompt.PromptInfo.Builder()
+                        .setTitle("Unlock just.track")
+                        .setSubtitle("Verify your identity to open your tracker")
+                        .setAllowedAuthenticators(authenticators)
+                        .build()
+                    prompt.authenticate(info)
                 } else {
-                    @Suppress("DEPRECATION")
-                    if (manager.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS) {
-                        val executor = ContextCompat.getMainExecutor(this)
-                        val prompt = BiometricPrompt(
-                            this,
-                            executor,
-                            object : BiometricPrompt.AuthenticationCallback() {
-                                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                                    unlocked = true
-                                    authError = null
-                                }
-
-                                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                                    authError = errString.toString()
-                                }
-                            },
-                        )
-                        @Suppress("DEPRECATION")
-                        val info = BiometricPrompt.PromptInfo.Builder()
-                            .setTitle("Unlock just.track")
-                            .setSubtitle("Verify your identity to open your tracker")
-                            .setDeviceCredentialAllowed(true)
-                            .build()
-                        prompt.authenticate(info)
-                    } else {
-                        unlocked = true
-                    }
+                    unlocked = true
                 }
-            }
+            } else {
+                @Suppress("DEPRECATION")
+                if (manager.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS) {
+                    val executor = ContextCompat.getMainExecutor(this)
+                    val prompt = BiometricPrompt(
+                        this,
+                        executor,
+                        object : BiometricPrompt.AuthenticationCallback() {
+                            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                                unlocked = true
+                                authError = null
+                            }
 
-            LaunchedEffect(prefs.biometricLockEnabled) {
-                if (prefs.biometricLockEnabled && !unlocked) {
-                    triggerBiometric()
-                } else if (!prefs.biometricLockEnabled) {
+                            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                                authError = errString.toString()
+                            }
+                        },
+                    )
+                    @Suppress("DEPRECATION")
+                    val info = BiometricPrompt.PromptInfo.Builder()
+                        .setTitle("Unlock just.track")
+                        .setSubtitle("Verify your identity to open your tracker")
+                        .setDeviceCredentialAllowed(true)
+                        .build()
+                    prompt.authenticate(info)
+                } else {
                     unlocked = true
                 }
             }
+        }
 
-            DisposableEffect(useDark) {
-                enableEdgeToEdge(
-                    statusBarStyle = SystemBarStyle.auto(
-                        android.graphics.Color.TRANSPARENT,
-                        android.graphics.Color.TRANSPARENT,
-                    ) { useDark },
-                    navigationBarStyle = SystemBarStyle.auto(
-                        android.graphics.Color.TRANSPARENT,
-                        android.graphics.Color.TRANSPARENT,
-                    ) { useDark },
-                )
-                onDispose {}
+        LaunchedEffect(prefs.biometricLockEnabled) {
+            if (prefs.biometricLockEnabled && !unlocked) {
+                triggerBiometric()
+            } else if (!prefs.biometricLockEnabled) {
+                unlocked = true
             }
+        }
 
-            JustTrackTheme(
-                themeStyle = prefs.themeStyle,
-                appearanceMode = prefs.appearanceMode,
-                animationsEnabled = prefs.animationsEnabled,
-                hapticsEnabled = prefs.hapticsEnabled,
-                privacyBlurEnabled = prefs.privacyBlurEnabled,
+        DisposableEffect(useDark) {
+            enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.auto(
+                    android.graphics.Color.TRANSPARENT,
+                    android.graphics.Color.TRANSPARENT,
+                ) { useDark },
+                navigationBarStyle = SystemBarStyle.auto(
+                    android.graphics.Color.TRANSPARENT,
+                    android.graphics.Color.TRANSPARENT,
+                ) { useDark },
+            )
+            onDispose {}
+        }
+
+        JustTrackTheme(
+            themeStyle = prefs.themeStyle,
+            appearanceMode = prefs.appearanceMode,
+            animationsEnabled = prefs.animationsEnabled,
+            hapticsEnabled = prefs.hapticsEnabled,
+            privacyBlurEnabled = prefs.privacyBlurEnabled,
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background,
             ) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background,
-                ) {
-                    if (prefs.biometricLockEnabled && !unlocked) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
+                if (prefs.biometricLockEnabled && !unlocked) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(32.dp),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .fillMaxSize()
-                                .padding(32.dp),
+                                .size(76.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer),
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(76.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Fingerprint,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(40.dp),
-                                )
-                            }
-                            Spacer(Modifier.height(16.dp))
-                            Text(
-                                text = "just.track",
-                                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                            Icon(
+                                Icons.Rounded.Fingerprint,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(40.dp),
                             )
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = authError ?: "Locked for privacy",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(24.dp))
-                            Button(
-                                onClick = triggerBiometric,
-                                shape = RoundedCornerShape(16.dp),
-                            ) {
-                                Icon(Icons.Rounded.Fingerprint, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Unlock")
-                            }
                         }
-                    } else {
-                        MainNavigation(viewModel = viewModel)
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            text = "just.track",
+                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = authError ?: "Locked for privacy",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(24.dp))
+                        Button(
+                            onClick = triggerBiometric,
+                            shape = RoundedCornerShape(16.dp),
+                        ) {
+                            Icon(Icons.Rounded.Fingerprint, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Unlock")
+                        }
                     }
+                } else {
+                    MainNavigation(viewModel = viewModel)
                 }
             }
         }
     }
 
-    /** Puts "Add to wishlist" in the top row of the system share sheet. */
-    private fun publishWishlistShareTarget() {
+    /** Puts "Saved chats" and "Wishlist" in the top row of the system share sheet. */
+    private fun publishShareTargets() {
+        val chats = androidx.core.content.pm.ShortcutInfoCompat.Builder(this, CHAT_SHARE_SHORTCUT)
+            .setShortLabel("Saved chats")
+            .setLongLabel("Save this chat")
+            .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(this, R.mipmap.ic_launcher))
+            .setIntent(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("justtrack://chats"), this, MainActivity::class.java))
+            .setCategories(setOf("com.justtrack.app.category.CHAT"))
+            .setLongLived(true)
+            .build()
+        androidx.core.content.pm.ShortcutManagerCompat.pushDynamicShortcut(this, chats)
         val shortcut = androidx.core.content.pm.ShortcutInfoCompat.Builder(this, "wishlist_share")
             .setShortLabel("Wishlist")
             .setLongLabel("Add to wishlist")
@@ -249,3 +269,6 @@ class MainActivity : FragmentActivity() {
         JustTrackWidgetUpdater.refreshAllAsync(applicationContext)
     }
 }
+
+/** Share-sheet entry that always saves to Saved chats, even for links from an AI app we don't know. */
+const val CHAT_SHARE_SHORTCUT = "chat_share"

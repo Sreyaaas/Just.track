@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.justtrack.app.data.CsvImportSummary
+import com.justtrack.app.CHAT_SHARE_SHORTCUT
 import com.justtrack.app.data.TrackerRepository
 import com.justtrack.app.data.importMonefyCsv
 import com.justtrack.app.data.local.AccountBalanceRow
@@ -26,6 +27,7 @@ import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.data.local.TripEntity
 import com.justtrack.app.data.local.UserPreferences
+import com.justtrack.app.data.local.SavedChatEntity
 import com.justtrack.app.data.local.WishlistItemEntity
 import com.justtrack.app.data.local.WishlistStatus
 import com.justtrack.app.data.local.WidgetDisplayMetric
@@ -34,6 +36,11 @@ import com.justtrack.app.data.transfer.ExternalAppCsvImporter
 import com.justtrack.app.data.transfer.MigrationSource
 import com.justtrack.app.data.transfer.MonefyCsvParseResult
 import com.justtrack.app.data.transfer.MonefyCsvParser
+import com.justtrack.app.diagnostics.AppLog
+import com.justtrack.app.domain.AiApp
+import com.justtrack.app.domain.ChatLink
+import com.justtrack.app.domain.ChatLinkParser
+import com.justtrack.app.notifications.ChatReminders
 import com.justtrack.app.domain.TripCategoryBreakdown
 import com.justtrack.app.domain.TripMemberBalance
 import com.justtrack.app.domain.TripSummary
@@ -322,6 +329,17 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = emptyList(),
         )
+
+    /** Null until the first read, so the screen doesn't flash its empty state. */
+    val savedChats: StateFlow<List<SavedChatEntity>?> = repository.observeSavedChats()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = null,
+        )
+
+    private val _pendingSharedChat = MutableStateFlow<ChatLink?>(null)
+    val pendingSharedChat: StateFlow<ChatLink?> = _pendingSharedChat.asStateFlow()
 
     private val _pendingSharedWishlist = MutableStateFlow<com.justtrack.app.domain.ParsedWishlistShare?>(null)
     val pendingSharedWishlist: StateFlow<com.justtrack.app.domain.ParsedWishlistShare?> = _pendingSharedWishlist.asStateFlow()
@@ -648,6 +666,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun toggleBreakdownMode() {
+        AppLog.i("Do", "Switched the chart between spent and received")
         breakdownModeFlow.value = if (breakdownModeFlow.value == CategoryType.EXPENSE) {
             CategoryType.INCOME
         } else {
@@ -682,6 +701,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         initialAmountMinor: Long? = null,
         initialDescription: String? = null,
     ) {
+        AppLog.i("Do", "Opened an entry")
         _entryRequest.value = EntrySheetRequest(
             type = editing?.type ?: type,
             preselectedCategoryId = editing?.categoryId ?: categoryId,
@@ -777,6 +797,13 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
             val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
             val sharedSubject = intent.getStringExtra(Intent.EXTRA_SUBJECT)
+            val chat = ChatLinkParser.parse(sharedText, sharedSubject)
+            val pickedChats = intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID) == CHAT_SHARE_SHORTCUT
+            if (chat != null && (pickedChats || chat.app != AiApp.OTHER)) {
+                _pendingSharedChat.value = chat
+                intent.action = null
+                return
+            }
             if (sharedText.isNotBlank() || !sharedSubject.isNullOrBlank()) {
                 _pendingSharedWishlist.value = com.justtrack.app.domain.WishlistShareParser.parse(sharedText, sharedSubject)
                 intent.action = null
@@ -786,6 +813,11 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         val data = intent.data ?: return
         if (data.scheme == "justtrack" && data.host == "catchup") {
             openCatchUp()
+            intent.data = null
+            return
+        }
+        if (data.scheme == "justtrack" && data.host == "chats") {
+            _openChatsRequest.value = true
             intent.data = null
             return
         }
@@ -851,6 +883,36 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         _pendingSharedWishlist.value = null
     }
 
+    fun clearPendingSharedChat() {
+        _pendingSharedChat.value = null
+    }
+
+    private val _openChatsRequest = MutableStateFlow(false)
+    val openChatsRequest: StateFlow<Boolean> = _openChatsRequest.asStateFlow()
+
+    fun clearOpenChatsRequest() {
+        _openChatsRequest.value = false
+    }
+
+    fun saveChat(chat: SavedChatEntity) {
+        AppLog.i("Do", "Saved a chat link")
+        viewModelScope.launch {
+            val id = repository.saveChat(chat)
+            ChatReminders.sync(appContext, chat.copy(id = id))
+        }
+    }
+
+    fun openedChat(id: Long) {
+        viewModelScope.launch { repository.markChatOpened(id) }
+    }
+
+    fun deleteChat(chat: SavedChatEntity) {
+        viewModelScope.launch {
+            repository.deleteSavedChat(chat.id)
+            ChatReminders.cancel(appContext, chat.id)
+        }
+    }
+
     fun saveWishlistItem(item: WishlistItemEntity) {
         viewModelScope.launch {
             repository.upsertWishlistItem(item)
@@ -913,6 +975,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         tripSplitShares: String? = null,
         tripPaidBy: String? = null,
     ) {
+        AppLog.i("Do", "Saved an entry")
         val paidBill = _entryRequest.value?.sourceBill?.takeIf { existingId == null && type == TransactionType.EXPENSE }
         viewModelScope.launch {
             val savedId = repository.saveTransaction(
@@ -969,6 +1032,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun deleteTransaction(id: Long) {
+        AppLog.i("Do", "Deleted an entry")
         viewModelScope.launch {
             repository.deleteTransaction(id)
             _entryRequest.value = null
@@ -1134,6 +1198,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         enableMultiAccount: Boolean = false,
         onComplete: (CsvImportSummary) -> Unit,
     ) {
+        AppLog.i("Do", "Imported a CSV file")
         viewModelScope.launch {
             val summary = repository.importMonefyCsv(parseResult, replaceExisting)
             if (enableMultiAccount && !prefs.state.value.multiAccountAndTransferEnabled) {
@@ -1190,6 +1255,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     suspend fun buildMonefyCsvExport(): String = repository.exportMonefyCsv()
 
     fun restoreJsonBackup(rawJson: String, onComplete: (Result<Int>) -> Unit) {
+        AppLog.i("Do", "Restored a backup")
         viewModelScope.launch {
             val result = runCatching { repository.restoreJsonBackup(rawJson) }
             result.onSuccess { count ->
@@ -1333,7 +1399,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     fun addReminderTime(hour: Int, minute: Int) {
         prefs.addReminderTime(hour, minute)
         com.justtrack.app.notifications.ReminderScheduler.sync(appContext, prefs.state.value)
-        _statusMessage.value = "Added reminder at %02d:%02d".format(hour, minute)
+        _statusMessage.value = "Added reminder at %02d:%02d".format(java.util.Locale.US, hour, minute)
     }
 
     fun removeReminderTime(hour: Int, minute: Int) {

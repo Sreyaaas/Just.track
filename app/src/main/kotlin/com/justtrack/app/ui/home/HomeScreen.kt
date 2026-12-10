@@ -70,6 +70,7 @@ import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FlightTakeoff
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Handshake
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.PieChart
@@ -104,6 +105,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.material3.FilterChip
@@ -114,6 +116,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -198,6 +201,7 @@ fun HomeScreen(
     onOpenTrips: () -> Unit,
     onOpenInvestments: () -> Unit,
     onOpenWishlist: () -> Unit,
+    onOpenSavedChats: () -> Unit,
     onOpenSettleUp: () -> Unit,
     onOpenSubscriptions: () -> Unit = {},
     dueSubscriptionsCount: Int = 0,
@@ -211,7 +215,10 @@ fun HomeScreen(
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
-    var showLedgerView by remember { mutableStateOf(false) }
+    var showLedgerView by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(showLedgerView) {
+        if (showLedgerView) com.justtrack.app.diagnostics.AppLog.i("Do", "Opened the list of entries")
+    }
     val windowLayout = LocalWindowLayout.current
     var showGlobalSearch by remember { mutableStateOf(false) }
     var showCustomDatePicker by remember { mutableStateOf(false) }
@@ -614,6 +621,16 @@ fun HomeScreen(
                             onOpenWishlist()
                         },
                         icon = { Icon(Icons.Rounded.BookmarkAdded, contentDescription = null) },
+                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("Saved chats") },
+                        selected = false,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            onOpenSavedChats()
+                        },
+                        icon = { Icon(Icons.Rounded.Forum, contentDescription = null) },
                         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                     )
                     NavigationDrawerItem(

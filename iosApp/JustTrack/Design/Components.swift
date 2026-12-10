@@ -83,7 +83,6 @@ struct DaySection: View {
                 Spacer()
                 Text(app.money(group.netMinor, plus: true)).monospacedDigit()
             }
-            .textCase(nil)
         }
     }
 }
@@ -95,8 +94,7 @@ struct ThemedList<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        List { Group { content }.listRowBackground(palette.card) }
-            .textCase(nil)
+        List { Group { content }.listRowBackground(palette.card).textCase(nil) }
             .scrollContentBackground(.hidden)
             .background { if plainBackground { palette.background.ignoresSafeArea() } }
     }
@@ -107,8 +105,7 @@ struct ThemedForm<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        Form { Group { content }.listRowBackground(palette.card) }
-            .textCase(nil)
+        Form { Group { content }.listRowBackground(palette.card).textCase(nil) }
             .scrollContentBackground(.hidden)
             .background(palette.background)
     }

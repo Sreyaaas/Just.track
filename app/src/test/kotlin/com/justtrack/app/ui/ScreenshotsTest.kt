@@ -1,0 +1,167 @@
+package com.justtrack.app.ui
+
+import android.app.Application
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.view.View
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import com.justtrack.app.FreshDatabase
+import com.justtrack.app.MainActivity
+import com.justtrack.app.data.local.AppPreferences
+import com.justtrack.app.data.local.ThemeAppearanceMode
+import java.io.File
+import kotlinx.coroutines.runBlocking
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Draws the main screens with made-up data, for the website and for looking at a change.
+ * Off unless SCREENSHOT_DIR is set:
+ * SCREENSHOT_DIR=/some/folder ./gradlew :app:testDebugUnitTest --tests "*ScreenshotsTest*"
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w400dp-h866dp-xxhdpi")
+class ScreenshotsTest {
+    @get:Rule(order = 0)
+    val fresh = FreshDatabase()
+
+    @get:Rule(order = 1)
+    val compose = createEmptyComposeRule()
+
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private val folder = System.getenv("SCREENSHOT_DIR")?.let(::File)
+    private val dark = System.getenv("SCREENSHOT_DARK") == "1"
+
+    @Before
+    fun sampleData() {
+        assumeTrue(folder != null)
+        folder!!.mkdirs()
+        AppPreferences(app).setAppearanceMode(if (dark) ThemeAppearanceMode.DARK else ThemeAppearanceMode.LIGHT)
+        runBlocking { SampleData.fill(app) }
+    }
+
+    @Test
+    fun home() = screen("home") {}
+
+    @Test
+    fun list() = screen("list") { tap("records") }
+
+    @Test
+    fun sidebar() = screen("sidebar") { tapIcon("Open menu") }
+
+    @Test
+    fun chats() = screen("chats") { open("Saved chats") }
+
+    @Test
+    fun chatEditor() = screen("chat-editor") {
+        open("Saved chats")
+        tapIcon("Save a chat")
+    }
+
+    @Test
+    fun trips() = screen("trips") { open("Trips") }
+
+    @Test
+    fun trip() = screen("trip") {
+        open("Trips")
+        tap("Spiti")
+    }
+
+    @Test
+    fun bills() = screen("bills") { open("Bills & subscriptions") }
+
+    @Test
+    fun wishlist() = screen("wishlist") { open("Wishlist") }
+
+    @Test
+    fun settleUp() = screen("settle-up") { open("Settle up") }
+
+    @Test
+    fun analysis() = screen("analysis") { tapIcon("Spend Analysis") }
+
+    @Test
+    fun settings() = screen("settings") { open("Settings") }
+
+    @Test
+    fun entry() = screen("entry") {
+        compose.onNode(hasContentDescription("Add Expense")).performClick()
+        settle()
+        listOf("1", "8", "0").forEach { compose.onAllNodes(hasText(it) and androidx.compose.ui.test.hasClickAction()).onFirst().performClick() }
+    }
+
+    @Test
+    fun shared() {
+        val intent = Intent(app, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, "https://claude.ai/share/8f1c").putExtra(Intent.EXTRA_SUBJECT, "Learn Rust in 30 days")
+        screen("chat-shared", intent) { settle() }
+    }
+
+    private fun screen(name: String, intent: Intent = Intent(app, MainActivity::class.java), go: () -> Unit) {
+        ActivityScenario.launch<MainActivity>(intent).use {
+            compose.waitUntil(20_000) {
+                shadowOf(Looper.getMainLooper()).idle()
+                compose.onAllNodes(hasText("records", substring = true)).fetchSemanticsNodes().isNotEmpty() ||
+                    compose.onAllNodes(hasText("Saved chats")).fetchSemanticsNodes().isNotEmpty()
+            }
+            settle()
+            go()
+            settle()
+            // A sheet is a second window, so draw every window on top of each other.
+            val manager = Class.forName("android.view.WindowManagerGlobal")
+            val views = manager.getDeclaredField("mViews").apply { isAccessible = true }
+                .get(manager.getMethod("getInstance").invoke(null)) as List<*>
+            val windows = views.filterIsInstance<View>().filter { it.width > 0 && it.height > 0 }
+            val base = Bitmap.createBitmap(windows[0].width, windows[0].height, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(base)
+            windows.forEachIndexed { index, window ->
+                canvas.save()
+                canvas.translate((base.width - window.width) / 2f, if (index == 0) 0f else (base.height - window.height).toFloat())
+                window.draw(canvas)
+                canvas.restore()
+            }
+            File(folder, "$name.png").outputStream().use { base.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    private fun settle() {
+        repeat(6) {
+            shadowOf(Looper.getMainLooper()).idle()
+            compose.mainClock.advanceTimeBy(600)
+            Thread.sleep(80)
+        }
+        compose.waitForIdle()
+    }
+
+    private fun tap(text: String) {
+        compose.onAllNodes(hasText(text, substring = true)).onFirst().performClick()
+    }
+
+    private fun tapIcon(label: String) {
+        compose.onAllNodes(hasContentDescription(label)).onFirst().performClick()
+        settle()
+    }
+
+    private fun open(page: String) {
+        tapIcon("Open menu")
+        compose.onAllNodes(hasText(page)).onLast().performScrollTo().performClick()
+        settle()
+    }
+}
