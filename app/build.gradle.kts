@@ -80,6 +80,8 @@ android {
 
   testOptions {
     unitTests.isIncludeAndroidResources = true
+    // Each Android version the tests run on is loaded whole; the default 512 MB runs out.
+    unitTests.all { it.maxHeapSize = "2g" }
   }
 
   packaging {

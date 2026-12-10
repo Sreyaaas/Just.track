@@ -32,13 +32,13 @@ internal enum class WidgetCatalog(
     val widget: LiveWidget<*>,
     val receiver: KClass<out GlanceAppWidgetReceiver>,
 ) {
-    SPENT("Spent and quick add", "Your total, − and +, and five categories", "4 × 2", JustTrackWidget(), JustTrackWidgetReceiver::class),
-    BUDGET("Monthly budget", "What's left, and whether you're ahead of today", "4 × 2", BudgetBarWidget(), BudgetBarWidgetReceiver::class),
-    CHATS("Saved chats", "Open a chat in its own app", "4 × 2", ChatsWidget(), ChatsWidgetReceiver::class),
-    TRIP("Trip", "Countdown, your share and what friends owe", "4 × 2", TripWidget(), TripWidgetReceiver::class),
-    TODAY("Today", "Today's spending next to the past week", "4 × 1", TodayPulseWidget(), TodayPulseWidgetReceiver::class),
-    QUICK_ADD("Quick add", "One tap for each category", "4 × 1", QuickCategoriesWidget(), QuickCategoriesWidgetReceiver::class),
-    PACE("Daily allowance", "What you can spend each day", "3 × 1", PaceWidget(), PaceWidgetReceiver::class),
+    SPENT("Spent and quick add", "Your total, − and +, and five categories", "4 × 2", JustTrackWidget(), JustTrackWidgetReceiver::class),
+    BUDGET("Monthly budget", "What's left, and whether you're ahead of today", "4 × 2", BudgetBarWidget(), BudgetBarWidgetReceiver::class),
+    CHATS("Saved chats", "Open a chat in its own app", "4 × 2", ChatsWidget(), ChatsWidgetReceiver::class),
+    TRIP("Trip", "Countdown, your share and what friends owe", "4 × 2", TripWidget(), TripWidgetReceiver::class),
+    TODAY("Today", "Today's spending next to the past week", "4 × 1", TodayPulseWidget(), TodayPulseWidgetReceiver::class),
+    QUICK_ADD("Quick add", "One tap for each category", "4 × 1", QuickCategoriesWidget(), QuickCategoriesWidgetReceiver::class),
+    PACE("Daily allowance", "What you can spend each day", "3 × 1", PaceWidget(), PaceWidgetReceiver::class),
     ;
 
     /** Draws the widget exactly as a launcher would, with the data and look it would have there. */
