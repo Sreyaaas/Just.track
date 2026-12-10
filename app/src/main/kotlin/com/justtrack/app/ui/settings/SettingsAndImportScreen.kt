@@ -1707,6 +1707,10 @@ private fun CategoriesDragGridTab(
                 text = "Hold & drag to reorder",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = 8.dp),
             )
         }
 
@@ -2178,7 +2182,7 @@ private fun DataAndAccountsTab(
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 ) {
-                                    Text("Import CSV", maxLines = 1)
+                                    Text("Import", maxLines = 1)
                                 }
                             }
                         }

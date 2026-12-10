@@ -59,10 +59,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.justtrack.app.data.local.CategoryEntity
@@ -182,9 +184,26 @@ fun RadialDonutDashboard(
     ) {
         val density = LocalDensity.current
         val minDimPx = with(density) { minOf(maxWidth, maxHeight).toPx() }
-        val donutDiameterPx = minDimPx * (if (compact) 0.54f else 0.61f)
+        // Short screens (small phones, split screen) have no room for names around the chart. They get
+        // icons only, or just the chart; the strip below still names the categories.
+        val space = minOf(maxWidth, maxHeight)
+        val ring = when {
+            space < 170.dp -> RingStyle.NONE
+            space < (if (compact) 210.dp else 260.dp) -> RingStyle.ICONS
+            else -> RingStyle.NAMED
+        }
+        val circleDp = if (compact || ring == RingStyle.ICONS) 34.dp else 44.dp
+        val iconSlotPx = with(density) { (circleDp + if (budgetProgress.isEmpty()) 0.dp else 8.dp).toPx() }
+        val ringRadiusPx = when (ring) {
+            RingStyle.NAMED -> minDimPx * (if (compact) 0.39f else 0.42f)
+            else -> (minDimPx - iconSlotPx) / 2f - with(density) { 4.dp.toPx() }
+        }
+        val donutDiameterPx = when (ring) {
+            RingStyle.NAMED -> minDimPx * (if (compact) 0.54f else 0.61f)
+            RingStyle.ICONS -> 2f * ringRadiusPx - iconSlotPx - with(density) { 8.dp.toPx() }
+            RingStyle.NONE -> minDimPx * 0.9f
+        }
         val baseStrokePx = donutDiameterPx * (if (compact) 0.19f else 0.21f)
-        val ringRadiusPx = minDimPx * (if (compact) 0.39f else 0.42f)
 
         // Optional chart-centred decoration (Spend Glow / Orbit Rings) chosen in Settings.
         val decor = LocalHomeDecor.current
@@ -375,34 +394,38 @@ fun RadialDonutDashboard(
                         modifier = Modifier.padding(8.dp),
                     ) {
                         if (breakdownMode == CategoryType.EXPENSE) {
-                            Text(
+                            HubText(
                                 text = "SPENT",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.9.sp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                letterSpacing = 0.9.sp,
+                                min = 6.sp,
+                                max = 10.sp,
                             )
                             HubAmountText(text = MoneyFormat.formatCompact(periodExpenseMinor, currency, masked = privacyBlur), color = trackerColors.expense)
                             if (periodIncomeMinor > 0L) {
-                                Text(
+                                HubText(
                                     text = "+${MoneyFormat.formatCompact(periodIncomeMinor, currency, masked = privacyBlur)}",
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = trackerColors.income,
-                                    maxLines = 1,
+                                    min = 7.sp,
+                                    max = 12.sp,
                                 )
                             }
                         } else {
-                            Text(
+                            HubText(
                                 text = "RECEIVED",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.9.sp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                letterSpacing = 0.9.sp,
+                                min = 6.sp,
+                                max = 10.sp,
                             )
                             HubAmountText(text = MoneyFormat.formatCompact(periodIncomeMinor, currency, masked = privacyBlur), color = trackerColors.income)
-                            Text(
+                            HubText(
                                 text = "-${MoneyFormat.formatCompact(periodExpenseMinor, currency, masked = privacyBlur)}",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = trackerColors.expense,
-                                maxLines = 1,
+                                min = 7.sp,
+                                max = 12.sp,
                             )
                         }
                     }
@@ -412,11 +435,10 @@ fun RadialDonutDashboard(
 
         // Surrounding Category Icon Ring
         val nodeCount = ringItems.size
-        val circleDp = if (compact) 34.dp else 44.dp
-        val iconDp = if (compact) 17.dp else 22.dp
+        val iconDp = circleDp / 2
         val labelSp = if (compact) 9.5.sp else 10.5.sp
         val pctSp = if (compact) 9.sp else 10.sp
-        ringItems.forEachIndexed { index, node ->
+        if (ring != RingStyle.NONE) ringItems.forEachIndexed { index, node ->
             // One key around the icon and its animation. Keying only the animation made release builds
             // remove the wrong icons, and crash, when spent/received switched to fewer categories.
             key(node.category.id) {
@@ -499,7 +521,7 @@ fun RadialDonutDashboard(
                     )
                 }
                 }
-                Text(
+                if (ring == RingStyle.NAMED) Text(
                     text = node.category.name,
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontSize = labelSp,
@@ -509,7 +531,7 @@ fun RadialDonutDashboard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (showRingPercentages && node.amountMinor > 0L) {
+                if (ring == RingStyle.NAMED && showRingPercentages && node.amountMinor > 0L) {
                     Text(
                         text = "${(node.percentage * 100f).roundToInt()}%",
                         style = MaterialTheme.typography.labelSmall.copy(
@@ -556,6 +578,9 @@ private fun animatedAngle(target: Float, enabled: Boolean, label: String): State
     )
 }
 
+/** How much of the category ring fits around the chart. */
+private enum class RingStyle { NAMED, ICONS, NONE }
+
 private data class RingNode(
     val category: CategoryEntity,
     val percentage: Float,
@@ -564,15 +589,17 @@ private data class RingNode(
 
 /** The total in the middle of the chart: shrinks to fit a small chart instead of being cut off. */
 @Composable
-private fun HubAmountText(text: String, color: Color) {
+private fun HubAmountText(text: String, color: Color) =
+    HubText(text, MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color, min = 8.sp, max = 20.sp)
+
+/** One line in the middle of the chart. Gets smaller on small phones and with large text, never cut. */
+@Composable
+private fun HubText(text: String, style: TextStyle, color: Color, min: TextUnit, max: TextUnit) {
     androidx.compose.foundation.text.BasicText(
         text = text,
-        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold, color = color),
+        style = style.copy(color = color, textAlign = TextAlign.Center),
         maxLines = 1,
-        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
-            minFontSize = 11.sp,
-            maxFontSize = 20.sp,
-            stepSize = 0.5.sp,
-        ),
+        softWrap = false,
+        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = min, maxFontSize = max, stepSize = 0.5.sp),
     )
 }
