@@ -59,12 +59,7 @@ internal class TripWidget : LiveWidget<TripWidgetData>() {
                 .filter { !it.tripTag.isNullOrBlank() }
                 .groupBy { it.tripTag!!.trim().lowercase() }
             val trips = db.tripDao().getAll().map { trip ->
-                // A trip without dates runs from its first entry to its last, like in the app.
-                val days = tagged[trip.name.lowercase()].orEmpty().map { it.dateEpochDay }
-                trip.copy(
-                    startDateEpochDay = trip.startDateEpochDay ?: days.minOrNull(),
-                    endDateEpochDay = trip.endDateEpochDay ?: days.maxOrNull(),
-                )
+                TripGlance.withEntryDays(trip, tagged[trip.name.lowercase()].orEmpty().map { it.dateEpochDay }, LocalDate.now())
             }
             TripGlance.pick(trips, prefs.activeTripTag, LocalDate.now())?.let { it to TripTotals.of(tagged[it.name.lowercase()].orEmpty()) }
         }.getOrNull()

@@ -26,6 +26,24 @@ class TripGlanceTest {
     }
 
     @Test
+    fun `a trip with no end date is still on until it goes quiet`() {
+        fun days(vararg offsets: Long) = offsets.map { day(it).toEpochDay() }
+        val open = trip("open", -3, null)
+        val on = TripGlance.withEntryDays(open, days(-3, -1), today)
+        assertNull(on.endDateEpochDay)
+        assertEquals("open", TripGlance.pick(listOf(trip("soon", 5, 8), on), null, today)?.name)
+
+        val quiet = TripGlance.withEntryDays(trip("quiet", -30, null), days(-29, -20), today)
+        assertEquals(day(-20).toEpochDay(), quiet.endDateEpochDay)
+        assertEquals("soon", TripGlance.pick(listOf(trip("soon", 5, 8), quiet), null, today)?.name)
+
+        assertEquals(day(-40).toEpochDay(), TripGlance.withEntryDays(trip("unused", -40, null), emptyList(), today).endDateEpochDay)
+        assertEquals(day(-2).toEpochDay(), TripGlance.withEntryDays(trip("ended", -5, -2), days(-5, -1), today).endDateEpochDay)
+        assertEquals(day(-4).toEpochDay(), TripGlance.withEntryDays(trip("undated", null), days(-4, -1), today).startDateEpochDay)
+        assertNull(TripGlance.withEntryDays(trip("later", 20, null), days(-2), today).endDateEpochDay)
+    }
+
+    @Test
     fun `the trip that matters now is picked`() {
         val now = trip("now", -1, 2)
         val soon = trip("soon", 5, 8)
