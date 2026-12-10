@@ -2,6 +2,22 @@
 
 All notable changes to just.track. Each version is on the [Releases page](https://github.com/Sreyaaas/Just.track/releases), with the APK attached.
 
+## v1.3.0
+
+### New
+- **Saved chats.** Share a chat from ChatGPT, Claude, Gemini or 18 other AI apps, or paste its link. Give it a title, a note and a reminder, and open it again in its own app. Find it in the sidebar.
+- **Report a bug in one tap.** Opens GitHub with the phone details, recent log and any crash already written. Amounts, notes and names are left out.
+
+### Fixed
+- **Crash when pressing Spent in the middle of the chart.** It happened when there were more spending categories than income ones.
+- **Small phones and split screen:** the icons around the chart no longer overlap or get cut off.
+- **Very large text:** amounts in the chart, trip dates and buttons fit again.
+- **Phones set to Arabic, Hebrew, Marathi or German** show amounts and screens the right way round and in the usual digits.
+
+### Behind the scenes
+- The database is now version 14, with one new table for saved chats. Your existing data isn't changed.
+- Every release build is now tested on Android 8, 10, 12, 13, 14 and 15.
+
 ## v1.2.0
 
 ### New
