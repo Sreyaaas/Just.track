@@ -13,6 +13,7 @@ import com.justtrack.app.domain.atEndOfMonth
 import com.justtrack.app.domain.dateOfEpochDay
 import com.justtrack.app.domain.isBefore
 import com.justtrack.app.domain.lengthOfMonth
+import com.justtrack.app.domain.mySpendMinor
 import com.justtrack.app.domain.minusMonths
 import com.justtrack.app.domain.toEpochDay
 import com.justtrack.app.domain.todayLocal
@@ -82,8 +83,8 @@ object MonthView {
         fun isFixed(name: String?) = SpendAnalysisHelper.isFixedCategoryName(name)
 
         val expenses = snapshot.transactions
-            .filter { it.type == TransactionType.EXPENSE && !it.excludeFromBudget && it.dateEpochDay <= todayDay && it.amountMinor > 0L }
-            .map { MonthInsights.Expense(it.categoryId, it.amountMinor, dateOfEpochDay(it.dateEpochDay), isFixed(it.categoryName)) }
+            .filter { it.type == TransactionType.EXPENSE && !it.excludeFromBudget && it.dateEpochDay <= todayDay && it.mySpendMinor > 0L }
+            .map { MonthInsights.Expense(it.categoryId, it.mySpendMinor, dateOfEpochDay(it.dateEpochDay), isFixed(it.categoryName)) }
 
         val upcoming = if (past) emptyList() else snapshot.bills.filter { it.isActive && !it.isTrial }
             .flatMap { bill -> dueThisMonth(bill, todayDay, month.atEndOfMonth().toEpochDay()) }
@@ -143,11 +144,11 @@ object MonthView {
         val points = (5 downTo 0).map { back ->
             val month = anchor.minusMonths(back.toLong())
             val range = month.atDay(1).toEpochDay()..month.atEndOfMonth().toEpochDay()
-            LabelledAmount(DateText.monthShort(month.month.ordinal + 1), rows.filter { it.dateEpochDay in range }.sumOf { it.amountMinor })
+            LabelledAmount(DateText.monthShort(month.month.ordinal + 1), rows.filter { it.dateEpochDay in range }.sumOf { it.mySpendMinor })
         }
         val range = anchor.atDay(1).toEpochDay()..anchor.atEndOfMonth().toEpochDay()
         val inMonth = rows.filter { it.dateEpochDay in range }
-        val byDay = inMonth.groupBy { dateOfEpochDay(it.dateEpochDay).day }.mapValues { (_, list) -> list.sumOf { it.amountMinor } }
+        val byDay = inMonth.groupBy { dateOfEpochDay(it.dateEpochDay).day }.mapValues { (_, list) -> list.sumOf { it.mySpendMinor } }
         val highest = byDay.values.maxOrNull() ?: 0L
         val mondayOffset = anchor.atDay(1).dayOfWeek.ordinal
         return CategoryHistory(

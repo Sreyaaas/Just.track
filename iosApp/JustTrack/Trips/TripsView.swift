@@ -210,6 +210,9 @@ struct TripImportSheet: View {
         switch status.name {
         case "NEW": nil
         case "UPDATED": "Changed since you last added it"
+        case "DELETED": "Deleted on their phone"
+        case "DELETED_HERE": "You deleted this"
+        case "KEPT": "Changed, but already paid back here"
         case "MAYBE_DUPLICATE": "Looks like one you already logged"
         case "ALREADY_HERE": "Already added"
         default: "Doesn't involve you"

@@ -33,7 +33,7 @@ class BackupCompletenessTest {
             refunds = listOf(RefundEntity(title = "Shoes", amountMinor = 249_900, expectedEpochDay = 20_810, createdAtMillis = 7)),
         )
         val back = JsonBackupManager.decodeBackup(raw)
-        assertEquals(8, back.version)
+        assertEquals(9, back.version)
         assertEquals(true, back.recurringBills!!.single().isTrial)
         assertEquals(BackupRefundDto("Shoes", 249_900, "INR", 20_810, createdAtMillis = 7), back.refunds!!.single())
         assertEquals("Rent", back.recurringBills!!.single().name)
@@ -60,5 +60,6 @@ class BackupCompletenessTest {
         assertNull(back.refunds)
         assertNull(back.cards)
         assertNull(back.sideJobs)
+        assertNull(back.tripPayments)
     }
 }

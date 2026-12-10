@@ -145,6 +145,7 @@ import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.PeriodFilter
+import com.justtrack.app.domain.mySpendMinor
 import com.justtrack.app.ui.CategorySlice
 import com.justtrack.app.ui.DayTransactionGroup
 import com.justtrack.app.ui.MonthlyPaceState
@@ -325,7 +326,7 @@ fun HomeScreen(
                                     )
                                 }
                                 Text(
-                                    text = MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur),
+                                    text = MoneyFormat.format(tx.mySpendMinor, tx.currency, masked = privacyBlur),
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                     color = if (tx.type == TransactionType.INCOME) trackerColors.income else trackerColors.expense,
                                 )
@@ -1391,7 +1392,7 @@ private fun PieCategoryDroplistCard(
 ) {
     val trackerColors = LocalTrackerColors.current
     val catColor = Color(category.colorHex)
-    val totalMinor = remember(transactions) { transactions.sumOf { it.amountMinor } }
+    val totalMinor = remember(transactions) { transactions.sumOf { it.mySpendMinor } }
     val dayFmt = remember { DateTimeFormatter.ofPattern("dd MMM") }
     val amountColor = if (category.type == CategoryType.INCOME) trackerColors.income else trackerColors.expense
     var dragAccum by remember { mutableFloatStateOf(0f) }
@@ -1542,7 +1543,7 @@ private fun PieCategoryDroplistCard(
                                 )
                             }
                             Text(
-                                text = MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur),
+                                text = MoneyFormat.format(tx.mySpendMinor, tx.currency, masked = privacyBlur),
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                 color = amountColor,
                             )
@@ -1732,7 +1733,7 @@ private fun HomeCategoryBarsView(
                                             modifier = Modifier.weight(1f),
                                         )
                                         Text(
-                                            text = MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur),
+                                            text = MoneyFormat.format(tx.mySpendMinor, tx.currency, masked = privacyBlur),
                                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                         )
                                     }
@@ -1903,7 +1904,7 @@ private fun HomeMinimalCardsView(
                         )
                     }
                     Text(
-                        text = MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur),
+                        text = MoneyFormat.format(tx.mySpendMinor, tx.currency, masked = privacyBlur),
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         color = color,
                     )
@@ -2027,7 +2028,7 @@ private fun HomePiePlusRecentView(
                             )
                         }
                         Text(
-                            text = MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur),
+                            text = MoneyFormat.format(tx.mySpendMinor, tx.currency, masked = privacyBlur),
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = color,
                         )
@@ -2159,7 +2160,7 @@ private fun HomeDailyTimelineView(
                                 )
                             }
                             Text(
-                                text = MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur),
+                                text = MoneyFormat.format(tx.mySpendMinor, tx.currency, masked = privacyBlur),
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 color = color,
                             )

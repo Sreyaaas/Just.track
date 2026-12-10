@@ -67,6 +67,7 @@ import com.justtrack.app.data.local.CategoryIconCatalog
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.domain.MoneyFormat
+import com.justtrack.app.domain.mySpendMinor
 import com.justtrack.app.ui.DayTransactionGroup
 import com.justtrack.app.ui.theme.LocalAnimationsEnabled
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
@@ -121,9 +122,9 @@ fun TransactionsLedgerList(
 
     val sortedTxComparator = remember(sortOrder) {
         when (sortOrder) {
-            LedgerSortOrder.MOST_SPEND -> compareByDescending<TransactionDetailRow> { it.amountMinor }
+            LedgerSortOrder.MOST_SPEND -> compareByDescending<TransactionDetailRow> { it.mySpendMinor }
                 .thenByDescending { it.dateEpochDay }
-            LedgerSortOrder.LEAST_SPEND -> compareBy<TransactionDetailRow> { it.amountMinor }
+            LedgerSortOrder.LEAST_SPEND -> compareBy<TransactionDetailRow> { it.mySpendMinor }
                 .thenByDescending { it.dateEpochDay }
             LedgerSortOrder.NEWEST_DATE -> compareByDescending<TransactionDetailRow> { it.dateEpochDay }
                 .thenByDescending { it.createdAtMillis }
@@ -150,7 +151,7 @@ fun TransactionsLedgerList(
                     iconKey = first.categoryIconKey,
                     colorHex = first.categoryColorHex ?: 0xFF607D8BL,
                     type = first.type,
-                    totalMinor = list.sumOf { it.amountMinor },
+                    totalMinor = list.sumOf { it.mySpendMinor },
                     transactions = list.sortedWith(sortedTxComparator),
                 )
             }
@@ -419,7 +420,7 @@ fun TransactionsLedgerList(
                                                     )
                                                 }
                                                 Text(
-                                                    text = MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur),
+                                                    text = MoneyFormat.format(tx.mySpendMinor, tx.currency, masked = privacyBlur),
                                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                                     color = amountColor,
                                                 )
@@ -482,7 +483,7 @@ fun TransactionsLedgerList(
                                                 )
                                             }
                                             Text(
-                                                text = MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur),
+                                                text = MoneyFormat.format(tx.mySpendMinor, tx.currency, masked = privacyBlur),
                                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                                 color = amountColor,
                                             )
@@ -578,7 +579,7 @@ fun TransactionRowCard(
         TransactionType.EXPENSE -> expenseColor
         TransactionType.TRANSFER -> transferColor
     }
-    val formattedAmount = MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur)
+    val formattedAmount = MoneyFormat.format(tx.mySpendMinor, tx.currency, masked = privacyBlur)
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -622,12 +623,16 @@ fun TransactionRowCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val payer = tx.tripPaidBy?.takeIf { it.isNotBlank() }
                 val tripInfo = tx.tripTag?.takeIf { it.isNotBlank() }?.let { tag ->
-                    val splitPart = tx.tripSplitWith?.takeIf { it.isNotBlank() }?.let { " • For $it" }.orEmpty()
+                    val splitPart = tx.tripSplitWith?.takeIf { it.isNotBlank() && payer == null }?.let { " • For $it" }.orEmpty()
                     "Trip: $tag$splitPart"
                 }
+                val paidInfo = payer?.takeIf { tx.amountMinor != tx.mySpendMinor }
+                    ?.let { "$it paid ${MoneyFormat.formatCompact(tx.amountMinor, tx.currency, masked = privacyBlur)}" }
                 val subtitle = listOfNotNull(
                     tx.description.takeIf { it.isNotBlank() },
+                    paidInfo,
                     tripInfo,
                 ).joinToString(" • ")
                 if (subtitle.isNotBlank()) {
@@ -664,7 +669,7 @@ fun GlobalSearchSheet(
     val trackerColors = LocalTrackerColors.current
     val privacyBlur = LocalPrivacyBlur.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val matchedSpent = results.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amountMinor }
+    val matchedSpent = results.filter { it.type == TransactionType.EXPENSE }.sumOf { it.mySpendMinor }
     val matchedIncome = results.filter { it.type == TransactionType.INCOME }.sumOf { it.amountMinor }
 
     ModalBottomSheet(

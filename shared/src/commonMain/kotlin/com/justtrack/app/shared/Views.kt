@@ -16,13 +16,14 @@ import com.justtrack.app.domain.PeriodFilter
 import com.justtrack.app.domain.PeriodWindow
 import com.justtrack.app.domain.SpendAnalysis
 import com.justtrack.app.domain.SpendAnalysisHelper
-import com.justtrack.app.domain.TripDebtSimplifier
 import com.justtrack.app.domain.TripSavingsPlan
 import com.justtrack.app.domain.TripSummary
 import com.justtrack.app.domain.atDay
 import com.justtrack.app.domain.atEndOfMonth
 import com.justtrack.app.domain.dateOfEpochDay
+import com.justtrack.app.domain.isYours
 import com.justtrack.app.domain.lengthOfMonth
+import com.justtrack.app.domain.mySpendMinor
 import com.justtrack.app.domain.todayLocal
 import com.justtrack.app.domain.toEpochDay
 import com.justtrack.app.domain.yearMonthOf
@@ -152,16 +153,16 @@ object Screens {
         val today = Dates.today()
         val account = accountId.takeIf { it > 0L }
         val inAccount = snapshot.transactions.filter { account == null || it.accountId == account || it.transferAccountId == account }
-        val inPeriod = visible(inAccount).filter { it.dateEpochDay in window.startEpochDay..window.endEpochDay && it.dateEpochDay <= today }
+        val inPeriod = inAccount.filter { it.isYours && it.dateEpochDay in window.startEpochDay..window.endEpochDay && it.dateEpochDay <= today }
         val incomeMinor = inPeriod.filter {
             it.type == TransactionType.INCOME || (it.type == TransactionType.TRANSFER && account != null && it.transferAccountId == account)
         }.sumOf { it.amountMinor }
         val expenseMinor = inPeriod.filter {
             it.type == TransactionType.EXPENSE || (it.type == TransactionType.TRANSFER && account != null && it.accountId == account)
-        }.sumOf { it.amountMinor }
+        }.sumOf { it.mySpendMinor }
         val target = if (income) TransactionType.INCOME else TransactionType.EXPENSE
         val byCategory = inPeriod.filter { it.type == target && it.categoryId != null }
-            .groupBy { it.categoryId!! }.mapValues { (_, l) -> l.sumOf { it.amountMinor } }
+            .groupBy { it.categoryId!! }.mapValues { (_, l) -> l.sumOf { it.mySpendMinor } }
         val sliceTotal = byCategory.values.sum()
         val categories = byCategory.mapNotNull { (id, amount) ->
             val cat = snapshot.category(id) ?: return@mapNotNull null
@@ -198,7 +199,7 @@ object Screens {
             val net = items.sumOf { tx ->
                 when (tx.type) {
                     TransactionType.INCOME -> tx.amountMinor
-                    TransactionType.EXPENSE -> -tx.amountMinor
+                    TransactionType.EXPENSE -> -tx.mySpendMinor
                     TransactionType.TRANSFER -> when (accountId) {
                         null -> 0L
                         tx.accountId -> -tx.amountMinor
@@ -220,7 +221,8 @@ object Screens {
         return rows.filter { tx ->
             val haystack = listOfNotNull(
                 tx.description, tx.categoryName, tx.accountName, tx.transferAccountName,
-                tx.tripTag, tx.tripSplitWith, MoneyFormat.formatPlainNumber(tx.amountMinor),
+                tx.tripTag, tx.tripSplitWith, tx.tripPaidBy, MoneyFormat.formatPlainNumber(tx.amountMinor),
+                MoneyFormat.formatPlainNumber(tx.mySpendMinor),
             ).joinToString(" ").lowercase()
             when {
                 rawTokens.all { haystack.contains(it) } -> true
@@ -242,7 +244,7 @@ object Screens {
         val spent = snapshot.transactions.filter {
             it.type == TransactionType.EXPENSE && !it.excludeFromBudget && it.dateEpochDay in range &&
                 (!leaveOutFixed || !SpendAnalysisHelper.isFixedCategoryName(it.categoryName))
-        }.sumOf { it.amountMinor }
+        }.sumOf { it.mySpendMinor }
         val remaining = budgetMinor - spent
         val daysRemaining = (month.lengthOfMonth() - today.day + 1).coerceAtLeast(1)
         return BudgetPace(
@@ -276,7 +278,9 @@ object Screens {
         return TripSavingsPlan(goal, trip.savedMinor, by, todayLocal())
     }
 
-    fun tripTransfers(trip: TripSummary) = TripDebtSimplifier.simplify(trip.memberBalances)
+    fun tripTransfers(trip: TripSummary) = trip.group.transfers().map { t ->
+        t.copy(from = t.from.ifEmpty { "You" }, to = t.to.ifEmpty { "You" })
+    }
 
     fun tripDailyBars(trip: TripSummary): List<LabelledAmount> =
         trip.dailySpendBars.map { (day, amount) -> LabelledAmount(DateText.dayMonth(day), amount) }

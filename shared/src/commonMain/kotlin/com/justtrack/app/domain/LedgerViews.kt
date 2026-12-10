@@ -3,6 +3,7 @@ package com.justtrack.app.domain
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.data.local.TripEntity
+import com.justtrack.app.data.local.TripPaymentEntity
 
 /** A friend's running balance with you, outside trips. */
 data class SettleUpPerson(
@@ -16,7 +17,12 @@ data class SettleUpPerson(
 
 /** Trip totals, member balances and daily spend, built from the trip rows and their expenses. */
 object TripSummaries {
-    fun build(tripEntities: List<TripEntity>, allTxs: List<TransactionDetailRow>): List<TripSummary> {
+    fun build(
+        tripEntities: List<TripEntity>,
+        allTxs: List<TransactionDetailRow>,
+        allPayments: List<TripPaymentEntity> = emptyList(),
+    ): List<TripSummary> {
+        val paymentsByTrip = allPayments.groupBy { it.tripName.trim().lowercase() }
         val txsByTripLower = allTxs
             .filter { !it.tripTag.isNullOrBlank() }
             .groupBy { it.tripTag!!.trim().lowercase() }
@@ -33,6 +39,7 @@ object TripSummaries {
 
         return mergedEntities.map { entity ->
             val list = txsByTripLower[entity.name.lowercase()].orEmpty()
+            val payments = paymentsByTrip[entity.name.lowercase()].orEmpty()
             val expenses = list.filter { it.type == TransactionType.EXPENSE }
             val total = expenses.sumOf { it.amountMinor }
             val catBreakdown = expenses
@@ -66,7 +73,7 @@ object TripSummaries {
                 }
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
-            val allMembers = (configuredMembers + txMembers)
+            val allMembers = (configuredMembers + txMembers + payments.flatMap { listOf(it.fromName, it.toName) }.filter { it.isNotEmpty() })
                 .distinctBy { it.lowercase() }
 
             val owedByMember = mutableMapOf<String, Long>()
@@ -131,6 +138,14 @@ object TripSummaries {
                 }
             }
 
+            payments.forEach { p ->
+                if (p.fromName.isEmpty()) {
+                    canonicalMember(p.toName).let { owedByMember[it] = (owedByMember[it] ?: 0L) + p.amountMinor }
+                } else if (p.toName.isEmpty()) {
+                    canonicalMember(p.fromName).let { paidBackByMember[it] = (paidBackByMember[it] ?: 0L) + p.amountMinor }
+                }
+            }
+
             val memberBalances = allMembers.map { member ->
                 TripMemberBalance(
                     memberName = member,
@@ -144,7 +159,7 @@ object TripSummaries {
 
             val totalPaidGross = expenses.sumOf { it.amountMinor + it.tripSettledMinor }
             val totalSettledBack = expenses.sumOf { it.tripSettledMinor }
-            val totals = TripTotals.of(list)
+            val totals = TripTotals.of(list, payments)
 
             val dayCount = if (startDate != null && endDate != null) {
                 (endDate.toEpochDay() - startDate.toEpochDay() + 1L).coerceAtLeast(1L)
@@ -175,6 +190,7 @@ object TripSummaries {
                 startDate = startDate,
                 endDate = endDate,
                 members = allMembers,
+                group = TripGroup.of(allMembers, list, payments),
                 budgetMinor = entity.budgetMinor,
                 memberBalances = memberBalances,
                 dailySpendBars = dailySpendBars,

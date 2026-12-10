@@ -1,8 +1,11 @@
 package com.justtrack.app.domain
 
+import com.justtrack.app.data.TripExtras
 import com.justtrack.app.data.local.TransactionEntity
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.data.local.TripEntity
+import com.justtrack.app.data.local.TripPaymentEntity
+import com.justtrack.app.data.local.nowMillis
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -10,17 +13,23 @@ import kotlinx.serialization.json.Json
  * A trip sent from one phone to another. Each phone stores a trip from its owner's point of view
  * ("paid by me" has no name), so the file names everyone, including the sender, and the
  * receiver turns it back into "me" when importing.
+ *
+ * Version 2 has everyone's shares, payments, and what was deleted. Older apps refuse it.
  */
 @Serializable
 data class TripShareFile(
     val format: String = FORMAT,
-    val version: Int = 1,
+    val version: Int = VERSION,
     val senderName: String,
     val trip: SharedTrip,
     val expenses: List<SharedExpense>,
+    val payments: List<SharedPayment> = emptyList(),
+    val deletedExpenses: List<SharedDeletion> = emptyList(),
+    val deletedPayments: List<SharedDeletion> = emptyList(),
 ) {
     companion object {
         const val FORMAT = "just.track trip"
+        const val VERSION = 2
     }
 }
 
@@ -34,8 +43,8 @@ data class SharedTrip(
 
 /**
  * One expense. [key] is the creation time on the phone that first logged it, which stays the
- * same on every phone it is copied to. [shares] holds what each person other than the payer owes
- * the payer for it, as far as the sending phone knows.
+ * same on every phone it is copied to. [shares] holds what each person's part of it is, the
+ * payer's too. It adds up to less than the total when the sending phone doesn't know them all.
  */
 @Serializable
 data class SharedExpense(
@@ -47,33 +56,65 @@ data class SharedExpense(
     val note: String = "",
     val paidBy: String,
     val shares: Map<String, Long> = emptyMap(),
+    /** When it was last changed, if that is known. */
+    val editedAtMillis: Long? = null,
+) {
+    val knowsEveryone: Boolean get() = shares.values.sum() == totalMinor
+
+    fun shareOf(name: String): Long? = shares.entries.firstOrNull { it.key.trim().equals(name.trim(), ignoreCase = true) }?.value
+}
+
+/** One person paying another. [onBills] ones are kept on the payee's bills, and only they can change them. */
+@Serializable
+data class SharedPayment(
+    val key: Long,
+    val from: String,
+    val to: String,
+    val amountMinor: Long,
+    val currency: String,
+    val dateEpochDay: Long,
+    val note: String = "",
+    val onBills: Boolean = false,
 )
+
+@Serializable
+data class SharedDeletion(val key: Long, val atMillis: Long)
 
 enum class ImportStatus {
     /** Not on this phone yet. */
     NEW,
 
-    /** On this phone, but the payer has changed it since. */
+    /** On this phone, but different. */
     UPDATED,
 
-    /** A different entry with the same day and amount is already in the trip, probably logged twice. */
+    /** On this phone, and deleted on the other one. */
+    DELETED,
+
+    /** You deleted it here, and the other phone still has it. */
+    DELETED_HERE,
+
+    /** A different entry that looks the same is already in the trip, probably logged twice. */
     MAYBE_DUPLICATE,
 
-    /** Already here and unchanged, or a record you own. */
-    ALREADY_HERE,
+    /** Different, but paid back here in a way the change doesn't fit. */
+    KEPT,
 
-    /** Between other people; nothing you paid or owe. */
-    NOT_YOURS,
+    /** Already here and the same. */
+    ALREADY_HERE,
 }
 
 data class ImportItem(
+    /** For a payment, its amount, day and payer with a line saying who was paid. For a deletion, the copy on this phone. */
     val expense: SharedExpense,
     val status: ImportStatus,
     val localId: Long? = null,
-) {
     /** Ticked in the preview by default. */
-    val suggested: Boolean get() = status == ImportStatus.NEW || status == ImportStatus.UPDATED
-    val selectable: Boolean get() = status == ImportStatus.NEW || status == ImportStatus.UPDATED || status == ImportStatus.MAYBE_DUPLICATE
+    val suggested: Boolean = status == ImportStatus.NEW,
+    val payment: SharedPayment? = null,
+    /** This phone's copy, when it is different. */
+    val was: SharedExpense? = null,
+) {
+    val selectable: Boolean get() = status != ImportStatus.ALREADY_HERE && status != ImportStatus.KEPT
 }
 
 /** The parts of a transaction that depend on who is looking at it. */
@@ -95,133 +136,288 @@ object TripShare {
 
     fun encode(file: TripShareFile): String = json.encodeToString(TripShareFile.serializer(), file)
 
-    /** Null when the text is not a trip file. */
+    /** Null when the text is not a trip file, or is from a newer app. */
     fun decodeOrNull(raw: String): TripShareFile? = runCatching {
-        json.decodeFromString(TripShareFile.serializer(), raw).takeIf { it.format == TripShareFile.FORMAT && it.version <= 1 }
+        json.decodeFromString(TripShareFile.serializer(), raw)
+            .takeIf { it.format == TripShareFile.FORMAT && it.version <= TripShareFile.VERSION }
+            ?.let { file ->
+                file.copy(
+                    expenses = file.expenses
+                        .filter { it.totalMinor > 0L && it.paidBy.isNotBlank() }
+                        .distinctBy { it.key }
+                        .map { exp -> exp.copy(shares = exp.shares.filterValues { it > 0L }) }
+                        .map { if (file.version < 2) withPayersShare(it, file.senderName) else it },
+                    payments = file.payments.filter { it.amountMinor > 0L && !same(it.from, it.to) }.distinctBy { it.key },
+                )
+            }
     }.getOrNull()
+
+    /** Version 1 left the payer out of the shares, and only knew everyone's on the sender's own bills. */
+    private fun withPayersShare(exp: SharedExpense, sender: String): SharedExpense {
+        val rest = exp.totalMinor - exp.shares.values.sum()
+        return if (same(exp.paidBy, sender) && rest > 0L) exp.copy(shares = exp.shares + (exp.paidBy to rest)) else exp
+    }
 
     private fun same(a: String?, b: String?) = a != null && b != null && a.trim().equals(b.trim(), ignoreCase = true)
 
     fun members(csv: String): List<String> =
         csv.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
 
-    /** What this phone knows about each trip expense, written from [senderName]'s side. */
+    /** A key for a payment that isn't a row of its own. Negative, so it can't be a creation time. */
+    private fun derivedKey(vararg parts: Any): Long {
+        var hash = -3750763034362895579L
+        parts.joinToString("|").lowercase().encodeToByteArray().forEach { hash = (hash xor it.toLong()) * 1099511628211L }
+        return -(hash and 0x3FFF_FFFF_FFFF_FFFFL) - 1L
+    }
+
+    private fun settledKey(trip: TripEntity, member: String) = derivedKey("settled", trip.createdAtMillis, member.trim())
+
+    private fun paybackKey(income: TransactionEntity, member: String) = derivedKey("back", income.createdAtMillis, member.trim())
+
+    /** The payments other phones have for an old payback entry logged as income. */
+    fun paybackKeys(income: TransactionEntity): List<Long> =
+        if (income.type == TransactionType.INCOME) members(income.tripSplitWith.orEmpty()).map { paybackKey(income, it) } else emptyList()
+
+    /** An expense as everyone sees it. [me] is the name of this phone's owner. */
+    fun shared(tx: TransactionEntity, me: String, category: String? = null, editedAtMillis: Long? = null): SharedExpense {
+        val total = tx.amountMinor + tx.tripSettledMinor
+        val payer = tx.tripPaidBy?.trim()?.takeIf { it.isNotEmpty() }
+        val others = if (payer == null) {
+            TripSettlementEngine.initialMemberShares(
+                tx.type, tx.tripOwedMinor, tx.tripSettledMinor, tx.tripSplitWith, tx.tripSplitShares, null,
+            )
+        } else {
+            TripSplitCodec.decodeShares(tx.tripSplitShares)
+        }
+        val mine = if (payer == null) total - others.values.sum() else tx.tripOwedMinor + tx.tripSettledMinor
+        return SharedExpense(
+            key = tx.createdAtMillis,
+            dateEpochDay = tx.dateEpochDay,
+            totalMinor = total,
+            currency = tx.currency,
+            category = category,
+            note = tx.description,
+            paidBy = payer ?: me,
+            shares = (others + (me to mine)).filterValues { it > 0L },
+            editedAtMillis = editedAtMillis,
+        )
+    }
+
+    /** What this phone knows about the trip, written from [senderName]'s side. */
     fun export(
         senderName: String,
         trip: TripEntity,
         transactions: List<TransactionEntity>,
         categoryName: (Long?) -> String?,
+        payments: List<TripPaymentEntity> = emptyList(),
+        extras: TripExtras = TripExtras(),
+        now: Long = nowMillis(),
     ): TripShareFile {
         val me = senderName.trim()
-        val expenses = transactions
-            .filter { it.type == TransactionType.EXPENSE && same(it.tripTag, trip.name) }
-            .mapNotNull { tx ->
-                val total = tx.amountMinor + tx.tripSettledMinor
-                if (total <= 0L) return@mapNotNull null
-                val payer = tx.tripPaidBy?.trim()?.takeIf { it.isNotEmpty() }
-                val shares: Map<String, Long> = if (payer == null) {
-                    TripSettlementEngine.initialMemberShares(
-                        type = tx.type,
-                        tripOwedMinor = tx.tripOwedMinor,
-                        tripSettledMinor = tx.tripSettledMinor,
-                        tripSplitWith = tx.tripSplitWith,
-                        tripSplitShares = tx.tripSplitShares,
-                        tripPaidBy = null,
-                    )
-                } else {
-                    val mine = tx.tripOwedMinor + tx.tripSettledMinor
-                    if (mine > 0L) mapOf(me to mine) else emptyMap()
-                }
-                SharedExpense(
-                    key = tx.createdAtMillis,
-                    dateEpochDay = tx.dateEpochDay,
-                    totalMinor = total,
-                    currency = tx.currency,
-                    category = categoryName(tx.categoryId),
-                    note = tx.description,
-                    paidBy = payer ?: me,
-                    shares = shares.filterValues { it > 0L },
+        val rows = transactions.filter { same(it.tripTag, trip.name) }
+        val bills = rows.filter { it.type == TransactionType.EXPENSE && it.amountMinor + it.tripSettledMinor > 0L }
+        val edited = extras.editedIn(trip.name)
+        val expenses = bills
+            .map { shared(it, me, categoryName(it.categoryId), edited[it.createdAtMillis]) }
+            .sortedWith(compareBy<SharedExpense> { it.dateEpochDay }.thenBy { it.key })
+
+        val own = payments.filter { same(it.tripName, trip.name) }.map {
+            SharedPayment(it.createdAtMillis, it.fromName.ifEmpty { me }, it.toName.ifEmpty { me }, it.amountMinor, it.currency, it.dateEpochDay, it.note)
+        }
+        val settled = linkedMapOf<String, SharedPayment>()
+        bills.filter { it.tripPaidBy.isNullOrBlank() }.forEach { bill ->
+            TripSettlementEngine.settledMemberShares(bill.tripSettledShares).forEach { (member, minor) ->
+                val sofar = settled[member.lowercase()]
+                settled[member.lowercase()] = SharedPayment(
+                    settledKey(trip, member), sofar?.from ?: member, me, minor + (sofar?.amountMinor ?: 0L), bill.currency,
+                    maxOf(bill.dateEpochDay, sofar?.dateEpochDay ?: 0L), onBills = true,
                 )
             }
-            .sortedWith(compareBy<SharedExpense> { it.dateEpochDay }.thenBy { it.key })
+        }
+        val paybacks = rows.filter { it.type == TransactionType.INCOME }.flatMap { row ->
+            val from = members(row.tripSplitWith.orEmpty())
+            val back = if (row.tripOwedMinor > 0L) row.tripOwedMinor else row.amountMinor
+            from.mapIndexed { i, member ->
+                SharedPayment(
+                    paybackKey(row, member), member, me, back / from.size + if (i == 0) back % from.size else 0L, row.currency,
+                    row.dateEpochDay, row.description, onBills = true,
+                )
+            }
+        }
+        val allPayments = own + settled.values + paybacks.filter { it.amountMinor > 0L }
+
         val everyone = (members(trip.membersCsv) + me).distinctBy { it.lowercase() }
+        // Nothing is paid back any more, in case the others still have an earlier payment for it.
+        val undone = (everyone + bills.flatMap { members(it.tripSplitWith.orEmpty()) }).distinctBy { it.lowercase() }
+            .filter { !same(it, me) && it.lowercase() !in settled }
+            .map { SharedDeletion(settledKey(trip, it), now) }
+        val expenseKeys = expenses.map { it.key }.toSet()
+        val paymentKeys = allPayments.map { it.key }.toSet()
         return TripShareFile(
             senderName = me,
             trip = SharedTrip(trip.name, trip.startDateEpochDay, trip.endDateEpochDay, everyone),
             expenses = expenses,
+            payments = allPayments,
+            deletedExpenses = extras.deletedExpensesIn(trip.name).filterKeys { it !in expenseKeys }.map { SharedDeletion(it.key, it.value) },
+            deletedPayments = undone +
+                extras.deletedPaymentsIn(trip.name).filterKeys { it !in paymentKeys }.map { SharedDeletion(it.key, it.value) },
         )
     }
 
     /** The people in the file the receiver could be. */
     fun receiverChoices(file: TripShareFile): List<String> =
-        (file.trip.members + file.expenses.flatMap { it.shares.keys + it.paidBy })
+        (file.trip.members + file.expenses.flatMap { it.shares.keys + it.paidBy } + file.payments.flatMap { listOf(it.from, it.to) })
             .map { it.trim() }
             .filter { it.isNotEmpty() && !same(it, file.senderName) }
             .distinctBy { it.lowercase() }
 
-    /** How an expense looks on the phone of [me]. Null when it doesn't involve them. */
-    fun toLocal(expense: SharedExpense, me: String): LocalSplit? {
+    /** How an expense looks on the phone of [me]. */
+    fun toLocal(expense: SharedExpense, me: String): LocalSplit {
+        val others = expense.shares.filterKeys { !same(it, me) }.filterValues { it > 0L }
+        val with = others.keys.joinToString(",").takeIf { it.isNotEmpty() }
         if (same(expense.paidBy, me)) {
-            val owedToMe = expense.shares.filterKeys { !same(it, me) }.filterValues { it > 0L }
             return LocalSplit(
                 amountMinor = expense.totalMinor,
                 tripPaidBy = null,
-                tripSplitWith = owedToMe.keys.joinToString(",").takeIf { it.isNotEmpty() },
-                tripSplitShares = TripSplitCodec.encodeShares(owedToMe),
-                tripOwedMinor = owedToMe.values.sum(),
+                tripSplitWith = with,
+                tripSplitShares = TripSplitCodec.encodeShares(others),
+                tripOwedMinor = others.values.sum(),
             )
         }
-        val myShare = expense.shares.entries.firstOrNull { same(it.key, me) }?.value ?: 0L
-        if (myShare <= 0L) return null
         return LocalSplit(
             amountMinor = expense.totalMinor,
             tripPaidBy = expense.paidBy.trim(),
-            tripSplitWith = expense.paidBy.trim(),
-            tripSplitShares = null,
-            tripOwedMinor = myShare.coerceAtMost(expense.totalMinor),
+            tripSplitWith = with ?: expense.paidBy.trim(),
+            tripSplitShares = TripSplitCodec.encodeShares(others),
+            tripOwedMinor = (expense.shareOf(me) ?: 0L).coerceAtMost(expense.totalMinor),
         )
     }
 
+    /** [theirs] as it should be kept here: what this phone knows about the shares fills in what the file doesn't. */
+    fun merged(theirs: SharedExpense, mine: SharedExpense?): SharedExpense {
+        if (mine == null || theirs.knowsEveryone) return theirs
+        val known = theirs.shares + mine.shares.filterKeys { theirs.shareOf(it) == null }
+        return if (known.values.sum() <= theirs.totalMinor) theirs.copy(shares = known) else theirs
+    }
+
+    private fun sameShares(mine: SharedExpense, theirs: SharedExpense): Boolean = when {
+        theirs.knowsEveryone -> mine.shares.size == theirs.shares.size && theirs.shares.all { mine.shareOf(it.key) == it.value }
+        else -> theirs.shares.all { (name, minor) -> mine.shareOf(name).let { it == minor || (it == null && !mine.knowsEveryone) } }
+    }
+
+    private fun sameBill(mine: SharedExpense, theirs: SharedExpense): Boolean =
+        mine.totalMinor == theirs.totalMinor && mine.dateEpochDay == theirs.dateEpochDay &&
+            mine.note.trim() == theirs.note.trim() && same(mine.paidBy, theirs.paidBy)
+
+    /** Takes what was paid back on [row] into account. Null when the new split is less than what was already paid back. */
+    fun splitFor(theirs: SharedExpense, mine: SharedExpense?, row: TransactionEntity?, me: String): LocalSplit? {
+        val split = toLocal(merged(theirs, mine), me)
+        if (row == null || row.tripSettledMinor <= 0L) return split
+        if (split.tripPaidBy != null) return null
+        val shares = TripSplitCodec.decodeShares(split.tripSplitShares)
+        val fits = TripSettlementEngine.settledMemberShares(row.tripSettledShares).all { (name, minor) ->
+            (shares.entries.firstOrNull { same(it.key, name) }?.value ?: 0L) >= minor
+        }
+        if (!fits) return null
+        return split.copy(amountMinor = split.amountMinor - row.tripSettledMinor, tripOwedMinor = split.tripOwedMinor - row.tripSettledMinor)
+    }
+
+    /** A payment shown as an expense in the preview. Its key can't be one of an expense. */
+    private fun asLine(p: SharedPayment) = SharedExpense(
+        key = p.key xor Long.MIN_VALUE, dateEpochDay = p.dateEpochDay, totalMinor = p.amountMinor, currency = p.currency,
+        note = "${p.from} paid ${p.to}", paidBy = p.from, shares = mapOf(p.to to p.amountMinor),
+    )
+
     /**
-     * Sorts each incoming expense against what this phone already has for the trip.
-     * The payer's record wins: an entry you paid is never overwritten by someone else's copy,
-     * and entries with settlements recorded on this phone are left alone.
+     * Sorts everything in the file against what this phone has for the trip. Changes are ticked
+     * only when the other phone's copy is clearly the newer one, and never for a bill you paid.
      */
     fun plan(
         file: TripShareFile,
         me: String,
         local: List<TransactionEntity>,
         categoryName: (Long?) -> String?,
+        trip: TripEntity = TripEntity(name = file.trip.name, createdAtMillis = 0L),
+        payments: List<TripPaymentEntity> = emptyList(),
+        extras: TripExtras = TripExtras(),
     ): List<ImportItem> {
-        val tripRows = local.filter { it.type == TransactionType.EXPENSE }
-        val byKey = tripRows.associateBy { it.createdAtMillis }
-        return file.expenses.map { exp ->
-            val split = toLocal(exp, me)
-            val existing = byKey[exp.key]
+        val mine = export(me, trip, local, categoryName, payments, extras)
+        val rows = local.filter { it.type == TransactionType.EXPENSE }.associateBy { it.createdAtMillis }
+        val fileKeys = file.expenses.map { it.key }.toSet()
+        val mineByKey = mine.expenses.associateBy { it.key }
+        val deletedHere = extras.deletedExpensesIn(trip.name)
+        fun stamp(e: SharedExpense) = e.editedAtMillis ?: e.key
+
+        val expenses = file.expenses.map { exp ->
+            val here = mineByKey[exp.key]
+            val row = rows[exp.key]
+            val deletedAt = deletedHere[exp.key]
             when {
-                split == null -> ImportItem(exp, ImportStatus.NOT_YOURS)
-                existing != null -> {
-                    val payerOwnsIt = same(exp.paidBy, file.senderName) && same(existing.tripPaidBy, exp.paidBy)
-                    val changed = existing.amountMinor != split.amountMinor ||
-                        existing.tripOwedMinor != split.tripOwedMinor ||
-                        existing.dateEpochDay != exp.dateEpochDay ||
-                        existing.description != exp.note.trim() ||
-                        !sameCategory(categoryName(existing.categoryId), exp.category)
-                    if (payerOwnsIt && changed && existing.tripSettledMinor == 0L) {
-                        ImportItem(exp, ImportStatus.UPDATED, existing.id)
-                    } else {
-                        ImportItem(exp, ImportStatus.ALREADY_HERE, existing.id)
-                    }
-                }
-                tripRows.any { it.dateEpochDay == exp.dateEpochDay && it.amountMinor + it.tripSettledMinor == exp.totalMinor } ->
+                here == null && deletedAt != null ->
+                    ImportItem(exp, ImportStatus.DELETED_HERE, suggested = stamp(exp) > deletedAt)
+                here == null && mine.expenses.any { it.key !in fileKeys && it.dateEpochDay == exp.dateEpochDay && it.totalMinor == exp.totalMinor } ->
                     ImportItem(exp, ImportStatus.MAYBE_DUPLICATE)
-                else -> ImportItem(exp, ImportStatus.NEW)
+                here == null -> ImportItem(exp, ImportStatus.NEW)
+                sameBill(here, exp) && sameShares(here, exp) -> ImportItem(exp, ImportStatus.ALREADY_HERE, row?.id)
+                splitFor(exp, here, row, me) == null -> ImportItem(exp, ImportStatus.KEPT, row?.id, was = here)
+                else -> {
+                    val fillsIn = !here.knowsEveryone && exp.knowsEveryone && sameBill(here, exp) && exp.shareOf(me) == here.shareOf(me)
+                    val newer = if (exp.editedAtMillis != null) {
+                        exp.editedAtMillis > stamp(here)
+                    } else {
+                        // A payer's word on their own bill, when you haven't changed your copy.
+                        same(exp.paidBy, file.senderName) && here.editedAtMillis == null && file.version < 2
+                    }
+                    val losesSharers = here.knowsEveryone && !exp.knowsEveryone
+                    val yours = same(here.paidBy, me)
+                    ImportItem(exp, ImportStatus.UPDATED, row?.id, suggested = fillsIn || (newer && !yours && !losesSharers), was = here)
+                }
             }
         }
-    }
+        val gone = file.deletedExpenses.filter { it.key !in fileKeys }.mapNotNull { deletion ->
+            val here = mineByKey[deletion.key] ?: return@mapNotNull null
+            val row = rows[deletion.key]
+            val safe = stamp(here) <= deletion.atMillis && !same(here.paidBy, me) && (row?.tripSettledMinor ?: 0L) == 0L
+            ImportItem(here, ImportStatus.DELETED, row?.id, suggested = safe)
+        }
 
-    private fun sameCategory(a: String?, b: String?): Boolean =
-        (a.isNullOrBlank() && b.isNullOrBlank()) || same(a, b)
+        val rowsByKey = payments.associateBy { it.createdAtMillis }
+        // Paybacks on bills you paid are yours to change, so another phone's copy of them says nothing new.
+        val yours = (mine.payments.filter { it.onBills }.map { it.key } +
+            (mine.trip.members + file.trip.members).map { settledKey(trip, it) }).toSet()
+        val filePaymentKeys = file.payments.map { it.key }.toSet()
+        val deletedPayments = extras.deletedPaymentsIn(trip.name)
+        val paid = file.payments.map { p ->
+            val row = rowsByKey[p.key]
+            val here = mine.payments.firstOrNull { it.key == p.key }
+            val fromPayee = same(p.to, file.senderName)
+            when {
+                p.key in yours -> ImportItem(asLine(p), ImportStatus.ALREADY_HERE, payment = p)
+                row != null && here != null -> {
+                    val unchanged = here.amountMinor == p.amountMinor && same(here.from, p.from) && same(here.to, p.to) &&
+                        (p.onBills || here.dateEpochDay == p.dateEpochDay)
+                    if (unchanged) {
+                        ImportItem(asLine(p), ImportStatus.ALREADY_HERE, row.id, payment = p)
+                    } else {
+                        ImportItem(asLine(p), ImportStatus.UPDATED, row.id, suggested = fromPayee, payment = p, was = asLine(here))
+                    }
+                }
+                p.key in deletedPayments -> ImportItem(asLine(p), ImportStatus.DELETED_HERE, suggested = p.onBills && fromPayee, payment = p)
+                mine.payments.any {
+                    it.key !in filePaymentKeys && same(it.from, p.from) && same(it.to, p.to) &&
+                        (it.amountMinor == p.amountMinor || it.dateEpochDay == p.dateEpochDay)
+                } -> ImportItem(asLine(p), ImportStatus.MAYBE_DUPLICATE, payment = p)
+                else -> ImportItem(asLine(p), ImportStatus.NEW, payment = p)
+            }
+        }
+        val paymentsGone = file.deletedPayments.filter { it.key !in filePaymentKeys }.mapNotNull { deletion ->
+            val row = rowsByKey[deletion.key] ?: return@mapNotNull null
+            val here = mine.payments.firstOrNull { it.key == deletion.key } ?: return@mapNotNull null
+            val safe = if (here.key < 0L) same(here.to, file.senderName) else !same(here.from, me)
+            ImportItem(asLine(here), ImportStatus.DELETED, row.id, suggested = safe, payment = here)
+        }
+        return expenses + paid + gone + paymentsGone
+    }
 
     /** Trip members as the receiver sees them: everyone in the file except themselves. */
     fun membersFor(file: TripShareFile, me: String, existingCsv: String): String =

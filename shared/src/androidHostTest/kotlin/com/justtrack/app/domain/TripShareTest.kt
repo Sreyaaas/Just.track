@@ -1,5 +1,6 @@
 package com.justtrack.app.domain
 
+import com.justtrack.app.data.TripExtras
 import com.justtrack.app.data.local.TransactionEntity
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.data.local.TripEntity
@@ -30,7 +31,7 @@ class TripShareTest {
     private fun applyAsRavi(items: List<ImportItem>): List<TransactionEntity> = items
         .filter { it.status == ImportStatus.NEW }
         .mapIndexed { i, item ->
-            val split = TripShare.toLocal(item.expense, "Ravi")!!
+            val split = TripShare.toLocal(item.expense, "Ravi")
             TransactionEntity(
                 id = 100L + i, accountId = 9, type = TransactionType.EXPENSE, amountMinor = split.amountMinor,
                 dateEpochDay = item.expense.dateEpochDay, createdAtMillis = item.expense.key,
@@ -51,7 +52,7 @@ class TripShareTest {
     fun `export names the sender as payer and lists everyone`() {
         val f = file()
         assertEquals("Sreyas", f.expenses[0].paidBy)
-        assertEquals(mapOf("Ravi" to 100_000L, "Anu" to 100_000L), f.expenses[0].shares)
+        assertEquals(mapOf("Ravi" to 100_000L, "Anu" to 100_000L, "Sreyas" to 100_000L), f.expenses[0].shares)
         assertEquals("Ravi", f.expenses[1].paidBy)
         assertEquals(mapOf("Sreyas" to 30_000L), f.expenses[1].shares)
         assertEquals(listOf("Ravi", "Anu", "Sreyas"), f.trip.members)
@@ -61,11 +62,11 @@ class TripShareTest {
     @Test
     fun `balances mirror on the other phone`() {
         val f = file()
-        val hotelForRavi = TripShare.toLocal(f.expenses[0], "Ravi")!!
+        val hotelForRavi = TripShare.toLocal(f.expenses[0], "Ravi")
         assertEquals("Sreyas", hotelForRavi.tripPaidBy)
         assertEquals(100_000L, hotelForRavi.tripOwedMinor) // Ravi owes Sreyas his share
 
-        val dinnerForRavi = TripShare.toLocal(f.expenses[1], "Ravi")!!
+        val dinnerForRavi = TripShare.toLocal(f.expenses[1], "Ravi")
         assertNull(dinnerForRavi.tripPaidBy) // Ravi paid it
         assertEquals("Sreyas", dinnerForRavi.tripSplitWith)
         assertEquals(30_000L, dinnerForRavi.tripOwedMinor) // Sreyas owes Ravi
@@ -73,11 +74,13 @@ class TripShareTest {
     }
 
     @Test
-    fun `an expense between others is not imported`() {
+    fun `an expense between others comes along without a share for you`() {
         val f = file()
-        // Anu sees the dinner Ravi paid, but Sreyas's phone only knows Sreyas's share of it.
-        assertNull(TripShare.toLocal(f.expenses[1], "Anu"))
-        assertEquals(ImportStatus.NOT_YOURS, TripShare.plan(f, "Anu", emptyList(), noCategory)[1].status)
+        val dinnerForAnu = TripShare.toLocal(f.expenses[1], "Anu")
+        assertEquals("Ravi", dinnerForAnu.tripPaidBy)
+        assertEquals(0L, dinnerForAnu.tripOwedMinor)
+        assertEquals("Sreyas=30000", dinnerForAnu.tripSplitShares)
+        assertEquals(ImportStatus.NEW, TripShare.plan(f, "Anu", emptyList(), noCategory)[1].status)
     }
 
     @Test
@@ -101,9 +104,10 @@ class TripShareTest {
     @Test
     fun `payer's edits come through, your own records are never overwritten`() {
         val after = applyAsRavi(TripShare.plan(file(), "Ravi", emptyList(), noCategory))
-        val edited = TripShare.export("Sreyas", trip, listOf(hotel.copy(amountMinor = 330_000, tripSplitShares = "Ravi=110000;Anu=110000", tripOwedMinor = 220_000), dinner), noCategory)
+        val edited = TripShare.export("Sreyas", trip, listOf(hotel.copy(amountMinor = 330_000, tripSplitShares = "Ravi=110000;Anu=110000", tripOwedMinor = 220_000), dinner), noCategory, extras = TripExtras().expenseSaved("Goa", 111, 500))
         val plan = TripShare.plan(edited, "Ravi", after, noCategory)
-        assertEquals(ImportStatus.UPDATED, plan[0].status) // Sreyas paid the hotel, so Sreyas's copy wins
+        assertEquals(ImportStatus.UPDATED, plan[0].status) // changed after Ravi got it, and Sreyas paid
+        assertEquals(true, plan[0].suggested)
         assertEquals(ImportStatus.ALREADY_HERE, plan[1].status) // Ravi paid the dinner, so Ravi's copy stays
     }
 

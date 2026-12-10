@@ -5,7 +5,7 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
 /** Upgrades used by both the Android and the iPhone app. Older, Android-only ones are in JustTrackDatabaseBuilder. */
-val SHARED_MIGRATIONS: Array<Migration> get() = arrayOf(MIGRATION_14_15, MIGRATION_15_16)
+val SHARED_MIGRATIONS: Array<Migration> get() = arrayOf(MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17)
 
 /** Free trials and refunds. Adds a column and a table. */
 internal val MIGRATION_14_15 = object : Migration(14, 15) {
@@ -138,6 +138,27 @@ internal val MIGRATION_15_16 = object : Migration(15, 16) {
                 `doneEpochDay` INTEGER,
                 `notes` TEXT NOT NULL,
                 `createdAtMillis` INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+    }
+}
+
+/** Payments that settle a trip. Adds a table. */
+internal val MIGRATION_16_17 = object : Migration(16, 17) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `trip_payments` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `tripName` TEXT NOT NULL,
+                `fromName` TEXT NOT NULL,
+                `toName` TEXT NOT NULL,
+                `amountMinor` INTEGER NOT NULL,
+                `currency` TEXT NOT NULL,
+                `dateEpochDay` INTEGER NOT NULL,
+                `createdAtMillis` INTEGER NOT NULL,
+                `note` TEXT NOT NULL
             )
             """.trimIndent(),
         )

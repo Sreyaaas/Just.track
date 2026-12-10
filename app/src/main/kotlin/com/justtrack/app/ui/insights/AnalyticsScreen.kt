@@ -69,6 +69,7 @@ import com.justtrack.app.data.local.RecurringBillEntity
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.SpendAnalysis
+import com.justtrack.app.domain.mySpendMinor
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
 import java.time.DayOfWeek
@@ -455,7 +456,7 @@ fun AnalyticsScreen(
                         AnimatedVisibility(visible = selectedMonthDrill != null) {
                             selectedMonthDrill?.let { ym ->
                                 val monthTxs = SpendAnalysis.between(current, ym.atDay(1).toKotlinLocalDate(), ym.atEndOfMonth().toKotlinLocalDate())
-                                    .sortedByDescending { it.amountMinor }
+                                    .sortedByDescending { it.mySpendMinor }
                                 DrillDownTransactionList(
                                     title = "${ym.format(DateTimeFormatter.ofPattern("MMMM yyyy"))}, ${monthTxs.size} expenses",
                                     transactions = monthTxs.take(6),
@@ -502,7 +503,7 @@ fun AnalyticsScreen(
                                 )
                             }
                             AnimatedVisibility(visible = isSelected) {
-                                val catTxs = current.filter { it.categoryId == c.categoryId }.sortedByDescending { it.amountMinor }
+                                val catTxs = current.filter { it.categoryId == c.categoryId }.sortedByDescending { it.mySpendMinor }
                                 DrillDownTransactionList(
                                     title = "${c.name}: ${money(c.currentMinor)} now, ${money(c.previousMinor)} before",
                                     transactions = catTxs.take(6),
@@ -615,7 +616,7 @@ fun AnalyticsScreen(
                             AnimatedVisibility(visible = selectedDay != null) {
                                 selectedDay?.let { d ->
                                     val dayTxs = current.filter { it.dateEpochDay == d.toEpochDay() }
-                                        .sortedByDescending { it.amountMinor }
+                                        .sortedByDescending { it.mySpendMinor }
                                     DrillDownTransactionList(
                                         title = d.format(DateTimeFormatter.ofPattern("EEEE d MMMM")),
                                         transactions = dayTxs,
@@ -1084,7 +1085,7 @@ private fun DrillDownTransactionList(
                         )
                     }
                     Text(
-                        text = MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur),
+                        text = MoneyFormat.format(tx.mySpendMinor, tx.currency, masked = privacyBlur),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = trackerColors.expense,
                     )

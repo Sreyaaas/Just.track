@@ -9,6 +9,8 @@ object TripSummaryFormatter {
         currency: String,
         masked: Boolean = false,
         maxDays: Int = 14,
+        throughYou: Boolean = false,
+        payTo: (name: String) -> String? = { null },
     ): String {
         fun money(minor: Long) = MoneyFormat.format(minor, currency, masked = masked)
         val datePart = when {
@@ -22,9 +24,17 @@ object TripSummaryFormatter {
             appendLine("*${trip.tripName}*")
             if (datePart != null) appendLine(datePart)
             appendLine()
-            appendLine("Total spent: ${money(trip.totalSpentMinor)}")
+            appendLine("Total spent: ${money(trip.totalPaidGrossMinor)}")
             appendLine("My share: ${money(trip.yourNetSpentMinor)}")
             if (trip.dailyAverageMinor > 0L) appendLine("Per day: ${money(trip.dailyAverageMinor)}")
+
+            val spenders = trip.group.people.filter { it.shareMinor > 0L }
+            if (spenders.any { it.name != TripGroup.YOU }) {
+                appendLine()
+                appendLine("*Each person*")
+                spenders.forEach { appendLine("- ${it.name.ifEmpty { "Me" }}: ${money(it.shareMinor)}") }
+            }
+            toSettle(trip, throughYou, payTo, ::money)
 
             if (trip.categories.isNotEmpty()) {
                 appendLine()
@@ -45,22 +55,28 @@ object TripSummaryFormatter {
                     appendLine("- $label: ${money(minor)}")
                 }
             }
-
-            if (trip.memberBalances.isNotEmpty()) {
-                appendLine()
-                val transfers = TripDebtSimplifier.simplify(trip.memberBalances)
-                if (transfers.isNotEmpty()) {
-                    appendLine("*To settle*")
-                    transfers.forEach { t ->
-                        val from = if (t.from == "You") "I" else t.from
-                        val to = if (t.to == "You") "me" else t.to
-                        val verb = if (from == "I") "pay" else "pays"
-                        appendLine("- $from $verb $to ${money(t.amountMinor)}")
-                    }
-                } else {
-                    appendLine("Everyone is settled up.")
-                }
-            }
         }.trimEnd()
+    }
+
+    private fun StringBuilder.toSettle(trip: TripSummary, throughYou: Boolean, payTo: (String) -> String?, money: (Long) -> String) {
+        if (trip.group.friends.isEmpty()) return
+        appendLine()
+        val transfers = trip.group.transfers(throughYou)
+        if (transfers.isEmpty()) {
+            appendLine("Everyone is settled up.")
+        } else {
+            appendLine("*To settle*")
+            transfers.forEach { t ->
+                val line = when (TripGroup.YOU) {
+                    t.from -> "I pay ${t.to}"
+                    t.to -> "${t.from} pays me"
+                    else -> "${t.from} pays ${t.to}"
+                }
+                val id = payTo(t.to)?.let { " ($it)" }.orEmpty()
+                appendLine("- $line ${money(t.amountMinor)}$id")
+            }
+        }
+        val unknown = trip.group.billsWithoutSharers
+        if (unknown > 0) appendLine("Not counting who else shared $unknown ${if (unknown == 1) "expense" else "expenses"}.")
     }
 }

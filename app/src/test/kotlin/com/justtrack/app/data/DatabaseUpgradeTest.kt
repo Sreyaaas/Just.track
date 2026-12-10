@@ -17,6 +17,9 @@ import com.justtrack.app.data.local.SideJobEntity
 import com.justtrack.app.data.local.WatchItemEntity
 import com.justtrack.app.data.local.RefundEntity
 import com.justtrack.app.data.local.SavedChatEntity
+import com.justtrack.app.data.local.TransactionEntity
+import com.justtrack.app.data.local.TransactionType
+import com.justtrack.app.data.local.TripPaymentEntity
 import com.justtrack.app.data.local.getInstance
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -44,6 +47,11 @@ class DatabaseUpgradeTest {
             V13.forEach(db::execSQL)
             db.execSQL("INSERT INTO accounts VALUES (1,'Cash',5000,'INR','cash',0,0)")
             db.execSQL("INSERT INTO trips (id,name,notes,membersCsv,createdAtMillis,savedMinor) VALUES (1,'Spiti','','Asha,Ravi',1,0)")
+            // A bill a friend paid, from before the app asked who else shared it.
+            db.execSQL(
+                "INSERT INTO transactions (id,accountId,type,amountMinor,currency,dateEpochDay,createdAtMillis,description,tripTag,tripSplitWith,tripOwedMinor,tripPaidBy) " +
+                    "VALUES (1,1,'EXPENSE',90000,'INR',20700,7,'Dinner','Spiti','Ravi',30000,'Ravi')",
+            )
             db.execSQL("INSERT INTO wishlist_items VALUES (1,'Headphones','Amazon','',799900,'INR','WAITING',2,20700,NULL,'')")
             db.execSQL("INSERT INTO recurring_bills VALUES (1,'Netflix','SUBSCRIPTION',64900,'INR',NULL,1,'MONTHLY',20800,NULL,2,1,'',5,12)")
             db.execSQL("PRAGMA user_version = 13")
@@ -74,6 +82,15 @@ class DatabaseUpgradeTest {
         db.sideJobDao().upsert(SideJobEntity(client = "Asha", amountMinor = 100))
         db.cardDao().upsertCoupon(CouponEntity(title = "10% off"))
         assertEquals("Asha", db.sideJobDao().getAll().single().client)
+        assertEquals(
+            TransactionEntity(
+                id = 1, accountId = 1, type = TransactionType.EXPENSE, amountMinor = 90_000, dateEpochDay = 20_700, createdAtMillis = 7,
+                description = "Dinner", tripTag = "Spiti", tripSplitWith = "Ravi", tripOwedMinor = 30_000, tripPaidBy = "Ravi",
+            ),
+            db.transactionDao().getAll().single(),
+        )
+        db.tripPaymentDao().insert(TripPaymentEntity(tripName = "Spiti", fromName = "", toName = "Ravi", amountMinor = 30_000, dateEpochDay = 20_800))
+        assertEquals(1, db.tripPaymentDao().getForTrip("spiti").size)
     }
 
     /** Set UPGRADE_DB to a copy of a real database to rehearse the update on it. */
@@ -93,6 +110,7 @@ class DatabaseUpgradeTest {
         assertEquals(count, rows.size)
         assertEquals(sum, rows.sumOf { it.amountMinor })
         assertEquals(0, JustTrackDatabase.getInstance(context).refundDao().getAll().size)
+        assertEquals(0, JustTrackDatabase.getInstance(context).tripPaymentDao().getAll().size)
         println("Upgraded a real copy: $count rows kept")
     }
 }

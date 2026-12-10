@@ -25,8 +25,9 @@ import androidx.room.TypeConverters
         PlaceVisitEntity::class,
         WatchItemEntity::class,
         SideJobEntity::class,
+        TripPaymentEntity::class,
     ],
-    version = 16,
+    version = 17,
     exportSchema = false,
 )
 @TypeConverters(RoomConverters::class)
@@ -46,6 +47,7 @@ abstract class JustTrackDatabase : RoomDatabase() {
     abstract fun placeDao(): PlaceDao
     abstract fun watchDao(): WatchDao
     abstract fun sideJobDao(): SideJobDao
+    abstract fun tripPaymentDao(): TripPaymentDao
 
     companion object
 }

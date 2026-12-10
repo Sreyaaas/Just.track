@@ -61,7 +61,9 @@ internal class TripWidget : LiveWidget<TripWidgetData>() {
             val trips = db.tripDao().getAll().map { trip ->
                 TripGlance.withEntryDays(trip, tagged[trip.name.lowercase()].orEmpty().map { it.dateEpochDay }, LocalDate.now())
             }
-            TripGlance.pick(trips, prefs.activeTripTag, LocalDate.now())?.let { it to TripTotals.of(tagged[it.name.lowercase()].orEmpty()) }
+            TripGlance.pick(trips, prefs.activeTripTag, LocalDate.now())?.let {
+                it to TripTotals.of(tagged[it.name.lowercase()].orEmpty(), db.tripPaymentDao().getForTrip(it.name))
+            }
         }.getOrNull()
         TripWidgetData(
             trip = found?.first,

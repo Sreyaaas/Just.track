@@ -60,10 +60,10 @@ Kotlin Multiplatform · Jetpack Compose · Material 3 · Room · Jetpack Glance 
 - Start a trip and new expenses are tagged to it. Trip spending can be left out of your monthly budget.
 - Per-trip totals, your share, spend per day and a breakdown by category.
 - **Day-by-day timeline** ("Day 2 · Sat 13 Dec · ₹3,240") with a small daily chart; tap a bar to jump to that day.
-- Add people to a trip, split costs and settle up with each member.
+- Add people to a trip, split costs whoever paid, and settle the whole group with the fewest payments.
 - **Share a summary** through any app: totals, each day's spend and the fewest payments needed to settle everyone. Privacy mode hides the amounts here too.
 - Tag older expenses to a trip after the fact.
-- **Share a trip with the people on it** as a file; importing merges their expenses and flags likely duplicates.
+- **Send trip updates to the people on it** as a file. They see what is new, changed or deleted and pick what to take; likely duplicates are flagged.
 - **Savings goal:** save up for a trip from its ⋮ menu.
 
 ### Subscriptions and bills
@@ -109,7 +109,7 @@ Kotlin Multiplatform · Jetpack Compose · Material 3 · Room · Jetpack Glance 
 
 - **Import** history from a CSV, including exports from Monefy and Wallet Manager.
 - **Restore** a full JSON backup at any time.
-- **Updates never delete data.** Every database change ships with an explicit migration; the database is currently version 14.
+- **Updates never delete data.** Every database change ships with an explicit migration; the database is currently version 17.
 - **A note on Android backup:** the app has no network access of its own. However, `android:allowBackup` is on, so if you have Google device backup turned on, Android itself may include the app's data in your device backup.
 
 ---

@@ -54,6 +54,8 @@ import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.PeriodFilter
 import com.justtrack.app.domain.PeriodWindow
 import com.justtrack.app.domain.TripSettlementEngine
+import com.justtrack.app.domain.isYours
+import com.justtrack.app.domain.mySpendMinor
 import com.justtrack.app.widget.JustTrackWidgetUpdater
 import java.time.LocalDate
 import kotlinx.datetime.toJavaLocalDate
@@ -281,13 +283,17 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     val trips: StateFlow<List<TripSummary>> = combine(
         repository.observeTrips(),
         allTransactionsForAnalysis,
-    ) { tripEntities, allTxs ->
-        com.justtrack.app.domain.TripSummaries.build(tripEntities, allTxs)
+        repository.observeTripPayments(),
+    ) { tripEntities, allTxs, payments ->
+        com.justtrack.app.domain.TripSummaries.build(tripEntities, allTxs, payments)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = emptyList(),
     )
+
+    val tripExtras: StateFlow<com.justtrack.app.data.TripExtras> = repository.observeTripExtras()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), com.justtrack.app.data.TripExtras())
 
     val monthlyPace: StateFlow<MonthlyPaceState?> = combine(
         allTransactionsForAnalysis,
@@ -307,7 +313,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                     (!userPrefs.excludeOutliersFromDailyAvg || !com.justtrack.app.domain.SpendAnalysisHelper.isFixedCategoryName(it.categoryName)) &&
                     it.dateEpochDay in monthStart..monthEnd
             }
-            .sumOf { it.amountMinor }
+            .sumOf { it.mySpendMinor }
         val remaining = budget - regularSpent
         val daysRemaining = (ym.lengthOfMonth() - today.dayOfMonth + 1).coerceAtLeast(1)
         val safePerDay = if (remaining > 0L) remaining / daysRemaining else 0L
@@ -477,7 +483,9 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                     tx.transferAccountName,
                     tx.tripTag,
                     tx.tripSplitWith,
+                    tx.tripPaidBy,
                     amountStr,
+                    MoneyFormat.formatPlainNumber(tx.mySpendMinor),
                 ).joinToString(" ").lowercase()
                 val rawMatch = rawTokens.all { token -> haystack.contains(token) }
                 if (rawMatch) {
@@ -546,7 +554,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }.map { (filters, data) ->
         val todayEpochDay = LocalDate.now().toEpochDay()
         val visiblePeriodTxs = data.transactions.filter {
-            it.dateEpochDay <= todayEpochDay && !(it.amountMinor == 0L && it.tripSettledMinor > 0L)
+            it.dateEpochDay <= todayEpochDay && it.isYours
         }
         val upcomingScheduled = data.allTransactions
             .filter { it.dateEpochDay > todayEpochDay }
@@ -570,7 +578,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                     TransactionType.INCOME -> false
                 }
             }
-            .sumOf { it.amountMinor }
+            .sumOf { it.mySpendMinor }
 
         val targetTxType = if (filters.breakdownMode == CategoryType.EXPENSE) {
             TransactionType.EXPENSE
@@ -581,7 +589,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         val amountByCategoryId = visiblePeriodTxs
             .filter { it.type == targetTxType && it.categoryId != null }
             .groupBy { it.categoryId!! }
-            .mapValues { (_, list) -> list.sumOf { it.amountMinor } }
+            .mapValues { (_, list) -> list.sumOf { it.mySpendMinor } }
 
         val categoryById = data.allCategories.associateBy { it.id }
         val totalSliceAmount = amountByCategoryId.values.sum()
@@ -612,7 +620,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 val net = items.sumOf { tx ->
                     when (tx.type) {
                         TransactionType.INCOME -> tx.amountMinor
-                        TransactionType.EXPENSE -> -tx.amountMinor
+                        TransactionType.EXPENSE -> -tx.mySpendMinor
                         TransactionType.TRANSFER -> when (filters.accountId) {
                             null -> 0L
                             tx.accountId -> -tx.amountMinor
@@ -777,8 +785,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             _pendingTripImport.value = null
             _statusMessage.value = when (count) {
                 0 -> "Nothing new in ${state.file.trip.name}"
-                1 -> "Added 1 expense to ${state.file.trip.name}"
-                else -> "Added $count expenses to ${state.file.trip.name}"
+                1 -> "1 change made to ${state.file.trip.name}"
+                else -> "$count changes made to ${state.file.trip.name}"
             }
         }
     }
@@ -1233,7 +1241,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             val ym = anchorMonth.minusMonths((5 - offset).toLong())
             val start = ym.atDay(1).toEpochDay()
             val end = ym.atEndOfMonth().toEpochDay()
-            val sum = txs.filter { it.dateEpochDay in start..end }.sumOf { it.amountMinor }
+            val sum = txs.filter { it.dateEpochDay in start..end }.sumOf { it.mySpendMinor }
             MonthSpendPoint(
                 month = ym,
                 label = ym.format(monthFormatter),
@@ -1252,7 +1260,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             entryCountByMonth[pt.month] = monthTxs.size
             dayTotalsByMonth[pt.month] = monthTxs
                 .groupBy { LocalDate.ofEpochDay(it.dateEpochDay).dayOfMonth }
-                .mapValues { (_, list) -> list.sumOf { it.amountMinor } }
+                .mapValues { (_, list) -> list.sumOf { it.mySpendMinor } }
         }
 
         return CategoryInsightsData(
@@ -1740,6 +1748,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             tripName = tripName,
             txBefore = outcome.preSettlementSnapshots.map { SettledTxState.of(it) },
             txAfter = outcome.postSettlementSnapshots.map { SettledTxState.of(it) },
+            tripPaymentKey = outcome.paymentKey,
         )
         undoJournal.add(entry)
         _lastSettlementUndoState.value = entry.id
@@ -1994,6 +2003,40 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** [from] paid [to] on a trip; an empty name is you. */
+    fun recordTripPayment(tripName: String, from: String, to: String, amountMinor: Long, currency: String) {
+        viewModelScope.launch {
+            val outcome = repository.recordTripPayment(tripName, from, to, amountMinor, currency)
+            if (outcome.appliedMinor <= 0L) return@launch
+            val who = listOf(from, to).filter { it.isNotBlank() }.joinToString(" and ")
+            recordSettlementUndo(UndoKind.TRIP_SETTLEMENT, who, tripName, currency, outcome)
+            _statusMessage.value = "Marked ${MoneyFormat.formatCompact(outcome.appliedMinor, currency)} as paid"
+        }
+    }
+
+    fun removeTripPayment(key: Long) {
+        viewModelScope.launch {
+            if (repository.deleteTripPayment(key)) _statusMessage.value = "Payment removed"
+        }
+    }
+
+    fun removeTripMemberSettlements(tripName: String, memberName: String) {
+        viewModelScope.launch {
+            if (repository.revertTripMemberSettlements(tripName, memberName)) {
+                _lastSettlementUndoState.value = null
+                _statusMessage.value = "Payment removed"
+            }
+        }
+    }
+
+    fun setTripThroughYou(tripName: String, on: Boolean) {
+        viewModelScope.launch { repository.updateTripExtras { it.withThroughYou(tripName, on) } }
+    }
+
+    fun setTripMemberLeft(tripName: String, memberName: String, gone: Boolean) {
+        viewModelScope.launch { repository.updateTripExtras { it.withLeft(tripName, memberName, gone) } }
+    }
+
     fun undoLastTripSettlement() {
         val pending = _lastSettlementUndoState.value ?: return
         undoAction(pending)
@@ -2043,11 +2086,11 @@ internal fun buildMonthInsights(
 
     // Same basis as the daily pace: future-dated entries and trip spend kept out of the budget are skipped.
     val expenses = allTxs
-        .filter { it.type == TransactionType.EXPENSE && !it.excludeFromBudget && it.dateEpochDay <= todayDay && it.amountMinor > 0L }
+        .filter { it.type == TransactionType.EXPENSE && !it.excludeFromBudget && it.dateEpochDay <= todayDay && it.mySpendMinor > 0L }
         .map {
             com.justtrack.app.domain.MonthInsights.Expense(
                 categoryId = it.categoryId,
-                amountMinor = it.amountMinor,
+                amountMinor = it.mySpendMinor,
                 date = com.justtrack.app.domain.dateOfEpochDay(it.dateEpochDay),
                 fixed = isFixed(it.categoryName),
             )

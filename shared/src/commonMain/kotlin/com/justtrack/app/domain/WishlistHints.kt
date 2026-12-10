@@ -126,7 +126,7 @@ object WishlistHints {
         val kept = (1L..3L).mapNotNull { back ->
             val month = yearMonthOf(today).minusMonths(back)
             val rows = mine.filter { it.dateEpochDay in month.atDay(1).toEpochDay()..month.atEndOfMonth().toEpochDay() }
-            val spent = rows.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amountMinor }
+            val spent = rows.filter { it.type == TransactionType.EXPENSE }.sumOf { it.mySpendMinor }
             val income = rows.filter { it.type == TransactionType.INCOME }.sumOf { it.amountMinor }.takeIf { it > 0L } ?: monthlyIncomeMinor
             if (spent <= 0L || income <= 0L) null else income - spent
         }.sorted()
