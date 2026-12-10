@@ -218,8 +218,8 @@ def main():
         crashed("the widgets page")
         # A widget that can't be drawn leaves an empty card, not a crash.
         drawing = [line for line in adb("logcat", "-d", "-v", "time").splitlines() if "JustTrack/Widget" in line]
-        print(*drawing, sep="
-", flush=True)
+        for line in drawing:
+            print(line, flush=True)
         if any("Couldn't draw" in line for line in drawing):
             failures.append("a widget preview is empty")
         back("leaving widgets")
