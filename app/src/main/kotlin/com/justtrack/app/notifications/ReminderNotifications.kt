@@ -149,12 +149,52 @@ internal object BillNotices {
 
     fun notificationId(billId: Long) = 2_000_000 + (billId % 1_000_000).toInt()
 
+    fun refundNoticeId(refundId: Long) = 5_000_000 + (refundId % 1_000_000).toInt()
+
+    /** On the expected day, then every third day until it's marked as received. */
+    suspend fun showRefunds(context: Context) {
+        val today = todayLocal()
+        val prefs = AppPreferences(context).state.value
+        JustTrackDatabase.getInstance(context).refundDao().getWaiting()
+            .filter { (today.toEpochDay() - it.expectedEpochDay).let { late -> late >= 0L && late % REFUND_EVERY_DAYS == 0L } }
+            .forEach { refund ->
+                val notice = NoticeText.refund(refund, today, prefs.privacyBlurEnabled)
+                val id = refundNoticeId(refund.id)
+                Notices.post(
+                    context, Notices.Channel.BILLS, id,
+                    Notices.builder(context, Notices.Channel.BILLS, notice.title, notice.text, "A refund is due")
+                        .setContentIntent(Notices.open(context, LINK))
+                        .addAction(Notices.doAction(context, "It came", link("refund-came", "id" to refund.id)))
+                        .addAction(Notices.doAction(context, "Not yet", link("later", "notice" to id), changesRecords = false))
+                        .build(),
+                )
+            }
+    }
+
+    private fun showTrial(context: Context, bill: com.justtrack.app.data.local.RecurringBillEntity, masked: Boolean) {
+        val today = todayLocal()
+        val notice = NoticeText.trial(bill, today, masked)
+        val builder = Notices.builder(context, Notices.Channel.BILLS, notice.title, notice.text, "A free trial is ending")
+            .setContentIntent(Notices.open(context, LINK))
+        if (bill.nextDueEpochDay < today.toEpochDay()) {
+            builder.addAction(Notices.doAction(context, "Yes, log it", link("bill-paid", "id" to bill.id, "due" to bill.nextDueEpochDay)))
+                .addAction(Notices.doAction(context, "No, I cancelled", link("trial-cancelled", "id" to bill.id)))
+        } else {
+            builder.addAction(Notices.doAction(context, "I cancelled it", link("trial-cancelled", "id" to bill.id)))
+                .addAction(Notices.doAction(context, "Keep it", link("trial-keep", "id" to bill.id)))
+        }
+        Notices.post(context, Notices.Channel.BILLS, notificationId(bill.id), builder.build())
+    }
+
+    private const val REFUND_EVERY_DAYS = 3L
+
     suspend fun showDue(context: Context) {
         val today = todayLocal()
         val prefs = AppPreferences(context).state.value
         JustTrackDatabase.getInstance(context).recurringBillDao().getActive()
             .filter { it.nextDueEpochDay <= today.toEpochDay() + it.reminderDaysBefore.coerceAtLeast(0) }
             .forEach { bill ->
+                if (bill.isTrial) return@forEach showTrial(context, bill, prefs.privacyBlurEnabled)
                 val notice = NoticeText.bill(bill, today, prefs.privacyBlurEnabled)
                 val id = notificationId(bill.id)
                 Notices.post(
@@ -181,7 +221,10 @@ class DailyReminderReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 if (prefs.reminderEnabled) ReminderScheduler.showNotification(context, onlyIfWanted = true)
-                if (billsOn && ReminderScheduler.isRenewalCheckSlot(intent)) BillNotices.showDue(context)
+                if (billsOn && ReminderScheduler.isRenewalCheckSlot(intent)) {
+                    BillNotices.showDue(context)
+                    BillNotices.showRefunds(context)
+                }
             } catch (e: Exception) {
                 AppLog.w("Remind", "The daily reminder failed", e)
             } finally {

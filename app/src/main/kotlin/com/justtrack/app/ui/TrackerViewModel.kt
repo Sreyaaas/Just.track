@@ -20,6 +20,7 @@ import com.justtrack.app.data.local.Feature
 import com.justtrack.app.data.local.InvestmentEntity
 import com.justtrack.app.data.local.InvestmentKind
 import com.justtrack.app.data.local.RecurringBillEntity
+import com.justtrack.app.data.local.RefundEntity
 import com.justtrack.app.data.local.SettledTxState
 import com.justtrack.app.data.local.UndoEntry
 import com.justtrack.app.data.local.UndoJournal
@@ -168,6 +169,8 @@ data class EntrySheetRequest(
     val tripTag: String? = null,
     /** Set when this entry pays a subscription/bill: saving it moves the bill to its next cycle. */
     val sourceBill: RecurringBillEntity? = null,
+    /** Set when this income is a refund that came: saving it marks the refund received. */
+    val sourceRefund: RefundEntity? = null,
     val requestNonce: Long = System.currentTimeMillis(),
 )
 
@@ -406,6 +409,9 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = emptyList(),
         )
+
+    val refunds: StateFlow<List<RefundEntity>> = repository.observeRefunds()
+        .stateIn(scope = viewModelScope, started = SharingStarted.WhileSubscribed(5_000), initialValue = emptyList())
 
     /** Month picked in the month sheet; null means the current month. */
     private val _insightsMonth = MutableStateFlow<java.time.YearMonth?>(null)
@@ -1046,6 +1052,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     ) {
         AppLog.i("Do", "Saved an entry")
         val paidBill = _entryRequest.value?.sourceBill?.takeIf { existingId == null && type == TransactionType.EXPENSE }
+        val cameBack = _entryRequest.value?.sourceRefund?.takeIf { existingId == null && type == TransactionType.INCOME }
         viewModelScope.launch {
             val savedId = repository.saveTransaction(
                 existingId = existingId,
@@ -1086,6 +1093,11 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                     _statusMessage.value = "Paid ${paidBill.name} · next due $nextLabel"
                     return@launch
                 }
+            }
+            if (cameBack != null && repository.markRefundReceived(cameBack.id, dateEpochDay)) {
+                addRefundUndo(cameBack, amountMinor, savedId)
+                _statusMessage.value = "Refund for ${cameBack.title} logged"
+                return@launch
             }
             val todayEpochDay = LocalDate.now().toEpochDay()
             _statusMessage.value = when {
@@ -1564,6 +1576,70 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             initialDescription = bill.name,
             preselectedAccountId = bill.accountId,
             sourceBill = bill,
+        )
+    }
+
+    /** Keeps the trial in the list as cancelled, so it can be brought back if that was a slip. */
+    fun cancelTrial(bill: RecurringBillEntity) {
+        viewModelScope.launch {
+            repository.upsertRecurringBill(bill.copy(isActive = false))
+            _statusMessage.value = "Cancelled ${bill.name}"
+        }
+    }
+
+    fun keepTrial(bill: RecurringBillEntity) {
+        viewModelScope.launch {
+            repository.upsertRecurringBill(bill.copy(isTrial = false))
+            _statusMessage.value = "Keeping ${bill.name}"
+        }
+    }
+
+    fun saveRefund(refund: RefundEntity) {
+        viewModelScope.launch {
+            repository.upsertRefund(refund)
+            _statusMessage.value = "Saved '${refund.title}'"
+        }
+    }
+
+    fun deleteRefund(refund: RefundEntity) {
+        viewModelScope.launch {
+            repository.deleteRefund(refund.id)
+            _statusMessage.value = "Removed ${refund.title}"
+        }
+    }
+
+    /** Opens the income sheet filled in; saving it marks the refund as received. */
+    fun startRefundIncome(refund: RefundEntity) {
+        val category = uiState.value.activeCategories.firstOrNull { it.type == CategoryType.INCOME && it.name.contains("refund", ignoreCase = true) }
+        _entryRequest.value = EntrySheetRequest(
+            type = TransactionType.INCOME,
+            preselectedCategoryId = category?.id,
+            initialAmountMinor = refund.amountMinor,
+            initialDescription = "Refund: ${refund.title}",
+            sourceRefund = refund,
+        )
+    }
+
+    fun refundCameWithoutLogging(refund: RefundEntity) {
+        viewModelScope.launch {
+            if (!repository.markRefundReceived(refund.id, LocalDate.now().toEpochDay())) return@launch
+            addRefundUndo(refund, refund.amountMinor, null)
+            _statusMessage.value = "${refund.title} received"
+        }
+    }
+
+    private fun addRefundUndo(refund: RefundEntity, amountMinor: Long, loggedId: Long?) {
+        undoJournal.add(
+            UndoEntry(
+                id = undoJournal.newId(),
+                kind = UndoKind.REFUND,
+                createdAtMillis = System.currentTimeMillis(),
+                title = refund.title,
+                amountMinor = amountMinor,
+                currency = refund.currency,
+                refundId = refund.id,
+                loggedTransactionId = loggedId,
+            ),
         )
     }
 

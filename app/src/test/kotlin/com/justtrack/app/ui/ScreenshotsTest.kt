@@ -89,6 +89,15 @@ class ScreenshotsTest {
     fun bills() = screen("bills") { open("Bills & subscriptions") }
 
     @Test
+    fun refunds() = screen("refunds") { open("Bills & subscriptions"); tap("Refunds") }
+
+    @Test
+    fun newTrial() = screen("new-trial") { open("Bills & subscriptions"); tapIcon("Add"); compose.onAllNodes(hasText("Free trial")).onFirst().performClick(); settle() }
+
+    @Test
+    fun newRefund() = screen("new-refund") { open("Bills & subscriptions"); tapIcon("Add"); tap("Refund I'm waiting for"); settle() }
+
+    @Test
     fun wishlist() = screen("wishlist") { open("Wishlist") }
 
     @Test

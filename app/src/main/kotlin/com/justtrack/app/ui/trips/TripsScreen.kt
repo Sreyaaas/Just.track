@@ -215,7 +215,7 @@ fun TripsScreen(
             if (activeTripTag != null) {
                 ExtendedFloatingActionButton(
                     onClick = { onAddTripExpense(activeTripTag) },
-                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                    icon = { Icon(Icons.Rounded.Add, contentDescription = "Log spend") },
                     text = { Text("Log spend") },
                 )
             }

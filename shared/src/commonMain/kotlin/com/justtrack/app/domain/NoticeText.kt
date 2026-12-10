@@ -1,6 +1,7 @@
 package com.justtrack.app.domain
 
 import com.justtrack.app.data.local.RecurringBillEntity
+import com.justtrack.app.data.local.RefundEntity
 import com.justtrack.app.data.local.TransactionType
 import kotlin.math.abs
 import kotlinx.datetime.LocalDate
@@ -54,6 +55,29 @@ object NoticeText {
             else -> "is due in $days days"
         }
         return Notice("${bill.name} $money $due", DateText.dayMonth(dateOfEpochDay(bill.nextDueEpochDay)))
+    }
+
+    fun trial(bill: RecurringBillEntity, today: LocalDate, masked: Boolean = false): Notice {
+        val money = MoneyFormat.format(bill.amountMinor, bill.currency, masked = masked)
+        val days = bill.nextDueEpochDay - today.toEpochDay()
+        if (days < 0L) return Notice("Did ${bill.name} charge you $money?", "The free trial ended ${DateText.dayMonth(dateOfEpochDay(bill.nextDueEpochDay))}")
+        val whenText = when (days) {
+            0L -> "today"
+            1L -> "tomorrow"
+            else -> "in $days days"
+        }
+        return Notice("${bill.name} charges $money $whenText", "The free trial is ending. Cancel it if you don't want it")
+    }
+
+    fun refund(refund: RefundEntity, today: LocalDate, masked: Boolean = false): Notice {
+        val money = MoneyFormat.format(refund.amountMinor, refund.currency, masked = masked)
+        val late = today.toEpochDay() - refund.expectedEpochDay
+        val text = when {
+            late <= 0L -> "It was expected by today"
+            late == 1L -> "It was expected yesterday"
+            else -> "It was expected $late days ago"
+        }
+        return Notice("Has the $money for ${refund.title} come back?", text)
     }
 
     /** [leftPerDayMinor] is null without a monthly budget, and negative or zero once it's used up. */

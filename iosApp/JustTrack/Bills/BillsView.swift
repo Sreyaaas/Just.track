@@ -41,7 +41,7 @@ struct BillsView: View {
                     CategoryBadge(iconKey: category?.iconKey ?? "bills", color: category?.colorHex ?? 0xFF607D8B)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(bill.name).font(.body.weight(.medium))
-                        Text("\(bill.billingCycle.label), \(due(row))").font(.caption)
+                        Text(bill.isTrial ? "Free trial, \(due(row))" : "\(bill.billingCycle.label), \(due(row))").font(.caption)
                             .foregroundStyle(row.daysUntilDue < 0 && bill.isActive ? Color.spent : .secondary)
                     }
                     Spacer()

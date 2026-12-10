@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.core.app.RemoteInput
 import com.justtrack.app.data.TrackerRepository
 import com.justtrack.app.data.local.AppPreferences
+import com.justtrack.app.data.local.CategoryType
 import com.justtrack.app.data.local.JustTrackDatabase
 import com.justtrack.app.data.local.NudgeStore
 import com.justtrack.app.data.local.SettledTxState
@@ -47,6 +48,8 @@ internal object NoticeActions {
                 Notices.cancel(context, SettleUpReminders.notificationId(name))
             }
             "bill-paid" -> billPaid(context, long("id") ?: return, long("due") ?: return)
+            "trial-cancelled", "trial-keep", "trial-back" -> trial(context, long("id") ?: return, action.host.orEmpty())
+            "refund-came" -> refundCame(context, long("id") ?: return)
             "later" -> Notices.cancel(context, long("notice")?.toInt() ?: return)
             "log" -> logReply(context, reply.orEmpty())
             "regular" -> logRegular(context, text("name") ?: return)
@@ -149,6 +152,63 @@ internal object NoticeActions {
         val next = LocalDate.ofEpochDay(states.second.nextDueEpochDay).format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.US))
         done(
             context, Notices.Channel.BILLS, notice, "Paid ${bill.name}", "Logged for today. Next due $next",
+            link("undo", "id" to entry.id, "notice" to notice), BillNotices.LINK,
+        )
+    }
+
+    private suspend fun trial(context: Context, billId: Long, what: String) {
+        val notice = BillNotices.notificationId(billId)
+        val dao = JustTrackDatabase.getInstance(context).recurringBillDao()
+        val bill = dao.findById(billId) ?: return Notices.cancel(context, notice)
+        if (what == "trial-back") {
+            dao.upsert(bill.copy(isActive = true, isTrial = true))
+            return Notices.cancel(context, notice)
+        }
+        // Already answered in the app since this was shown.
+        if (!bill.isTrial || !bill.isActive) return Notices.cancel(context, notice)
+        val cancelled = what == "trial-cancelled"
+        dao.upsert(if (cancelled) bill.copy(isActive = false) else bill.copy(isTrial = false))
+        val undo = link("trial-back", "id" to bill.id)
+        val first = LocalDate.ofEpochDay(bill.nextDueEpochDay).format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.US))
+        if (cancelled) {
+            done(context, Notices.Channel.BILLS, notice, "Marked ${bill.name} as cancelled", "No more reminders about it", undo, BillNotices.LINK)
+        } else {
+            done(context, Notices.Channel.BILLS, notice, "Keeping ${bill.name}", "First payment $first", undo, BillNotices.LINK)
+        }
+    }
+
+    private suspend fun refundCame(context: Context, refundId: Long) {
+        val notice = BillNotices.refundNoticeId(refundId)
+        val db = JustTrackDatabase.getInstance(context)
+        val refund = db.refundDao().findById(refundId)
+        val repository = TrackerRepository(context)
+        val today = LocalDate.now().toEpochDay()
+        if (refund == null || !repository.markRefundReceived(refundId, today)) return Notices.cancel(context, notice)
+        val category = db.categoryDao().getAll().firstOrNull { it.type == CategoryType.INCOME && !it.isArchived && it.name.contains("refund", ignoreCase = true) }
+        val logged = repository.saveTransaction(
+            accountId = db.accountDao().getAll().firstOrNull()?.id ?: 1L,
+            categoryId = category?.id,
+            type = TransactionType.INCOME,
+            amountMinor = refund.amountMinor,
+            currency = refund.currency,
+            dateEpochDay = today,
+            description = "Refund: ${refund.title}",
+        )
+        val journal = UndoJournal.get(context)
+        val entry = UndoEntry(
+            id = journal.newId(),
+            kind = UndoKind.REFUND,
+            createdAtMillis = System.currentTimeMillis(),
+            title = refund.title,
+            amountMinor = refund.amountMinor,
+            currency = refund.currency,
+            refundId = refund.id,
+            loggedTransactionId = logged,
+        )
+        journal.add(entry)
+        val money = MoneyFormat.format(refund.amountMinor, refund.currency, masked = AppPreferences(context).state.value.privacyBlurEnabled)
+        done(
+            context, Notices.Channel.BILLS, notice, "Got $money back", "Logged as income: ${refund.title}",
             link("undo", "id" to entry.id, "notice" to notice), BillNotices.LINK,
         )
     }

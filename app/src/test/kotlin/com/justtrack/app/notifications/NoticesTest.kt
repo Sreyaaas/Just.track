@@ -13,6 +13,7 @@ import com.justtrack.app.data.TrackerRepository
 import com.justtrack.app.data.local.JustTrackDatabase
 import com.justtrack.app.data.local.NudgeStore
 import com.justtrack.app.data.local.RecurringBillEntity
+import com.justtrack.app.data.local.RefundEntity
 import com.justtrack.app.data.local.SavedChatEntity
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.data.local.getInstance
@@ -141,6 +142,61 @@ class NoticesTest {
         only().press("Undo")
         assertEquals(0, entries().size)
         assertEquals(today + 1, dao.findById(id)!!.nextDueEpochDay)
+    }
+
+    @Test
+    fun `a trial warns before it charges, and cancelling stops it`() = runBlocking {
+        val dao = db.recurringBillDao()
+        val id = dao.upsert(RecurringBillEntity(name = "Prime", amountMinor = 29_900, nextDueEpochDay = today + 1, isTrial = true))
+        BillNotices.showDue(context)
+        assertEquals("Prime charges ₹299 tomorrow", only().title)
+        assertEquals(listOf("I cancelled it", "Keep it"), only().labels)
+        only().press("I cancelled it")
+        assertFalse(dao.findById(id)!!.isActive)
+        assertEquals(0, entries().size)
+        only().press("Undo")
+        assertTrue(dao.findById(id)!!.isActive && dao.findById(id)!!.isTrial)
+        BillNotices.showDue(context)
+        only().press("Keep it")
+        assertFalse(dao.findById(id)!!.isTrial)
+        assertTrue(dao.findById(id)!!.isActive)
+    }
+
+    @Test
+    fun `a trial that charged is logged once, and undo makes it a trial again`() = runBlocking {
+        val dao = db.recurringBillDao()
+        val id = dao.upsert(RecurringBillEntity(name = "Prime", amountMinor = 29_900, nextDueEpochDay = today - 1, isTrial = true))
+        BillNotices.showDue(context)
+        assertEquals("Did Prime charge you ₹299?", only().title)
+        only().press("Yes, log it")
+        assertEquals(1, entries().size)
+        assertFalse(dao.findById(id)!!.isTrial)
+        only().press("Undo")
+        assertEquals(0, entries().size)
+        assertTrue(dao.findById(id)!!.isTrial)
+        assertEquals(today - 1, dao.findById(id)!!.nextDueEpochDay)
+    }
+
+    @Test
+    fun `a refund asks on the day and every third day, and logs income once`() = runBlocking {
+        val dao = db.refundDao()
+        dao.upsert(RefundEntity(title = "Bag", amountMinor = 100, expectedEpochDay = today + 1))
+        dao.upsert(RefundEntity(title = "Belt", amountMinor = 100, expectedEpochDay = today - 2))
+        val id = dao.upsert(RefundEntity(title = "Shoes", amountMinor = 249_900, expectedEpochDay = today - 3))
+        BillNotices.showRefunds(context)
+        assertEquals("Has the ₹2,499 for Shoes come back?", only().title)
+        val notice = only()
+        notice.press("It came")
+        assertEquals("Got ₹2,499 back", only().title)
+        val income = entries().single()
+        assertEquals(TransactionType.INCOME, income.type)
+        assertEquals(today, dao.findById(id)!!.receivedEpochDay)
+        only().press("Undo")
+        assertEquals(0, entries().size)
+        assertEquals(null, dao.findById(id)!!.receivedEpochDay)
+        notice.press("It came")
+        notice.press("It came")
+        assertEquals(1, entries().size)
     }
 
     @Test

@@ -4,6 +4,7 @@ import android.app.Application
 import com.justtrack.app.data.TrackerRepository
 import com.justtrack.app.data.local.JustTrackDatabase
 import com.justtrack.app.data.local.RecurringBillEntity
+import com.justtrack.app.data.local.RefundEntity
 import com.justtrack.app.data.local.SavedChatEntity
 import com.justtrack.app.data.local.TransactionEntity
 import com.justtrack.app.data.local.TransactionType
@@ -73,6 +74,8 @@ internal object SampleData {
         bill("Spotify", 119, 6)
         bill("iCloud+", 75, 11)
         bill("Wi-Fi", 590, 15)
+        db.recurringBillDao().upsert(RecurringBillEntity(name = "Prime Video", amountMinor = 299_00, accountId = account, nextDueEpochDay = today.plusDays(1).toEpochDay(), isTrial = true))
+        db.refundDao().upsert(RefundEntity(title = "Shoes from Myntra", amountMinor = 2_499_00, expectedEpochDay = today.minusDays(2).toEpochDay()))
 
         db.wishlistDao().upsert(WishlistItemEntity(title = "Noise cancelling headphones", storeName = "Amazon", url = "https://amazon.in/dp/1", priceMinor = 7_999_00, coolDownDays = 2, createdAtEpochDay = today.minusDays(6).toEpochDay()))
         db.wishlistDao().upsert(WishlistItemEntity(title = "Trekking shoes", storeName = "Decathlon", url = "https://decathlon.in/1", priceMinor = 3_499_00, coolDownDays = 1, createdAtEpochDay = today.minusDays(2).toEpochDay()))

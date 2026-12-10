@@ -36,6 +36,8 @@ import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EventRepeat
+import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MoreVert
@@ -99,6 +101,7 @@ import com.justtrack.app.data.local.CategoryIconCatalog
 import com.justtrack.app.data.local.CategoryType
 import com.justtrack.app.data.local.RecurringBillEntity
 import com.justtrack.app.data.local.RecurringBillKind
+import com.justtrack.app.data.local.RefundEntity
 import com.justtrack.app.data.local.UndoEntry
 import com.justtrack.app.domain.BillingCycleHelper
 import com.justtrack.app.domain.MoneyFormat
@@ -116,10 +119,12 @@ private enum class BillFilterTab(val label: String) {
     ALL("All"),
     SUBSCRIPTIONS("Subscriptions"),
     BILLS("Bills"),
+    REFUNDS("Refunds"),
 }
 
 private enum class DueGroup(val title: String) {
     OVERDUE("Overdue"),
+    TRIALS("Free trials"),
     THIS_WEEK("Due this week"),
     THIS_MONTH("Later this month"),
     UPCOMING("Upcoming"),
@@ -128,6 +133,7 @@ private enum class DueGroup(val title: String) {
 
 private fun dueGroupOf(bill: RecurringBillEntity, today: LocalDate): DueGroup {
     if (!bill.isActive) return DueGroup.PAUSED
+    if (bill.isTrial) return DueGroup.TRIALS
     val days = bill.nextDueEpochDay - today.toEpochDay()
     val due = LocalDate.ofEpochDay(bill.nextDueEpochDay)
     return when {
@@ -159,6 +165,13 @@ fun SubscriptionsScreen(
     onMarkPaid: (RecurringBillEntity) -> Unit,
     onSkipCycle: (RecurringBillEntity) -> Unit = {},
     onSetActive: (RecurringBillEntity, Boolean) -> Unit = { _, _ -> },
+    onCancelTrial: (RecurringBillEntity) -> Unit = {},
+    onKeepTrial: (RecurringBillEntity) -> Unit = {},
+    refunds: List<RefundEntity> = emptyList(),
+    onSaveRefund: (RefundEntity) -> Unit = {},
+    onDeleteRefund: (RefundEntity) -> Unit = {},
+    onRefundCame: (RefundEntity) -> Unit = {},
+    onRefundCameDontLog: (RefundEntity) -> Unit = {},
     recentActions: List<UndoEntry> = emptyList(),
     onUndo: (Long) -> Unit = {},
 ) {
@@ -169,12 +182,21 @@ fun SubscriptionsScreen(
     var showEditor by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf<RecurringBillEntity?>(null) }
     var showPaused by remember { mutableStateOf(false) }
+    var showReceived by remember { mutableStateOf(false) }
+    var newTrial by remember { mutableStateOf(false) }
+    var addMenu by remember { mutableStateOf(false) }
+    var editingRefund by remember { mutableStateOf<RefundEntity?>(null) }
+    var showRefundEditor by remember { mutableStateOf(false) }
 
     val today = remember { LocalDate.now() }
     val todayEpoch = today.toEpochDay()
     val activeBills = remember(bills) { bills.filter { it.isActive } }
-    val monthlyTotal = remember(activeBills) { activeBills.sumOf { BillingCycleHelper.monthlyEquivalentMinor(it) } }
-    val yearlyTotal = remember(activeBills) { activeBills.sumOf { BillingCycleHelper.yearlyEquivalentMinor(it) } }
+    // A trial costs nothing until it's kept.
+    val (trials, paying) = remember(activeBills) { activeBills.partition { it.isTrial } }
+    val monthlyTotal = remember(paying) { paying.sumOf { BillingCycleHelper.monthlyEquivalentMinor(it) } }
+    val yearlyTotal = remember(paying) { paying.sumOf { BillingCycleHelper.yearlyEquivalentMinor(it) } }
+    val (waitingRefunds, receivedRefunds) = remember(refunds) { refunds.partition { it.receivedEpochDay == null } }
+    val showRefunds = filterTab == BillFilterTab.ALL || filterTab == BillFilterTab.REFUNDS
     val categoryById = remember(categories) { categories.associateBy { it.id } }
 
     val filteredBills = remember(bills, filterTab) {
@@ -182,6 +204,7 @@ fun SubscriptionsScreen(
             BillFilterTab.ALL -> bills
             BillFilterTab.SUBSCRIPTIONS -> bills.filter { it.kind == RecurringBillKind.SUBSCRIPTION }
             BillFilterTab.BILLS -> bills.filter { it.kind == RecurringBillKind.RECURRING_BILL }
+            BillFilterTab.REFUNDS -> emptyList()
         }
     }
     val grouped = remember(filteredBills, today) {
@@ -191,14 +214,21 @@ fun SubscriptionsScreen(
             .toSortedMap(compareBy { it.ordinal })
     }
 
-    fun openEditor(bill: RecurringBillEntity?) {
+    fun openRefund(refund: RefundEntity?) {
+        editingRefund = refund
+        showRefundEditor = true
+    }
+
+    fun openEditor(bill: RecurringBillEntity?, trial: Boolean = false) {
         editingBill = bill
+        newTrial = trial
         showEditor = true
     }
 
     if (showEditor) {
         RecurringBillEditorSheet(
             initial = editingBill,
+            startAsTrial = newTrial,
             categories = categories.filter { it.type == CategoryType.EXPENSE },
             currency = currency,
             defaultAccountId = defaultAccountId,
@@ -211,6 +241,17 @@ fun SubscriptionsScreen(
                 showEditor = false
                 confirmDelete = bill
             },
+        )
+    }
+
+    if (showRefundEditor) {
+        RefundEditorSheet(
+            initial = editingRefund,
+            currency = currency,
+            onDismiss = { showRefundEditor = false },
+            onSave = { onSaveRefund(it); showRefundEditor = false },
+            onDelete = { onDeleteRefund(it); showRefundEditor = false },
+            onNotReceived = { onSaveRefund(it.copy(receivedEpochDay = null)); showRefundEditor = false },
         )
     }
 
@@ -232,7 +273,7 @@ fun SubscriptionsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Subscriptions & Bills") },
+                title = { Text("Bills & subscriptions") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
@@ -241,11 +282,30 @@ fun SubscriptionsScreen(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { openEditor(null) },
-                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                text = { Text("Add") },
-            )
+            Box {
+                ExtendedFloatingActionButton(
+                    onClick = { addMenu = true },
+                    icon = { Icon(Icons.Rounded.Add, contentDescription = "Add") },
+                    text = { Text("Add") },
+                )
+                DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Subscription or bill") },
+                        leadingIcon = { Icon(Icons.Rounded.EventRepeat, contentDescription = null) },
+                        onClick = { addMenu = false; openEditor(null) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Free trial") },
+                        leadingIcon = { Icon(Icons.Rounded.HourglassTop, contentDescription = null) },
+                        onClick = { addMenu = false; openEditor(null, trial = true) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Refund I'm waiting for") },
+                        leadingIcon = { Icon(Icons.Rounded.SettingsBackupRestore, contentDescription = null) },
+                        onClick = { addMenu = false; openRefund(null) },
+                    )
+                }
+            }
         },
     ) { innerPadding ->
         LazyColumn(
@@ -262,7 +322,9 @@ fun SubscriptionsScreen(
                 SummaryCard(
                     monthlyMinor = monthlyTotal,
                     yearlyMinor = yearlyTotal,
-                    activeCount = activeBills.size,
+                    activeCount = paying.size,
+                    trialMinor = trials.sumOf { BillingCycleHelper.monthlyEquivalentMinor(it) },
+                    refundMinor = waitingRefunds.filter { it.currency.equals(currency, ignoreCase = true) }.sumOf { it.amountMinor },
                     currency = currency,
                     masked = privacyBlur,
                     dueDots = activeBills.mapNotNull { bill ->
@@ -270,11 +332,11 @@ fun SubscriptionsScreen(
                         if (d in 0L..29L) d.toInt() to (bill.categoryId?.let { categoryById[it] }?.let { Color(it.colorHex) })
                         else null
                     },
-                    overdueCount = activeBills.count { it.nextDueEpochDay < todayEpoch },
+                    overdueCount = paying.count { it.nextDueEpochDay < todayEpoch },
                 )
             }
 
-            if (bills.isNotEmpty()) {
+            if (bills.isNotEmpty() || refunds.isNotEmpty()) {
                 item(key = "filters") {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -293,9 +355,9 @@ fun SubscriptionsScreen(
                 }
             }
 
-            if (filteredBills.isEmpty()) {
+            if (filteredBills.isEmpty() && !(showRefunds && refunds.isNotEmpty())) {
                 item(key = "empty") {
-                    EmptyState(onAdd = { openEditor(null) }, hasAny = bills.isNotEmpty())
+                    EmptyState(onAdd = { openEditor(null) }, hasAny = bills.isNotEmpty() || refunds.isNotEmpty())
                 }
             }
 
@@ -327,6 +389,18 @@ fun SubscriptionsScreen(
                 }
                 if (!collapsible || showPaused) {
                     items(groupBills, key = { it.id }) { bill ->
+                        if (group == DueGroup.TRIALS) {
+                            TrialRow(
+                                bill = bill,
+                                todayEpoch = todayEpoch,
+                                onOpen = { openEditor(bill) },
+                                onCancelled = { onCancelTrial(bill) },
+                                onKeep = { onKeepTrial(bill) },
+                                onCharged = { onMarkPaid(bill) },
+                                modifier = Modifier.animateItem(),
+                            )
+                            return@items
+                        }
                         BillRow(
                             bill = bill,
                             category = bill.categoryId?.let { categoryById[it] },
@@ -339,6 +413,35 @@ fun SubscriptionsScreen(
                             onDelete = { confirmDelete = bill },
                             modifier = Modifier.animateItem(),
                         )
+                    }
+                }
+            }
+
+            if (showRefunds && waitingRefunds.isNotEmpty()) {
+                item(key = "refunds") {
+                    GroupTitle("Refunds to come · ${waitingRefunds.size}")
+                }
+                items(waitingRefunds, key = { "refund_${it.id}" }) { refund ->
+                    RefundRow(refund, todayEpoch, { openRefund(refund) }, { onRefundCame(refund) }, { onRefundCameDontLog(refund) }, Modifier.animateItem())
+                }
+            }
+            if (showRefunds && receivedRefunds.isNotEmpty()) {
+                item(key = "received") {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().clickable { showReceived = !showReceived },
+                    ) {
+                        GroupTitle("Refunds received · ${receivedRefunds.size}", Modifier.weight(1f))
+                        Icon(
+                            if (showReceived) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = if (showReceived) "Hide received refunds" else "Show received refunds",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (showReceived) {
+                    items(receivedRefunds.sortedByDescending { it.receivedEpochDay }, key = { "refund_${it.id}" }) { refund ->
+                        RefundRow(refund, todayEpoch, { openRefund(refund) }, {}, {}, Modifier.animateItem())
                     }
                 }
             }
@@ -358,10 +461,22 @@ fun SubscriptionsScreen(
 }
 
 @Composable
+private fun GroupTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(top = 8.dp, bottom = 4.dp),
+    )
+}
+
+@Composable
 private fun SummaryCard(
     monthlyMinor: Long,
     yearlyMinor: Long,
     activeCount: Int,
+    trialMinor: Long,
+    refundMinor: Long,
     currency: String,
     masked: Boolean,
     dueDots: List<Pair<Int, Color?>>,
@@ -389,6 +504,13 @@ private fun SummaryCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = if (overdueCount > 0) trackerColors.expense else MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            val extras = listOfNotNull(
+                "+ ${MoneyFormat.format(trialMinor, currency, masked = masked)} a month if you keep your trials".takeIf { trialMinor > 0L },
+                "${MoneyFormat.format(refundMinor, currency, masked = masked)} in refunds to come".takeIf { refundMinor > 0L },
+            )
+            extras.forEach {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Spacer(Modifier.height(14.dp))
             // Next 30 days: one tick per renewal, so a busy week stands out.
             Canvas(
@@ -533,7 +655,7 @@ private fun BillRow(
                                 val date = LocalDate.ofEpochDay(bill.nextDueEpochDay).format(DateTimeFormatter.ofPattern("d MMM"))
                                 "${countdownLabel(daysLeft)} · $date · ${bill.billingCycle.label}"
                             } else {
-                                "Paused · ${bill.billingCycle.label}"
+                                if (bill.isTrial) "Cancelled before it charged" else "Paused · ${bill.billingCycle.label}"
                             },
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = if (overdue || dueSoon) FontWeight.SemiBold else FontWeight.Normal,
@@ -636,6 +758,7 @@ private val quickFills = listOf(
 @Composable
 private fun RecurringBillEditorSheet(
     initial: RecurringBillEntity?,
+    startAsTrial: Boolean,
     categories: List<CategoryEntity>,
     currency: String,
     defaultAccountId: Long,
@@ -651,8 +774,9 @@ private fun RecurringBillEditorSheet(
     }
     var cycle by remember { mutableStateOf(initial?.billingCycle ?: BillingCycle.MONTHLY) }
     var nextDueEpoch by remember {
-        mutableLongStateOf(initial?.nextDueEpochDay ?: LocalDate.now().plusMonths(1).toEpochDay())
+        mutableLongStateOf(initial?.nextDueEpochDay ?: LocalDate.now().let { if (startAsTrial) it.plusDays(7) else it.plusMonths(1) }.toEpochDay())
     }
+    var trial by remember { mutableStateOf(initial?.isTrial ?: startAsTrial) }
     var selectedCategoryId by remember {
         mutableStateOf(
             initial?.categoryId
@@ -702,11 +826,11 @@ private fun RecurringBillEditorSheet(
                 .animateContentSize(),
         ) {
             Text(
-                text = if (initial == null) "New subscription or bill" else "Edit ${initial.name}",
+                text = if (initial == null) (if (startAsTrial) "New free trial" else "New subscription or bill") else "Edit ${initial.name}",
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
             )
 
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            if (!trial) SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 RecurringBillKind.entries.forEachIndexed { index, k ->
                     SegmentedButton(
                         selected = kind == k,
@@ -747,7 +871,7 @@ private fun RecurringBillEditorSheet(
                 OutlinedTextField(
                     value = amountDraft,
                     onValueChange = { amountDraft = it },
-                    label = { Text("Amount (${MoneyFormat.symbolFor(currency).trim()})") },
+                    label = { Text(if (trial) "Price after the trial" else "Amount (${MoneyFormat.symbolFor(currency).trim()})", maxLines = 1) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier.weight(1f),
@@ -760,6 +884,16 @@ private fun RecurringBillEditorSheet(
                     Icon(Icons.Rounded.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(LocalDate.ofEpochDay(nextDueEpoch).format(DateTimeFormatter.ofPattern("d MMM yyyy")))
+                }
+            }
+
+            if (trial) {
+                SectionLabel("It starts charging in")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val today = LocalDate.now().toEpochDay()
+                    listOf(7L, 14L, 30L).forEach { days ->
+                        FilterChip(selected = nextDueEpoch == today + days, onClick = { nextDueEpoch = today + days }, label = { Text("$days days") })
+                    }
                 }
             }
 
@@ -811,6 +945,20 @@ private fun RecurringBillEditorSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
 
+            if (initial != null || startAsTrial) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Free trial", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "Warns you every day from the reminder until you cancel or keep it",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = trial, onCheckedChange = { trial = it })
+                }
+            }
+
             if (initial != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -843,6 +991,7 @@ private fun RecurringBillEditorSheet(
                             reminderDaysBefore = reminderDays,
                             isActive = isActive,
                             notes = notes.trim(),
+                            isTrial = trial,
                             createdAtMillis = initial?.createdAtMillis ?: System.currentTimeMillis(),
                             // Keep the bill's day when only other fields changed; a new date sets it.
                             anchorDayOfMonth = if (initial != null && initial.nextDueEpochDay == nextDueEpoch && initial.billingCycle == cycle) {

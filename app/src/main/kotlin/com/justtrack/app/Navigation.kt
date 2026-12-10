@@ -81,6 +81,7 @@ fun MainNavigation(viewModel: TrackerViewModel) {
     val settleUpPeople by viewModel.settleUpPeople.collectAsStateWithLifecycle()
     val savedItemPresets by viewModel.savedItemPresets.collectAsStateWithLifecycle()
     val recurringBills by viewModel.recurringBills.collectAsStateWithLifecycle()
+    val refunds by viewModel.refunds.collectAsStateWithLifecycle()
     val entryRequest by viewModel.entryRequest.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val canUndoLastSettlement by viewModel.canUndoLastSettlement.collectAsStateWithLifecycle()
@@ -317,9 +318,10 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                                     backStack.add(Subscriptions)
                                 }
                             },
-                            dueSubscriptionsCount = remember(recurringBills) {
+                            dueSubscriptionsCount = remember(recurringBills, refunds) {
                                 val todayEpoch = java.time.LocalDate.now().toEpochDay()
-                                recurringBills.count { it.isActive && it.nextDueEpochDay <= todayEpoch + 7L }
+                                recurringBills.count { it.isActive && it.nextDueEpochDay <= todayEpoch + 7L } +
+                                    refunds.count { it.receivedEpochDay == null && it.expectedEpochDay <= todayEpoch }
                             },
                             onOpenSettings = {
                                 if (backStack.lastOrNull() != Settings) {
@@ -355,7 +357,7 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             kept = mapOf(
                                 Feature.TRIPS to trips.size,
                                 Feature.SETTLE_UP to settleUpPeople.size,
-                                Feature.BILLS to recurringBills.size,
+                                Feature.BILLS to recurringBills.size + refunds.size,
                                 Feature.WISHLIST to wishlistItems.size,
                                 Feature.INVESTMENTS to investments.size,
                                 Feature.CHATS to savedChats.orEmpty().size,
@@ -459,7 +461,14 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onMarkPaid = viewModel::startBillPayment,
                             onSkipCycle = viewModel::skipBillCycle,
                             onSetActive = viewModel::setRecurringBillActive,
-                            recentActions = recentUndoables.filter { it.kind == UndoKind.BILL_PAYMENT || it.kind == UndoKind.BILL_SKIP },
+                            onCancelTrial = viewModel::cancelTrial,
+                            onKeepTrial = viewModel::keepTrial,
+                            refunds = refunds,
+                            onSaveRefund = viewModel::saveRefund,
+                            onDeleteRefund = viewModel::deleteRefund,
+                            onRefundCame = viewModel::startRefundIncome,
+                            onRefundCameDontLog = viewModel::refundCameWithoutLogging,
+                            recentActions = recentUndoables.filter { it.kind == UndoKind.BILL_PAYMENT || it.kind == UndoKind.BILL_SKIP || it.kind == UndoKind.REFUND },
                             onUndo = viewModel::undoAction,
                         )
                         }
