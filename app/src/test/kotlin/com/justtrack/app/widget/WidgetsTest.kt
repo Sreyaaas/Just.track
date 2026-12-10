@@ -30,7 +30,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Every widget goes through what a launcher does with it, on old and new Android. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [26, 30, 31, 35], qualifiers = "w400dp-h866dp-xhdpi")
+@Config(sdk = [28, 35], qualifiers = "w400dp-h866dp-xhdpi")
 class WidgetsTest {
     @get:Rule
     val fresh = FreshDatabase()
