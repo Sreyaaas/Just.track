@@ -689,13 +689,16 @@ class TrackerRepository(
         } else {
             null
         }
+        // Paybacks belong to a bill you paid, so they go when a friend becomes the payer.
+        val becameFriends = existingRow != null && cleanedPaidBy != null && existingRow.tripPaidBy.isNullOrBlank()
         val effectiveSettledMinor = when {
             cleanedSplit == null && cleanedPaidBy == null -> 0L
+            becameFriends -> 0L
             tripSettledMinor != null -> tripSettledMinor.coerceAtLeast(0L)
             else -> existingRow?.tripSettledMinor ?: 0L
         }
         val effectiveSettledShares = when {
-            cleanedSplit == null -> null
+            cleanedSplit == null || becameFriends -> null
             tripSettledShares != null -> tripSettledShares.trim().takeIf { it.isNotEmpty() }
             else -> existingRow?.tripSettledShares
         }

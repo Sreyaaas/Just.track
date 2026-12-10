@@ -86,6 +86,26 @@ class ScreenshotsTest {
     }
 
     @Test
+    fun tripWhoShared() = screen("trip-who-shared") {
+        openTrip()
+        compose.onNode(hasText("need who shared them", substring = true)).performScrollTo().performClick()
+    }
+
+    @Test
+    fun tripExpenses() = screen("trip-expenses") {
+        openTrip()
+        tap("Expenses")
+    }
+
+    @Test
+    fun tripFriendPaid() = screen("trip-friend-paid") {
+        openTrip()
+        tap("Expenses")
+        settle()
+        compose.onAllNodes(hasText("Jeep to", substring = true)).onFirst().performScrollTo().performClick()
+    }
+
+    @Test
     fun bills() = screen("bills") { open("Bills & subscriptions") }
 
     @Test
@@ -203,6 +223,12 @@ class ScreenshotsTest {
             Thread.sleep(80)
         }
         compose.waitForIdle()
+    }
+
+    private fun openTrip() {
+        open("Trips")
+        tap("Spiti")
+        settle()
     }
 
     private fun tap(text: String) {

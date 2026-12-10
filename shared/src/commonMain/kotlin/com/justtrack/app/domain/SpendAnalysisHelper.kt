@@ -36,11 +36,11 @@ object SpendAnalysisHelper {
         excludeOutliers: Boolean = true,
     ): DailyAverageSummary {
         val safeDays = daySpan.coerceAtLeast(1L)
-        val expenseOnly = expenses.filter { it.type == TransactionType.EXPENSE && it.amountMinor > 0L }
+        val expenseOnly = expenses.filter { it.type == TransactionType.EXPENSE && it.mySpendMinor > 0L }
         if (expenseOnly.isEmpty()) {
             return DailyAverageSummary(0L, 0L, 0L, 0L, 0L, 0, emptyList())
         }
-        val total = expenseOnly.sumOf { it.amountMinor }
+        val total = expenseOnly.sumOf { it.mySpendMinor }
         val rawAvg = total / safeDays
 
         if (!excludeOutliers) {
@@ -73,15 +73,15 @@ object SpendAnalysisHelper {
         }
 
         // Step 2: Detect large one-off spikes among variable expenses
-        val sortedVar = variableExpenses.map { it.amountMinor }.sorted()
+        val sortedVar = variableExpenses.map { it.mySpendMinor }.sorted()
         val varMedian = sortedVar[sortedVar.size / 2]
-        val varTotal = variableExpenses.sumOf { it.amountMinor }
+        val varTotal = variableExpenses.sumOf { it.mySpendMinor }
 
         val (spikeOutliers, core) = if (variableExpenses.size >= 3) {
             variableExpenses.partition { tx ->
-                val overFourX = tx.amountMinor > maxOf(varMedian * 4L, 100_000L) // > 4x median and > ₹1,000
-                val overThreeXAndSignificant = tx.amountMinor > varMedian * 3L &&
-                    tx.amountMinor * 10L >= varTotal * 2L // >= 20% of variable total
+                val overFourX = tx.mySpendMinor > maxOf(varMedian * 4L, 100_000L) // > 4x median and > ₹1,000
+                val overThreeXAndSignificant = tx.mySpendMinor > varMedian * 3L &&
+                    tx.mySpendMinor * 10L >= varTotal * 2L // >= 20% of variable total
                 overFourX || overThreeXAndSignificant
             }
         } else {
@@ -101,7 +101,7 @@ object SpendAnalysisHelper {
         }
 
         val allExcluded = fixedOutliers + spikeOutliers
-        val coreTotal = core.sumOf { it.amountMinor }
+        val coreTotal = core.sumOf { it.mySpendMinor }
         val excludedTotal = total - coreTotal
         return DailyAverageSummary(
             coreDailyAvgMinor = coreTotal / safeDays,
@@ -110,7 +110,7 @@ object SpendAnalysisHelper {
             totalMinor = total,
             excludedMinor = excludedTotal,
             excludedCount = allExcluded.size,
-            excludedItems = allExcluded.sortedByDescending { it.amountMinor },
+            excludedItems = allExcluded.sortedByDescending { it.mySpendMinor },
         )
     }
 }

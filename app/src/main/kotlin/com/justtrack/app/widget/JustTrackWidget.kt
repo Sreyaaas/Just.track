@@ -63,6 +63,7 @@ import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.PeriodFilter
 import com.justtrack.app.domain.PeriodWindow
 import com.justtrack.app.domain.SpendAnalysisHelper
+import com.justtrack.app.domain.mySpendMinor
 import java.time.LocalDate
 import kotlinx.datetime.toJavaLocalDate
 import kotlinx.datetime.toKotlinDayOfWeek
@@ -204,7 +205,7 @@ internal suspend fun monthPace(context: Context, prefs: UserPreferences, account
                 !it.excludeFromBudget &&
                 (!prefs.excludeOutliersFromDailyAvg || !SpendAnalysisHelper.isFixedCategoryName(it.categoryName))
         }
-        .sumOf { it.amountMinor }
+        .sumOf { it.mySpendMinor }
     val remaining = prefs.monthlyBudgetMinor - spent
     val daysRemaining = (month.lengthOfMonth() - today.dayOfMonth + 1).coerceAtLeast(1)
     return WidgetPaceInfo(
@@ -303,7 +304,7 @@ private suspend fun loadWidgetSnapshot(context: Context): WidgetSnapshot = withC
             currency = currency,
             quickCategories = quickCategories,
             pace = pace,
-            recentDaysMinor = (todayEpochDay - 6..todayEpochDay).map { day -> recentDays[day].orEmpty().sumOf { it.amountMinor } },
+            recentDaysMinor = (todayEpochDay - 6..todayEpochDay).map { day -> recentDays[day].orEmpty().sumOf { it.mySpendMinor } },
             moreCategories = db.categoryDao().getWidgetCategories(limit = 10).ifEmpty { quickCategories },
         )
     }.getOrElse {

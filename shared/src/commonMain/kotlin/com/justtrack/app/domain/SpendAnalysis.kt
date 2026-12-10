@@ -63,7 +63,7 @@ object SpendAnalysis {
     }
 
     fun expenses(all: List<TransactionDetailRow>): List<TransactionDetailRow> =
-        all.filter { it.type == TransactionType.EXPENSE && it.amountMinor > 0L }
+        all.filter { it.type == TransactionType.EXPENSE && it.mySpendMinor > 0L }
 
     fun between(expenses: List<TransactionDetailRow>, start: LocalDate, end: LocalDate): List<TransactionDetailRow> {
         val s = start.toEpochDay()
@@ -96,9 +96,9 @@ object SpendAnalysis {
         monthlyIncomeMinor: Long,
     ): Headline {
         val current = counted(expenses, period, today)
-        val total = current.sumOf { it.amountMinor }
+        val total = current.sumOf { it.mySpendMinor }
         val comparable = period.comparable(today)
-        val previous = between(expenses, comparable.start, comparable.end).sumOf { it.amountMinor }
+        val previous = between(expenses, comparable.start, comparable.end).sumOf { it.mySpendMinor }
         val days = period.countedDays(today).coerceAtLeast(1L)
         val avg = SpendAnalysisHelper.computeDailyAverage(current, days, excludeOutliers = true)
         val income = incomeFor(period.start, period.countedEnd(today), monthlyIncomeMinor)
@@ -168,7 +168,7 @@ object SpendAnalysis {
         val byDay = LongArray(length)
         between(expenses, month.atDay(1), month.atEndOfMonth()).forEach {
             val day = dateOfEpochDay(it.dateEpochDay).day - 1
-            if (day < length) byDay[day] += it.amountMinor
+            if (day < length) byDay[day] += it.mySpendMinor
         }
         var sum = 0L
         return byDay.map { sum += it; sum }
@@ -186,7 +186,7 @@ object SpendAnalysis {
         return months.map { m ->
             val s = m.atDay(1).toEpochDay()
             val e = m.atEndOfMonth().toEpochDay()
-            MonthTotal(m, current.filter { it.dateEpochDay in s..e }.sumOf { it.amountMinor })
+            MonthTotal(m, current.filter { it.dateEpochDay in s..e }.sumOf { it.mySpendMinor })
         }
     }
 
@@ -242,7 +242,7 @@ object SpendAnalysis {
 
     private fun byCategory(list: List<TransactionDetailRow>): Map<Long?, Pair<String, Long>> =
         list.groupBy { it.categoryId }.mapValues { (_, rows) ->
-            (rows.first().categoryName ?: UNCATEGORIZED) to rows.sumOf { it.amountMinor }
+            (rows.first().categoryName ?: UNCATEGORIZED) to rows.sumOf { it.mySpendMinor }
         }
 
     const val UNCATEGORIZED = "Uncategorized"
@@ -261,12 +261,12 @@ object SpendAnalysis {
 
     fun categoryShares(expenses: List<TransactionDetailRow>, period: Period, today: LocalDate): List<CategoryShare> {
         val current = counted(expenses, period, today)
-        val total = current.sumOf { it.amountMinor }
+        val total = current.sumOf { it.mySpendMinor }
         if (total <= 0L) return emptyList()
         val lastMonth = yearMonthOf(maxOf(period.countedEnd(today), period.start))
         val months = (5 downTo 0).map { lastMonth.minusMonths(it.toLong()) }
         return current.groupBy { it.categoryId }.map { (id, rows) ->
-            val amount = rows.sumOf { it.amountMinor }
+            val amount = rows.sumOf { it.mySpendMinor }
             val inCategory = expenses.filter { it.categoryId == id }
             CategoryShare(
                 categoryId = id,
@@ -276,7 +276,7 @@ object SpendAnalysis {
                 totalMinor = amount,
                 count = rows.size,
                 share = amount.toFloat() / total.toFloat(),
-                trend = months.map { m -> between(inCategory, m.atDay(1), m.atEndOfMonth()).sumOf { it.amountMinor } },
+                trend = months.map { m -> between(inCategory, m.atDay(1), m.atEndOfMonth()).sumOf { it.mySpendMinor } },
             )
         }.sortedByDescending { it.totalMinor }
     }
@@ -297,7 +297,7 @@ object SpendAnalysis {
 
     fun fixedSplit(current: List<TransactionDetailRow>, bills: List<RecurringBillEntity>): FixedSplit {
         val (fixed, everyday) = current.partition { isFixed(it, bills) }
-        return FixedSplit(fixed.sumOf { it.amountMinor }, everyday.sumOf { it.amountMinor })
+        return FixedSplit(fixed.sumOf { it.mySpendMinor }, everyday.sumOf { it.mySpendMinor })
     }
 
     data class RepeatedNote(val note: String, val count: Int, val totalMinor: Long)
@@ -311,17 +311,17 @@ object SpendAnalysis {
 
     /** Expenses at or under the 30th percentile, with the threshold never below ₹100. */
     fun smallSpends(current: List<TransactionDetailRow>, noteLimit: Int = 5): SmallSpends {
-        val amounts = current.map { it.amountMinor }.sorted()
+        val amounts = current.map { it.mySpendMinor }.sorted()
         val percentile = if (amounts.isEmpty()) 0L else amounts[((amounts.size - 1) * 0.3).toInt()]
         val threshold = maxOf(percentile, SMALL_SPEND_FLOOR_MINOR)
-        val small = current.filter { it.amountMinor <= threshold }
+        val small = current.filter { it.mySpendMinor <= threshold }
         val repeated = current.filter { it.description.isNotBlank() }
             .groupBy { it.description.trim().lowercase() }
             .filter { it.value.size >= 2 }
-            .map { (_, rows) -> RepeatedNote(rows.first().description.trim(), rows.size, rows.sumOf { it.amountMinor }) }
+            .map { (_, rows) -> RepeatedNote(rows.first().description.trim(), rows.size, rows.sumOf { it.mySpendMinor }) }
             .sortedWith(compareByDescending<RepeatedNote> { it.count }.thenByDescending { it.totalMinor })
             .take(noteLimit)
-        return SmallSpends(threshold, small.size, small.sumOf { it.amountMinor }, repeated)
+        return SmallSpends(threshold, small.size, small.sumOf { it.mySpendMinor }, repeated)
     }
 
     /** [level] runs from 0 (nothing spent) to 4 (the heaviest quarter of spending days). */
@@ -330,7 +330,7 @@ object SpendAnalysis {
     fun calendar(current: List<TransactionDetailRow>, month: YearMonth): List<DayCell> {
         val totals = (1..month.lengthOfMonth()).map { d ->
             val day = month.atDay(d)
-            day to current.filter { it.dateEpochDay == day.toEpochDay() }.sumOf { it.amountMinor }
+            day to current.filter { it.dateEpochDay == day.toEpochDay() }.sumOf { it.mySpendMinor }
         }
         val spendDays = totals.map { it.second }.filter { it > 0L }.sorted()
         return totals.map { (day, total) ->
@@ -359,7 +359,7 @@ object SpendAnalysis {
             d = d.plusDays(1)
         }
         val totals = current.groupBy { dateOfEpochDay(it.dateEpochDay).dayOfWeek }
-            .mapValues { (_, rows) -> rows.sumOf { it.amountMinor } }
+            .mapValues { (_, rows) -> rows.sumOf { it.mySpendMinor } }
         return (0 until 7).map { i ->
             val day = weekStart.plusDays(i.toLong())
             val n = occurrences[day] ?: 0
@@ -368,7 +368,7 @@ object SpendAnalysis {
     }
 
     fun biggest(current: List<TransactionDetailRow>, limit: Int = 5): List<TransactionDetailRow> =
-        current.sortedByDescending { it.amountMinor }.take(limit)
+        current.sortedByDescending { it.mySpendMinor }.take(limit)
 
     fun percentOf(part: Long, whole: Long): Int =
         if (whole == 0L) 0 else ((abs(part).toDouble() * 100.0) / abs(whole)).roundToInt()

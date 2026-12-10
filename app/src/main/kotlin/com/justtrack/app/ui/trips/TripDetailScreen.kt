@@ -93,10 +93,12 @@ import com.justtrack.app.data.local.TripEntity
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.TripDebtSimplifier
 import com.justtrack.app.domain.TripSettlementEngine
+import com.justtrack.app.domain.TripSplitCodec
 import com.justtrack.app.domain.TripSummaryFormatter
 import com.justtrack.app.domain.TripCategoryBreakdown
 import com.justtrack.app.domain.TripMemberBalance
 import com.justtrack.app.domain.TripSummary
+import com.justtrack.app.domain.needsSharers
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
 import com.justtrack.app.ui.theme.rememberJustTrackHaptics
@@ -635,6 +637,10 @@ private fun TripOverviewTab(
             }
         }
 
+        if (trip.transactions.any { it.needsSharers }) {
+            item { NeedsSharersLine(trip.transactions, privacyBlur, onEditTransaction) }
+        }
+
         item {
             TripSavingsCard(
                 trip = trip.tripEntity,
@@ -1017,7 +1023,8 @@ private fun TripExpensesTab(
             val memOk = when (selectedMember) {
                 null -> true
                 "__PERSONAL__" -> tx.tripSplitWith.isNullOrBlank()
-                else -> tx.tripSplitWith?.split(",")?.any { it.trim().equals(selectedMember, ignoreCase = true) } == true
+                else -> tx.tripPaidBy.equals(selectedMember, ignoreCase = true) ||
+                    tx.tripSplitWith?.split(",")?.any { it.trim().equals(selectedMember, ignoreCase = true) } == true
             }
             val dateOk = when (dateFilter) {
                 TripDateFilter.ALL -> true
@@ -1330,7 +1337,7 @@ private fun TripExpensesTab(
                                     val splitNote = when {
                                         tx.tripSettledMinor > 0L ->
                                             " • Settled ${MoneyFormat.formatCompact(tx.tripSettledMinor, tx.currency, masked = privacyBlur)} of ${MoneyFormat.formatCompact(tx.amountMinor + tx.tripSettledMinor, tx.currency, masked = privacyBlur)}"
-                                        !tx.tripPaidBy.isNullOrBlank() -> " • Paid by ${tx.tripPaidBy}"
+                                        !tx.tripPaidBy.isNullOrBlank() -> " • ${payerNote(tx, privacyBlur)}"
                                         !tx.tripSplitWith.isNullOrBlank() && tx.type == TransactionType.INCOME -> " • Paid back"
                                         !tx.tripSplitWith.isNullOrBlank() -> " • Split: ${tx.tripSplitWith}"
                                         else -> ""
@@ -1351,7 +1358,7 @@ private fun TripExpensesTab(
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                             Text(
-                                                text = "${d.format(DateTimeFormatter.ofPattern("dd MMM yy"))} • ${tx.accountName}$splitNote",
+                                                text = "${d.format(DateTimeFormatter.ofPattern("dd MMM yy"))}${if (tx.tripPaidBy.isNullOrBlank()) " • ${tx.accountName}" else ""}$splitNote",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
@@ -1424,6 +1431,8 @@ private fun TripExpensesTab(
                             if (!tx.tripSplitWith.isNullOrBlank()) {
                                 val badgeText = if (isSettlement) {
                                     "Paid back by ${tx.tripSplitWith}"
+                                } else if (!tx.tripPaidBy.isNullOrBlank()) {
+                                    payerNote(tx, privacyBlur)
                                 } else if (tx.tripSettledMinor > 0L && tx.tripOwedMinor == 0L) {
                                     "Settled (${MoneyFormat.formatCompact(tx.tripSettledMinor, tx.currency, masked = privacyBlur)} back of ${MoneyFormat.formatCompact(tx.amountMinor + tx.tripSettledMinor, tx.currency, masked = privacyBlur)})"
                                 } else if (tx.tripSettledMinor > 0L) {
@@ -2000,6 +2009,12 @@ internal fun TripCategoryBreakdownItem(
 }
 
 
+private fun payerNote(tx: TransactionDetailRow, privacyBlur: Boolean): String = when {
+    tx.tripOwedMinor > 0L -> "Paid by ${tx.tripPaidBy} · your share ${MoneyFormat.formatCompact(tx.tripOwedMinor, tx.currency, masked = privacyBlur)}"
+    tx.needsSharers -> "Paid by ${tx.tripPaidBy}"
+    else -> "Paid by ${tx.tripPaidBy} for ${TripSplitCodec.decodeShares(tx.tripSplitShares).keys.joinToString(", ")}"
+}
+
 @Composable
 private fun TripTimelineRow(
     tx: TransactionDetailRow,
@@ -2011,7 +2026,7 @@ private fun TripTimelineRow(
     val catColor = if (isSettlement) trackerColors.income else Color(tx.categoryColorHex ?: 0xFF03A9F4L)
     val detail = when {
         isSettlement && !tx.tripSplitWith.isNullOrBlank() -> "Paid back by ${tx.tripSplitWith}"
-        !tx.tripPaidBy.isNullOrBlank() -> "Paid by ${tx.tripPaidBy}"
+        !tx.tripPaidBy.isNullOrBlank() -> payerNote(tx, privacyBlur)
         tx.tripSettledMinor > 0L && tx.tripOwedMinor == 0L -> "Split with ${tx.tripSplitWith} · settled"
         tx.tripOwedMinor > 0L && !tx.tripSplitWith.isNullOrBlank() ->
             "Split with ${tx.tripSplitWith} · ${MoneyFormat.formatCompact(tx.tripOwedMinor, tx.currency, masked = privacyBlur)} owed"

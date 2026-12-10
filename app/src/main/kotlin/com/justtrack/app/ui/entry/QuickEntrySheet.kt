@@ -133,12 +133,14 @@ import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.domain.BillingCycleHelper
 import com.justtrack.app.domain.CalculatorEngine
 import com.justtrack.app.domain.CurrencyConverter
+import com.justtrack.app.domain.FriendPaidSplit
 import com.justtrack.app.domain.ItemPresetMatcher
 import com.justtrack.app.domain.ItemSuggestion
 import com.justtrack.app.domain.LifeHoursHelper
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.TripSplitCodec
 import com.justtrack.app.domain.TripSplitMode
+import com.justtrack.app.domain.needsSharers
 import com.justtrack.app.ui.EntrySheetRequest
 import com.justtrack.app.ui.theme.LocalHapticsEnabled
 import com.justtrack.app.ui.theme.LocalTrackerColors
@@ -283,9 +285,15 @@ fun QuickEntrySheet(
     val initialExplicitShares = remember(request.requestNonce) {
         TripSplitCodec.decodeShares(editing?.tripSplitShares)
     }
+    /** Whether you shared a bill a friend paid. */
+    var tripMeIn by remember(request.requestNonce) {
+        mutableStateOf(editing?.tripPaidBy.isNullOrBlank() || (editing?.tripOwedMinor ?: 0L) > 0L)
+    }
     var tripSplitMode by remember(request.requestNonce) {
         mutableStateOf(
             when {
+                editing != null && !editing.tripPaidBy.isNullOrBlank() ->
+                    FriendPaidSplit.modeOf(editing.amountMinor, editing.tripOwedMinor, initialExplicitShares, editing.tripPaidBy.orEmpty())
                 initialExplicitShares.isNotEmpty() -> TripSplitMode.CUSTOM
                 editing != null && editing.tripOwedMinor > 0L && editing.tripOwedMinor >= editing.amountMinor -> TripSplitMode.FULL_FOR_THEM
                 else -> TripSplitMode.EQUAL
@@ -297,14 +305,17 @@ fun QuickEntrySheet(
             initialExplicitShares.forEach { (k, v) ->
                 put(k, MoneyFormat.formatPlainNumber(v))
             }
+            if (editing != null && !editing.tripPaidBy.isNullOrBlank() && editing.tripOwedMinor > 0L) {
+                put(SPLIT_ME, MoneyFormat.formatPlainNumber(editing.tripOwedMinor))
+            }
         }
     }
     var inlineExtraMembers by remember(request.requestNonce) { mutableStateOf<List<String>>(emptyList()) }
     var showAddTripMemberDialog by remember { mutableStateOf(false) }
 
-    val availableTripMembers = remember(tripTag, tripMembersByTrip, inlineExtraMembers, selectedTripMembers) {
+    val availableTripMembers = remember(tripTag, tripMembersByTrip, inlineExtraMembers, selectedTripMembers, tripPaidBy) {
         val base = tripTag?.let { tripMembersByTrip[it.trim().lowercase()] }.orEmpty()
-        (base + inlineExtraMembers + selectedTripMembers).distinctBy { it.lowercase() }
+        (base + inlineExtraMembers + selectedTripMembers + listOfNotNull(tripPaidBy)).distinctBy { it.lowercase() }
     }
 
     // Split with friends (outside trips): saved on the expense itself, so Friend Settle-Up picks it up
@@ -331,7 +342,7 @@ fun QuickEntrySheet(
         mutableStateMapOf<String, String>().apply {
             if (editingFriendSplit && editing != null) {
                 if (!editing.tripPaidBy.isNullOrBlank()) {
-                    put(SPLIT_ME, MoneyFormat.formatPlainNumber(editing.amountMinor))
+                    put(SPLIT_ME, MoneyFormat.formatPlainNumber(editing.tripOwedMinor.coerceAtMost(editing.amountMinor)))
                 } else {
                     val shares = TripSplitCodec.decodeShares(editing.tripSplitShares)
                     shares.forEach { (k, v) -> put(k, MoneyFormat.formatPlainNumber(v)) }
@@ -361,6 +372,12 @@ fun QuickEntrySheet(
             ?.coerceAtLeast(0L)
             ?: 0L
 
+    fun splitChoices(): List<Any?> = listOf(
+        txType, tripTag, tripSplitEnabled, tripPaidBy, tripMeIn, selectedTripMembers, tripSplitMode, customShareInputs.toMap(),
+        friendSplitOn, splitFriends, splitPaidBy, splitCustom, splitCustomInputs.toMap(),
+    )
+    val splitChoicesAtStart = remember(request.requestNonce) { splitChoices() }
+
     data class TripSplitPayload(
         val splitWith: String?,
         val owedMinor: Long,
@@ -369,6 +386,8 @@ fun QuickEntrySheet(
         val isValid: Boolean = true,
         /** When set, the expense is saved with this amount instead of the typed total. */
         val amountOverride: Long? = null,
+        /** Not yet given to anyone, when a friend paid. */
+        val leftMinor: Long = 0L,
     )
 
     fun computeFriendSplitPayload(totalMinor: Long): TripSplitPayload {
@@ -408,6 +427,12 @@ fun QuickEntrySheet(
     }
 
     fun computeTripSplitPayload(totalMinor: Long): TripSplitPayload {
+        if (editing != null && totalMinor == editing.amountMinor && splitChoices() == splitChoicesAtStart &&
+            (tripSplitEnabled || friendSplitOn) && !(editing.needsSharers && tripSplitMode == TripSplitMode.EQUAL)
+        ) {
+            // Nothing about the split changed, so it is saved exactly as it was.
+            return TripSplitPayload(editing.tripSplitWith, editing.tripOwedMinor, editing.tripSplitShares, editing.tripPaidBy)
+        }
         if (txType == TransactionType.EXPENSE && tripTag == null && friendSplitOn && splitFriends.isNotEmpty()) {
             return computeFriendSplitPayload(totalMinor)
         }
@@ -416,30 +441,21 @@ fun QuickEntrySheet(
         }
         val payer = tripPaidBy?.trim()?.takeIf { it.isNotEmpty() }
         if (payer != null) {
-            val participants = (selectedTripMembers + payer).distinctBy { it.lowercase() }
-            val yourShare = when (tripSplitMode) {
-                TripSplitMode.EQUAL -> {
-                    val divisor = participants.size + 1
-                    totalMinor / divisor
-                }
-                TripSplitMode.FULL_FOR_THEM -> totalMinor // 100% for me when friend paid
-                TripSplitMode.CUSTOM -> {
-                    val raw = customShareInputs["Me"]?.trim()?.replace(",", "").orEmpty()
-                    raw.toBigDecimalOrNull()
-                        ?.multiply(BigDecimal(100))
-                        ?.setScale(0, RoundingMode.HALF_UP)
-                        ?.toLong()
-                        ?.coerceAtLeast(0L)
-                        ?: 0L
-                }
-            }
-            val valid = yourShare in 1L..totalMinor
+            val split = FriendPaidSplit.plan(
+                totalMinor = totalMinor,
+                people = selectedTripMembers,
+                meIn = tripMeIn,
+                mode = tripSplitMode,
+                custom = selectedTripMembers.associateWith { parseMinor(customShareInputs[it]) },
+                customMineMinor = parseMinor(customShareInputs[SPLIT_ME]),
+            )
             return TripSplitPayload(
-                splitWith = payer,
-                owedMinor = yourShare.coerceAtMost(totalMinor),
-                splitShares = null,
+                splitWith = split.others.keys.joinToString(",").ifEmpty { payer },
+                owedMinor = split.mineMinor,
+                splitShares = TripSplitCodec.encodeShares(split.others),
                 paidBy = payer,
-                isValid = valid,
+                isValid = split.valid,
+                leftMinor = split.leftMinor,
             )
         }
 
@@ -1219,6 +1235,11 @@ fun QuickEntrySheet(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         ) {
+                            Text(
+                                text = if (tripPaidBy == null) "Split with" else "Shared by",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                            )
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1226,7 +1247,16 @@ fun QuickEntrySheet(
                                     .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState()),
                             ) {
-                                if (availableTripMembers.size >= 2) {
+                                if (tripPaidBy != null) {
+                                    FilterChip(
+                                        selected = tripMeIn,
+                                        onClick = {
+                                            haptics.tick()
+                                            tripMeIn = !tripMeIn
+                                        },
+                                        label = { Text("Me") },
+                                    )
+                                } else if (availableTripMembers.size >= 2) {
                                     val allSelected = selectedTripMembers.size == availableTripMembers.size
                                     FilterChip(
                                         selected = allSelected,
@@ -1313,9 +1343,10 @@ fun QuickEntrySheet(
                                             if (mode == TripSplitMode.CUSTOM) {
                                                 val amt = computeEffectiveMinor(evaluatedMinor ?: 0L)
                                                 if (tripPaidBy != null) {
-                                                    if (amt > 0L && customShareInputs["Me"].isNullOrBlank()) {
-                                                        val participants = (selectedTripMembers + tripPaidBy!!).distinctBy { it.lowercase() }
-                                                        customShareInputs["Me"] = MoneyFormat.formatPlainNumber(amt / (participants.size + 1))
+                                                    if (amt > 0L && (selectedTripMembers + SPLIT_ME).all { customShareInputs[it].isNullOrBlank() }) {
+                                                        val equal = FriendPaidSplit.plan(amt, selectedTripMembers, tripMeIn, TripSplitMode.EQUAL)
+                                                        equal.others.forEach { (m, share) -> customShareInputs[m] = MoneyFormat.formatPlainNumber(share) }
+                                                        customShareInputs[SPLIT_ME] = MoneyFormat.formatPlainNumber(equal.mineMinor)
                                                     }
                                                 } else if (amt > 0L && selectedTripMembers.isNotEmpty() && selectedTripMembers.all { customShareInputs[it].isNullOrBlank() }) {
                                                     val (_, shares) = TripSplitCodec.computeEqualShares(amt, selectedTripMembers, includeSelf = true)
@@ -1336,39 +1367,47 @@ fun QuickEntrySheet(
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    if (tripPaidBy != null) {
+                                    if (tripPaidBy != null && tripMeIn) {
                                         OutlinedTextField(
-                                            value = customShareInputs["Me"] ?: "",
-                                            onValueChange = { customShareInputs["Me"] = it },
+                                            value = customShareInputs[SPLIT_ME] ?: "",
+                                            onValueChange = { customShareInputs[SPLIT_ME] = it },
                                             label = { Text("Your share (${MoneyFormat.symbolFor(activeCurrency)})") },
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                             singleLine = true,
                                             modifier = Modifier.fillMaxWidth(),
                                         )
-                                    } else {
-                                        selectedTripMembers.forEach { member ->
-                                            OutlinedTextField(
-                                                value = customShareInputs[member] ?: "",
-                                                onValueChange = { customShareInputs[member] = it },
-                                                label = { Text("$member owes (${MoneyFormat.symbolFor(activeCurrency)})") },
-                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                                singleLine = true,
-                                                modifier = Modifier.fillMaxWidth(),
-                                            )
-                                        }
+                                    }
+                                    selectedTripMembers.forEach { member ->
+                                        OutlinedTextField(
+                                            value = customShareInputs[member] ?: "",
+                                            onValueChange = { customShareInputs[member] = it },
+                                            label = { Text("$member ${if (tripPaidBy == null) "owes" else "shared"} (${MoneyFormat.symbolFor(activeCurrency)})") },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                            singleLine = true,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
                                     }
                                 }
                             }
                             if (amt > 0L && (tripPaidBy != null || selectedTripMembers.isNotEmpty())) {
                                 if (!payload.isValid) {
                                     Text(
-                                        text = "Share must be between 1 and total (${MoneyFormat.formatCompact(amt, activeCurrency)})",
+                                        text = when {
+                                            tripPaidBy == null -> "Share must be between 1 and total (${MoneyFormat.formatCompact(amt, activeCurrency)})"
+                                            tripSplitMode == TripSplitMode.EQUAL -> "Pick who shared it"
+                                            payload.leftMinor > 0L -> "${MoneyFormat.format(payload.leftMinor, activeCurrency)} left to share out"
+                                            else -> "${MoneyFormat.format(-payload.leftMinor, activeCurrency)} more than the bill"
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.error,
                                     )
                                 } else if (tripPaidBy != null) {
+                                    val unknown = !FriendPaidSplit.isComplete(amt, payload.owedMinor, payload.splitShares)
                                     Text(
-                                        text = "You owe $tripPaidBy ${MoneyFormat.formatCompact(payload.owedMinor, activeCurrency)}",
+                                        text = buildString {
+                                            append(if (payload.owedMinor > 0L) "You owe $tripPaidBy ${MoneyFormat.formatCompact(payload.owedMinor, activeCurrency)}" else "None of it is yours")
+                                            if (unknown) append(". Tick who shared the rest, then pick a split")
+                                        },
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                         color = MaterialTheme.colorScheme.primary,
                                     )

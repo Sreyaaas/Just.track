@@ -53,6 +53,8 @@ import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.PeriodFilter
 import com.justtrack.app.domain.PeriodWindow
 import com.justtrack.app.domain.TripSettlementEngine
+import com.justtrack.app.domain.isYours
+import com.justtrack.app.domain.mySpendMinor
 import com.justtrack.app.widget.JustTrackWidgetUpdater
 import java.time.LocalDate
 import kotlinx.datetime.toJavaLocalDate
@@ -304,7 +306,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                     (!userPrefs.excludeOutliersFromDailyAvg || !com.justtrack.app.domain.SpendAnalysisHelper.isFixedCategoryName(it.categoryName)) &&
                     it.dateEpochDay in monthStart..monthEnd
             }
-            .sumOf { it.amountMinor }
+            .sumOf { it.mySpendMinor }
         val remaining = budget - regularSpent
         val daysRemaining = (ym.lengthOfMonth() - today.dayOfMonth + 1).coerceAtLeast(1)
         val safePerDay = if (remaining > 0L) remaining / daysRemaining else 0L
@@ -474,7 +476,9 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                     tx.transferAccountName,
                     tx.tripTag,
                     tx.tripSplitWith,
+                    tx.tripPaidBy,
                     amountStr,
+                    MoneyFormat.formatPlainNumber(tx.mySpendMinor),
                 ).joinToString(" ").lowercase()
                 val rawMatch = rawTokens.all { token -> haystack.contains(token) }
                 if (rawMatch) {
@@ -543,7 +547,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }.map { (filters, data) ->
         val todayEpochDay = LocalDate.now().toEpochDay()
         val visiblePeriodTxs = data.transactions.filter {
-            it.dateEpochDay <= todayEpochDay && !(it.amountMinor == 0L && it.tripSettledMinor > 0L)
+            it.dateEpochDay <= todayEpochDay && it.isYours
         }
         val upcomingScheduled = data.allTransactions
             .filter { it.dateEpochDay > todayEpochDay }
@@ -567,7 +571,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                     TransactionType.INCOME -> false
                 }
             }
-            .sumOf { it.amountMinor }
+            .sumOf { it.mySpendMinor }
 
         val targetTxType = if (filters.breakdownMode == CategoryType.EXPENSE) {
             TransactionType.EXPENSE
@@ -578,7 +582,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         val amountByCategoryId = visiblePeriodTxs
             .filter { it.type == targetTxType && it.categoryId != null }
             .groupBy { it.categoryId!! }
-            .mapValues { (_, list) -> list.sumOf { it.amountMinor } }
+            .mapValues { (_, list) -> list.sumOf { it.mySpendMinor } }
 
         val categoryById = data.allCategories.associateBy { it.id }
         val totalSliceAmount = amountByCategoryId.values.sum()
@@ -609,7 +613,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 val net = items.sumOf { tx ->
                     when (tx.type) {
                         TransactionType.INCOME -> tx.amountMinor
-                        TransactionType.EXPENSE -> -tx.amountMinor
+                        TransactionType.EXPENSE -> -tx.mySpendMinor
                         TransactionType.TRANSFER -> when (filters.accountId) {
                             null -> 0L
                             tx.accountId -> -tx.amountMinor
@@ -1201,7 +1205,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             val ym = anchorMonth.minusMonths((5 - offset).toLong())
             val start = ym.atDay(1).toEpochDay()
             val end = ym.atEndOfMonth().toEpochDay()
-            val sum = txs.filter { it.dateEpochDay in start..end }.sumOf { it.amountMinor }
+            val sum = txs.filter { it.dateEpochDay in start..end }.sumOf { it.mySpendMinor }
             MonthSpendPoint(
                 month = ym,
                 label = ym.format(monthFormatter),
@@ -1220,7 +1224,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             entryCountByMonth[pt.month] = monthTxs.size
             dayTotalsByMonth[pt.month] = monthTxs
                 .groupBy { LocalDate.ofEpochDay(it.dateEpochDay).dayOfMonth }
-                .mapValues { (_, list) -> list.sumOf { it.amountMinor } }
+                .mapValues { (_, list) -> list.sumOf { it.mySpendMinor } }
         }
 
         return CategoryInsightsData(
@@ -2011,11 +2015,11 @@ internal fun buildMonthInsights(
 
     // Same basis as the daily pace: future-dated entries and trip spend kept out of the budget are skipped.
     val expenses = allTxs
-        .filter { it.type == TransactionType.EXPENSE && !it.excludeFromBudget && it.dateEpochDay <= todayDay && it.amountMinor > 0L }
+        .filter { it.type == TransactionType.EXPENSE && !it.excludeFromBudget && it.dateEpochDay <= todayDay && it.mySpendMinor > 0L }
         .map {
             com.justtrack.app.domain.MonthInsights.Expense(
                 categoryId = it.categoryId,
-                amountMinor = it.amountMinor,
+                amountMinor = it.mySpendMinor,
                 date = com.justtrack.app.domain.dateOfEpochDay(it.dateEpochDay),
                 fixed = isFixed(it.categoryName),
             )

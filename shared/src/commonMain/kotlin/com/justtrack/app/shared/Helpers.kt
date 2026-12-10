@@ -3,6 +3,7 @@ package com.justtrack.app.shared
 import com.justtrack.app.data.local.SavedItemPresetEntity
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.domain.CurrencyConverter
+import com.justtrack.app.domain.FriendPaidSplit
 import com.justtrack.app.domain.LifeHoursHelper
 import com.justtrack.app.domain.ParsedWishlistShare
 import com.justtrack.app.domain.PayLink
@@ -10,6 +11,7 @@ import com.justtrack.app.domain.PayService
 import com.justtrack.app.domain.SettleReminderTimes
 import com.justtrack.app.domain.TripSettlementEngine
 import com.justtrack.app.domain.TripSplitCodec
+import com.justtrack.app.domain.TripSplitMode
 import com.justtrack.app.domain.TripSummary
 import com.justtrack.app.domain.TripSummaryFormatter
 import com.justtrack.app.domain.UpiLink
@@ -27,7 +29,8 @@ data class PersonShare(val name: String, val amountMinor: Long)
 /**
  * How one expense is saved once it is split. [amountMinor] is what goes on your account: the whole
  * amount when you paid, or only your share when a friend paid outside a trip. [leftMinor] is what
- * a custom split has still to assign.
+ * a custom split has still to assign. When a friend paid for a trip, [shares] is everyone's but
+ * yours and [owedMinor] is yours.
  */
 data class SplitPlan(
     val amountMinor: Long,
@@ -48,8 +51,17 @@ object Splits {
      * from [custom] and [mineMinor].
      */
     fun plan(totalMinor: Long, people: List<String>, payer: String, mode: SplitMode, custom: List<PersonShare>, mineMinor: Long, inTrip: Boolean): SplitPlan {
+        val everyone = if (payer.isBlank()) people else people + payer
+        // This form only asks for your share when a friend paid, so other amounts count only if they add up.
+        val known = payer.isBlank() || custom.sumOf { it.amountMinor } + mineMinor == totalMinor
+        return plan(totalMinor, everyone, payer, mode, if (known) custom else emptyList(), mineMinor, inTrip, meIn = true)
+    }
+
+    /** As above. When a friend paid for a trip, [people] are the others who shared it and [meIn] is whether you did. */
+    fun plan(totalMinor: Long, people: List<String>, payer: String, mode: SplitMode, custom: List<PersonShare>, mineMinor: Long, inTrip: Boolean, meIn: Boolean): SplitPlan {
         val others = people.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
         val paidBy = payer.trim()
+        if (paidBy.isNotEmpty() && inTrip) return tripBillByFriend(totalMinor, others, paidBy, mode, custom, mineMinor, meIn)
         if (paidBy.isNotEmpty()) {
             val count = (others + paidBy).distinctBy { it.lowercase() }.size
             val mine = when (mode) {
@@ -58,7 +70,7 @@ object Splits {
                 SplitMode.CUSTOM -> mineMinor
             }
             return SplitPlan(
-                amountMinor = if (inTrip) totalMinor else mine,
+                amountMinor = mine,
                 splitWith = paidBy,
                 owedMinor = mine.coerceAtMost(totalMinor),
                 shares = "",
@@ -83,6 +95,35 @@ object Splits {
             paidBy = "",
             valid = if (inTrip) owed in 1L..totalMinor else owed > 0L && left == 0L,
             leftMinor = left,
+        )
+    }
+
+    private fun tripBillByFriend(totalMinor: Long, others: List<String>, paidBy: String, mode: SplitMode, custom: List<PersonShare>, mineMinor: Long, meIn: Boolean): SplitPlan {
+        val amounts = custom.filter { it.amountMinor > 0L }.associate { it.name.trim() to it.amountMinor }
+        if (mode == SplitMode.CUSTOM && amounts.isEmpty() && mineMinor < totalMinor) {
+            // Only your own share is known; who shared the rest can be filled in later.
+            return SplitPlan(totalMinor, paidBy, mineMinor.coerceAtLeast(0L), "", paidBy, meIn && mineMinor > 0L, 0L)
+        }
+        val split = FriendPaidSplit.plan(
+            totalMinor = totalMinor,
+            people = others,
+            meIn = meIn,
+            mode = when (mode) {
+                SplitMode.EQUAL -> TripSplitMode.EQUAL
+                SplitMode.FULL -> TripSplitMode.FULL_FOR_THEM
+                SplitMode.CUSTOM -> TripSplitMode.CUSTOM
+            },
+            custom = amounts,
+            customMineMinor = mineMinor,
+        )
+        return SplitPlan(
+            amountMinor = totalMinor,
+            splitWith = split.others.keys.joinToString(",").ifEmpty { paidBy },
+            owedMinor = split.mineMinor.coerceAtMost(totalMinor),
+            shares = TripSplitCodec.encodeShares(split.others).orEmpty(),
+            paidBy = paidBy,
+            valid = split.valid,
+            leftMinor = split.leftMinor,
         )
     }
 

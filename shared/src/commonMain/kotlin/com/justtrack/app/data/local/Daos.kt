@@ -8,6 +8,10 @@ import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
+/** The same rule as mySpendMinor in the domain package: only your share of a bill a friend paid. */
+internal const val MY_SPEND_SQL =
+    "CASE WHEN TRIM(COALESCE(tripPaidBy, '')) = '' THEN amountMinor ELSE MAX(0, MIN(tripOwedMinor, amountMinor)) END"
+
 data class TransactionDetailRow(
     val id: Long,
     val accountId: Long,
@@ -266,7 +270,7 @@ interface TransactionDao {
         """
         SELECT 
             COALESCE(SUM(CASE WHEN type = 'INCOME' THEN amountMinor ELSE 0 END), 0) AS incomeMinor,
-            COALESCE(SUM(CASE WHEN type = 'EXPENSE' THEN amountMinor ELSE 0 END), 0) AS expenseMinor
+            COALESCE(SUM(CASE WHEN type = 'EXPENSE' THEN $MY_SPEND_SQL ELSE 0 END), 0) AS expenseMinor
         FROM transactions
         WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay
           AND (:accountId IS NULL OR accountId = :accountId)

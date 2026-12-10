@@ -25,7 +25,7 @@ internal object SampleData {
 
         suspend fun add(
             type: TransactionType, category: String, rupees: Int, day: LocalDate, note: String,
-            trip: String? = null, shares: Map<String, Int> = emptyMap(),
+            trip: String? = null, shares: Map<String, Int> = emptyMap(), paidBy: String? = null, mine: Int = 0,
         ) {
             if (day.isAfter(today)) return
             db.transactionDao().insert(
@@ -38,8 +38,9 @@ internal object SampleData {
                     createdAtMillis = day.toEpochDay() * 86_400_000L + 36_000_000L + rupees,
                     description = note,
                     tripTag = trip,
-                    tripSplitWith = shares.keys.joinToString(",").ifEmpty { null },
-                    tripOwedMinor = shares.values.sum() * 100L,
+                    tripPaidBy = paidBy,
+                    tripSplitWith = shares.keys.joinToString(",").ifEmpty { paidBy },
+                    tripOwedMinor = (if (paidBy == null) shares.values.sum() else mine) * 100L,
                     tripSplitShares = if (shares.isEmpty()) null else com.justtrack.app.domain.TripSplitCodec.encodeShares(shares.mapValues { it.value * 100L }),
                 ),
             )
@@ -63,6 +64,10 @@ internal object SampleData {
         add(expense, "Transport", 4_800, spiti, "Cab from Manali", "Spiti", mapOf("Asha" to 1_200, "Ravi" to 1_200, "Meera" to 1_200))
         add(expense, "House", 3_600, spiti.plusDays(1), "Homestay in Kaza", "Spiti", mapOf("Asha" to 900, "Ravi" to 900, "Meera" to 900))
         add(expense, "Food", 1_240, spiti.plusDays(2), "Dinner at Kaza", "Spiti", mapOf("Asha" to 310, "Ravi" to 310, "Meera" to 310))
+        add(expense, "Transport", 6_000, spiti.plusDays(3), "Jeep to Chandratal", "Spiti", mapOf("Asha" to 1_500, "Ravi" to 1_500, "Meera" to 1_500), "Ravi", 1_500)
+        add(expense, "Entertainment", 1_400, spiti.plusDays(4), "Pottery class", "Spiti", mapOf("Asha" to 700, "Meera" to 700), "Asha")
+        add(expense, "Food", 880, spiti.plusDays(4), "Lunch at Losar", "Spiti", paidBy = "Meera", mine = 220)
+        add(expense, "Food", 320, spiti.plusDays(5), "Chai and momos", "Spiti", paidBy = "Asha", mine = 80)
 
         add(expense, "Food", 1_860, today.minusDays(3), "Biryani night", shares = mapOf("Swedha" to 620, "Arjun" to 620))
         add(expense, "Entertainment", 900, today.minusDays(1), "Movie tickets", shares = mapOf("Swedha" to 450))

@@ -26,6 +26,7 @@ import com.justtrack.app.data.local.TripEntity
 import com.justtrack.app.data.local.nowMillis
 import com.justtrack.app.domain.DateText
 import com.justtrack.app.domain.dateOfEpochDay
+import com.justtrack.app.domain.mySpendMinor
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 
@@ -392,6 +393,7 @@ object JsonBackupManager {
     fun decodeBackup(rawJson: String): JustTrackBackupPayload =
         json.decodeFromString<JustTrackBackupPayload>(rawJson)
 
+    /** One line per expense with what it cost you, so the file adds up to the same spending as the app. */
     fun exportMonefyCsv(
         accounts: List<AccountEntity>,
         categories: List<CategoryEntity>,
@@ -402,6 +404,7 @@ object JsonBackupManager {
         val sb = StringBuilder()
         sb.appendLine("date,account,category,amount,currency,converted amount,currency,description")
         transactions
+            .filterNot { it.type == TransactionType.EXPENSE && it.amountMinor > 0L && it.mySpendMinor == 0L }
             .sortedWith(compareByDescending<TransactionEntity> { it.dateEpochDay }.thenByDescending { it.createdAtMillis })
             .forEach { tx ->
                 val dateStr = DateText.ddMMyyyy(dateOfEpochDay(tx.dateEpochDay))
@@ -410,7 +413,7 @@ object JsonBackupManager {
                 when (tx.type) {
                     TransactionType.EXPENSE -> {
                         val catName = categoryMap[tx.categoryId]?.name ?: "Uncategorized"
-                        val amt = formatAmountForCsv(-tx.amountMinor)
+                        val amt = formatAmountForCsv(-tx.mySpendMinor)
                         sb.appendLine("$dateStr,${escapeCsv(accName)},${escapeCsv(catName)},${escapeCsv(amt)},${tx.currency},${escapeCsv(amt)},${tx.currency},$desc")
                     }
                     TransactionType.INCOME -> {
