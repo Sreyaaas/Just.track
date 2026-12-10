@@ -215,6 +215,7 @@ fun JustTrackDatabase.Companion.getInstance(context: Context): JustTrackDatabase
                 MIGRATION_11_12,
                 MIGRATION_12_13,
                 MIGRATION_13_14,
+                *SHARED_MIGRATIONS,
             )
             .build()
             .also { instance = it }

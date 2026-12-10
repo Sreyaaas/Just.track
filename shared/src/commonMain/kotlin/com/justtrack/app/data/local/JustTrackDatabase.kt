@@ -17,8 +17,9 @@ import androidx.room.TypeConverters
         SavedItemPresetEntity::class,
         RecurringBillEntity::class,
         SavedChatEntity::class,
+        RefundEntity::class,
     ],
-    version = 14,
+    version = 15,
     exportSchema = false,
 )
 @TypeConverters(RoomConverters::class)
@@ -33,6 +34,7 @@ abstract class JustTrackDatabase : RoomDatabase() {
     abstract fun savedItemPresetDao(): SavedItemPresetDao
     abstract fun recurringBillDao(): RecurringBillDao
     abstract fun savedChatDao(): SavedChatDao
+    abstract fun refundDao(): RefundDao
 
     companion object
 }

@@ -4,6 +4,7 @@ import com.justtrack.app.data.local.AccountEntity
 import com.justtrack.app.data.local.BillingCycle
 import com.justtrack.app.data.local.RecurringBillEntity
 import com.justtrack.app.data.local.RecurringBillKind
+import com.justtrack.app.data.local.RefundEntity
 import com.justtrack.app.data.local.SavedChatEntity
 import com.justtrack.app.data.local.SavedItemPresetEntity
 import com.justtrack.app.data.local.WishlistItemEntity
@@ -114,6 +115,18 @@ data class BackupRecurringBillDto(
     val notes: String = "",
     val createdAtMillis: Long = nowMillis(),
     val anchorDayOfMonth: Int? = null,
+    val isTrial: Boolean = false,
+)
+
+@Serializable
+data class BackupRefundDto(
+    val title: String,
+    val amountMinor: Long,
+    val currency: String = "INR",
+    val expectedEpochDay: Long,
+    val receivedEpochDay: Long? = null,
+    val notes: String = "",
+    val createdAtMillis: Long = 0L,
 )
 
 @Serializable
@@ -157,11 +170,12 @@ data class BackupSavedChatDto(
 
 /**
  * Version 5 added bills, wishlist and saved notes. They are null in older backups, which then
- * leave the phone's current ones untouched on restore. Version 6 added saved chats the same way.
+ * leave the phone's current ones untouched on restore. Version 6 added saved chats the same way,
+ * and version 7 refunds.
  */
 @Serializable
 data class JustTrackBackupPayload(
-    val version: Int = 6,
+    val version: Int = 7,
     val exportedAtMillis: Long = nowMillis(),
     val accounts: List<BackupAccountDto>,
     val categories: List<BackupCategoryDto>,
@@ -172,6 +186,7 @@ data class JustTrackBackupPayload(
     val wishlist: List<BackupWishlistItemDto>? = null,
     val savedNotes: List<BackupSavedNoteDto>? = null,
     val savedChats: List<BackupSavedChatDto>? = null,
+    val refunds: List<BackupRefundDto>? = null,
 )
 
 object JsonBackupManager {
@@ -191,6 +206,7 @@ object JsonBackupManager {
         wishlist: List<WishlistItemEntity> = emptyList(),
         savedNotes: List<SavedItemPresetEntity> = emptyList(),
         savedChats: List<SavedChatEntity> = emptyList(),
+        refunds: List<RefundEntity> = emptyList(),
     ): String {
         val payload = JustTrackBackupPayload(
             accounts = accounts.map {
@@ -284,6 +300,7 @@ object JsonBackupManager {
                     notes = it.notes,
                     createdAtMillis = it.createdAtMillis,
                     anchorDayOfMonth = it.anchorDayOfMonth,
+                    isTrial = it.isTrial,
                 )
             },
             wishlist = wishlist.map {
@@ -323,6 +340,17 @@ object JsonBackupManager {
                     lastOpenedAtMillis = it.lastOpenedAtMillis,
                     remindAtMillis = it.remindAtMillis,
                     remindedAtMillis = it.remindedAtMillis,
+                )
+            },
+            refunds = refunds.map {
+                BackupRefundDto(
+                    title = it.title,
+                    amountMinor = it.amountMinor,
+                    currency = it.currency,
+                    expectedEpochDay = it.expectedEpochDay,
+                    receivedEpochDay = it.receivedEpochDay,
+                    notes = it.notes,
+                    createdAtMillis = it.createdAtMillis,
                 )
             },
         )

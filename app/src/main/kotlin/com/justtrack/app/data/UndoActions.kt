@@ -11,4 +11,5 @@ suspend fun TrackerRepository.undo(entry: UndoEntry): Boolean = when (entry.kind
         val after = entry.billAfter
         before != null && after != null && undoRecurringBillAdvance(before, after, entry.loggedTransactionId)
     }
+    UndoKind.REFUND -> entry.refundId?.let { undoRefund(it, entry.loggedTransactionId) } ?: false
 }

@@ -3,6 +3,7 @@ package com.justtrack.app.shared
 import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.justtrack.app.data.local.JustTrackDatabase
+import com.justtrack.app.data.local.SHARED_MIGRATIONS
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -27,6 +28,7 @@ fun sharedTracker(settings: KeyValueStore): Tracker = tracker ?: run {
     )?.path ?: error("No Application Support folder")
     val db = Room.databaseBuilder<JustTrackDatabase>(name = "$folder/just_track.db")
         .setDriver(BundledSQLiteDriver())
+        .addMigrations(*SHARED_MIGRATIONS)
         .setQueryCoroutineContext(Dispatchers.IO)
         .build()
     Tracker(db, settings).also { tracker = it }

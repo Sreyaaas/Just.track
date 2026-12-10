@@ -492,6 +492,30 @@ interface RecurringBillDao {
     suspend fun deleteAll()
 }
 
+@Dao
+interface RefundDao {
+    @Query("SELECT * FROM refunds ORDER BY expectedEpochDay ASC, id ASC")
+    fun observeAll(): Flow<List<RefundEntity>>
+
+    @Query("SELECT * FROM refunds ORDER BY id ASC")
+    suspend fun getAll(): List<RefundEntity>
+
+    @Query("SELECT * FROM refunds WHERE receivedEpochDay IS NULL ORDER BY expectedEpochDay ASC, id ASC")
+    suspend fun getWaiting(): List<RefundEntity>
+
+    @Query("SELECT * FROM refunds WHERE id = :id LIMIT 1")
+    suspend fun findById(id: Long): RefundEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: RefundEntity): Long
+
+    @Query("DELETE FROM refunds WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM refunds")
+    suspend fun deleteAll()
+}
+
 data class PeriodTotalsTuple(
     val incomeMinor: Long,
     val expenseMinor: Long,

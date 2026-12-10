@@ -1609,7 +1609,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             _statusMessage.value = when (entry.kind) {
                 UndoKind.FRIEND_SETTLEMENT, UndoKind.TRIP_SETTLEMENT ->
                     if (undone) "Undid settlement with ${entry.personName ?: entry.title}" else "Nothing to undo: those entries were changed since"
-                UndoKind.BILL_PAYMENT, UndoKind.BILL_SKIP -> if (undone) "Undid ${entry.title}" else "Nothing to undo"
+                UndoKind.BILL_PAYMENT, UndoKind.BILL_SKIP, UndoKind.REFUND -> if (undone) "Undid ${entry.title}" else "Nothing to undo"
             }
         }
     }
@@ -1947,7 +1947,7 @@ internal fun buildMonthInsights(
 
     // Each bill occurrence still due this month (an overdue bill counts once).
     val upcoming = bills
-        .filter { it.isActive }
+        .filter { it.isActive && !it.isTrial }
         .flatMap { bill ->
             val dates = mutableListOf<LocalDate>()
             var due = bill.nextDueEpochDay

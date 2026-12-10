@@ -76,6 +76,7 @@ fun RecentUndoStrip(
                     UndoKind.FRIEND_SETTLEMENT, UndoKind.TRIP_SETTLEMENT -> "Settled"
                     UndoKind.BILL_PAYMENT -> "Paid"
                     UndoKind.BILL_SKIP -> "Skipped"
+                    UndoKind.REFUND -> "Got back"
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

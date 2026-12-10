@@ -261,7 +261,7 @@ object Screens {
             BillRow(
                 bill = bill,
                 daysUntilDue = bill.nextDueEpochDay - today,
-                monthlyMinor = BillingCycleHelper.monthlyEquivalentMinor(bill),
+                monthlyMinor = if (bill.isTrial) 0L else BillingCycleHelper.monthlyEquivalentMinor(bill),
                 progress = BillingCycleHelper.cycleProgress(bill.nextDueEpochDay, bill.billingCycle, today, bill.anchorDayOfMonth),
             )
         }

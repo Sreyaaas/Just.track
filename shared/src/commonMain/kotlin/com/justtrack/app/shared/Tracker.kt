@@ -307,6 +307,7 @@ class Tracker(
                 billingCycle = cycle, nextDueEpochDay = nextDueEpochDay, lastPaidEpochDay = existing?.lastPaidEpochDay,
                 reminderDaysBefore = reminderDaysBefore, isActive = active, notes = notes.trim(),
                 createdAtMillis = existing?.createdAtMillis ?: nowMillis(), anchorDayOfMonth = anchor,
+                isTrial = existing?.isTrial ?: false,
             ),
         )
     }
@@ -381,6 +382,8 @@ class Tracker(
                 val ok = before != null && after != null && repository.undoRecurringBillAdvance(before, after, entry.loggedTransactionId)
                 if (ok) "Undid ${entry.title}" else "Nothing to undo"
             }
+            UndoKind.REFUND ->
+                if (entry.refundId?.let { repository.undoRefund(it, entry.loggedTransactionId) } == true) "Undid ${entry.title}" else "Nothing to undo"
         }
     }
 

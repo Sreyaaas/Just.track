@@ -9,6 +9,7 @@ import com.justtrack.app.data.local.InvestmentEntity
 import com.justtrack.app.data.local.JustTrackDatabase
 import com.justtrack.app.data.local.PresetCatalog
 import com.justtrack.app.data.local.RecurringBillEntity
+import com.justtrack.app.data.local.RefundEntity
 import com.justtrack.app.data.local.SavedItemPresetEntity
 import com.justtrack.app.data.local.SettledTxState
 import com.justtrack.app.data.local.TransactionDetailRow
@@ -65,6 +66,7 @@ class TrackerRepository(
     private val savedChatDao = db.savedChatDao()
     private val savedItemPresetDao = db.savedItemPresetDao()
     private val recurringBillDao = db.recurringBillDao()
+    private val refundDao = db.refundDao()
     private val seedMutex = Mutex()
     @Volatile
     private var seeded = false
@@ -465,10 +467,12 @@ class TrackerRepository(
                 nextDueEpochDay = nextDue,
                 anchorDayOfMonth = BillingCycleHelper.anchorDayFor(bill),
                 lastPaidEpochDay = if (markPaid) paidOnEpochDay else bill.lastPaidEpochDay,
+                // Once it has charged, it isn't a trial any more.
+                isTrial = bill.isTrial && !markPaid,
             )
             recurringBillDao.upsert(updated)
-            result = BillState(bill.id, bill.nextDueEpochDay, bill.lastPaidEpochDay) to
-                BillState(updated.id, updated.nextDueEpochDay, updated.lastPaidEpochDay)
+            result = BillState(bill.id, bill.nextDueEpochDay, bill.lastPaidEpochDay, bill.isTrial) to
+                BillState(updated.id, updated.nextDueEpochDay, updated.lastPaidEpochDay, updated.isTrial)
         }
         return result
     }
@@ -487,8 +491,42 @@ class TrackerRepository(
             val bill = recurringBillDao.findById(before.billId)
             if (bill != null && bill.nextDueEpochDay == after.nextDueEpochDay && bill.lastPaidEpochDay == after.lastPaidEpochDay) {
                 recurringBillDao.upsert(
-                    bill.copy(nextDueEpochDay = before.nextDueEpochDay, lastPaidEpochDay = before.lastPaidEpochDay),
+                    bill.copy(nextDueEpochDay = before.nextDueEpochDay, lastPaidEpochDay = before.lastPaidEpochDay, isTrial = before.isTrial),
                 )
+                changed = true
+            }
+            if (loggedTransactionId != null && transactionDao.findById(loggedTransactionId) != null) {
+                transactionDao.deleteById(loggedTransactionId)
+                changed = true
+            }
+        }
+        if (changed) notifyChanged()
+        return changed
+    }
+
+    fun observeRefunds(): Flow<List<RefundEntity>> = refundDao.observeAll()
+
+    suspend fun upsertRefund(refund: RefundEntity): Long = refundDao.upsert(refund)
+
+    suspend fun deleteRefund(id: Long) = refundDao.deleteById(id)
+
+    /** False when it's gone or was already marked, so two taps can't log it twice. */
+    suspend fun markRefundReceived(id: Long, onEpochDay: Long): Boolean {
+        var marked = false
+        db.inTransaction {
+            val refund = refundDao.findById(id)?.takeIf { it.receivedEpochDay == null } ?: return@inTransaction
+            refundDao.upsert(refund.copy(receivedEpochDay = onEpochDay))
+            marked = true
+        }
+        return marked
+    }
+
+    /** Back to waiting, without the income entry that was logged for it. */
+    suspend fun undoRefund(id: Long, loggedTransactionId: Long?): Boolean {
+        var changed = false
+        db.inTransaction {
+            refundDao.findById(id)?.takeIf { it.receivedEpochDay != null }?.let {
+                refundDao.upsert(it.copy(receivedEpochDay = null))
                 changed = true
             }
             if (loggedTransactionId != null && transactionDao.findById(loggedTransactionId) != null) {
@@ -873,6 +911,7 @@ class TrackerRepository(
             wishlist = wishlistDao.getAll(),
             savedNotes = savedItemPresetDao.getAll(),
             savedChats = savedChatDao.getAll(),
+            refunds = refundDao.getAll(),
         )
     }
 
@@ -1003,6 +1042,23 @@ class TrackerRepository(
                             notes = dto.notes,
                             createdAtMillis = dto.createdAtMillis,
                             anchorDayOfMonth = dto.anchorDayOfMonth,
+                            isTrial = dto.isTrial,
+                        ),
+                    )
+                }
+            }
+            payload.refunds?.let { refunds ->
+                refundDao.deleteAll()
+                refunds.forEach { dto ->
+                    refundDao.upsert(
+                        RefundEntity(
+                            title = dto.title,
+                            amountMinor = dto.amountMinor,
+                            currency = dto.currency,
+                            expectedEpochDay = dto.expectedEpochDay,
+                            receivedEpochDay = dto.receivedEpochDay,
+                            notes = dto.notes,
+                            createdAtMillis = dto.createdAtMillis,
                         ),
                     )
                 }

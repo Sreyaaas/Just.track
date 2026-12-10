@@ -85,7 +85,7 @@ object MonthView {
             .filter { it.type == TransactionType.EXPENSE && !it.excludeFromBudget && it.dateEpochDay <= todayDay && it.amountMinor > 0L }
             .map { MonthInsights.Expense(it.categoryId, it.amountMinor, dateOfEpochDay(it.dateEpochDay), isFixed(it.categoryName)) }
 
-        val upcoming = if (past) emptyList() else snapshot.bills.filter { it.isActive }
+        val upcoming = if (past) emptyList() else snapshot.bills.filter { it.isActive && !it.isTrial }
             .flatMap { bill -> dueThisMonth(bill, todayDay, month.atEndOfMonth().toEpochDay()) }
             .sortedBy { it.dueEpochDay }
         val forecast = MonthInsights.forecast(

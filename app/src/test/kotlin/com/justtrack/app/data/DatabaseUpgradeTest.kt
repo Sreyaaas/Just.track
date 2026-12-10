@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import com.justtrack.app.FreshDatabase
 import com.justtrack.app.data.local.JustTrackDatabase
+import com.justtrack.app.data.local.RefundEntity
 import com.justtrack.app.data.local.SavedChatEntity
 import com.justtrack.app.data.local.getInstance
 import java.io.File
@@ -35,6 +36,7 @@ class DatabaseUpgradeTest {
             db.execSQL("INSERT INTO accounts VALUES (1,'Cash',5000,'INR','cash',0,0)")
             db.execSQL("INSERT INTO trips (id,name,notes,membersCsv,createdAtMillis,savedMinor) VALUES (1,'Spiti','','Asha,Ravi',1,0)")
             db.execSQL("INSERT INTO wishlist_items VALUES (1,'Headphones','Amazon','',799900,'INR','WAITING',2,20700,NULL,'')")
+            db.execSQL("INSERT INTO recurring_bills VALUES (1,'Netflix','SUBSCRIPTION',64900,'INR',NULL,1,'MONTHLY',20800,NULL,2,1,'',5,12)")
             db.execSQL("PRAGMA user_version = 13")
         }
     }
@@ -48,6 +50,11 @@ class DatabaseUpgradeTest {
         assertEquals(799_900L, db.wishlistDao().getAll().single().priceMinor)
         db.savedChatDao().upsert(SavedChatEntity(title = "A", url = "https://claude.ai/share/1"))
         assertEquals(1, db.savedChatDao().getAll().size)
+        val bill = db.recurringBillDao().getAll().single()
+        assertEquals("Netflix", bill.name)
+        assertEquals(false, bill.isTrial)
+        db.refundDao().upsert(RefundEntity(title = "Shoes", amountMinor = 100, expectedEpochDay = 20_800))
+        assertEquals(1, db.refundDao().getWaiting().size)
     }
 
     /** Set UPGRADE_DB to a copy of a real database to rehearse the update on it. */
@@ -66,7 +73,7 @@ class DatabaseUpgradeTest {
         val rows = JustTrackDatabase.getInstance(context).transactionDao().getAll()
         assertEquals(count, rows.size)
         assertEquals(sum, rows.sumOf { it.amountMinor })
-        assertEquals(0, JustTrackDatabase.getInstance(context).savedChatDao().getAll().size)
+        assertEquals(0, JustTrackDatabase.getInstance(context).refundDao().getAll().size)
         println("Upgraded a real copy: $count rows kept")
     }
 }

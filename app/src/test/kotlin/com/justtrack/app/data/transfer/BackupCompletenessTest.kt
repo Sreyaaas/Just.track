@@ -3,6 +3,7 @@ package com.justtrack.app.data.transfer
 import com.justtrack.app.data.local.AccountEntity
 import com.justtrack.app.data.local.BillingCycle
 import com.justtrack.app.data.local.RecurringBillEntity
+import com.justtrack.app.data.local.RefundEntity
 import com.justtrack.app.data.local.SavedChatEntity
 import com.justtrack.app.data.local.SavedItemPresetEntity
 import com.justtrack.app.data.local.WishlistItemEntity
@@ -20,7 +21,7 @@ class BackupCompletenessTest {
             categories = emptyList(),
             transactions = emptyList(),
             recurringBills = listOf(
-                RecurringBillEntity(id = 4, name = "Rent", amountMinor = 1_100_000, accountId = 1, billingCycle = BillingCycle.MONTHLY, nextDueEpochDay = 20_823),
+                RecurringBillEntity(id = 4, name = "Rent", amountMinor = 1_100_000, accountId = 1, billingCycle = BillingCycle.MONTHLY, nextDueEpochDay = 20_823, isTrial = true),
             ),
             wishlist = listOf(
                 WishlistItemEntity(title = "Headphones", priceMinor = 799_900, status = WishlistStatus.BOUGHT, createdAtEpochDay = 20_700),
@@ -29,9 +30,12 @@ class BackupCompletenessTest {
             savedChats = listOf(
                 SavedChatEntity(title = "Spiti plan", url = "https://claude.ai/share/1", notes = "Day 3", isPinned = true, createdAtMillis = 5, remindAtMillis = 9),
             ),
+            refunds = listOf(RefundEntity(title = "Shoes", amountMinor = 249_900, expectedEpochDay = 20_810, createdAtMillis = 7)),
         )
         val back = JsonBackupManager.decodeBackup(raw)
-        assertEquals(6, back.version)
+        assertEquals(7, back.version)
+        assertEquals(true, back.recurringBills!!.single().isTrial)
+        assertEquals(BackupRefundDto("Shoes", 249_900, "INR", 20_810, createdAtMillis = 7), back.refunds!!.single())
         assertEquals("Rent", back.recurringBills!!.single().name)
         assertEquals("MONTHLY", back.recurringBills!!.single().billingCycle)
         assertEquals("BOUGHT", back.wishlist!!.single().status)
@@ -53,5 +57,6 @@ class BackupCompletenessTest {
         assertNull(back.wishlist)
         assertNull(back.savedNotes)
         assertNull(back.savedChats)
+        assertNull(back.refunds)
     }
 }

@@ -214,6 +214,21 @@ data class RecurringBillEntity(
     val createdAtMillis: Long = nowMillis(),
     /** Day of the month a monthly/quarterly/yearly bill is due on, so short months don't move it. */
     val anchorDayOfMonth: Int? = null,
+    /** A free trial: [nextDueEpochDay] is the day it starts charging. Paying or keeping it ends the trial. */
+    val isTrial: Boolean = false,
+)
+
+/** Money a shop owes you back. [receivedEpochDay] is null while you're still waiting. */
+@Entity(tableName = "refunds")
+data class RefundEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val title: String,
+    val amountMinor: Long,
+    val currency: String = "INR",
+    val expectedEpochDay: Long,
+    val receivedEpochDay: Long? = null,
+    val notes: String = "",
+    val createdAtMillis: Long = nowMillis(),
 )
 
 class RoomConverters {

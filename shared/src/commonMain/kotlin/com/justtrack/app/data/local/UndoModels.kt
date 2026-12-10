@@ -9,6 +9,7 @@ enum class UndoKind {
     TRIP_SETTLEMENT,
     BILL_PAYMENT,
     BILL_SKIP,
+    REFUND,
 }
 
 /** The settlement-related fields of one transaction, captured before or after a settle. */
@@ -54,6 +55,7 @@ data class BillState(
     val billId: Long,
     val nextDueEpochDay: Long,
     val lastPaidEpochDay: Long? = null,
+    val isTrial: Boolean = false,
 )
 
 /**
@@ -75,6 +77,7 @@ data class UndoEntry(
     val billBefore: BillState? = null,
     val billAfter: BillState? = null,
     val loggedTransactionId: Long? = null,
+    val refundId: Long? = null,
 ) {
     fun expiresAtMillis(): Long = createdAtMillis + UndoJournalCodec.WINDOW_MILLIS
 }
