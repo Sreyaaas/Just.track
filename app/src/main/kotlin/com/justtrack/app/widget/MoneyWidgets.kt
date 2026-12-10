@@ -66,7 +66,7 @@ internal class PaceWidget : SnapshotGlanceWidget() {
         @Composable
         fun words() {
             WidgetText(label, ink.muted, 12.sp, FontWeight.Medium)
-            WidgetText(number, if (over) ink.over else ink.text, fitText(number, if (size.height >= 220.dp) 30f else 22f, room), FontWeight.Bold)
+            WidgetText(number, if (over) ink.over else ink.text, fitText(number, if (size.height >= 220.dp) 30f else if (tall) 22f else 20f, room), FontWeight.Bold)
             WidgetText(below, ink.muted, 12.sp)
         }
 
@@ -89,7 +89,7 @@ internal class PaceWidget : SnapshotGlanceWidget() {
             }
         } else {
             Row(
-                modifier = cardModifier(ink, openAppIntent(context), vertical = 8.dp),
+                modifier = cardModifier(ink, openAppIntent(context), vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = GlanceModifier.defaultWeight()) { words() }
@@ -186,12 +186,12 @@ internal class TodayPulseWidget : SnapshotGlanceWidget() {
         val bars = if (size.width >= 290.dp) 84.dp else 0.dp
         val buttons = if (size.width >= 250.dp) 88.dp else 40.dp
         Row(
-            modifier = cardModifier(ink, openAppIntent(context), vertical = 8.dp),
+            modifier = cardModifier(ink, openAppIntent(context), vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = GlanceModifier.defaultWeight()) {
                 WidgetText("Spent today", ink.muted, 12.sp, FontWeight.Medium)
-                WidgetText(number, ink.text, fitText(number, 22f, size.width - 44.dp - bars - buttons), FontWeight.Bold)
+                WidgetText(number, ink.text, fitText(number, 20f, size.width - 44.dp - bars - buttons), FontWeight.Bold)
                 WidgetText(month, ink.muted, 12.sp)
             }
             if (bars > 0.dp) {
