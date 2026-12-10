@@ -12,6 +12,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -259,7 +260,8 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     }
     CompositionLocalProvider(LocalWindowLayout provides windowLayout) {
     Scaffold(
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        // Above the add buttons, so the next spend can be added right away.
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState, modifier = Modifier.padding(bottom = 88.dp)) },
     ) { outerPadding ->
         Box(
             modifier = Modifier
