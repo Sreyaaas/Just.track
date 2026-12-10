@@ -5,8 +5,13 @@ All notable changes to just.track. Each version is on the [Releases page](https:
 ## v1.3.0
 
 ### New
-- **Saved chats.** Share a chat from ChatGPT, Claude, Gemini or 18 other AI apps, or paste its link. Give it a title, a note and a reminder, and open it again in its own app. Find it in the sidebar.
+- **Saved chats.** Share a chat from ChatGPT, Claude, Gemini or 19 other AI apps, or paste its link. Give it a title, a note and a reminder, and open it again in its own app. Find it in the sidebar.
+- **Saved chats and Trip widgets.** Open a chat from your home screen, or see the countdown, your share and what friends owe. − logs straight to the trip.
 - **Report a bug in one tap.** Opens GitHub with the phone details, recent log and any crash already written. Amounts, notes and names are left out.
+
+### Improved
+- **Widgets redrawn.** Monthly budget, Today, Quick add and Daily allowance have the app's own icons, clearer numbers and layouts that fit any size.
+- **Widget previews show the real thing,** in the widget picker and in Settings → Widgets, where you can also add one to your home screen.
 
 ### Fixed
 - **Crash when pressing Spent in the middle of the chart.** It happened when there were more spending categories than income ones.

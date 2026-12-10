@@ -80,14 +80,16 @@ Kotlin Multiplatform · Jetpack Compose · Material 3 · Room · Jetpack Glance 
 - **Saved chats:** share a ChatGPT, Claude, Gemini or other AI chat to keep its link with a title, a note and a reminder, and open it in its own app again.
 - **Investments:** mutual funds and stocks, with amount invested, current value and gain or loss.
 - **Accounts:** optional separate wallets with transfers between them; the sidebar list can be collapsed.
-- **Home-screen widgets** (5 kinds):
-  - Quick add
-  - Daily pace
-  - Category shortcuts
-  - Today's spend
-  - Budget bar
+- **Home-screen widgets** (7 kinds):
+  - Spent and quick add
+  - Monthly budget, with a mark for today on the bar
+  - Saved chats, each a tap away from its own app
+  - Trip: countdown, your share and what friends owe
+  - Today, next to the past week
+  - Quick add, one tap for each category
+  - Daily allowance
 
-  All of them refresh after every change and have rounded corners on older Android versions too.
+  They rearrange themselves when you resize them and refresh after every change. Settings → Widgets shows each one exactly as it will look.
 - **Privacy mode:** one tap on the eye icon hides every amount in the app as `₹••••`.
 - **App lock:** optionally require your fingerprint or the phone's screen lock (PIN, pattern or password) when the app opens. Turning it off asks for the same.
 - **Reminders:** an optional daily nudge to log your spends, and a catch-up list after three quiet days.
@@ -182,7 +184,7 @@ app/src/main/kotlin/com/justtrack/app/
 │   ├── local/                 Preferences, undo journal, presets (the database itself is in shared/)
 │   └── transfer/              CSV import, JSON/CSV backup, automatic backup
 ├── notifications/             Daily and bill reminders, boot and update re-scheduling
-├── widget/                    The five Glance home-screen widgets
+├── widget/                    The seven Glance home-screen widgets
 └── ui/
     ├── TrackerViewModel.kt    Screen state built from the database and settings
     ├── home/  entry/  ledger/  insights/  trips/
