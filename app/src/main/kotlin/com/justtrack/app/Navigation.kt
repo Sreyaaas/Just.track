@@ -58,9 +58,22 @@ import com.justtrack.app.ui.trips.TripsScreen
 import com.justtrack.app.ui.chats.SavedChatsScreen
 import com.justtrack.app.ui.wishlist.WishlistScreen
 import kotlinx.coroutines.launch
+import com.justtrack.app.ui.cards.CardsForExpense
+import com.justtrack.app.ui.cards.CardsScreen
+import com.justtrack.app.ui.sections.SectionsViewModel
+
+private fun pageOf(feature: Feature): androidx.navigation3.runtime.NavKey = when (feature) {
+    Feature.TRIPS -> Trips
+    Feature.SETTLE_UP -> SettleUp
+    Feature.BILLS -> Subscriptions
+    Feature.CARDS -> CardsAndCoupons
+    Feature.WISHLIST -> Wishlist
+    Feature.INVESTMENTS -> Investments
+    Feature.CHATS -> SavedChats
+}
 
 @Composable
-fun MainNavigation(viewModel: TrackerViewModel) {
+fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val backStack = rememberNavBackStack(Main)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val globalSearchQuery by viewModel.globalSearchQuery.collectAsStateWithLifecycle()
@@ -82,6 +95,10 @@ fun MainNavigation(viewModel: TrackerViewModel) {
     val savedItemPresets by viewModel.savedItemPresets.collectAsStateWithLifecycle()
     val recurringBills by viewModel.recurringBills.collectAsStateWithLifecycle()
     val refunds by viewModel.refunds.collectAsStateWithLifecycle()
+    val cards by sections.cards.collectAsStateWithLifecycle()
+    val cardMoves by sections.cardMoves.collectAsStateWithLifecycle()
+    val coupons by sections.coupons.collectAsStateWithLifecycle()
+    val sectionMessage by sections.message.collectAsStateWithLifecycle()
     val entryRequest by viewModel.entryRequest.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val canUndoLastSettlement by viewModel.canUndoLastSettlement.collectAsStateWithLifecycle()
@@ -161,6 +178,19 @@ fun MainNavigation(viewModel: TrackerViewModel) {
         val page = if (name.isEmpty()) Trips else TripDetail(tripName = name)
         if (backStack.lastOrNull() != page) backStack.add(page)
         viewModel.clearOpenTripRequest()
+    }
+
+    val openPageRequest by viewModel.openPageRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(openPageRequest) {
+        val page = pageOf(openPageRequest ?: return@LaunchedEffect)
+        if (backStack.lastOrNull() != page) backStack.add(page)
+        viewModel.clearOpenPageRequest()
+    }
+    LaunchedEffect(sectionMessage) {
+        val said = sectionMessage ?: return@LaunchedEffect
+        sections.message.value = null
+        // Not from this effect, which ends as soon as the message is cleared.
+        scope.launch { snackbarHostState.showSnackbar(said) }
     }
 
     val openSettleRequest by viewModel.openSettleRequest.collectAsStateWithLifecycle()
@@ -303,6 +333,10 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                                     backStack.add(SavedChats)
                                 }
                             },
+                            onOpenSection = { feature ->
+                                val page = pageOf(feature)
+                                if (backStack.lastOrNull() != page) backStack.add(page)
+                            },
                             onOpenWishlist = {
                                 if (backStack.lastOrNull() != Wishlist) {
                                     backStack.add(Wishlist)
@@ -358,6 +392,7 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                                 Feature.TRIPS to trips.size,
                                 Feature.SETTLE_UP to settleUpPeople.size,
                                 Feature.BILLS to recurringBills.size + refunds.size,
+                                Feature.CARDS to cards.size + coupons.size,
                                 Feature.WISHLIST to wishlistItems.size,
                                 Feature.INVESTMENTS to investments.size,
                                 Feature.CHATS to savedChats.orEmpty().size,
@@ -471,6 +506,28 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             recentActions = recentUndoables.filter { it.kind == UndoKind.BILL_PAYMENT || it.kind == UndoKind.BILL_SKIP || it.kind == UndoKind.REFUND },
                             onUndo = viewModel::undoAction,
                         )
+                        }
+                    }
+                    entry<CardsAndCoupons> {
+                        ReadableWidthPage {
+                            CardsScreen(
+                                cards = cards,
+                                moves = cardMoves,
+                                coupons = coupons,
+                                transactions = allTransactionsForAnalysis,
+                                categories = uiState.activeCategories,
+                                currency = uiState.preferences.defaultCurrency,
+                                onBack = { backStack.removeLastOrNull() },
+                                onAddCard = sections::addCard,
+                                onUpdateCard = sections::updateCard,
+                                onDeleteCard = sections::deleteCard,
+                                onTopUp = sections::topUp,
+                                onCorrect = sections::correctBalance,
+                                onRemoveMove = sections::removeMove,
+                                onSaveCoupon = sections::saveCoupon,
+                                onUseCoupon = sections::useCoupon,
+                                onDeleteCoupon = sections::deleteCoupon,
+                            )
                         }
                     }
                     entry<SettleUp> {
@@ -618,7 +675,7 @@ fun MainNavigation(viewModel: TrackerViewModel) {
             onUnpinItemPreset = viewModel::unpinItemPreset,
             onSuggestCategoryForNote = viewModel::suggestCategoryForNote,
             onDismiss = viewModel::dismissQuickEntry,
-            onSave = { existingId, accountId, categoryId, type, transferAccountId, amountMinor, currency, dateEpochDay, description, tripTag, excludeFromBudget, tripSplitWith, tripOwedMinor, tripSplitShares, tripPaidBy ->
+            onSave = { existingId, accountId, categoryId, type, transferAccountId, amountMinor, currency, dateEpochDay, description, tripTag, excludeFromBudget, tripSplitWith, tripOwedMinor, tripSplitShares, tripPaidBy, cardId ->
                 viewModel.saveTransaction(
                     existingId = existingId,
                     accountId = accountId,
@@ -635,10 +692,17 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                     tripOwedMinor = tripOwedMinor,
                     tripSplitShares = tripSplitShares,
                     tripPaidBy = tripPaidBy,
+                    cardId = cardId,
                 )
             },
             onDelete = viewModel::deleteTransaction,
             friendSuggestions = settleUpPeople.map { it.personName },
+            cards = if (!uiState.preferences.shows(Feature.CARDS)) CardsForExpense() else CardsForExpense(
+                cards = cards,
+                coupons = coupons,
+                usedLastTime = { card -> com.justtrack.app.domain.Cards.usedLastTime(card, allTransactionsForAnalysis) },
+                onTopUp = sections::topUp,
+            ),
         )
     }
     }

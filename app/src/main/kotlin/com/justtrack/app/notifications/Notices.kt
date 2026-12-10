@@ -27,6 +27,7 @@ internal object Notices {
         QUIET("quiet_days", "Quiet days", "When nothing has been logged for a few days"),
         MONEY("budget_and_month", "Budget and monthly summary", "When most of the budget is used, and how last month went"),
         TRIPS("trips", "Trips", "What you spent today on a trip, and who owes you after it"),
+        CARDS("cards_and_coupons", "Cards and coupons", "When a card runs low or a coupon is about to end"),
         CHATS("saved_chat_reminders", "Saved chats", "Reminders you set on saved AI chats"),
     }
 

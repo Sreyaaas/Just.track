@@ -5,6 +5,12 @@ import com.justtrack.app.data.TrackerRepository
 import com.justtrack.app.data.local.JustTrackDatabase
 import com.justtrack.app.data.local.RecurringBillEntity
 import com.justtrack.app.data.local.RefundEntity
+import com.justtrack.app.data.local.CardEntity
+import com.justtrack.app.data.local.CardKind
+import com.justtrack.app.data.local.CardMoveEntity
+import com.justtrack.app.data.local.CardMoveKind
+import com.justtrack.app.data.local.CouponEntity
+import com.justtrack.app.data.local.CouponKind
 import com.justtrack.app.data.local.SavedChatEntity
 import com.justtrack.app.data.local.TransactionEntity
 import com.justtrack.app.data.local.TransactionType
@@ -76,6 +82,16 @@ internal object SampleData {
         bill("Wi-Fi", 590, 15)
         db.recurringBillDao().upsert(RecurringBillEntity(name = "Prime Video", amountMinor = 299_00, accountId = account, nextDueEpochDay = today.plusDays(1).toEpochDay(), isTrial = true))
         db.refundDao().upsert(RefundEntity(title = "Shoes from Myntra", amountMinor = 2_499_00, expectedEpochDay = today.minusDays(2).toEpochDay()))
+
+        val metro = db.cardDao().upsert(CardEntity(name = "Metro card", kind = CardKind.METRO, words = "metro", lowMinor = 100_00))
+        db.cardDao().addMove(CardMoveEntity(cardId = metro, kind = CardMoveKind.TOP_UP, amountMinor = 500_00, dateEpochDay = today.minusDays(9).toEpochDay()))
+        db.transactionDao().getAll().filter { it.description == "Metro" && it.dateEpochDay > today.minusDays(40).toEpochDay() }.take(3)
+            .forEach { db.cardDao().payWith(it.id, metro) }
+        val tag = db.cardDao().upsert(CardEntity(name = "FASTag", kind = CardKind.FASTAG, words = "toll", lowMinor = 200_00))
+        db.cardDao().addMove(CardMoveEntity(cardId = tag, kind = CardMoveKind.TOP_UP, amountMinor = 85_00, dateEpochDay = today.minusDays(3).toEpochDay()))
+        db.cardDao().upsert(CardEntity(name = "Amazon Pay ICICI", kind = CardKind.BANK, words = "amazon", tip = "5% back on Amazon"))
+        db.cardDao().upsertCoupon(CouponEntity(title = "20% off shoes", store = "Myntra", code = "STEP20", expiryEpochDay = today.plusDays(2).toEpochDay()))
+        db.cardDao().upsertCoupon(CouponEntity(title = "Birthday voucher", kind = CouponKind.VOUCHER, store = "Crossword", valueMinor = 500_00, expiryEpochDay = today.plusDays(40).toEpochDay()))
 
         db.wishlistDao().upsert(WishlistItemEntity(title = "Noise cancelling headphones", storeName = "Amazon", url = "https://amazon.in/dp/1", priceMinor = 7_999_00, coolDownDays = 2, createdAtEpochDay = today.minusDays(6).toEpochDay()))
         db.wishlistDao().upsert(WishlistItemEntity(title = "Trekking shoes", storeName = "Decathlon", url = "https://decathlon.in/1", priceMinor = 3_499_00, coolDownDays = 1, createdAtEpochDay = today.minusDays(2).toEpochDay()))

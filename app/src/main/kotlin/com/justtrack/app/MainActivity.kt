@@ -52,6 +52,7 @@ import com.justtrack.app.widget.JustTrackWidgetUpdater
 
 class MainActivity : FragmentActivity() {
     private val viewModel: TrackerViewModel by viewModels()
+    private val sections: com.justtrack.app.ui.sections.SectionsViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -231,7 +232,7 @@ class MainActivity : FragmentActivity() {
                         }
                     }
                 } else {
-                    MainNavigation(viewModel = viewModel)
+                    MainNavigation(viewModel = viewModel, sections = sections)
                 }
             }
         }

@@ -39,7 +39,7 @@ object SettingsSearch {
         Entry("Payment requests", "FEATURES", "Features", listOf("upi", "qr", "whatsapp", "pay", "friends", "request")),
         Entry("Multiple accounts", "FEATURES", "Features", listOf("accounts", "wallets", "transfer", "bank", "multiple")),
         Entry("Subscriptions & bills", "FEATURES", "Features", listOf("subscriptions", "bills", "recurring", "renewal", "trial", "refund")),
-        Entry("Hide what you don't use", "FEATURES", "Features", listOf("hide", "show", "menu", "trips", "wishlist", "chats", "investments", "settle", "turn", "off")),
+        Entry("Hide what you don't use", "FEATURES", "Features", listOf("hide", "show", "menu", "trips", "wishlist", "chats", "investments", "settle", "turn", "off", "metro", "card", "coupon")),
         Entry("Categories", "CATEGORIES", "Categories", listOf("categories", "order", "icon", "colour", "archive", "rename", "add")),
         Entry("Widgets", "WIDGET", "Widgets", listOf("widget", "homescreen", "launcher", "style")),
         Entry("Backup & restore", "DATA", "Backup & import", listOf("backup", "restore", "save", "file")),

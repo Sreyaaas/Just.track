@@ -1,0 +1,23 @@
+package com.justtrack.app.ui
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.BookmarkAdded
+import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.EventRepeat
+import androidx.compose.material.icons.rounded.FlightTakeoff
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.Handshake
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.justtrack.app.data.local.Feature
+
+internal val Feature.icon: ImageVector
+    get() = when (this) {
+        Feature.TRIPS -> Icons.Rounded.FlightTakeoff
+        Feature.SETTLE_UP -> Icons.Rounded.Handshake
+        Feature.BILLS -> Icons.Rounded.EventRepeat
+        Feature.CARDS -> Icons.Rounded.CreditCard
+        Feature.WISHLIST -> Icons.Rounded.BookmarkAdded
+        Feature.INVESTMENTS -> Icons.AutoMirrored.Rounded.TrendingUp
+        Feature.CHATS -> Icons.Rounded.Forum
+    }

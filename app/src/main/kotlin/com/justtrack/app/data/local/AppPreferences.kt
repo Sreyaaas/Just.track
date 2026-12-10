@@ -69,6 +69,8 @@ enum class BackdropIntensity(val label: String, val factor: Float) {
     VIVID("Vivid", 1.5f),
 }
 
+private val startingOff: Set<Feature> = Feature.entries.filter { it.startsOff }.toSet()
+
 data class UserPreferences(
     val themeStyle: AppThemeStyle = AppThemeStyle.JUST_TRACK_CORE,
     val appearanceMode: ThemeAppearanceMode = ThemeAppearanceMode.SYSTEM,
@@ -107,7 +109,7 @@ data class UserPreferences(
     val reminderTimesCsv: String = "21:00",
     val multiAccountAndTransferEnabled: Boolean = false,
     val subscriptionsAndRecurringEnabled: Boolean = true,
-    val hiddenFeatures: Set<Feature> = emptySet(),
+    val hiddenFeatures: Set<Feature> = startingOff,
     val subscriptionRenewalAlertsEnabled: Boolean = true,
     /** Monthly budget per category, "categoryId:amountMinor,…" (see CategoryBudgetCodec). */
     val categoryBudgetsCsv: String = "",
@@ -227,8 +229,7 @@ class AppPreferences(context: Context) {
             },
             multiAccountAndTransferEnabled = prefs.getBoolean(KEY_MULTI_ACCOUNT_TRANSFER, false),
             subscriptionsAndRecurringEnabled = prefs.getBoolean(KEY_SUBSCRIPTIONS_RECURRING, true),
-            hiddenFeatures = prefs.getStringSet(KEY_HIDDEN_FEATURES, null).orEmpty()
-                .mapNotNull { name -> Feature.entries.firstOrNull { it.name == name } }.toSet(),
+            hiddenFeatures = features(KEY_HIDDEN_FEATURES) + (startingOff - features(KEY_TURNED_ON_FEATURES)),
             subscriptionRenewalAlertsEnabled = prefs.getBoolean(KEY_SUBSCRIPTION_ALERTS, true),
             categoryBudgetsCsv = prefs.getString(KEY_CATEGORY_BUDGETS, "").orEmpty(),
             weekStartsOnSunday = prefs.getBoolean(KEY_WEEK_STARTS_SUNDAY, false),
@@ -436,10 +437,16 @@ class AppPreferences(context: Context) {
         _state.value = _state.value.copy(multiAccountAndTransferEnabled = enabled)
     }
 
+    private fun features(key: String): Set<Feature> =
+        prefs.getStringSet(key, null).orEmpty().mapNotNull { name -> Feature.entries.firstOrNull { it.name == name } }.toSet()
+
     fun setFeatureShown(feature: Feature, shown: Boolean) {
         if (feature == Feature.BILLS) return setSubscriptionsAndRecurringEnabled(shown)
         val hidden = if (shown) _state.value.hiddenFeatures - feature else _state.value.hiddenFeatures + feature
-        prefs.edit().putStringSet(KEY_HIDDEN_FEATURES, hidden.map { it.name }.toSet()).apply()
+        prefs.edit()
+            .putStringSet(KEY_HIDDEN_FEATURES, (hidden - startingOff).map { it.name }.toSet())
+            .putStringSet(KEY_TURNED_ON_FEATURES, (startingOff - hidden).map { it.name }.toSet())
+            .apply()
         _state.value = _state.value.copy(hiddenFeatures = hidden)
     }
 
@@ -497,6 +504,7 @@ class AppPreferences(context: Context) {
         private const val KEY_SHOW_BOTTOM_STRIP = "show_bottom_strip"
         private const val KEY_SMART_NOTE_AUTO_CAT = "smart_note_auto_cat"
         private const val KEY_HIDDEN_FEATURES = "hidden_features"
+        private const val KEY_TURNED_ON_FEATURES = "turned_on_features"
         private const val KEY_DEFAULT_PERIOD = "default_period"
         private const val KEY_DEFAULT_LEDGER_BY_DAY = "default_ledger_by_day"
         private const val KEY_HAPTICS_ENABLED = "haptics_enabled"

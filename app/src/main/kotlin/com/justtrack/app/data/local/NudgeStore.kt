@@ -25,6 +25,8 @@ object NudgeStore {
         TRIP_DAY("extra_trip_day"),
         TRIP_OVER("extra_trip_over"),
         MONTH("extra_month"),
+        CARD_LOW("extra_card_low"),
+        COUPON("extra_coupon"),
     }
 
     fun enabled(context: Context, extra: Extra): Boolean = prefs(context).getBoolean(extra.key, true)
@@ -38,6 +40,12 @@ object NudgeStore {
 
     fun setShownFor(context: Context, extra: Extra, what: String) {
         prefs(context).edit().putStringSet(extra.key + "_shown", (shownFor(context, extra).toList().takeLast(30) + what).toSet()).apply()
+    }
+
+    /** Lets [extra] be shown for [what] again. */
+    fun forget(context: Context, extra: Extra, what: String) {
+        val left = shownFor(context, extra)
+        if (what in left) prefs(context).edit().putStringSet(extra.key + "_shown", left - what).apply()
     }
 
     /** Remembers that nothing was spent on [day], so it isn't asked about again. */

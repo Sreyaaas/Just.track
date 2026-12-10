@@ -148,6 +148,10 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
+import com.justtrack.app.domain.Cards
+import com.justtrack.app.ui.cards.CardsForExpense
+import com.justtrack.app.ui.cards.DeductFromCard
+import com.justtrack.app.ui.cards.WorthUsing
 
 private const val SPLIT_ME = "\u0000me"
 
@@ -190,10 +194,12 @@ fun QuickEntrySheet(
         tripOwedMinor: Long,
         tripSplitShares: String?,
         tripPaidBy: String?,
+        cardId: Long?,
     ) -> Unit,
     onDelete: (Long) -> Unit,
     /** Names already in Friend Settle-Up, offered as one-tap chips when splitting. */
     friendSuggestions: List<String> = emptyList(),
+    cards: CardsForExpense = CardsForExpense(),
 ) {
     val trackerColors = LocalTrackerColors.current
     val haptics = rememberJustTrackHaptics()
@@ -637,6 +643,18 @@ fun QuickEntrySheet(
     }
 
     // Taller Category Picker Popup
+    // The card it was paid with stays on offer while editing, even if the note no longer matches.
+    val cardOnOffer = if (txType != TransactionType.EXPENSE) null else {
+        cards.cards.firstOrNull { it.card.id == editing?.cardId }
+            ?: Cards.toPayWith(cards.cards, description, selectedCategoryId, defaultCurrency)
+    }
+    var cardTicked by remember(request.requestNonce) { mutableStateOf<Boolean?>(null) }
+    val paysWithCard = cardOnOffer != null &&
+        (cardTicked ?: if (editing != null) editing.cardId == cardOnOffer.card.id else remember(cardOnOffer.card.id) { cards.usedLastTime(cardOnOffer.card) })
+
+    /** When cards are hidden, the card already on an entry is left as it is. */
+    fun payWithCardId(): Long? = if (cardOnOffer != null) cardOnOffer.card.id.takeIf { paysWithCard } else editing?.cardId
+
     if (showCategoryPopup) {
         val popupSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
@@ -706,6 +724,7 @@ fun QuickEntrySheet(
                                             payload.owedMinor,
                                             payload.splitShares,
                                             payload.paidBy,
+                                            payWithCardId(),
                                         )
                                     }
                                 }
@@ -1587,6 +1606,29 @@ fun QuickEntrySheet(
                     }
                 }
 
+                // Someone else paying means it wasn't your card.
+                val someoneElsePaid = (tripTag != null && tripSplitEnabled && tripPaidBy != null) || (tripTag == null && friendSplitOn && splitPaidBy != null)
+                if (cardOnOffer != null && !someoneElsePaid) {
+                    DeductFromCard(
+                        held = cardOnOffer,
+                        amountMinor = computeEffectiveMinor(evaluatedMinor ?: 0L) + (editing?.tripSettledMinor ?: 0L),
+                        alreadyTakenMinor = editing?.takeIf { it.cardId == cardOnOffer.card.id }?.let(Cards::takenBy) ?: 0L,
+                        ticked = paysWithCard,
+                        onTick = {
+                            haptics.tick()
+                            focusManager.clearFocus()
+                            cardTicked = it
+                        },
+                        onTopUp = { cards.onTopUp(cardOnOffer.card, it) },
+                    )
+                }
+                if (txType == TransactionType.EXPENSE && editing == null && !paysWithCard) {
+                    WorthUsing(
+                        card = Cards.toRemember(cards.cards, description, selectedCategoryId),
+                        coupons = Cards.couponsFor(cards.coupons, description, LocalDate.now().toEpochDay()),
+                    )
+                }
+
             }
             // fillHeight: the keypad stretches to the height it is given (side-by-side layout).
             val keypadContent: @Composable ColumnScope.(Boolean) -> Unit = { fillHeight ->
@@ -1659,6 +1701,7 @@ fun QuickEntrySheet(
                                 0L,
                                 null,
                                 null,
+                                null,
                             )
                         },
                         enabled = hasValidAmount && fromId != toId,
@@ -1725,6 +1768,7 @@ fun QuickEntrySheet(
                                     payload.owedMinor,
                                     payload.splitShares,
                                     payload.paidBy,
+                                    payWithCardId(),
                                 )
                             },
                             enabled = hasValidAmount && computeTripSplitPayload(computeEffectiveMinor(evaluatedMinor ?: 0L)).isValid,

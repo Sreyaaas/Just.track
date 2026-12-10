@@ -21,6 +21,7 @@ import com.justtrack.app.data.local.InvestmentEntity
 import com.justtrack.app.data.local.InvestmentKind
 import com.justtrack.app.data.local.RecurringBillEntity
 import com.justtrack.app.data.local.RefundEntity
+import com.justtrack.app.data.cardBalance
 import com.justtrack.app.data.local.SettledTxState
 import com.justtrack.app.data.local.UndoEntry
 import com.justtrack.app.data.local.UndoJournal
@@ -171,6 +172,8 @@ data class EntrySheetRequest(
     val sourceBill: RecurringBillEntity? = null,
     /** Set when this income is a refund that came: saving it marks the refund received. */
     val sourceRefund: RefundEntity? = null,
+    /** The side job this is a payment or a cost for. */
+    val jobId: Long? = null,
     val requestNonce: Long = System.currentTimeMillis(),
 )
 
@@ -713,6 +716,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         initialAmountMinor: Long? = null,
         initialDescription: String? = null,
         tripTag: String? = null,
+        jobId: Long? = null,
     ) {
         AppLog.i("Do", "Opened an entry")
         _entryRequest.value = EntrySheetRequest(
@@ -722,6 +726,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             initialAmountMinor = initialAmountMinor,
             initialDescription = initialDescription,
             tripTag = tripTag,
+            jobId = jobId ?: editing?.jobId,
         )
     }
 
@@ -850,6 +855,11 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             intent.data = null
             return
         }
+        if (data.scheme == "justtrack" && data.host == "open") {
+            _openPageRequest.value = Feature.entries.firstOrNull { it.name == data.getQueryParameter("page") }
+            intent.data = null
+            return
+        }
         if (data.scheme == "justtrack" && data.host == "bills") {
             _openBillsRequest.value = true
             intent.data = null
@@ -947,6 +957,15 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     fun clearOpenSettleRequest() {
         _openSettleRequest.value = null
+    }
+
+    private val _openPageRequest = MutableStateFlow<Feature?>(null)
+
+    /** A section a notification wants opened. */
+    val openPageRequest: StateFlow<Feature?> = _openPageRequest.asStateFlow()
+
+    fun clearOpenPageRequest() {
+        _openPageRequest.value = null
     }
 
     private val _openAnalysisRequest = MutableStateFlow(false)
@@ -1049,8 +1068,10 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         tripOwedMinor: Long = 0L,
         tripSplitShares: String? = null,
         tripPaidBy: String? = null,
+        cardId: Long? = null,
     ) {
         AppLog.i("Do", "Saved an entry")
+        val jobId = _entryRequest.value?.jobId
         val paidBill = _entryRequest.value?.sourceBill?.takeIf { existingId == null && type == TransactionType.EXPENSE }
         val cameBack = _entryRequest.value?.sourceRefund?.takeIf { existingId == null && type == TransactionType.INCOME }
         viewModelScope.launch {
@@ -1071,6 +1092,9 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 tripSplitShares = tripSplitShares,
                 tripPaidBy = tripPaidBy,
             )
+            val card = cardId?.takeIf { type == TransactionType.EXPENSE }
+            repository.db.cardDao().payWith(savedId, card)
+            repository.db.sideJobDao().linkTo(savedId, jobId.takeIf { type != TransactionType.TRANSFER })
             _entryRequest.value = null
             if (paidBill != null) {
                 val states = repository.advanceRecurringBill(paidBill.id, paidOnEpochDay = dateEpochDay)
@@ -1106,10 +1130,18 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                         .format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))
                     "Scheduled for $dateLabel — will appear on that date"
                 }
+                card != null && tripPaidBy == null -> afterPaying(card)
                 existingId != null -> "Record updated"
                 else -> "Saved"
             }
         }
+    }
+
+    private suspend fun afterPaying(cardId: Long): String {
+        val card = repository.db.cardDao().findById(cardId) ?: return "Saved"
+        val held = com.justtrack.app.domain.Cards.WithBalance(card, repository.cardBalance(cardId) ?: 0L)
+        val left = MoneyFormat.format(held.balanceMinor, card.currency, masked = uiState.value.preferences.privacyBlurEnabled)
+        return if (held.isLow) "Saved. ${card.name} is running low: $left left" else "Saved. $left left on ${card.name}"
     }
 
     fun deleteTransaction(id: Long) {

@@ -1,11 +1,6 @@
 package com.justtrack.app.ui.settings
 
-import androidx.compose.material.icons.automirrored.rounded.TrendingUp
-import androidx.compose.material.icons.rounded.Forum
-import androidx.compose.material.icons.rounded.BookmarkAdded
-import androidx.compose.material.icons.rounded.EventRepeat
-import androidx.compose.material.icons.rounded.Handshake
-import androidx.compose.material.icons.rounded.FlightTakeoff
+import com.justtrack.app.ui.icon
 import com.justtrack.app.data.local.Feature
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -1594,6 +1589,8 @@ private fun SettingsPageContent(
                         Triple(NudgeStore.Extra.TRIP_DAY, "On a trip", "What you spent that day, each evening between the trip's dates"),
                         Triple(NudgeStore.Extra.TRIP_OVER, "After a trip", "Who still owes you, the day after it ends"),
                         Triple(NudgeStore.Extra.MONTH, "Last month", "What you spent, on the 1st"),
+                        Triple(NudgeStore.Extra.CARD_LOW, "Cards running low", "Once, when a balance drops below the limit you set"),
+                        Triple(NudgeStore.Extra.COUPON, "Coupons ending", "Three days before, and on the last day"),
                     ).forEach { (extra, title, subtitle) ->
                         var on by remember { mutableStateOf(NudgeStore.enabled(context, extra)) }
                         SettingSwitchRow(
@@ -1620,20 +1617,16 @@ private fun SettingsPageContent(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Feature.entries.forEach { feature ->
-                        val shown = prefs.shows(feature)
-                        val count = kept[feature] ?: 0
-                        FeatureRow(
-                            icon = feature.icon,
-                            title = feature.title,
-                            subtitle = when {
-                                shown -> feature.about
-                                count > 0 -> "Hidden, $count kept"
-                                else -> "Hidden"
-                            },
-                            shown = shown,
-                            onChange = { onShowFeature(feature, it) },
-                        )
+                    Feature.entries.filter { !it.startsOff }.forEach { feature ->
+                        FeatureRow(feature, prefs.shows(feature), kept[feature] ?: 0, { onShowFeature(feature, it) })
+                    }
+                }
+                val extra = Feature.entries.filter { it.startsOff }
+                if (extra.isNotEmpty()) {
+                    SettingsGroup("Beyond money") {
+                        extra.forEach { feature ->
+                            FeatureRow(feature, prefs.shows(feature), kept[feature] ?: 0, { onShowFeature(feature, it) })
+                        }
                     }
                 }
                 SettingsGroup("Extras") {
@@ -2283,18 +2276,13 @@ private fun DataAndAccountsTab(
     }
 }
 
-private val Feature.icon: ImageVector
-    get() = when (this) {
-        Feature.TRIPS -> Icons.Rounded.FlightTakeoff
-        Feature.SETTLE_UP -> Icons.Rounded.Handshake
-        Feature.BILLS -> Icons.Rounded.EventRepeat
-        Feature.WISHLIST -> Icons.Rounded.BookmarkAdded
-        Feature.INVESTMENTS -> Icons.AutoMirrored.Rounded.TrendingUp
-        Feature.CHATS -> Icons.Rounded.Forum
-    }
-
 @Composable
-private fun FeatureRow(icon: ImageVector, title: String, subtitle: String, shown: Boolean, onChange: (Boolean) -> Unit) {
+private fun FeatureRow(feature: Feature, shown: Boolean, kept: Int, onChange: (Boolean) -> Unit) {
+    val subtitle = when {
+        shown || (kept == 0 && feature.startsOff) -> feature.about
+        kept > 0 -> "Hidden, $kept kept"
+        else -> "Hidden"
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -2309,10 +2297,10 @@ private fun FeatureRow(icon: ImageVector, title: String, subtitle: String, shown
             color = if (shown) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
             contentColor = if (shown) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
         ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.padding(9.dp).size(20.dp))
+            Icon(feature.icon, contentDescription = null, modifier = Modifier.padding(9.dp).size(20.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+            Text(feature.title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
             Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = shown, onCheckedChange = null)

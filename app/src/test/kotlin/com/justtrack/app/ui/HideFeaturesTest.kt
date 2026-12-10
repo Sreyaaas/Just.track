@@ -51,11 +51,11 @@ class HideFeaturesTest {
     }
 
     @Test
-    fun `everything is shown to begin with`() {
+    fun `everything about money is shown to begin with`() {
         val prefs = AppPreferences(app).state.value
-        assertTrue(Feature.entries.all { prefs.shows(it) })
+        assertTrue(Feature.entries.all { prefs.shows(it) != it.startsOff })
         ActivityScenario.launch(MainActivity::class.java).use {
-            Feature.entries.forEach { feature -> assertTrue(feature.title, menuShows(feature.title)) }
+            Feature.entries.forEach { feature -> assertEquals(feature.title, !feature.startsOff, menuShows(feature.title)) }
         }
     }
 
@@ -65,9 +65,9 @@ class HideFeaturesTest {
         val off = setOf(Feature.WISHLIST, Feature.CHATS, Feature.BILLS)
         off.forEach { prefs.setFeatureShown(it, false) }
         ActivityScenario.launch(MainActivity::class.java).use {
-            Feature.entries.forEach { feature -> assertEquals(feature.title, feature !in off, menuShows(feature.title)) }
+            Feature.entries.forEach { feature -> assertEquals(feature.title, feature !in off && !feature.startsOff, menuShows(feature.title)) }
         }
-        assertEquals(setOf(Feature.WISHLIST, Feature.CHATS), AppPreferences(app).state.value.hiddenFeatures)
+        assertEquals(setOf(Feature.WISHLIST, Feature.CHATS) + Feature.entries.filter { it.startsOff }, AppPreferences(app).state.value.hiddenFeatures)
     }
 
     @Test

@@ -2,6 +2,8 @@ package com.justtrack.app.domain
 
 import com.justtrack.app.data.local.RecurringBillEntity
 import com.justtrack.app.data.local.RefundEntity
+import com.justtrack.app.data.local.CouponEntity
+import com.justtrack.app.data.local.CouponKind
 import com.justtrack.app.data.local.TransactionType
 import kotlin.math.abs
 import kotlinx.datetime.LocalDate
@@ -78,6 +80,22 @@ object NoticeText {
             else -> "It was expected $late days ago"
         }
         return Notice("Has the $money for ${refund.title} come back?", text)
+    }
+
+    fun lowCard(held: Cards.WithBalance, masked: Boolean = false): Notice {
+        val left = MoneyFormat.format(held.balanceMinor, held.card.currency, masked = masked)
+        return Notice("${held.card.name} is running low", if (held.balanceMinor > 0L) "$left left on it" else "Nothing left on it")
+    }
+
+    /** [daysLeft] until a coupon ends, or until cashback is due. */
+    fun coupon(coupon: CouponEntity, daysLeft: Long, masked: Boolean = false): Notice {
+        val worth = coupon.valueMinor?.let { MoneyFormat.format(it, coupon.currency, masked = masked) }
+        if (coupon.kind == CouponKind.CASHBACK) {
+            return Notice("Did the cashback come?", listOfNotNull(coupon.title, worth).joinToString(", "))
+        }
+        val ends = if (daysLeft == 0L) "ends today" else "ends in $daysLeft days"
+        val details = listOfNotNull(coupon.store.ifEmpty { null }, worth, coupon.code.ifEmpty { null }?.let { "code $it" })
+        return Notice("${coupon.title} $ends", details.joinToString(", "))
     }
 
     /** [leftPerDayMinor] is null without a monthly budget, and negative or zero once it's used up. */

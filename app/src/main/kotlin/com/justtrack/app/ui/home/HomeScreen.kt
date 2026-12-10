@@ -136,6 +136,7 @@ import androidx.compose.animation.core.animate
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
 import com.justtrack.app.data.local.Feature
+import com.justtrack.app.ui.icon
 import com.justtrack.app.data.local.CategoryEntity
 import com.justtrack.app.data.local.CategoryIconCatalog
 import com.justtrack.app.data.local.CategoryType
@@ -203,6 +204,8 @@ fun HomeScreen(
     onOpenInvestments: () -> Unit,
     onOpenWishlist: () -> Unit,
     onOpenSavedChats: () -> Unit,
+    /** The sections that only need opening. */
+    onOpenSection: (Feature) -> Unit = {},
     onOpenSettleUp: () -> Unit,
     onOpenSubscriptions: () -> Unit = {},
     dueSubscriptionsCount: Int = 0,
@@ -679,6 +682,18 @@ fun HomeScreen(
                                     }
                                 }
                             } else null,
+                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                        )
+                    }
+                    listOf(Feature.CARDS).filter { uiState.preferences.shows(it) }.forEach { feature ->
+                        NavigationDrawerItem(
+                            label = { Text(feature.title) },
+                            selected = false,
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                onOpenSection(feature)
+                            },
+                            icon = { Icon(feature.icon, contentDescription = null) },
                             modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                         )
                     }

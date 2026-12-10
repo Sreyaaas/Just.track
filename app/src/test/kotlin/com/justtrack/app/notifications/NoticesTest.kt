@@ -14,6 +14,15 @@ import com.justtrack.app.data.local.JustTrackDatabase
 import com.justtrack.app.data.local.NudgeStore
 import com.justtrack.app.data.local.RecurringBillEntity
 import com.justtrack.app.data.local.RefundEntity
+import com.justtrack.app.data.setCardBalance
+import com.justtrack.app.data.topUpCard
+import com.justtrack.app.data.addCard
+import com.justtrack.app.data.local.AppPreferences
+import com.justtrack.app.data.local.Feature
+import com.justtrack.app.data.local.CouponKind
+import com.justtrack.app.data.local.CouponEntity
+import com.justtrack.app.data.local.CardKind
+import com.justtrack.app.data.local.CardEntity
 import com.justtrack.app.data.local.SavedChatEntity
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.data.local.getInstance
@@ -321,5 +330,41 @@ class NoticesTest {
         NoticeActionReceiver().onReceive(context, Intent().setData(Uri.parse("justtrack-do://nothing")))
         Thread.sleep(300)
         assertFalse(NudgeStore.nothingSpentOn(context, LocalDate.now()))
+    }
+
+    @Test
+    fun `a card running low is mentioned once, until it's topped up`() = runBlocking {
+        val card = repository.addCard(CardEntity(name = "Metro card", kind = CardKind.METRO, lowMinor = 10_000), 9_000)
+        SectionNotices.check(context)
+        assertEquals("Metro card is running low", only().title)
+        assertEquals("₹90 left on it", only().text)
+        (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancelAll()
+        SectionNotices.check(context)
+        assertEquals(0, shown.size())
+        repository.topUpCard(card, 5_000)
+        SectionNotices.check(context)
+        repository.setCardBalance(card, 0)
+        SectionNotices.check(context)
+        assertEquals("Nothing left on it", only().text)
+        (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancelAll()
+        AppPreferences(context).setFeatureShown(Feature.CARDS, false)
+        NudgeStore.forget(context, NudgeStore.Extra.CARD_LOW, card.toString())
+        SectionNotices.check(context)
+        assertEquals("hidden sections stay quiet", 0, shown.size())
+    }
+
+    @Test
+    fun `coupons are mentioned three days before and on the last day`() = runBlocking {
+        val dao = db.cardDao()
+        val id = dao.upsertCoupon(CouponEntity(title = "20% off shoes", store = "Myntra", code = "STEP20", expiryEpochDay = today + 3))
+        dao.upsertCoupon(CouponEntity(title = "Later", expiryEpochDay = today + 2))
+        dao.upsertCoupon(CouponEntity(title = "Used", expiryEpochDay = today, usedEpochDay = today))
+        SectionNotices.check(context)
+        assertEquals("20% off shoes ends in 3 days", only().title)
+        assertEquals("Myntra, code STEP20", only().text)
+        dao.upsertCoupon(dao.getCoupons().first { it.id == id }.copy(kind = CouponKind.CASHBACK, valueMinor = 10_000, expiryEpochDay = today))
+        SectionNotices.check(context)
+        assertEquals("Did the cashback come?", only().title)
+        assertEquals("20% off shoes, ₹100", only().text)
     }
 }

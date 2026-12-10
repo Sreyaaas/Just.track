@@ -8,6 +8,9 @@ import android.os.Looper
 import android.view.View
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -96,6 +99,32 @@ class ScreenshotsTest {
 
     @Test
     fun newRefund() = screen("new-refund") { open("Bills & subscriptions"); tapIcon("Add"); tap("Refund I'm waiting for"); settle() }
+
+    @Test
+    fun cards() = screen("cards") { open("Cards & coupons") }
+
+    @Test
+    fun coupons() = screen("coupons") { open("Cards & coupons"); tap("Coupons") }
+
+    @Test
+    fun cardHistory() = screen("card-history") { open("Cards & coupons"); tap("Metro card") }
+
+    @Test
+    fun newCard() = screen("new-card") { open("Cards & coupons"); tapIcon("Add card") }
+
+    @Test
+    fun metroRide() = screen("metro-ride") { spend("Metro", "45") }
+
+    @Test
+    fun amazonOrder() = screen("amazon-order") { spend("Amazon order", "45") }
+
+    /** Types a note and an amount into the expense sheet. */
+    private fun spend(note: String, amount: String) {
+        tapIcon("Add Expense")
+        compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput(note)
+        amount.forEach { key -> compose.onAllNodes(hasText(key.toString()) and hasClickAction()).onLast().performClick() }
+        settle()
+    }
 
     @Test
     fun wishlist() = screen("wishlist") { open("Wishlist") }
