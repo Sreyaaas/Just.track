@@ -143,7 +143,7 @@ data class UserPreferences(
         fun encodeReminderTimes(times: List<Pair<Int, Int>>): String =
             times.distinct()
                 .sortedWith(compareBy<Pair<Int, Int>> { it.first }.thenBy { it.second })
-                .joinToString(",") { (h, m) -> "%02d:%02d".format(h.coerceIn(0, 23), m.coerceIn(0, 59)) }
+                .joinToString(",") { (h, m) -> "%02d:%02d".format(java.util.Locale.US, h.coerceIn(0, 23), m.coerceIn(0, 59)) }
     }
 }
 
@@ -213,7 +213,7 @@ class AppPreferences(context: Context) {
             reminderTimesCsv = run {
                 val h = prefs.getInt(KEY_REMINDER_HOUR, 21).coerceIn(0, 23)
                 val m = prefs.getInt(KEY_REMINDER_MINUTE, 0).coerceIn(0, 59)
-                val defaultCsv = "%02d:%02d".format(h, m)
+                val defaultCsv = "%02d:%02d".format(java.util.Locale.US, h, m)
                 prefs.getString(KEY_REMINDER_TIMES_CSV, defaultCsv)?.takeIf { it.isNotBlank() } ?: defaultCsv
             },
             multiAccountAndTransferEnabled = prefs.getBoolean(KEY_MULTI_ACCOUNT_TRANSFER, false),

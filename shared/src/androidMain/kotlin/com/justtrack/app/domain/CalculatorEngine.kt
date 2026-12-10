@@ -140,13 +140,13 @@ object MoneyFormat {
         val formattedWhole = if (currency.equals("INR", ignoreCase = true)) {
             formatIndianGrouping(whole)
         } else {
-            "%,d".format(whole)
+            "%,d".format(java.util.Locale.US, whole)
         }
         val sym = symbolFor(currency)
         return if (fraction == 0) {
             "$sign$sym$formattedWhole"
         } else {
-            "$sign$sym$formattedWhole.${"%02d".format(fraction)}"
+            "$sign$sym$formattedWhole.${"%02d".format(java.util.Locale.US, fraction)}"
         }
     }
 
@@ -161,9 +161,9 @@ object MoneyFormat {
         val sign = if (amountMinor < 0) "-" else ""
         val rupees = absMinor / 100.0
         return when {
-            rupees >= 10_00_000 -> "$sign$sym${"%.1f".format(rupees / 1_00_000)}L"
-            rupees >= 1_00_000 -> "$sign$sym${"%.1f".format(rupees / 1_00_000)}L"
-            rupees >= 10_000 -> "$sign$sym${"%.1f".format(rupees / 1000)}k"
+            rupees >= 10_00_000 -> "$sign$sym${"%.1f".format(java.util.Locale.US, rupees / 1_00_000)}L"
+            rupees >= 1_00_000 -> "$sign$sym${"%.1f".format(java.util.Locale.US, rupees / 1_00_000)}L"
+            rupees >= 10_000 -> "$sign$sym${"%.1f".format(java.util.Locale.US, rupees / 1000)}k"
             else -> format(amountMinor, currency)
         }
     }
@@ -172,7 +172,7 @@ object MoneyFormat {
         val absMinor = kotlin.math.abs(amountMinor)
         val whole = absMinor / 100
         val fraction = (absMinor % 100).toInt()
-        return if (fraction == 0) whole.toString() else "$whole.${"%02d".format(fraction)}".trimEnd('0').trimEnd('.')
+        return if (fraction == 0) whole.toString() else "$whole.${"%02d".format(java.util.Locale.US, fraction)}".trimEnd('0').trimEnd('.')
     }
 
     private fun formatIndianGrouping(value: Long): String {

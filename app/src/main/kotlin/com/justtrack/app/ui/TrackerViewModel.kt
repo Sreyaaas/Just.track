@@ -1684,7 +1684,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     fun addReminderTime(hour: Int, minute: Int) {
         prefs.addReminderTime(hour, minute)
         com.justtrack.app.notifications.ReminderScheduler.sync(appContext, prefs.state.value)
-        _statusMessage.value = "Added reminder at %02d:%02d".format(hour, minute)
+        _statusMessage.value = "Added reminder at %02d:%02d".format(java.util.Locale.US, hour, minute)
     }
 
     fun removeReminderTime(hour: Int, minute: Int) {

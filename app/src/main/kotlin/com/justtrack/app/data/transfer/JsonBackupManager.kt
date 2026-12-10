@@ -374,7 +374,7 @@ object JsonBackupManager {
         val abs = kotlin.math.abs(signedMinor)
         val whole = abs / 100
         val frac = (abs % 100).toInt()
-        return if (frac == 0) "$sign$whole" else "$sign$whole.${"%02d".format(frac)}"
+        return if (frac == 0) "$sign$whole" else "$sign$whole.${"%02d".format(java.util.Locale.US, frac)}"
     }
 
     private fun escapeCsv(value: String): String {
