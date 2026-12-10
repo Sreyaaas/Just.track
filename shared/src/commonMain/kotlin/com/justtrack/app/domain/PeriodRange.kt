@@ -24,6 +24,10 @@ data class PeriodWindow(
      */
     val stickyDayOfMonth: Int? = null,
 ) {
+    /** Enough to come back to this kind of period later: "WEEK", or "CUSTOM:20700:20720". */
+    fun saved(): String =
+        if (filter == PeriodFilter.CUSTOM) "CUSTOM:$startEpochDay:$endEpochDay" else filter.name
+
     val startDate: LocalDate
         get() = when (filter) {
             PeriodFilter.DAY -> anchorDate
@@ -54,6 +58,19 @@ data class PeriodWindow(
 
     val startEpochDay: Long get() = startDate.toEpochDay()
     val endEpochDay: Long get() = endDate.toEpochDay()
+
+    companion object {
+        /** The period [saved] describes, around [today]; this month when it can't be read. */
+        fun opening(saved: String, today: LocalDate, weekStart: DayOfWeek): PeriodWindow {
+            val parts = saved.split(":")
+            val filter = PeriodFilter.entries.firstOrNull { it.name == parts[0] } ?: PeriodFilter.MONTH
+            if (filter != PeriodFilter.CUSTOM) return PeriodWindow(filter, today, weekStart = weekStart)
+            val from = parts.getOrNull(1)?.toLongOrNull()
+            val to = parts.getOrNull(2)?.toLongOrNull()
+            if (from == null || to == null) return PeriodWindow(PeriodFilter.MONTH, today, weekStart = weekStart)
+            return PeriodWindow(filter, dateOfEpochDay(to), dateOfEpochDay(from), dateOfEpochDay(to), weekStart)
+        }
+    }
 
     fun canShiftForward(today: LocalDate = todayLocal()): Boolean = when (filter) {
         PeriodFilter.DAY -> anchorDate.isBefore(today)

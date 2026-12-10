@@ -22,7 +22,6 @@ object SettingsSearch {
         Entry("Budget rings", "HOME", "Home screen", listOf("budget", "ring", "category", "limit", "progress")),
         Entry("Category strip", "HOME", "Home screen", listOf("category", "strip", "pills", "chips")),
         Entry("Show month strip", "HOME", "Home screen", listOf("month", "summary", "forecast", "pace", "strip", "insights")),
-        Entry("Open the app on", "HOME", "Home screen", listOf("default", "period", "start", "open", "day", "week", "month", "year")),
         Entry("Weeks start on", "HOME", "Home screen", listOf("week", "start", "sunday", "monday", "calendar")),
         Entry("List groups by day", "HOME", "Home screen", listOf("list", "group", "day", "ledger", "transactions")),
         Entry("Keypad layout", "LOGGING", "Logging & feel", listOf("keypad", "calculator", "numpad", "numbers", "layout")),

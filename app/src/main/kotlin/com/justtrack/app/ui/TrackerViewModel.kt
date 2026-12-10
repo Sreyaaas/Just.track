@@ -203,10 +203,9 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private val periodFlow = MutableStateFlow(
-        PeriodWindow(
-            filter = PeriodFilter.entries.firstOrNull { it.name == prefs.state.value.defaultPeriod }
-                ?: PeriodFilter.MONTH,
-            anchorDate = LocalDate.now().toKotlinLocalDate(),
+        PeriodWindow.opening(
+            saved = prefs.state.value.defaultPeriod,
+            today = LocalDate.now().toKotlinLocalDate(),
             weekStart = prefs.state.value.weekStart.toKotlinDayOfWeek(),
         ),
     )
@@ -641,6 +640,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     fun setPeriodFilter(filter: PeriodFilter) {
         periodFlow.value = periodFlow.value.copy(filter = filter, stickyDayOfMonth = null)
+        prefs.setDefaultPeriod(periodFlow.value.saved())
     }
 
     fun setCustomPeriod(startDate: LocalDate, endDate: LocalDate) {
@@ -653,6 +653,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             customEndDate = e.toKotlinLocalDate(),
             weekStart = prefs.state.value.weekStart.toKotlinDayOfWeek(),
         )
+        prefs.setDefaultPeriod(periodFlow.value.saved())
     }
 
     fun shiftPeriod(delta: Long) {
@@ -1365,10 +1366,6 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     fun setSmartNoteAutoCategory(enabled: Boolean) {
         prefs.setSmartNoteAutoCategory(enabled)
-    }
-
-    fun setDefaultPeriod(filter: PeriodFilter) {
-        prefs.setDefaultPeriod(filter.name)
     }
 
     fun setDefaultLedgerByDay(byDay: Boolean) {

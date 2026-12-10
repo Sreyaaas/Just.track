@@ -181,7 +181,6 @@ fun SettingsAndImportScreen(
     onToggleShowRingPercentages: (Boolean) -> Unit,
     onToggleShowBottomStrip: (Boolean) -> Unit,
     onToggleSmartNote: (Boolean) -> Unit,
-    onSelectDefaultPeriod: (PeriodFilter) -> Unit,
     onToggleDefaultLedgerByDay: (Boolean) -> Unit,
     onSelectCurrency: (String) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
@@ -713,7 +712,6 @@ fun SettingsAndImportScreen(
                     onToggleShowRingPercentages = onToggleShowRingPercentages,
                     onToggleShowBottomStrip = onToggleShowBottomStrip,
                     onToggleSmartNote = onToggleSmartNote,
-                    onSelectDefaultPeriod = onSelectDefaultPeriod,
                     onToggleDefaultLedgerByDay = onToggleDefaultLedgerByDay,
                     onSelectCurrency = onSelectCurrency,
                     onToggleHaptics = onToggleHaptics,
@@ -1151,7 +1149,6 @@ private fun SettingsPageContent(
     onToggleShowRingPercentages: (Boolean) -> Unit,
     onToggleShowBottomStrip: (Boolean) -> Unit,
     onToggleSmartNote: (Boolean) -> Unit,
-    onSelectDefaultPeriod: (PeriodFilter) -> Unit,
     onToggleDefaultLedgerByDay: (Boolean) -> Unit,
     onSelectCurrency: (String) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
@@ -1353,13 +1350,6 @@ private fun SettingsPageContent(
                     )
                 }
                 SettingsGroup("Periods") {
-                    FieldLabel("Open the app on")
-                    ChoiceChips(
-                        options = PeriodFilter.entries.filter { it != PeriodFilter.CUSTOM },
-                        selected = PeriodFilter.entries.firstOrNull { it.name == prefs.defaultPeriod } ?: PeriodFilter.MONTH,
-                        label = { it.label },
-                        onSelect = onSelectDefaultPeriod,
-                    )
                     FieldLabel("Weeks start on")
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         listOf(false to "Monday", true to "Sunday").forEachIndexed { idx, (sunday, label) ->

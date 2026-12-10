@@ -84,6 +84,7 @@ data class UserPreferences(
     val showRingPercentages: Boolean = true,
     val showBottomCategoryStrip: Boolean = true,
     val smartNoteAutoCategory: Boolean = true,
+    /** The interval last picked on Home, as [com.justtrack.app.domain.PeriodWindow.saved] writes it. */
     val defaultPeriod: String = "MONTH",
     val defaultLedgerByDay: Boolean = false,
     val hapticsEnabled: Boolean = true,

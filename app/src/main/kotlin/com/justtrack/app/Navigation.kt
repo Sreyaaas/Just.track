@@ -321,7 +321,6 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onToggleShowRingPercentages = viewModel::setShowRingPercentages,
                             onToggleShowBottomStrip = viewModel::setShowBottomCategoryStrip,
                             onToggleSmartNote = viewModel::setSmartNoteAutoCategory,
-                            onSelectDefaultPeriod = viewModel::setDefaultPeriod,
                             onToggleDefaultLedgerByDay = viewModel::setDefaultLedgerByDay,
                             onSelectCurrency = viewModel::setDefaultCurrency,
                             onToggleHaptics = viewModel::setHapticsEnabled,

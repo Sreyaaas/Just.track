@@ -10,6 +10,20 @@ import org.junit.Test
 class PeriodAndHelpersTest {
 
     @Test
+    fun opensOnThePeriodLastPicked() {
+        val today = LocalDate(2026, 12, 10)
+        val monday = kotlinx.datetime.DayOfWeek.MONDAY
+        fun opening(saved: String) = PeriodWindow.opening(saved, today, monday)
+
+        PeriodFilter.entries.filter { it != PeriodFilter.CUSTOM }.forEach {
+            assertEquals(PeriodWindow(it, today), opening(PeriodWindow(it, today.minusDays(400)).saved()))
+        }
+        val custom = PeriodWindow(PeriodFilter.CUSTOM, today, LocalDate(2026, 10, 3), LocalDate(2026, 11, 20))
+        assertEquals(custom.startDate to custom.endDate, opening(custom.saved()).let { it.startDate to it.endDate })
+        listOf("", "CUSTOM", "CUSTOM:x:y", "FORTNIGHT").forEach { assertEquals(PeriodFilter.MONTH, opening(it).filter) }
+    }
+
+    @Test
     fun canShiftForwardBlocksFuturePeriods() {
         val today = LocalDate.now()
         assertFalse(PeriodWindow(PeriodFilter.DAY, today).canShiftForward(today))
