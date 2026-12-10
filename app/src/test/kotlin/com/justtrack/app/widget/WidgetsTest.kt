@@ -128,4 +128,47 @@ class WidgetsTest {
             assertFalse(null in drawn)
         }
     }
+
+    /** The text that doesn't fit, with the widget laid out as a launcher would. */
+    private fun cutOff(widget: LiveWidget<*>, size: DpSize): List<String> = runBlocking {
+        val density = app.resources.displayMetrics.density
+        val width = (size.width.value * density).toInt()
+        val height = (size.height.value * density).toInt()
+        val root = FrameLayout(app)
+        root.addView(SampleOf(widget).compose(app, size = size, state = emptyPreferences()).apply(app, root))
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY),
+        )
+        root.layout(0, 0, width, height)
+        val found = mutableListOf<String>()
+        fun walk(view: View, top: Int, bottom: Int) {
+            if (view is TextView && view.text.isNotBlank()) {
+                val words = view.layout?.height ?: 0
+                if (words > view.height + 2 || top < 0 || top + view.height > bottom + 2) found += view.text.toString()
+            }
+            if (view is ViewGroup) repeat(view.childCount) { n ->
+                val child = view.getChildAt(n)
+                walk(child, top + child.top, minOf(bottom, top + view.height))
+            }
+        }
+        walk(root, 0, height)
+        found
+    }
+
+    @Test
+    fun `no text is cut off at any height`() {
+        val problems = mutableListOf<String>()
+        for (textSize in listOf(1f, 1.15f)) {
+            org.robolectric.RuntimeEnvironment.setFontScale(textSize)
+            WidgetCatalog.entries.filter { it != WidgetCatalog.SPENT }.forEach { entry ->
+                for (height in listOf(80, 84, 100, 112, 120, 130, 140, 150, 166, 180, 220)) {
+                    if (height < entry.widget.placedSize.height.value && height < 100) continue
+                    val cut = cutOff(entry.widget, DpSize(entry.widget.placedSize.width, height.dp))
+                    if (cut.isNotEmpty()) problems += "${entry.name} $height x$textSize $cut"
+                }
+            }
+        }
+        assertEquals("", problems.joinToString(" | "))
+    }
 }

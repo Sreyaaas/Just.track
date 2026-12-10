@@ -42,7 +42,8 @@ internal class PaceWidget : SnapshotGlanceWidget() {
         val size = LocalSize.current
         val pace = snapshot.pace
         val over = pace != null && pace.remainingMinor < 0L
-        val tall = size.height >= 130.dp
+        // Below this the ring would be smaller on top of the words than beside them.
+        val tall = size.height >= 166.dp
         val ringSize = if (tall) minOf(size.height - 106.dp, size.width - 32.dp, 120.dp) else minOf(60.dp, size.height - 16.dp)
         val room = if (tall) size.width - 32.dp else size.width - ringSize - 44.dp
 

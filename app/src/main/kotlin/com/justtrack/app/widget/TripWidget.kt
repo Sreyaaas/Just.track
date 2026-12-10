@@ -106,7 +106,7 @@ internal class TripWidget : LiveWidget<TripWidgetData>() {
         ).joinToString(" · ").ifEmpty { "Trip" }
         val open = tripIntent(context, trip.name)
 
-        if (size.height < 112.dp) {
+        if (size.height < 126.dp) {
             Row(modifier = cardModifier(ink, open, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = GlanceModifier.defaultWeight()) {
                     WidgetText(trip.name, ink.text, 16.sp, FontWeight.Bold)
@@ -161,6 +161,8 @@ internal class TripWidget : LiveWidget<TripWidgetData>() {
             val goal = trip.savingsGoalMinor ?: 0L
             val budget = trip.budgetMinor ?: 0L
             val (done, of, word) = when {
+                // Too short for a third part: it would be cut off.
+                size.height < 150.dp -> return@Column
                 ahead && goal > 0L -> Triple(trip.savedMinor, goal, "saved")
                 budget > 0L -> Triple(snapshot.totals.yourShareMinor, budget, "of your budget")
                 else -> return@Column
