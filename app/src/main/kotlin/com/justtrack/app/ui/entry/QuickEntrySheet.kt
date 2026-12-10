@@ -255,7 +255,7 @@ fun QuickEntrySheet(
     var showAccountMenu by remember { mutableStateOf(false) }
     var tripTag by remember(request.requestNonce) {
         mutableStateOf(
-            editing?.tripTag ?: if (editing == null && txType == TransactionType.EXPENSE) activeTripTag else null,
+            editing?.tripTag ?: if (editing == null && txType == TransactionType.EXPENSE) request.tripTag ?: activeTripTag else null,
         )
     }
     var excludeFromBudget by remember(request.requestNonce) {
