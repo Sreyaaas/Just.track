@@ -11,6 +11,7 @@ import com.justtrack.app.data.local.JustTrackDatabase
 import com.justtrack.app.data.local.SavedChatEntity
 import com.justtrack.app.data.local.getInstance
 import com.justtrack.app.domain.AiApp
+import com.justtrack.app.widget.JustTrackWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -79,6 +80,7 @@ class OpenChatActivity : Activity() {
             val appContext = applicationContext
             CoroutineScope(Dispatchers.IO).launch {
                 runCatching { JustTrackDatabase.getInstance(appContext).savedChatDao().markOpened(id, System.currentTimeMillis()) }
+                JustTrackWidgetUpdater.refreshAll(appContext)
             }
         }
         finish()

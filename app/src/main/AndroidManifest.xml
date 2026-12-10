@@ -89,7 +89,7 @@
         <receiver
             android:name=".widget.PaceWidgetReceiver"
             android:exported="true"
-            android:label="Daily Pace &amp; Budget">
+            android:label="Daily allowance">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -101,7 +101,7 @@
         <receiver
             android:name=".widget.QuickCategoriesWidgetReceiver"
             android:exported="true"
-            android:label="Quick Category Log">
+            android:label="Quick add">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -113,7 +113,7 @@
         <receiver
             android:name=".widget.TodayPulseWidgetReceiver"
             android:exported="true"
-            android:label="Today &amp; Month Pulse">
+            android:label="Today">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -125,13 +125,37 @@
         <receiver
             android:name=".widget.BudgetBarWidgetReceiver"
             android:exported="true"
-            android:label="Budget Progress &amp; Quick Log">
+            android:label="Monthly budget">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/budget_bar_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.ChatsWidgetReceiver"
+            android:exported="true"
+            android:label="Saved chats">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/chats_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TripWidgetReceiver"
+            android:exported="true"
+            android:label="Trip">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/trip_widget_info" />
         </receiver>
 
         <receiver

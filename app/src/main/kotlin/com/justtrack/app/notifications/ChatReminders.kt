@@ -58,6 +58,7 @@ object ChatReminders {
         if (at > now + 60_000L) return arm(context, id, at)
         dao.markReminded(id, now)
         show(context.applicationContext, chat)
+        com.justtrack.app.widget.JustTrackWidgetUpdater.refreshAllAsync(context)
     }
 
     private fun arm(context: Context, id: Long, atMillis: Long) {

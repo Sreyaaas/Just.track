@@ -64,6 +64,7 @@ class MainActivity : FragmentActivity() {
         }
         viewModel.handleLaunchIntent(intent, sharedFrom = referrer?.host)
         runCatching { ShareTargets.publish(applicationContext) }
+        JustTrackWidgetUpdater.refreshAllAsync(applicationContext)
         runCatching { com.justtrack.app.notifications.DailyChecks.schedule(applicationContext) }
 
         setContent {

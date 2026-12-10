@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.compose.ui.unit.sp
@@ -24,7 +25,7 @@ import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
-import androidx.glance.appwidget.LinearProgressIndicator
+import androidx.glance.appwidget.PreviewSizeMode
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
@@ -63,7 +64,6 @@ import com.justtrack.app.domain.PeriodWindow
 import com.justtrack.app.domain.SpendAnalysisHelper
 import java.time.LocalDate
 import java.time.YearMonth
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -75,7 +75,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** Bumped on every refresh; widgets watch it so a still-running Glance session reloads its data. */
-private val WidgetRefreshKey = longPreferencesKey("just_track_widget_refresh_stamp")
+internal val WidgetRefreshKey = longPreferencesKey("just_track_widget_refresh_stamp")
 
 object JustTrackWidgetUpdater {
     private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -100,6 +100,8 @@ object JustTrackWidgetUpdater {
                     QuickCategoriesWidget(),
                     TodayPulseWidget(),
                     BudgetBarWidget(),
+                    ChatsWidget(),
+                    TripWidget(),
                 )
                 widgets.forEach { widget ->
                     runCatching {
@@ -112,6 +114,7 @@ object JustTrackWidgetUpdater {
                     }
                 }
             }
+            runCatching { WidgetPickerPreviews.publish(appContext) }
         }
     }
 }
@@ -122,13 +125,23 @@ object JustTrackWidgetUpdater {
  * refresh landed while the session was alive (e.g. logging two expenses in a row). Data now reloads
  * inside the composition, keyed on a refresh stamp stored in the widget's Glance state.
  */
-internal abstract class SnapshotGlanceWidget : GlanceAppWidget() {
+internal abstract class LiveWidget<T : Any> : GlanceAppWidget() {
+    abstract suspend fun load(context: Context): T
+
+    /** Made-up data for the widget picker, which shows it before anything is placed. */
+    abstract fun sample(context: Context): T
+
+    /** The size it has when first placed. */
+    abstract val placedSize: DpSize
+
+    override val previewSizeMode: PreviewSizeMode get() = SizeMode.Responsive(setOf(placedSize))
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val initial = loadWidgetSnapshot(context)
+        val initial = load(context)
         provideContent {
             val stamp = currentState(WidgetRefreshKey) ?: 0L
             val snapshot by produceState(initialValue = initial, stamp) {
-                value = loadWidgetSnapshot(context)
+                value = load(context)
             }
             GlanceTheme {
                 Content(context, snapshot)
@@ -136,15 +149,25 @@ internal abstract class SnapshotGlanceWidget : GlanceAppWidget() {
         }
     }
 
+    override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        val sample = sample(context)
+        provideContent { GlanceTheme { Content(context, sample) } }
+    }
+
     @Composable
-    abstract fun Content(context: Context, snapshot: WidgetSnapshot)
+    abstract fun Content(context: Context, snapshot: T)
+}
+
+internal abstract class SnapshotGlanceWidget : LiveWidget<WidgetSnapshot>() {
+    override suspend fun load(context: Context) = loadWidgetSnapshot(context)
+    override fun sample(context: Context) = WidgetSamples.money(context)
 }
 
 /**
  * Rounded background that works on every Android version: Glance's cornerRadius() only applies on
  * Android 12+, so older phones got square, edge-to-edge blocks. There we draw a tinted rounded shape.
  */
-private fun GlanceModifier.roundedBg(color: ColorProvider, radius: Dp): GlanceModifier =
+internal fun GlanceModifier.roundedBg(color: ColorProvider, radius: Dp): GlanceModifier =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         background(color).cornerRadius(radius)
     } else {
@@ -179,6 +202,10 @@ internal data class WidgetSnapshot(
     val currency: String,
     val quickCategories: List<CategoryEntity>,
     val pace: WidgetPaceInfo?,
+    /** The last seven days, today last. */
+    val recentDaysMinor: List<Long> = emptyList(),
+    /** More shortcuts than [quickCategories], for widgets with room for them. */
+    val moreCategories: List<CategoryEntity> = quickCategories,
 )
 
 private suspend fun loadWidgetSnapshot(context: Context): WidgetSnapshot = withContext(Dispatchers.IO) {
@@ -217,6 +244,11 @@ private suspend fun loadWidgetSnapshot(context: Context): WidgetSnapshot = withC
             endEpochDay = monthEnd,
             accountId = targetAcc?.accountId,
         )
+        val recentDays = db.transactionDao()
+            .observeInPeriod(todayEpochDay - 6, todayEpochDay, targetAcc?.accountId)
+            .first()
+            .filter { it.type == TransactionType.EXPENSE }
+            .groupBy { it.dateEpochDay }
         var quickCategories = db.categoryDao().getWidgetCategories(limit = 5)
         if (quickCategories.isEmpty()) {
             quickCategories = PresetCatalog.defaultCategories
@@ -266,6 +298,8 @@ private suspend fun loadWidgetSnapshot(context: Context): WidgetSnapshot = withC
             currency = currency,
             quickCategories = quickCategories,
             pace = pace,
+            recentDaysMinor = (todayEpochDay - 6..todayEpochDay).map { day -> recentDays[day].orEmpty().sumOf { it.amountMinor } },
+            moreCategories = db.categoryDao().getWidgetCategories(limit = 10).ifEmpty { quickCategories },
         )
     }.getOrElse {
         fallbackSnapshot(
@@ -298,12 +332,12 @@ private fun fallbackSnapshot(
     pace = null,
 )
 
-private fun openAppIntent(context: Context): Intent = Intent(context, MainActivity::class.java).apply {
+internal fun openAppIntent(context: Context): Intent = Intent(context, MainActivity::class.java).apply {
     setPackage(context.packageName)
     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
 }
 
-private fun entryIntent(context: Context, type: TransactionType, categoryId: Long? = null): Intent {
+internal fun entryIntent(context: Context, type: TransactionType, categoryId: Long? = null, tripName: String? = null): Intent {
     val uriStr = if (categoryId != null && categoryId > 0L) {
         "justtrack://entry?type=${type.name}&categoryId=$categoryId"
     } else {
@@ -311,7 +345,9 @@ private fun entryIntent(context: Context, type: TransactionType, categoryId: Lon
     }
     return Intent(context, MainActivity::class.java).apply {
         action = Intent.ACTION_VIEW
-        data = uriStr.toUri()
+        data = uriStr.toUri().let { uri ->
+            if (tripName == null) uri else uri.buildUpon().appendQueryParameter("trip", tripName).build()
+        }
         setPackage(context.packageName)
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
     }
@@ -327,7 +363,7 @@ internal data class WidgetColors(
 )
 
 @Composable
-private fun resolveWidgetColors(style: WidgetStyle): WidgetColors {
+internal fun resolveWidgetColors(style: WidgetStyle): WidgetColors {
     val cardBg = when (style) {
         WidgetStyle.TINTED -> DayNightColorProvider(day = Color(0xFFD8F3E8), night = Color(0xFF16382C))
         WidgetStyle.DARK_AMOLED -> ColorProvider(Color(0xFF0A0C0E))
@@ -365,6 +401,7 @@ private fun resolveWidgetColors(style: WidgetStyle): WidgetColors {
 internal class JustTrackWidget : SnapshotGlanceWidget() {
 
     override val sizeMode: SizeMode = SizeMode.Exact
+    override val placedSize = DpSize(340.dp, 150.dp)
 
     @Composable
     override fun Content(context: Context, snapshot: WidgetSnapshot) {
@@ -543,364 +580,4 @@ private fun JustTrackWidgetContent(
 
 class JustTrackWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = JustTrackWidget()
-}
-
-internal class PaceWidget : SnapshotGlanceWidget() {
-    override val sizeMode: SizeMode = SizeMode.Single
-
-    @Composable
-    override fun Content(context: Context, snapshot: WidgetSnapshot) {
-                val colors = resolveWidgetColors(snapshot.widgetStyle)
-                val appIntent = openAppIntent(context)
-                val expenseIntent = entryIntent(context, TransactionType.EXPENSE)
-                val pace = snapshot.pace
-
-                Row(
-                    modifier = GlanceModifier
-                        .fillMaxSize()
-                        .roundedBg(colors.cardBg, 20.dp)
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(
-                        modifier = GlanceModifier
-                            .defaultWeight()
-                            .clickable(actionStartActivity(appIntent)),
-                    ) {
-                        Text(
-                            text = "Daily Pace",
-                            style = TextStyle(color = colors.textMuted, fontSize = 11.sp),
-                        )
-                        if (pace == null) {
-                            Text(
-                                text = if (snapshot.hideAmounts) "Today ••••" else "Today ${MoneyFormat.formatCompact(snapshot.todayExpenseMinor, snapshot.currency)}",
-                                style = TextStyle(color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold),
-                            )
-                            Text(
-                                text = "Set monthly budget in Settings",
-                                style = TextStyle(color = colors.textMuted, fontSize = 10.sp),
-                            )
-                        } else {
-                            val title = when {
-                                snapshot.hideAmounts -> "••••/day"
-                                pace.remainingMinor < 0L -> "Over ${MoneyFormat.formatCompact(-pace.remainingMinor, snapshot.currency)}"
-                                else -> "${MoneyFormat.formatCompact(pace.safePerDayMinor, snapshot.currency)}/day"
-                            }
-                            Text(
-                                text = title,
-                                style = TextStyle(
-                                    color = if (pace.remainingMinor < 0L) colors.expenseColor else colors.incomeColor,
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                            )
-                            val sub = if (snapshot.hideAmounts) {
-                                "${pace.daysRemaining}d left"
-                            } else {
-                                "${MoneyFormat.formatCompact(pace.spentMinor, snapshot.currency)} / ${MoneyFormat.formatCompact(pace.budgetMinor, snapshot.currency)} • ${pace.daysRemaining}d left"
-                            }
-                            Text(
-                                text = sub,
-                                style = TextStyle(color = colors.textMuted, fontSize = 10.sp),
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                    Box(
-                        modifier = GlanceModifier
-                            .size(38.dp)
-                            .roundedBg(colors.expenseColor, 19.dp)
-                            .clickable(actionStartActivity(expenseIntent)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Image(
-                            provider = ImageProvider(R.drawable.ic_widget_minus),
-                            contentDescription = "Add Expense",
-                            modifier = GlanceModifier.size(20.dp),
-                        )
-                    }
-                }
-    }
-}
-
-class PaceWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget: GlanceAppWidget = PaceWidget()
-}
-
-internal class QuickCategoriesWidget : SnapshotGlanceWidget() {
-    override val sizeMode: SizeMode = SizeMode.Single
-
-    @Composable
-    override fun Content(context: Context, snapshot: WidgetSnapshot) {
-                val colors = resolveWidgetColors(snapshot.widgetStyle)
-                val cats = snapshot.quickCategories.take(4)
-                Row(
-                    modifier = GlanceModifier
-                        .fillMaxSize()
-                        .roundedBg(colors.cardBg, 20.dp)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (cats.isEmpty()) {
-                        Text(
-                            text = "just.track • Quick Categories",
-                            style = TextStyle(color = colors.textMuted, fontSize = 12.sp),
-                            modifier = GlanceModifier.clickable(actionStartActivity(openAppIntent(context))),
-                        )
-                    } else {
-                        cats.forEach { cat ->
-                            val catIntent = entryIntent(context, TransactionType.EXPENSE, cat.id.takeIf { it > 0L })
-                            val catColor = ColorProvider(Color(cat.colorHex or 0xFF000000L))
-                            Box(
-                                modifier = GlanceModifier
-                                    .defaultWeight()
-                                    .padding(horizontal = 3.dp),
-                            ) {
-                                Column(
-                                    modifier = GlanceModifier
-                                        .fillMaxWidth()
-                                        .roundedBg(colors.pillBg, 14.dp)
-                                        .clickable(actionStartActivity(catIntent))
-                                        .padding(vertical = 5.dp, horizontal = 4.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    Box(
-                                        modifier = GlanceModifier
-                                            .size(22.dp)
-                                            .roundedBg(catColor, 11.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = cat.name.take(1).uppercase(),
-                                            style = TextStyle(
-                                                color = ColorProvider(Color.White),
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                            ),
-                                        )
-                                    }
-                                    Spacer(GlanceModifier.height(3.dp))
-                                    Text(
-                                        text = cat.name.take(8),
-                                        style = TextStyle(color = colors.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Medium),
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-    }
-}
-
-class QuickCategoriesWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget: GlanceAppWidget = QuickCategoriesWidget()
-}
-
-internal class TodayPulseWidget : SnapshotGlanceWidget() {
-    override val sizeMode: SizeMode = SizeMode.Single
-
-    @Composable
-    override fun Content(context: Context, snapshot: WidgetSnapshot) {
-                val colors = resolveWidgetColors(snapshot.widgetStyle)
-                val appIntent = openAppIntent(context)
-                val expenseIntent = entryIntent(context, TransactionType.EXPENSE)
-                val incomeIntent = entryIntent(context, TransactionType.INCOME)
-
-                Row(
-                    modifier = GlanceModifier
-                        .fillMaxSize()
-                        .roundedBg(colors.cardBg, 20.dp)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(
-                        modifier = GlanceModifier
-                            .defaultWeight()
-                            .clickable(actionStartActivity(appIntent)),
-                    ) {
-                        Text(
-                            text = "Today",
-                            style = TextStyle(color = colors.textMuted, fontSize = 10.sp),
-                        )
-                        Text(
-                            text = if (snapshot.hideAmounts) "••••" else MoneyFormat.formatCompact(snapshot.todayExpenseMinor, snapshot.currency),
-                            style = TextStyle(color = colors.expenseColor, fontSize = 16.sp, fontWeight = FontWeight.Bold),
-                            maxLines = 1,
-                        )
-                    }
-                    Column(
-                        modifier = GlanceModifier
-                            .defaultWeight()
-                            .clickable(actionStartActivity(appIntent)),
-                    ) {
-                        Text(
-                            text = "This Month",
-                            style = TextStyle(color = colors.textMuted, fontSize = 10.sp),
-                        )
-                        Text(
-                            text = if (snapshot.hideAmounts) "••••" else MoneyFormat.formatCompact(snapshot.monthExpenseMinor, snapshot.currency),
-                            style = TextStyle(color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold),
-                            maxLines = 1,
-                        )
-                    }
-                    Box(
-                        modifier = GlanceModifier
-                            .size(36.dp)
-                            .roundedBg(colors.expenseColor, 18.dp)
-                            .clickable(actionStartActivity(expenseIntent)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Image(
-                            provider = ImageProvider(R.drawable.ic_widget_minus),
-                            contentDescription = "Add Expense",
-                            modifier = GlanceModifier.size(18.dp),
-                        )
-                    }
-                    Spacer(GlanceModifier.width(6.dp))
-                    Box(
-                        modifier = GlanceModifier
-                            .size(36.dp)
-                            .roundedBg(colors.incomeColor, 18.dp)
-                            .clickable(actionStartActivity(incomeIntent)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Image(
-                            provider = ImageProvider(R.drawable.ic_widget_add),
-                            contentDescription = "Add Income",
-                            modifier = GlanceModifier.size(18.dp),
-                        )
-                    }
-                }
-    }
-}
-
-class TodayPulseWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget: GlanceAppWidget = TodayPulseWidget()
-}
-
-internal class BudgetBarWidget : SnapshotGlanceWidget() {
-    override val sizeMode: SizeMode = SizeMode.Single
-
-    @Composable
-    override fun Content(context: Context, snapshot: WidgetSnapshot) {
-                val colors = resolveWidgetColors(snapshot.widgetStyle)
-                val appIntent = openAppIntent(context)
-                val pace = snapshot.pace
-                val progress = if (pace != null && pace.budgetMinor > 0L) {
-                    (pace.spentMinor.toFloat() / pace.budgetMinor.toFloat()).coerceIn(0f, 1f)
-                } else 0f
-                val pct = (progress * 100f).roundToInt()
-
-                Column(
-                    modifier = GlanceModifier
-                        .fillMaxSize()
-                        .roundedBg(colors.cardBg, 22.dp)
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(
-                        modifier = GlanceModifier
-                            .fillMaxWidth()
-                            .clickable(actionStartActivity(appIntent)),
-                    ) {
-                        Row(
-                            modifier = GlanceModifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = if (pace != null) {
-                                    if (snapshot.hideAmounts) "Monthly Budget ($pct%)"
-                                    else "Budget • ${MoneyFormat.formatCompact(pace.spentMinor, snapshot.currency)} / ${MoneyFormat.formatCompact(pace.budgetMinor, snapshot.currency)}"
-                                } else {
-                                    "Monthly Spend • ${MoneyFormat.formatCompact(snapshot.monthExpenseMinor, snapshot.currency)}"
-                                },
-                                style = TextStyle(color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold),
-                                modifier = GlanceModifier.defaultWeight(),
-                                maxLines = 1,
-                            )
-                            if (pace != null) {
-                                Text(
-                                    text = "$pct%",
-                                    style = TextStyle(
-                                        color = if (pace.remainingMinor < 0L) colors.expenseColor else colors.incomeColor,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                )
-                            }
-                        }
-                        if (pace != null) {
-                            Spacer(GlanceModifier.height(6.dp))
-                            val barColor = if (pace.remainingMinor < 0L) colors.expenseColor else colors.incomeColor
-                            val filledSegments = (progress * 8f).roundToInt().coerceIn(0, 8)
-                            Row(
-                                modifier = GlanceModifier.fillMaxWidth().height(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                for (seg in 0 until 8) {
-                                    Box(
-                                        modifier = GlanceModifier
-                                            .defaultWeight()
-                                            .height(8.dp)
-                                            .padding(end = if (seg < 7) 3.dp else 0.dp),
-                                    ) {
-                                        Box(
-                                            modifier = GlanceModifier
-                                                .fillMaxSize()
-                                                .roundedBg(if (seg < filledSegments) barColor else colors.pillBg, 4.dp),
-                                        ) {}
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Spacer(GlanceModifier.height(8.dp))
-                    Row(
-                        modifier = GlanceModifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        snapshot.quickCategories.take(3).forEach { cat ->
-                            val catIntent = entryIntent(context, TransactionType.EXPENSE, cat.id.takeIf { it > 0L })
-                            val catColor = ColorProvider(Color(cat.colorHex or 0xFF000000L))
-                            Box(
-                                modifier = GlanceModifier
-                                    .defaultWeight()
-                                    .padding(horizontal = 3.dp),
-                            ) {
-                                Row(
-                                    modifier = GlanceModifier
-                                        .fillMaxWidth()
-                                        .roundedBg(colors.pillBg, 12.dp)
-                                        .clickable(actionStartActivity(catIntent))
-                                        .padding(horizontal = 6.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Box(
-                                        modifier = GlanceModifier
-                                            .size(16.dp)
-                                            .roundedBg(catColor, 8.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = cat.name.take(1).uppercase(),
-                                            style = TextStyle(color = ColorProvider(Color.White), fontSize = 9.sp, fontWeight = FontWeight.Bold),
-                                        )
-                                    }
-                                    Spacer(GlanceModifier.width(4.dp))
-                                    Text(
-                                        text = cat.name.take(7),
-                                        style = TextStyle(color = colors.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Medium),
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-    }
-}
-
-class BudgetBarWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget: GlanceAppWidget = BudgetBarWidget()
 }

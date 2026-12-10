@@ -177,11 +177,17 @@ class TrackerRepository(
 
     fun observeSavedChats(): Flow<List<SavedChatEntity>> = savedChatDao.observeAll()
 
-    suspend fun saveChat(chat: SavedChatEntity): Long = savedChatDao.upsert(chat).let { if (chat.id != 0L) chat.id else it }
+    suspend fun saveChat(chat: SavedChatEntity): Long = savedChatDao.upsert(chat).let { if (chat.id != 0L) chat.id else it }.also { notifyChanged() }
 
-    suspend fun markChatOpened(id: Long) = savedChatDao.markOpened(id, System.currentTimeMillis())
+    suspend fun markChatOpened(id: Long) {
+        savedChatDao.markOpened(id, System.currentTimeMillis())
+        notifyChanged()
+    }
 
-    suspend fun deleteSavedChat(id: Long) = savedChatDao.deleteById(id)
+    suspend fun deleteSavedChat(id: Long) {
+        savedChatDao.deleteById(id)
+        notifyChanged()
+    }
 
     suspend fun addTripSavings(tripId: Long, deltaMinor: Long) {
         tripDao.addSavings(tripId, deltaMinor)

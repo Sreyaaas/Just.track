@@ -1,5 +1,7 @@
 package com.justtrack.app.ui.chats
 
+import android.content.Context
+import android.graphics.Bitmap
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,12 +24,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.justtrack.app.R
 import com.justtrack.app.domain.AiApp
+import com.justtrack.app.widget.logoTile
 
 /** A white mark on the app's own colour, so a mixed list still looks like one set. */
-private class LogoStyle(@DrawableRes val mark: Int, val tile: Brush, val size: Float = 0.6f)
+private class LogoStyle(@DrawableRes val mark: Int, val colors: List<Long>, val size: Float = 0.6f) {
+    val tile: Brush = if (colors.size == 1) SolidColor(Color(colors.first())) else Brush.linearGradient(colors.map { Color(it) })
+}
 
-private fun solid(color: Long) = SolidColor(Color(color))
-private fun blend(vararg colors: Long) = Brush.linearGradient(colors.map { Color(it) })
+private fun solid(color: Long) = listOf(color)
+private fun blend(vararg colors: Long) = colors.toList()
+
+/** The same logo for a widget; null for an app we have no logo for. */
+internal fun logoBitmap(context: Context, app: AiApp, size: Dp): Bitmap? =
+    styleFor(app)?.let { logoTile(context, it.mark, it.colors, it.size, size) }
 
 private fun styleFor(app: AiApp): LogoStyle? = when (app) {
     AiApp.CHATGPT -> LogoStyle(R.drawable.ai_openai, solid(0xFF0D0D0D))
