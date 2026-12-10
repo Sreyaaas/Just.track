@@ -2,6 +2,13 @@
 
 All notable changes to just.track. Each version is on the [Releases page](https://github.com/Sreyaaas/Just.track/releases), with the APK attached.
 
+## v1.3.1
+
+### Fixed
+- **Widgets that wouldn't get shorter** on some launchers, such as Lawnchair. Every widget can now shrink to one row.
+- **Spent widget:** the category buttons are hidden when there isn't room for them, instead of being cut off.
+- **Today and Daily allowance widgets:** the bottom line is no longer cut off at the shortest size with larger text.
+
 ## v1.3.0
 
 ### New
