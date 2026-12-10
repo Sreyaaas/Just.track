@@ -211,11 +211,17 @@ def main():
         # Draws every widget with the release build, where missing keep rules have broken them before.
         open_from_sidebar("Settings")
         press("Widgets", exact=True, wait=8)
-        for part in range(4):
+        for part in range(6):
             screenshot(f"widgets {part + 1}")
             shell("input swipe 200 1100 200 300 400")
             time.sleep(2)
         crashed("the widgets page")
+        # A widget that can't be drawn leaves an empty card, not a crash.
+        drawing = [line for line in adb("logcat", "-d", "-v", "time").splitlines() if "JustTrack/Widget" in line]
+        print(*drawing, sep="
+", flush=True)
+        if any("Couldn't draw" in line for line in drawing):
+            failures.append("a widget preview is empty")
         back("leaving widgets")
         back("leaving settings")
 
