@@ -8,6 +8,7 @@ import com.justtrack.app.data.CsvImportSummary
 import com.justtrack.app.CHAT_SHARE_SHORTCUT
 import com.justtrack.app.OpenChat
 import com.justtrack.app.data.TrackerRepository
+import com.justtrack.app.data.undo
 import com.justtrack.app.data.importMonefyCsv
 import com.justtrack.app.data.local.AccountBalanceRow
 import com.justtrack.app.data.local.AccountEntity
@@ -224,7 +225,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage
 
-    private val undoJournal = UndoJournal(appContext)
+    private val undoJournal = UndoJournal.get(appContext)
 
     private val _recurringIous = MutableStateFlow<List<com.justtrack.app.domain.RecurringIou>>(emptyList())
     val recurringIous: StateFlow<List<com.justtrack.app.domain.RecurringIou>> = _recurringIous.asStateFlow()
@@ -829,6 +830,19 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             intent.data = null
             return
         }
+        if (data.scheme == "justtrack" && data.host == "settle") {
+            _openSettleRequest.value = SettleRequest(
+                name = data.getQueryParameter("name"),
+                askNow = data.getQueryParameter("ask") == "1",
+            )
+            intent.data = null
+            return
+        }
+        if (data.scheme == "justtrack" && data.host == "bills") {
+            _openBillsRequest.value = true
+            intent.data = null
+            return
+        }
         if (data.scheme == "justtrack" && data.host == "chats") {
             _openChatsRequest.value = true
             intent.data = null
@@ -913,6 +927,23 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** A trip to open from a widget; empty for the list of trips. */
+    /** Opens Settle up, on [name] when given; [askNow] goes straight to asking or paying them. */
+    data class SettleRequest(val name: String?, val askNow: Boolean)
+
+    private val _openSettleRequest = MutableStateFlow<SettleRequest?>(null)
+    val openSettleRequest: StateFlow<SettleRequest?> = _openSettleRequest.asStateFlow()
+
+    fun clearOpenSettleRequest() {
+        _openSettleRequest.value = null
+    }
+
+    private val _openBillsRequest = MutableStateFlow(false)
+    val openBillsRequest: StateFlow<Boolean> = _openBillsRequest.asStateFlow()
+
+    fun clearOpenBillsRequest() {
+        _openBillsRequest.value = false
+    }
+
     private val _openTripRequest = MutableStateFlow<String?>(null)
     val openTripRequest: StateFlow<String?> = _openTripRequest.asStateFlow()
 
@@ -1558,22 +1589,11 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         undoJournal.remove(entryId)
         if (_lastSettlementUndoState.value == entryId) _lastSettlementUndoState.value = null
         viewModelScope.launch {
-            when (entry.kind) {
-                UndoKind.FRIEND_SETTLEMENT, UndoKind.TRIP_SETTLEMENT -> {
-                    val restored = repository.undoSettlement(entry.txBefore, entry.txAfter)
-                    _statusMessage.value = if (restored > 0) {
-                        "Undid settlement with ${entry.personName ?: entry.title}"
-                    } else {
-                        "Nothing to undo: those entries were changed since"
-                    }
-                }
-                UndoKind.BILL_PAYMENT, UndoKind.BILL_SKIP -> {
-                    val before = entry.billBefore
-                    val after = entry.billAfter
-                    val ok = before != null && after != null &&
-                        repository.undoRecurringBillAdvance(before, after, entry.loggedTransactionId)
-                    _statusMessage.value = if (ok) "Undid ${entry.title}" else "Nothing to undo"
-                }
+            val undone = repository.undo(entry)
+            _statusMessage.value = when (entry.kind) {
+                UndoKind.FRIEND_SETTLEMENT, UndoKind.TRIP_SETTLEMENT ->
+                    if (undone) "Undid settlement with ${entry.personName ?: entry.title}" else "Nothing to undo: those entries were changed since"
+                UndoKind.BILL_PAYMENT, UndoKind.BILL_SKIP -> if (undone) "Undid ${entry.title}" else "Nothing to undo"
             }
         }
     }
@@ -1614,7 +1634,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun sendTestReminderNotification() {
-        com.justtrack.app.notifications.ReminderScheduler.showNotification(appContext)
+        viewModelScope.launch { com.justtrack.app.notifications.ReminderScheduler.showNotification(appContext) }
     }
 
     private suspend fun checkAndRunWeeklyAutoBackup() {

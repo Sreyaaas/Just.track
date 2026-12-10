@@ -50,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -102,27 +103,10 @@ fun PaymentRequestAction(
 ) {
     val context = LocalContext.current
     if (!PaymentStore.enabled(context)) return
-    var showRequest by remember { mutableStateOf(false) }
-    var askFriendPayTo by remember { mutableStateOf(false) }
-
-    fun pay(payTo: String) {
-        val uri = friendPayUri(payTo, friend, amountMinor, currency, note)
-        if (uri == null) {
-            Toast.makeText(context, "UPI works only for rupee amounts", Toast.LENGTH_SHORT).show()
-        } else {
-            openPayment(context, uri)
-        }
-    }
+    var started by remember { mutableStateOf(false) }
 
     FilledTonalButton(
-        onClick = {
-            if (friendOwesYou) {
-                showRequest = true
-            } else {
-                val saved = PaymentStore.friendPayTo(context, friend)
-                if (saved != null) pay(saved) else askFriendPayTo = true
-            }
-        },
+        onClick = { started = true },
         enabled = amountMinor > 0L,
         shape = RoundedCornerShape(12.dp),
         modifier = modifier.fillMaxWidth(),
@@ -134,26 +118,52 @@ fun PaymentRequestAction(
             modifier = Modifier.padding(start = 8.dp),
         )
     }
+    if (started) PaymentFlow(friend, amountMinor, currency, friendOwesYou, note, onDone = { started = false })
+}
 
-    if (showRequest) {
+/** Asks [friend] to pay, or opens your payment app to pay them. */
+@Composable
+fun PaymentFlow(
+    friend: String,
+    amountMinor: Long,
+    currency: String,
+    friendOwesYou: Boolean,
+    note: String,
+    onDone: () -> Unit,
+) {
+    val context = LocalContext.current
+
+    fun pay(payTo: String) {
+        val uri = friendPayUri(payTo, friend, amountMinor, currency, note)
+        if (uri == null) {
+            Toast.makeText(context, "UPI works only for rupee amounts", Toast.LENGTH_SHORT).show()
+        } else {
+            openPayment(context, uri)
+        }
+        onDone()
+    }
+
+    if (friendOwesYou) {
         PaymentRequestSheet(
             friend = friend,
             initialAmountMinor = amountMinor,
             currency = currency,
             initialNote = note,
-            onDismiss = { showRequest = false },
+            onDismiss = onDone,
         )
+        return
     }
-
-    if (askFriendPayTo) {
+    val saved = remember { PaymentStore.friendPayTo(context, friend) }
+    if (saved != null) {
+        LaunchedEffect(Unit) { pay(saved) }
+    } else {
         FriendPayToDialog(
             friend = friend,
             currency = currency,
-            initial = PaymentStore.friendPayTo(context, friend).orEmpty(),
-            onDismiss = { askFriendPayTo = false },
+            initial = "",
+            onDismiss = onDone,
             onConfirm = { value ->
                 PaymentStore.setFriendPayTo(context, friend, value)
-                askFriendPayTo = false
                 pay(value)
             },
         )

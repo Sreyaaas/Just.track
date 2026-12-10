@@ -1,20 +1,13 @@
 package com.justtrack.app.notifications
 
-import android.Manifest
 import android.app.AlarmManager
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
-import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
 import com.justtrack.app.OpenChatActivity
-import com.justtrack.app.R
 import com.justtrack.app.data.local.JustTrackDatabase
 import com.justtrack.app.data.local.SavedChatEntity
 import com.justtrack.app.data.local.getInstance
@@ -25,7 +18,6 @@ import kotlinx.coroutines.launch
 
 /** One optional reminder per saved chat. The time is kept with the chat; this only arms the alarm. */
 object ChatReminders {
-    private const val CHANNEL_ID = "saved_chat_reminders"
     private const val REQUEST_CODE = 4400
     private const val EXTRA_ID = "extra_chat_id"
 
@@ -81,20 +73,18 @@ object ChatReminders {
         )
     }
 
+    /** Sets the reminder again for tonight, or for this time tomorrow. */
+    internal suspend fun snooze(context: Context, id: Long, tonight: Boolean) {
+        val dao = JustTrackDatabase.getInstance(context).savedChatDao()
+        val chat = dao.findById(id) ?: return
+        val at = if (tonight) tonightMillis() else System.currentTimeMillis() + 24L * 60 * 60 * 1000
+        val later = chat.copy(remindAtMillis = at, remindedAtMillis = null)
+        dao.upsert(later)
+        notificationManager(context)?.cancel(notificationId(id))
+        sync(context, later)
+    }
+
     private fun show(appContext: Context, chat: SavedChatEntity) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(appContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
-        val nm = notificationManager(appContext) ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Saved chats", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = "Reminders you set on saved AI chats"
-                },
-            )
-        }
         val open = PendingIntent.getActivity(
             appContext,
             REQUEST_CODE,
@@ -102,16 +92,14 @@ object ChatReminders {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val app = AiApp.fromUrl(chat.url)
-        val where = if (app == AiApp.OTHER) "Tap to open the chat" else "Tap to open it in ${app.label}"
-        val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle(chat.title)
-            .setContentText(chat.notes.ifBlank { where })
-            .setStyle(NotificationCompat.BigTextStyle().bigText(chat.notes.ifBlank { where }))
+        val notes = chat.notes.trim().ifEmpty { null }
+        val notification = Notices.builder(appContext, Notices.Channel.CHATS, chat.title, notes, "Saved chat reminder")
             .setContentIntent(open)
-            .setAutoCancel(true)
+            .addAction(Notices.openAction(if (app == AiApp.OTHER) "Open" else "Open in ${app.label}", open))
+            .addAction(Notices.doAction(appContext, "Tonight", link("chat-later", "id" to chat.id, "when" to "tonight"), changesRecords = false))
+            .addAction(Notices.doAction(appContext, "Tomorrow", link("chat-later", "id" to chat.id, "when" to "tomorrow"), changesRecords = false))
             .build()
-        nm.notify(notificationId(chat.id), notification)
+        Notices.post(appContext, Notices.Channel.CHATS, notificationId(chat.id), notification)
     }
 
     // Well clear of the fixed ids the other notifications use.

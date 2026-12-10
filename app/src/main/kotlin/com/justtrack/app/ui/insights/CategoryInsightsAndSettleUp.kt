@@ -360,6 +360,9 @@ fun SettleUpScreen(
     onStopRecurringIou: (Long) -> Unit = {},
     giftPools: List<com.justtrack.app.domain.GiftPool> = emptyList(),
     onCreateGiftPool: (name: String, totalMinor: Long, currency: String, friends: List<String>, includeMe: Boolean) -> Unit = { _, _, _, _, _ -> },
+    openFor: String? = null,
+    askNow: Boolean = false,
+    onOpened: () -> Unit = {},
 ) {
     val trackerColors = LocalTrackerColors.current
     val privacyBlur = LocalPrivacyBlur.current
@@ -399,6 +402,26 @@ fun SettleUpScreen(
             stale.forEach { SettleUpReminders.cancel(context, it) }
             reminderVersion++
         }
+    }
+
+    var asking by remember { mutableStateOf<SettleUpPerson?>(null) }
+    LaunchedEffect(openFor, askNow, people) {
+        if (openFor == null || people.isEmpty()) return@LaunchedEffect
+        val person = people.firstOrNull { it.personName.equals(openFor, ignoreCase = true) }
+        if (person != null) {
+            if (askNow && person.netOwedToYouMinor != 0L) asking = person else expanded[person.personName] = true
+        }
+        onOpened()
+    }
+    asking?.let { person ->
+        PaymentFlow(
+            friend = person.personName,
+            amountMinor = kotlin.math.abs(person.netOwedToYouMinor),
+            currency = currency,
+            friendOwesYou = person.netOwedToYouMinor > 0L,
+            note = owedFor(person.recentEntries, person.personName),
+            onDone = { asking = null },
+        )
     }
 
     reminderTarget?.let { name ->

@@ -53,6 +53,12 @@ class UndoJournal(
     }
 
     companion object {
+        @Volatile
+        private var shared: UndoJournal? = null
+
+        /** One for the whole app, so a settle from a notification shows up in the open app too. */
+        fun get(context: Context): UndoJournal = shared ?: synchronized(this) { shared ?: UndoJournal(context).also { shared = it } }
+
         const val WINDOW_MILLIS: Long = UndoJournalCodec.WINDOW_MILLIS
         private const val MAX_ENTRIES = 50
         private const val KEY = "entries_v1"

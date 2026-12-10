@@ -175,6 +175,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".notifications.NoticeActionReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".notifications.BootCompletedReceiver"
             android:exported="true">
             <intent-filter>

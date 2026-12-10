@@ -57,6 +57,7 @@ import com.justtrack.app.data.local.JustTrackDatabase
 import com.justtrack.app.data.local.PresetCatalog
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.data.local.WidgetDisplayMetric
+import com.justtrack.app.data.local.UserPreferences
 import com.justtrack.app.data.local.WidgetStyle
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.PeriodFilter
@@ -191,6 +192,30 @@ internal data class WidgetPaceInfo(
     val daysRemaining: Int,
 )
 
+/** How this month's budget is going, or null without one. */
+internal suspend fun monthPace(context: Context, prefs: UserPreferences, accountId: Long?, today: LocalDate = LocalDate.now()): WidgetPaceInfo? {
+    if (prefs.monthlyBudgetMinor <= 0L) return null
+    val month = YearMonth.from(today)
+    val spent = JustTrackDatabase.getInstance(context).transactionDao()
+        .observeInPeriod(month.atDay(1).toEpochDay(), today.toEpochDay(), accountId)
+        .first()
+        .filter {
+            it.type == TransactionType.EXPENSE &&
+                !it.excludeFromBudget &&
+                (!prefs.excludeOutliersFromDailyAvg || !SpendAnalysisHelper.isFixedCategoryName(it.categoryName))
+        }
+        .sumOf { it.amountMinor }
+    val remaining = prefs.monthlyBudgetMinor - spent
+    val daysRemaining = (month.lengthOfMonth() - today.dayOfMonth + 1).coerceAtLeast(1)
+    return WidgetPaceInfo(
+        budgetMinor = prefs.monthlyBudgetMinor,
+        spentMinor = spent,
+        remainingMinor = remaining,
+        safePerDayMinor = if (remaining > 0L) remaining / daysRemaining else 0L,
+        daysRemaining = daysRemaining,
+    )
+}
+
 internal data class WidgetSnapshot(
     val accountLabel: String,
     val balanceMinor: Long,
@@ -262,30 +287,7 @@ private suspend fun loadWidgetSnapshot(context: Context): WidgetSnapshot = withC
             ?: balances.firstOrNull()?.currency
             ?: prefs.defaultCurrency
 
-        val pace = if (prefs.monthlyBudgetMinor > 0L) {
-            val monthTxs = db.transactionDao()
-                .observeInPeriod(monthStart, monthEnd, targetAcc?.accountId)
-                .first()
-            val regularSpent = monthTxs
-                .filter {
-                    it.type == TransactionType.EXPENSE &&
-                        !it.excludeFromBudget &&
-                        (!prefs.excludeOutliersFromDailyAvg || !SpendAnalysisHelper.isFixedCategoryName(it.categoryName))
-                }
-                .sumOf { it.amountMinor }
-            val remaining = prefs.monthlyBudgetMinor - regularSpent
-            val daysRemaining = (ym.lengthOfMonth() - today.dayOfMonth + 1).coerceAtLeast(1)
-            val safePerDay = if (remaining > 0L) remaining / daysRemaining else 0L
-            WidgetPaceInfo(
-                budgetMinor = prefs.monthlyBudgetMinor,
-                spentMinor = regularSpent,
-                remainingMinor = remaining,
-                safePerDayMinor = safePerDay,
-                daysRemaining = daysRemaining,
-            )
-        } else {
-            null
-        }
+        val pace = monthPace(context, prefs, targetAcc?.accountId)
 
         WidgetSnapshot(
             accountLabel = targetAcc?.name ?: "All",

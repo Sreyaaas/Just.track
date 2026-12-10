@@ -1,20 +1,22 @@
 package com.justtrack.app.notifications
 
-import android.Manifest
 import android.app.AlarmManager
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
-import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
-import com.justtrack.app.MainActivity
-import com.justtrack.app.R
+import com.justtrack.app.data.TrackerRepository
+import com.justtrack.app.data.local.AppPreferences
+import com.justtrack.app.data.local.PaymentStore
+import com.justtrack.app.diagnostics.AppLog
+import com.justtrack.app.domain.NoticeText
+import com.justtrack.app.domain.SettleUp
+import com.justtrack.app.domain.SettleUpPerson
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /**
  * Optional one-off reminders to settle up with a friend. Kept in their own preferences file
@@ -22,7 +24,6 @@ import com.justtrack.app.R
  */
 object SettleUpReminders {
     private const val PREFS = "just_track_settle_reminders"
-    private const val CHANNEL_ID = "settle_up_reminders"
     private const val EXTRA_NAME = "extra_settle_name"
     private const val REQUEST_CODE = 4300
 
@@ -79,45 +80,36 @@ object SettleUpReminders {
         )
     }
 
-    internal fun fire(context: Context, intent: Intent?) {
+    internal suspend fun fire(context: Context, intent: Intent?) {
         val name = intent?.getStringExtra(EXTRA_NAME) ?: return
         val appContext = context.applicationContext
         prefs(appContext).edit().remove(name).apply()
         show(appContext, name)
     }
 
-    private fun show(appContext: Context, name: String) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(appContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            return
+    /** [name]'s balance outside trips, or null when there's nothing with them. */
+    internal suspend fun person(context: Context, name: String): SettleUpPerson? =
+        SettleUp.people(TrackerRepository(context).observeAllTransactions(null).first()).firstOrNull { it.personName.equals(name, ignoreCase = true) }
+
+    /** Nothing is shown once you're even. */
+    internal suspend fun show(context: Context, name: String) {
+        val person = person(context, name) ?: return
+        val prefs = AppPreferences(context).state.value
+        val notice = NoticeText.settle(person, prefs.defaultCurrency, prefs.privacyBlurEnabled) ?: return
+        val net = person.netOwedToYouMinor
+        val theyOwe = net > 0L
+        val screen = link("justtrack://settle", "name" to person.personName)
+        val builder = Notices.builder(context, Notices.Channel.SETTLE, notice.title, notice.text, "Settle up reminder")
+            .setContentIntent(Notices.open(context, screen))
+        if (PaymentStore.enabled(context)) {
+            builder.addAction(Notices.openAction(if (theyOwe) "Ask on WhatsApp" else "Pay", Notices.open(context, "$screen&ask=1")))
         }
-        val nm = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Settle-Up reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = "Reminders you set to settle up with a friend"
-                },
-            )
-        }
-        val open = PendingIntent.getActivity(
-            appContext,
-            REQUEST_CODE + 1,
-            Intent(appContext, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle("Settle up with $name")
-            .setContentText("You asked to be reminded. Open Settle up to see what's left.")
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .build()
-        nm.notify(REQUEST_CODE + (name.lowercase().hashCode() and 0x3FF), notification)
+        builder.addAction(Notices.doAction(context, if (theyOwe) "Got paid" else "Paid", link("settled", "name" to person.personName, "net" to net)))
+        builder.addAction(Notices.doAction(context, "Tomorrow", link("settle-later", "name" to person.personName), changesRecords = false))
+        Notices.post(context, Notices.Channel.SETTLE, notificationId(name), builder.build())
     }
+
+    internal fun notificationId(name: String) = 3_000_000 + (name.trim().lowercase().hashCode() and 0xFFFFF)
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -128,6 +120,15 @@ object SettleUpReminders {
 
 class SettleUpReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        SettleUpReminders.fire(context, intent)
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                SettleUpReminders.fire(context, intent)
+            } catch (e: Exception) {
+                AppLog.w("Remind", "A settle up reminder failed", e)
+            } finally {
+                pending.finish()
+            }
+        }
     }
 }

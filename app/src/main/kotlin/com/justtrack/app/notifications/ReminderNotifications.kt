@@ -1,27 +1,22 @@
 package com.justtrack.app.notifications
 
 import com.justtrack.app.data.local.getInstance
-import android.Manifest
 import android.app.AlarmManager
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
-import androidx.core.net.toUri
-import com.justtrack.app.MainActivity
-import com.justtrack.app.R
 import com.justtrack.app.data.local.AppPreferences
 import com.justtrack.app.data.local.JustTrackDatabase
-import com.justtrack.app.data.local.RecurringBillEntity
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.data.local.UserPreferences
-import com.justtrack.app.domain.MoneyFormat
+import com.justtrack.app.data.local.NudgeStore
+import com.justtrack.app.diagnostics.AppLog
+import com.justtrack.app.domain.NoticeText
+import com.justtrack.app.domain.todayLocal
+import com.justtrack.app.domain.toEpochDay
+import com.justtrack.app.widget.monthPace
+import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.util.Calendar
 import kotlinx.coroutines.CoroutineScope
@@ -29,13 +24,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 object ReminderScheduler {
-    private const val CHANNEL_ID = "daily_tracking_reminder"
-    private const val SUBS_CHANNEL_ID = "subscription_renewal_alerts"
     private const val REQUEST_CODE_LEGACY = 4102
     private const val REQUEST_CODE_BASE = 4200
     private const val MAX_SLOTS = 10
-    private const val NOTIFICATION_ID = 4103
-    private const val NOTIFICATION_ID_SUBS = 4108
+    const val NOTIFICATION_ID = 4103
     private const val EXTRA_SLOT = "extra_reminder_slot"
     private const val EXTRA_HOUR = "extra_reminder_hour"
     private const val EXTRA_MINUTE = "extra_reminder_minute"
@@ -132,158 +124,68 @@ object ReminderScheduler {
         }
     }
 
-    fun showNotification(context: Context) {
-        val appContext = context.applicationContext
-        if (!hasNotificationPermission(appContext)) return
-
-        val nm = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Daily Tracking Reminder",
-                NotificationManager.IMPORTANCE_DEFAULT,
-            ).apply {
-                description = "Reminds you at your chosen times to log today's expenses"
-            }
-            nm.createNotificationChannel(channel)
-        }
-
-        val openAppIntent = Intent(appContext, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val openAppPending = PendingIntent.getActivity(
-            appContext,
-            4104,
-            openAppIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
-        val logExpenseIntent = Intent(appContext, MainActivity::class.java).apply {
-            action = Intent.ACTION_VIEW
-            data = "justtrack://entry?type=${TransactionType.EXPENSE.name}".toUri()
-            setPackage(appContext.packageName)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-        }
-        val logExpensePending = PendingIntent.getActivity(
-            appContext,
-            4105,
-            logExpenseIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
-        val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle("Did you track your spends today?")
-            .setContentText("Take 10 seconds to log today's cash, UPI, or trip expenses.")
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setContentIntent(openAppPending)
-            .setAutoCancel(true)
-            .addAction(0, "Log Expense", logExpensePending)
-            .addAction(0, "Open App", openAppPending)
-            .build()
-
-        nm.notify(NOTIFICATION_ID, notification)
+    /** The daily reminder: what you logged today, what's left, and a box to type a spend into. */
+    suspend fun showNotification(context: Context, onlyIfWanted: Boolean = false) {
+        if (onlyIfWanted && NudgeStore.nothingSpentOn(context, LocalDate.now())) return
+        val prefs = AppPreferences(context).state.value
+        val today = LocalDate.now().toEpochDay()
+        val spent = JustTrackDatabase.getInstance(context).transactionDao().observeInPeriod(today, today, null).first()
+            .filter { it.type == TransactionType.EXPENSE }
+        val pace = monthPace(context, prefs, accountId = null)
+        val notice = NoticeText.daily(spent.sumOf { it.amountMinor }, spent.size, pace?.safePerDayMinor, prefs.defaultCurrency, prefs.privacyBlurEnabled)
+        val builder = Notices.builder(context, Notices.Channel.DAILY, notice.title, notice.text, "Daily reminder")
+            .setContentIntent(Notices.open(context, NoticeActions.ADD_LINK))
+            // Already logging today, so no need to buzz.
+            .setSilent(spent.isNotEmpty())
+            .addAction(Notices.doAction(context, "Type it", link("log"), replyHint = "chai 20"))
+        if (spent.isEmpty()) builder.addAction(Notices.doAction(context, "Nothing today", link("nothing"), changesRecords = false))
+        Notices.post(context, Notices.Channel.DAILY, NOTIFICATION_ID, builder.build())
     }
+}
 
-    fun showDueSubscriptionsNotification(
-        context: Context,
-        dueBills: List<RecurringBillEntity>,
-    ) {
-        if (dueBills.isEmpty()) return
-        val appContext = context.applicationContext
-        if (!hasNotificationPermission(appContext)) return
+/** One notification per bill that's due soon. */
+internal object BillNotices {
+    const val LINK = "justtrack://bills"
 
-        val nm = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                SUBS_CHANNEL_ID,
-                "Subscriptions & Bill Renewals",
-                NotificationManager.IMPORTANCE_DEFAULT,
-            ).apply {
-                description = "Alerts you when subscriptions or recurring bills like Rent are due"
+    fun notificationId(billId: Long) = 2_000_000 + (billId % 1_000_000).toInt()
+
+    suspend fun showDue(context: Context) {
+        val today = todayLocal()
+        val prefs = AppPreferences(context).state.value
+        JustTrackDatabase.getInstance(context).recurringBillDao().getActive()
+            .filter { it.nextDueEpochDay <= today.toEpochDay() + it.reminderDaysBefore.coerceAtLeast(0) }
+            .forEach { bill ->
+                val notice = NoticeText.bill(bill, today, prefs.privacyBlurEnabled)
+                val id = notificationId(bill.id)
+                Notices.post(
+                    context, Notices.Channel.BILLS, id,
+                    Notices.builder(context, Notices.Channel.BILLS, notice.title, notice.text, "A bill is due")
+                        .setContentIntent(Notices.open(context, LINK))
+                        .addAction(Notices.doAction(context, "Paid", link("bill-paid", "id" to bill.id, "due" to bill.nextDueEpochDay)))
+                        // It comes back by itself tomorrow while it's still due.
+                        .addAction(Notices.doAction(context, "Tomorrow", link("later", "notice" to id), changesRecords = false))
+                        .build(),
+                )
             }
-            nm.createNotificationChannel(channel)
-        }
-
-        val todayEpoch = LocalDate.now().toEpochDay()
-        val summary = dueBills.take(3).joinToString(" • ") { bill ->
-            val diff = bill.nextDueEpochDay - todayEpoch
-            val whenText = when {
-                diff < 0L -> "overdue"
-                diff == 0L -> "today"
-                diff == 1L -> "tomorrow"
-                else -> "in ${diff}d"
-            }
-            "${bill.name} (${MoneyFormat.formatCompact(bill.amountMinor, bill.currency)}) $whenText"
-        }
-
-        val openAppIntent = Intent(appContext, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val openAppPending = PendingIntent.getActivity(
-            appContext,
-            4109,
-            openAppIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
-        val title = if (dueBills.size == 1) {
-            "Upcoming renewal: ${dueBills.first().name}"
-        } else {
-            "${dueBills.size} subscriptions & bills due soon"
-        }
-
-        val notification = NotificationCompat.Builder(appContext, SUBS_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle(title)
-            .setContentText(summary)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(summary))
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setContentIntent(openAppPending)
-            .setAutoCancel(true)
-            .build()
-
-        nm.notify(NOTIFICATION_ID_SUBS, notification)
-    }
-
-    private fun hasNotificationPermission(appContext: Context): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
-        return ContextCompat.checkSelfPermission(
-            appContext,
-            Manifest.permission.POST_NOTIFICATIONS,
-        ) == PackageManager.PERMISSION_GRANTED
     }
 }
 
 class DailyReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val prefs = AppPreferences(context).state.value
-        if (prefs.reminderEnabled) {
-            ReminderScheduler.showNotification(context)
-        }
         // Re-arm the next day's alarms first (setAndAllowWhileIdle is one-shot).
         ReminderScheduler.sync(context, prefs)
 
-        val subsOn = prefs.subscriptionsAndRecurringEnabled && prefs.subscriptionRenewalAlertsEnabled
-        if (subsOn && ReminderScheduler.isRenewalCheckSlot(intent)) {
-            val pendingResult = goAsync()
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    val todayEpoch = LocalDate.now().toEpochDay()
-                    val activeBills = JustTrackDatabase.getInstance(context)
-                        .recurringBillDao()
-                        .getActive()
-                    val dueSoon = activeBills.filter { bill ->
-                        bill.nextDueEpochDay <= todayEpoch + bill.reminderDaysBefore.coerceAtLeast(0)
-                    }
-                    if (dueSoon.isNotEmpty()) {
-                        ReminderScheduler.showDueSubscriptionsNotification(context, dueSoon)
-                    }
-                } catch (_: Exception) {
-                    // Never crash a broadcast receiver over a reminder.
-                } finally {
-                    pendingResult.finish()
-                }
+        val billsOn = prefs.subscriptionsAndRecurringEnabled && prefs.subscriptionRenewalAlertsEnabled
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                if (prefs.reminderEnabled) ReminderScheduler.showNotification(context, onlyIfWanted = true)
+                if (billsOn && ReminderScheduler.isRenewalCheckSlot(intent)) BillNotices.showDue(context)
+            } catch (e: Exception) {
+                AppLog.w("Remind", "The daily reminder failed", e)
+            } finally {
+                pendingResult.finish()
             }
         }
     }

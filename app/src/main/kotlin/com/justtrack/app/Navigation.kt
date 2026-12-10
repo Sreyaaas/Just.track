@@ -161,6 +161,18 @@ fun MainNavigation(viewModel: TrackerViewModel) {
         viewModel.clearOpenTripRequest()
     }
 
+    val openSettleRequest by viewModel.openSettleRequest.collectAsStateWithLifecycle()
+    val openBillsRequest by viewModel.openBillsRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(openSettleRequest, openBillsRequest) {
+        // The page itself clears a request about one friend, once their balance has loaded.
+        if (openSettleRequest != null && backStack.lastOrNull() != SettleUp) backStack.add(SettleUp)
+        if (openSettleRequest?.name == null) viewModel.clearOpenSettleRequest()
+        if (openBillsRequest) {
+            if (backStack.lastOrNull() != Subscriptions) backStack.add(Subscriptions)
+            viewModel.clearOpenBillsRequest()
+        }
+    }
+
     LaunchedEffect(pendingSharedWishlist) {
         if (pendingSharedWishlist != null && backStack.lastOrNull() != Wishlist) {
             backStack.add(Wishlist)
@@ -454,6 +466,9 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onStopRecurringIou = viewModel::stopRecurringIou,
                             giftPools = giftPools,
                             onCreateGiftPool = viewModel::createGiftPool,
+                            openFor = openSettleRequest?.name,
+                            askNow = openSettleRequest?.askNow == true,
+                            onOpened = viewModel::clearOpenSettleRequest,
                         )
                         }
                     }
