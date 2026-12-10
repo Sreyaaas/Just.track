@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.justtrack.app.data.CsvImportSummary
 import com.justtrack.app.CHAT_SHARE_SHORTCUT
+import com.justtrack.app.OpenChat
 import com.justtrack.app.data.TrackerRepository
 import com.justtrack.app.data.local.AccountBalanceRow
 import com.justtrack.app.data.local.AccountEntity
@@ -1063,7 +1064,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun handleLaunchIntent(intent: Intent?) {
+    /** [sharedFrom] is the package of the app that shared, when Android says. */
+    fun handleLaunchIntent(intent: Intent?, sharedFrom: String? = null) {
         if (intent == null) return
         val stream = if (intent.action == Intent.ACTION_SEND && intent.type != "text/plain") {
             @Suppress("DEPRECATION")
@@ -1084,8 +1086,14 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             val sharedSubject = intent.getStringExtra(Intent.EXTRA_SUBJECT)
             val chat = ChatLinkParser.parse(sharedText, sharedSubject)
             val pickedChats = intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID) == CHAT_SHARE_SHORTCUT
-            if (chat != null && (pickedChats || chat.app != AiApp.OTHER)) {
+            val fromAiApp = OpenChat.isAiApp(sharedFrom)
+            if (chat != null && (pickedChats || fromAiApp || chat.app != AiApp.OTHER)) {
                 _pendingSharedChat.value = chat
+                intent.action = null
+                return
+            }
+            if (pickedChats || fromAiApp) {
+                _statusMessage.value = "There's no link in that. Share the whole chat from the AI app instead"
                 intent.action = null
                 return
             }

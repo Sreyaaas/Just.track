@@ -33,6 +33,7 @@ private fun styleFor(app: AiApp): LogoStyle? = when (app) {
     AiApp.CHATGPT -> LogoStyle(R.drawable.ai_openai, solid(0xFF0D0D0D))
     AiApp.CLAUDE -> LogoStyle(R.drawable.ai_claude, solid(0xFFD97757), 0.58f)
     AiApp.GEMINI -> LogoStyle(R.drawable.ai_gemini, blend(0xFF3186FF, 0xFF6F7BF7, 0xFFB86CD9))
+    AiApp.GOOGLE_AI_MODE -> LogoStyle(R.drawable.ai_google, solid(0xFF1A73E8), 0.52f)
     AiApp.DEEPSEEK -> LogoStyle(R.drawable.ai_deepseek, solid(0xFF4D6BFE), 0.66f)
     AiApp.KIMI -> LogoStyle(R.drawable.ai_kimi, solid(0xFF1B1B1F), 0.5f)
     AiApp.GROK -> LogoStyle(R.drawable.ai_grok, solid(0xFF000000))

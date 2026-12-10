@@ -62,8 +62,8 @@ class MainActivity : FragmentActivity() {
                 com.justtrack.app.data.local.AppPreferences(applicationContext).state.value,
             )
         }
-        viewModel.handleLaunchIntent(intent)
-        runCatching { publishShareTargets() }
+        viewModel.handleLaunchIntent(intent, sharedFrom = referrer?.host)
+        runCatching { ShareTargets.publish(applicationContext) }
         runCatching { com.justtrack.app.notifications.DailyChecks.schedule(applicationContext) }
 
         setContent {
@@ -236,32 +236,10 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    /** Puts "Saved chats" and "Wishlist" in the top row of the system share sheet. */
-    private fun publishShareTargets() {
-        val chats = androidx.core.content.pm.ShortcutInfoCompat.Builder(this, CHAT_SHARE_SHORTCUT)
-            .setShortLabel("Saved chats")
-            .setLongLabel("Save this chat")
-            .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(this, R.mipmap.ic_launcher))
-            .setIntent(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("justtrack://chats"), this, MainActivity::class.java))
-            .setCategories(setOf("com.justtrack.app.category.CHAT"))
-            .setLongLived(true)
-            .build()
-        androidx.core.content.pm.ShortcutManagerCompat.pushDynamicShortcut(this, chats)
-        val shortcut = androidx.core.content.pm.ShortcutInfoCompat.Builder(this, "wishlist_share")
-            .setShortLabel("Wishlist")
-            .setLongLabel("Add to wishlist")
-            .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(this, R.mipmap.ic_launcher))
-            .setIntent(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("justtrack://wishlist"), this, MainActivity::class.java))
-            .setCategories(setOf("com.justtrack.app.category.WISHLIST"))
-            .setLongLived(true)
-            .build()
-        androidx.core.content.pm.ShortcutManagerCompat.pushDynamicShortcut(this, shortcut)
-    }
-
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        viewModel.handleLaunchIntent(intent)
+        viewModel.handleLaunchIntent(intent, sharedFrom = referrer?.host)
     }
 
     override fun onStop() {
@@ -269,6 +247,3 @@ class MainActivity : FragmentActivity() {
         JustTrackWidgetUpdater.refreshAllAsync(applicationContext)
     }
 }
-
-/** Share-sheet entry that always saves to Saved chats, even for links from an AI app we don't know. */
-const val CHAT_SHARE_SHORTCUT = "chat_share"

@@ -46,15 +46,43 @@ class SavedChatsTest {
     @Before
     fun noChatsYet() = runBlocking { dao.deleteAll() }
 
-    private fun share(text: String, subject: String? = null) = ActivityScenario.launch<MainActivity>(
+    private fun share(text: String, subject: String? = null, from: String? = null) = ActivityScenario.launch<MainActivity>(
         Intent(context, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain")
             .putExtra(Intent.EXTRA_TEXT, text)
-            .putExtra(Intent.EXTRA_SUBJECT, subject),
+            .putExtra(Intent.EXTRA_SUBJECT, subject)
+            .apply { from?.let { putExtra(Intent.EXTRA_REFERRER, android.net.Uri.parse("android-app://$it")) } },
     )
 
     private fun waitFor(text: String) = compose.waitUntil(10_000) {
         shadowOf(Looper.getMainLooper()).idle()
         compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    @Test
+    fun `a link nobody knows is still a chat when Gemini shares it`() {
+        share("https://brand-new.example/abc", "Plan my week", from = "com.google.android.apps.bard").use {
+            waitFor("Plan my week")
+            compose.onNodeWithText("Save").performScrollTo().performClick()
+            compose.waitUntil(10_000) {
+                shadowOf(Looper.getMainLooper()).idle()
+                runBlocking { dao.getAll().size == 1 }
+            }
+        }
+        assertEquals("https://brand-new.example/abc", runBlocking { dao.getAll().single().url })
+    }
+
+    @Test
+    fun `an answer shared as text never lands in the wishlist`() {
+        share("Heat pumps move heat instead of making it.", from = "com.google.android.apps.bard").use {
+            waitFor("There's no link in that. Share the whole chat from the AI app instead")
+        }
+    }
+
+    @Test
+    fun `Saved chats comes before Wishlist in the share sheet`() {
+        com.justtrack.app.ShareTargets.publish(context)
+        val targets = androidx.core.content.pm.ShortcutManagerCompat.getDynamicShortcuts(context).sortedBy { it.rank }
+        assertEquals(listOf("Saved chats", "Wishlist"), targets.map { it.shortLabel.toString() })
     }
 
     @Test
