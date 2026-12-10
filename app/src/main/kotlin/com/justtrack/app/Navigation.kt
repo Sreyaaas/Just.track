@@ -432,6 +432,7 @@ fun MainNavigation(viewModel: TrackerViewModel) {
                             onSkipItem = viewModel::markWishlistSkipped,
                             onBuyAndLogItem = viewModel::markWishlistBoughtAndLog,
                             onDeleteItem = viewModel::deleteWishlistItem,
+                            transactions = allTransactionsForAnalysis,
                         )
                         }
                     }

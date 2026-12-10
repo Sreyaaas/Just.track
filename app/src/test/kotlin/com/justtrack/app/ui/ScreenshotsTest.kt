@@ -92,6 +92,20 @@ class ScreenshotsTest {
     fun wishlist() = screen("wishlist") { open("Wishlist") }
 
     @Test
+    fun wishlistHints() = screen("wishlist-hints") {
+        open("Wishlist")
+        tapIcon("More ideas")
+    }
+
+    @Test
+    fun eveningNotifications() = screen("evening-notifications") {
+        open("Settings")
+        tap("Reminders & lock")
+        settle()
+        compose.onAllNodes(hasText("Last month")).onFirst().performScrollTo()
+    }
+
+    @Test
     fun widgets() = screen("widgets") {
         open("Settings")
         compose.onAllNodes(hasText("Widget", substring = true)).onFirst().performScrollTo().performClick()

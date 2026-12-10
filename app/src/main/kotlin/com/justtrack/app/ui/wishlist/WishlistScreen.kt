@@ -64,12 +64,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
+import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.WishlistItemEntity
 import com.justtrack.app.data.local.WishlistStatus
 import com.justtrack.app.domain.LifeHoursHelper
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.ParsedWishlistShare
+import com.justtrack.app.domain.WishlistHints
 import com.justtrack.app.domain.WishlistShareParser
+import com.justtrack.app.domain.todayLocal
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
 import java.math.BigDecimal
@@ -90,7 +93,11 @@ fun WishlistScreen(
     onSkipItem: (WishlistItemEntity) -> Unit,
     onBuyAndLogItem: (WishlistItemEntity) -> Unit,
     onDeleteItem: (Long) -> Unit,
+    transactions: List<TransactionDetailRow> = emptyList(),
 ) {
+    val habits = remember(transactions, currency, monthlyIncomeMinor) {
+        WishlistHints.learn(transactions, todayLocal(), currency, monthlyIncomeMinor)
+    }
     val trackerColors = LocalTrackerColors.current
     val privacyBlur = LocalPrivacyBlur.current
     val context = LocalContext.current
@@ -378,6 +385,13 @@ fun WishlistScreen(
                                         )
                                     }
                                 }
+                            }
+
+                            if (item.status == WishlistStatus.WAITING) {
+                                val hints = remember(habits, item.priceMinor, item.currency, privacyBlur) {
+                                    habits.hints(item.priceMinor, item.currency, masked = privacyBlur)
+                                }
+                                WishlistHintCard(hints, start = item.id.toInt())
                             }
 
                             if (item.status == WishlistStatus.WAITING || item.url.isNotBlank()) {
