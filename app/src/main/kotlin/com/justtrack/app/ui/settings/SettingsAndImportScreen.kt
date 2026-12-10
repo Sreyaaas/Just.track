@@ -1,5 +1,6 @@
 package com.justtrack.app.ui.settings
 
+import com.justtrack.app.widget.WidgetCatalog
 import com.justtrack.app.domain.BackupCrypto
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.justtrack.app.domain.SettingsSearch
@@ -129,6 +130,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -815,7 +818,8 @@ private fun SettingsIndex(
                         singleLine = true,
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
-                        modifier = Modifier.fillMaxWidth(),
+                        // The field covers its own hint, so screen readers would find no name for it.
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Search settings" },
                     )
                 }
                 if (query.isNotEmpty()) {
@@ -1892,6 +1896,8 @@ private fun WidgetTabContent(
     val activeWidgetPeriod = PeriodFilter.entries.firstOrNull {
         it.name == uiState.preferences.widgetPeriod
     } ?: PeriodFilter.MONTH
+    val context = LocalContext.current
+    val canPlace = remember { canPlaceWidgets(context) }
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
@@ -1900,53 +1906,11 @@ private fun WidgetTabContent(
     ) {
         item {
             SectionCard(
-                title = "Home-Screen Widget",
-                subtitle = "Customize period, privacy & visual style",
+                title = "Look",
+                subtitle = "For every just.track widget",
                 icon = Icons.Rounded.Widgets,
             ) {
-                Text(
-                    text = "Period",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                ) {
-                    PeriodFilter.entries.forEach { period ->
-                        FilterChip(
-                            selected = activeWidgetPeriod == period,
-                            onClick = { onSelectWidgetPeriod(period) },
-                            label = { Text(period.label) },
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "Display Value",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                ) {
-                    WidgetDisplayMetric.entries.forEach { metric ->
-                        FilterChip(
-                            selected = uiState.preferences.widgetDisplayMetric == metric,
-                            onClick = { onSelectWidgetMetric(metric) },
-                            label = { Text(metric.label) },
-                        )
-                    }
-                }
-
+                ChipRow(WidgetStyle.entries, uiState.preferences.widgetStyle, { it.displayName }, onSelectWidgetStyle)
                 Spacer(Modifier.height(8.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1958,11 +1922,11 @@ private fun WidgetTabContent(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Hide amounts on widget",
+                            text = "Hide amounts",
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                         )
                         Text(
-                            text = "Mask numbers as •••• on your home screen",
+                            text = "Shows •••• on your home screen",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1972,55 +1936,57 @@ private fun WidgetTabContent(
                         onCheckedChange = onToggleWidgetHideAmounts,
                     )
                 }
-
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "Widget Style",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(6.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(WidgetStyle.entries) { style ->
-                        val selected = uiState.preferences.widgetStyle == style
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            },
-                            modifier = Modifier
-                                .width(142.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .border(
-                                    width = if (selected) 2.dp else 0.dp,
-                                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                    shape = RoundedCornerShape(14.dp),
-                                )
-                                .clickable { onSelectWidgetStyle(style) },
-                        ) {
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier.padding(10.dp),
-                            ) {
-                                Text(
-                                    text = style.displayName,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    maxLines = 1,
-                                )
-                                Text(
-                                    text = style.subtitle,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+            }
+        }
+        items(WidgetCatalog.entries, key = { it.name }) { entry ->
+            WidgetCard(
+                entry = entry,
+                redrawOn = uiState.preferences,
+                options = if (entry != WidgetCatalog.SPENT) null else {
+                    {
+                        Column {
+                            WidgetOptionLabel("Period")
+                            ChipRow(PeriodFilter.entries, activeWidgetPeriod, { it.label }, onSelectWidgetPeriod)
+                            WidgetOptionLabel("Shows")
+                            ChipRow(WidgetDisplayMetric.entries, uiState.preferences.widgetDisplayMetric, { it.label }, onSelectWidgetMetric)
                         }
                     }
-                }
+                },
+            )
+        }
+        if (!canPlace) {
+            item {
+                Text(
+                    text = "To add one, press and hold an empty spot on your home screen and choose Widgets.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun WidgetOptionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp),
+    )
+}
+
+@Composable
+private fun <T> ChipRow(choices: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+    ) {
+        choices.forEach { choice ->
+            FilterChip(selected = choice == selected, onClick = { onSelect(choice) }, label = { Text(label(choice)) })
         }
     }
 }
