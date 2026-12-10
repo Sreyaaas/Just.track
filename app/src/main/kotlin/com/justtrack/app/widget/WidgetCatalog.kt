@@ -2,6 +2,7 @@ package com.justtrack.app.widget
 
 import android.content.Context
 import android.os.Build
+import android.widget.RemoteViews
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.DpSize
@@ -23,6 +24,10 @@ import com.justtrack.app.diagnostics.AppLog
 import com.justtrack.app.domain.TripTotals
 import java.time.LocalDate
 import kotlin.reflect.KClass
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Every widget, in the order the app lists them. */
 internal enum class WidgetCatalog(
@@ -41,9 +46,32 @@ internal enum class WidgetCatalog(
     PACE("Daily allowance", "What you can spend each day", "3 × 1", PaceWidget(), PaceWidgetReceiver::class),
     ;
 
-    /** Draws the widget exactly as a launcher would, with the data and look it would have there. */
-    suspend fun draw(context: Context, size: DpSize = widget.placedSize): android.widget.RemoteViews =
-        drawing(widget, context).compose(context, size = size)
+    /**
+     * Draws the widget exactly as a launcher would, with the data and look it would have there, or null
+     * if it can't. Glance can throw or never finish when several widgets are drawn at once, so these
+     * take turns, and a failed one gets another go.
+     */
+    suspend fun draw(context: Context, size: DpSize = widget.placedSize): RemoteViews? {
+        repeat(DRAW_TRIES) {
+            var problem = "took too long"
+            val views = oneAtATime.withLock {
+                withTimeoutOrNull(DRAW_MILLIS) {
+                    try {
+                        drawing(widget, context).compose(context, size = size)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        problem = "${e.javaClass.simpleName} ${e.stackTrace.take(8).joinToString(" < ")}"
+                        null
+                    }
+                }
+            }
+            if (views != null) return views
+            AppLog.i("Widget", "Drawing $name failed: $problem")
+        }
+        AppLog.i("Widget", "Couldn't draw $name")
+        return null
+    }
 
     private suspend fun <T : Any> drawing(widget: LiveWidget<T>, context: Context): GlanceAppWidget {
         val data = widget.load(context)
@@ -54,6 +82,10 @@ internal enum class WidgetCatalog(
         }
     }
 }
+
+private val oneAtATime = Mutex()
+private const val DRAW_TRIES = 3
+private const val DRAW_MILLIS = 4_000L
 
 @Composable
 private fun <T : Any> WidgetContent(widget: LiveWidget<T>, context: Context, data: T) = widget.Content(context, data)

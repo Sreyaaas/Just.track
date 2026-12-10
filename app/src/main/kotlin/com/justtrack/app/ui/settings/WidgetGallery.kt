@@ -62,11 +62,7 @@ internal fun WidgetCard(entry: WidgetCatalog, redrawOn: Any?, options: (@Composa
             val size = DpSize(min(placed.width, maxWidth), placed.height)
             var views by remember { mutableStateOf<RemoteViews?>(null) }
             LaunchedEffect(redrawOn, size) {
-                views = withContext(Dispatchers.Default) {
-                    runCatching { entry.draw(context, size) }
-                        .onFailure { AppLog.i("Widget", "Couldn't draw ${entry.name}: ${it.javaClass.simpleName}") }
-                        .getOrNull()
-                }
+                views = withContext(Dispatchers.Default) { entry.draw(context, size) }
             }
             AndroidView(
                 factory = { UntouchableFrame(it) },
@@ -120,5 +116,6 @@ private class UntouchableFrame(context: Context) : FrameLayout(context) {
         shown = views
         removeAllViews()
         runCatching { addView(views.apply(context, this)) }
+            .onFailure { AppLog.i("Widget", "Couldn't draw a preview on screen: ${it.javaClass.simpleName}") }
     }
 }

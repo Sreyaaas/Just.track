@@ -16,6 +16,9 @@ import com.justtrack.app.data.local.JustTrackDatabase
 import com.justtrack.app.data.local.WidgetStyle
 import com.justtrack.app.data.local.getInstance
 import com.justtrack.app.ui.SampleData
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -114,5 +117,15 @@ class WidgetsTest {
         val declared = app.packageManager.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_RECEIVERS)
             .receivers!!.map { it.name }.filter { it.endsWith("WidgetReceiver") && it.startsWith("com.justtrack") }.toSet()
         assertEquals(declared, WidgetCatalog.entries.map { it.receiver.java.name }.toSet())
+    }
+
+    @Test
+    fun `all widgets can be drawn at the same time`() = runBlocking {
+        SampleData.fill(app)
+        // The widgets page starts all of these at once.
+        repeat(15) {
+            val drawn = WidgetCatalog.entries.map { entry -> async(Dispatchers.Default) { entry.draw(app) } }.awaitAll()
+            assertFalse(null in drawn)
+        }
     }
 }
