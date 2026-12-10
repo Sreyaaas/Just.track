@@ -8,4 +8,8 @@
         <data android:mimeType="text/plain" />
         <category android:name="com.justtrack.app.category.CHAT" />
     </share-target>
+    <share-target android:targetClass="com.justtrack.app.MainActivity">
+        <data android:mimeType="text/plain" />
+        <category android:name="com.justtrack.app.category.PLACES" />
+    </share-target>
 </shortcuts>

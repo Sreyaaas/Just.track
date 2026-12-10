@@ -5,6 +5,11 @@ import com.justtrack.app.data.TrackerRepository
 import com.justtrack.app.data.local.JustTrackDatabase
 import com.justtrack.app.data.local.RecurringBillEntity
 import com.justtrack.app.data.local.RefundEntity
+import com.justtrack.app.data.local.AppPreferences
+import com.justtrack.app.data.local.Feature
+import com.justtrack.app.data.local.PlaceEntity
+import com.justtrack.app.data.local.PlaceKind
+import com.justtrack.app.data.local.PlaceVisitEntity
 import com.justtrack.app.data.local.CardEntity
 import com.justtrack.app.data.local.CardKind
 import com.justtrack.app.data.local.CardMoveEntity
@@ -97,6 +102,15 @@ internal object SampleData {
         db.cardDao().upsert(CardEntity(name = "Amazon Pay ICICI", kind = CardKind.BANK, words = "amazon", tip = "5% back on Amazon"))
         db.cardDao().upsertCoupon(CouponEntity(title = "20% off shoes", store = "Myntra", code = "STEP20", expiryEpochDay = today.plusDays(2).toEpochDay()))
         db.cardDao().upsertCoupon(CouponEntity(title = "Birthday voucher", kind = CouponKind.VOUCHER, store = "Crossword", valueMinor = 500_00, expiryEpochDay = today.plusDays(40).toEpochDay()))
+
+        Feature.entries.forEach { AppPreferences(app).setFeatureShown(it, true) }
+        val cafe = db.placeDao().upsert(PlaceEntity(name = "Blue Tokai", kind = PlaceKind.CAFE, city = "Bengaluru", isDone = true, isFavourite = true, note = "Get the cold brew"))
+        listOf(4L, 11L, 25L).forEach { db.placeDao().addVisit(PlaceVisitEntity(placeId = cafe, dateEpochDay = today.minusDays(it).toEpochDay())) }
+        db.placeDao().upsert(PlaceEntity(name = "Naru Noodle Bar", kind = PlaceKind.FOOD, city = "Bengaluru", recommendedBy = "Asha", note = "Book on Monday at 8 pm"))
+        db.placeDao().upsert(PlaceEntity(name = "Key Monastery", city = "Spiti", url = "https://www.instagram.com/reel/abc"))
+        db.placeDao().upsert(PlaceEntity(name = "Cafe Piti", kind = PlaceKind.CAFE, city = "Spiti", isDone = true))
+        db.placeDao().upsert(PlaceEntity(name = "See the northern lights", kind = PlaceKind.THING, city = "Tromsø", isBucket = true))
+        db.placeDao().upsert(PlaceEntity(name = "Scuba dive", kind = PlaceKind.THING, city = "Havelock", isBucket = true, isDone = true))
 
         db.wishlistDao().upsert(WishlistItemEntity(title = "Noise cancelling headphones", storeName = "Amazon", url = "https://amazon.in/dp/1", priceMinor = 7_999_00, coolDownDays = 2, createdAtEpochDay = today.minusDays(6).toEpochDay()))
         db.wishlistDao().upsert(WishlistItemEntity(title = "Trekking shoes", storeName = "Decathlon", url = "https://decathlon.in/1", priceMinor = 3_499_00, coolDownDays = 1, createdAtEpochDay = today.minusDays(2).toEpochDay()))

@@ -142,6 +142,8 @@ fun TripDetailScreen(
     onSendTrip: (tripName: String, senderName: String, onReady: (String, String) -> Unit) -> Unit = { _, _, _ -> },
     extras: TripExtras = TripExtras(),
     settleActions: TripSettleActions = TripSettleActions(),
+    savedPlaces: List<com.justtrack.app.data.local.PlaceEntity> = emptyList(),
+    onOpenPlaces: () -> Unit = {},
 ) {
     if (trip == null) {
         Scaffold(
@@ -463,6 +465,8 @@ fun TripDetailScreen(
 
             when (selectedTab) {
                 0 -> TripOverviewTab(
+                    savedPlaces = savedPlaces,
+                    onOpenPlaces = onOpenPlaces,
                     trip = trip,
                     currency = currency,
                     privacyBlur = privacyBlur,
@@ -528,6 +532,8 @@ private fun TripOverviewTab(
     onEditTransaction: (TransactionDetailRow) -> Unit,
     onEditSavingsGoal: () -> Unit,
     onAddSavings: () -> Unit,
+    savedPlaces: List<com.justtrack.app.data.local.PlaceEntity>,
+    onOpenPlaces: () -> Unit,
 ) {
     val trackerColors = LocalTrackerColors.current
     val expandedCategories = remember(trip.tripName) { mutableStateMapOf<String, Boolean>() }
@@ -622,6 +628,10 @@ private fun TripOverviewTab(
                 onEditGoal = onEditSavingsGoal,
                 onAddSavings = onAddSavings,
             )
+        }
+
+        if (savedPlaces.isNotEmpty()) {
+            item { com.justtrack.app.ui.places.SavedPlacesCard(savedPlaces, onOpenPlaces) }
         }
 
         // Category breakdown; a row opens Expenses filtered to that category.
