@@ -6,13 +6,9 @@ All notable changes to just.track. Each version is on the [Releases page](https:
 
 ### New
 - **Cards & coupons.** Keep the balance of your metro card, FASTag, EV, wallet and gift cards, and top up with one tap. Type "metro" in an expense and tick **Deduct from Metro card**: it's still a normal expense, and the balance goes down too. You hear when a card runs low. Coupons, vouchers and promised cashback remind you before they end.
-- **Share a payment screenshot.** In GPay, PhonePe, Paytm or any other app, share the screenshot or receipt and pick just.track. A new expense opens with the amount, name, note and day filled in, for you to check and add. The picture is read on your phone and never leaves it. This needs Google Play services.
 - **Metro cards that look like yours.** Bharat Yatra, Namma Metro, Delhi, Mumbai, Chennai, Hyderabad, Kolkata, Kochi and nine more, each drawn with its own colours and landmarks.
 - **Tap to add a card.** On a phone with NFC, hold a card to the back while adding it, and it fills in what kind of card it is. Your card number, expiry and CVV are never read. Settings → Features shows whether NFC is on and opens the phone's switch for it.
 - **Unlock with a PIN or password of its own.** Settings → Reminders & lock. It can differ from your phone's, and your fingerprint can still open it. Wrong guesses make you wait longer each time. If you forget it, it can't be recovered, so keep a backup.
-- **Side income.** Who the work is for, what you agreed and when it's due. Log part payments as income, add what it cost you, and see what you really made by client and year. Ask a client to pay with a UPI QR on WhatsApp.
-- **Places** (off until you turn it on). Save places from Google Maps or Instagram, or type them: want to go, been, favourites and a **bucket list**. See how often you go and what it usually costs. Places in a trip's city show up on the trip.
-- **Watchlist** (off until you turn it on). Films, series, books and games, with the episode you're on and your rating. Shows what each subscription costs per title you finish, and tells you when you haven't used one in two months.
 - **Free trials and refunds** in Bills: a warning before a trial charges you, and a nudge when a refund is late.
 - **Settle a whole trip with the fewest payments,** including between friends, with part payments and people who left early.
 - **Send trip updates.** Send the trip file again after changes; your friends see what's new, changed or deleted and pick what to take.

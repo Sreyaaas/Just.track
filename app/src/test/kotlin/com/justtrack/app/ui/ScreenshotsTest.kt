@@ -172,7 +172,6 @@ class ScreenshotsTest {
     fun newRefund() = screen("new-refund") { open("Bills & subscriptions"); tapIcon("Add"); tap("Refund I'm waiting for"); settle() }
 
     @Test
-    @Test
     fun appLock() {
         AppPreferences(app).setBiometricLockEnabled(true)
         com.justtrack.app.lock.AppLock.open()

@@ -128,13 +128,12 @@ app/src/main/kotlin/com/justtrack/app/
     ├── chats/SavedChatsScreen.kt
     ├── sections/                SectionKit (shared pieces), SectionsViewModel, SharedItemSheet (what another app shared)
     ├── cards/                   CardsScreen, CardOnExpense (the "Deduct from" box in the entry sheet)
-    ├── places/, watchlist/, sideincome/
     ├── investments/InvestmentsScreen.kt
     ├── settings/SettingsAndImportScreen.kt  Tabs: Customize, Categories, Widget, Data
     └── theme/                   Color (16 schemes), Theme, Type, Haptics
 ```
 
-Routes in `Navigation.kt`: `Main`, `Analytics`, `Trips`, `TripDetail(…)`, `SettleUp`, `Subscriptions`, `Wishlist`, `SavedChats`, `Investments`, `CardsAndCoupons`, `SideIncome`, `PlacesPage`, `WatchlistPage`, `Settings`.
+Routes in `Navigation.kt`: `Main`, `Analytics`, `Trips`, `TripDetail(…)`, `SettleUp`, `Subscriptions`, `Wishlist`, `SavedChats`, `Investments`, `CardsAndCoupons`, `Settings`.
 
 Every section is a `Feature` (`data/local/Feature.kt`). New ones that aren't about money get `startsOff = true`, so they stay hidden until turned on.
 
