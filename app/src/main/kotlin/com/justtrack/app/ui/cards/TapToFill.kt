@@ -52,20 +52,22 @@ import java.io.IOException
 @Composable
 internal fun TapToFill(onCard: (TappedCard) -> Unit) {
     val activity = LocalActivity.current ?: return
-    val nfc = remember(activity) { NfcAdapter.getDefaultAdapter(activity) } ?: return
-    var on by remember { mutableStateOf(nfc.isEnabled) }
+    val nfc = remember(activity) { runCatching { NfcAdapter.getDefaultAdapter(activity) }.getOrNull() } ?: return
+    var on by remember { mutableStateOf(nfc.isOn()) }
     var found by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
     val filled by rememberUpdatedState(onCard)
 
     // While this is on screen the phone hands cards to it, instead of opening a payment app.
     LifecycleResumeEffect(nfc) {
-        on = nfc.isEnabled
+        on = nfc.isOn()
         if (on) {
-            nfc.enableReaderMode(
+            // The phone's NFC service can stop and restart by itself. Then it just can't be used for a moment.
+            runCatching { nfc.enableReaderMode(
                 activity,
                 { tag ->
-                    val result = read(tag)
+                    // Anything the phone's NFC throws is only a card that couldn't be read.
+                    val result = runCatching { read(tag) }.getOrDefault(Read.Unknown)
                     activity.runOnUiThread {
                         val card = (result as? Read.Card)?.card
                         found = card != null
@@ -75,7 +77,7 @@ internal fun TapToFill(onCard: (TappedCard) -> Unit) {
                 },
                 NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_NFC_B or NfcAdapter.FLAG_READER_NFC_F or NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK,
                 null,
-            )
+            ) }.onFailure { on = false }
         }
         onPauseOrDispose { if (!activity.isDestroyed) runCatching { nfc.disableReaderMode(activity) } }
     }
@@ -102,10 +104,10 @@ internal fun TapToFill(onCard: (TappedCard) -> Unit) {
 @Composable
 internal fun NfcSettingRow() {
     val activity = LocalActivity.current ?: return
-    val nfc = remember(activity) { NfcAdapter.getDefaultAdapter(activity) } ?: return
-    var on by remember { mutableStateOf(nfc.isEnabled) }
+    val nfc = remember(activity) { runCatching { NfcAdapter.getDefaultAdapter(activity) }.getOrNull() } ?: return
+    var on by remember { mutableStateOf(nfc.isOn()) }
     LifecycleResumeEffect(nfc) {
-        on = nfc.isEnabled
+        on = nfc.isOn()
         onPauseOrDispose { }
     }
     Row(
@@ -123,6 +125,9 @@ internal fun NfcSettingRow() {
         Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Opens your phone's NFC settings", modifier = Modifier.padding(start = 12.dp).size(20.dp))
     }
 }
+
+/** False also when the phone's NFC service isn't answering. */
+private fun NfcAdapter.isOn(): Boolean = runCatching { isEnabled }.getOrDefault(false)
 
 private fun openNfcSettings(activity: Activity) {
     runCatching { activity.startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) }

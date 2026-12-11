@@ -35,6 +35,7 @@ All notable changes to just.track. Each version is on the [Releases page](https:
 - The app opens on the period you last looked at.
 
 ### Fixed
+- **No crash when the phone's NFC stops working for a moment,** as it can on some custom Android builds. Tap to add a card just waits until it's back.
 - **Sheets no longer bounce** up and down when you scroll them to the end, such as the one behind the daily limit bar.
 - **Received on the chart** now shows received records and totals on the middle button too.
 - **The "Saved" message no longer covers the add buttons,** so you can log the next thing right away.
