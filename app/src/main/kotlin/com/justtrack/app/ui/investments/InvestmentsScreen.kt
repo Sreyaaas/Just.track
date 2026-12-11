@@ -100,25 +100,19 @@ fun InvestmentsScreen(
     val banks = accounts.filter { it.cardId == null }
 
     val mine = investments.filter { it.currency == currency }
-    val monthStart = LocalDate.now().withDayOfMonth(1).toEpochDay()
     val ids = mine.map { it.id }.toSet()
     // Ones from before the app asked about accounts have no moves, so their own date says when.
     val moved = moves.map { it.investmentId }.toSet()
-    val names = investments.associate { it.id to it.name.ifBlank { it.kind.label } }
+    val byId = mine.associateBy { it.id }
     // Each time money went in: when, into what, how much.
-    val putIns = moves.filter { it.investmentId in ids && it.amountMinor > 0L }.map { Triple(it.dateEpochDay, names[it.investmentId].orEmpty(), it.amountMinor) } +
-        mine.filter { it.id !in moved && it.putInMinor > 0L }.map { Triple(it.dateEpochDay, names[it.id].orEmpty(), it.putInMinor) }
-    val thisMonth = putIns.filter { it.first >= monthStart }.sumOf { it.third }
+    val putIns = moves.filter { it.investmentId in ids && it.amountMinor > 0L }.map { PutIn(it.dateEpochDay, byId.getValue(it.investmentId), it.amountMinor) } +
+        mine.filter { it.id !in moved && it.putInMinor > 0L }.map { PutIn(it.dateEpochDay, it, it.putInMinor) }
 
     SectionPage("Investments", onBack, "Add", { adding = true }) {
         if (investments.isEmpty()) {
             item { EmptyNote(Icons.Rounded.Savings, "Nothing invested yet", "Add a fund or a stock and pick the account you paid from. It leaves that account but isn't counted as spending.") }
         } else {
-            item { Total(mine, thisMonth, currency, masked) }
-            item { Months(putIns, currency, masked) }
-            items(investments.sortedByDescending { it.putInMinor }, key = { it.id }) { item ->
-                InvestmentCard(item, onOpen = { openId = item.id }, onAddMoney = { moving = item.id to Way.IN })
-            }
+            item { MonthView(putIns, currency, masked, onOpen = { openId = it }) }
         }
     }
 
@@ -167,19 +161,23 @@ private fun Total(items: List<InvestmentEntity>, thisMonth: Long, currency: Stri
     }
 }
 
-/** One month at a time, with arrows: how much went in, and into what. */
+private class PutIn(val epochDay: Long, val item: InvestmentEntity, val amountMinor: Long) {
+    val month: LocalDate get() = LocalDate.ofEpochDay(epochDay).withDayOfMonth(1)
+}
+
+/** Only the month picked with the arrows: how much went in, split by kind, and into what. */
 @Composable
-private fun Months(putIns: List<Triple<Long, String, Long>>, currency: String, masked: Boolean) {
+private fun MonthView(putIns: List<PutIn>, currency: String, masked: Boolean, onOpen: (Long) -> Unit) {
     fun money(minor: Long) = MoneyFormat.format(minor, currency, masked = masked)
-    if (putIns.isEmpty()) return
-    val first = remember(putIns) { LocalDate.ofEpochDay(putIns.minOf { it.first }).withDayOfMonth(1) }
     val now = LocalDate.now().withDayOfMonth(1)
+    val first = remember(putIns) { putIns.minOfOrNull { it.month } ?: now }
     var month by remember { mutableStateOf(now) }
     val fmt = remember { java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy") }
-    val rows = putIns.filter { LocalDate.ofEpochDay(it.first).withDayOfMonth(1) == month }
-    val total = rows.sumOf { it.third }
-    val months = putIns.map { LocalDate.ofEpochDay(it.first).withDayOfMonth(1) }.toSet()
-    val average = putIns.sumOf { it.third } / months.size.coerceAtLeast(1)
+    val rows = putIns.filter { it.month == month }
+    val total = rows.sumOf { it.amountMinor }
+    val before = putIns.filter { it.month == month.minusMonths(1) }.sumOf { it.amountMinor }
+    val shades = listOf(MaterialTheme.colorScheme.primary, LocalTrackerColors.current.transfer, MaterialTheme.colorScheme.tertiary)
+    val kinds = InvestmentKind.entries.map { kind -> kind to rows.filter { it.item.kind == kind }.sumOf { it.amountMinor } }.filter { it.second > 0L }
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 8.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -187,18 +185,41 @@ private fun Months(putIns: List<Triple<Long, String, Long>>, currency: String, m
                 Text(month.format(fmt), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                 IconButton(onClick = { month = month.plusMonths(1) }, enabled = month < now) { Icon(Icons.Rounded.ChevronRight, contentDescription = "Next month") }
             }
-            Column(Modifier.padding(horizontal = 12.dp)) {
-                Text(money(total), style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold))
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+                Text("Put in", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(money(total), style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold), maxLines = 1)
                 Text(
-                    when { total == 0L -> "Nothing put in this month"; total >= average -> "Put in. Above your ${money(average)} a month"; else -> "Put in. Your usual is ${money(average)} a month" },
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    when {
+                        total == 0L -> "Nothing put in this month"
+                        before == 0L -> "Nothing the month before"
+                        total == before -> "Same as last month"
+                        total >= before -> "${money(total - before)} more than last month"
+                        else -> "${money(before - total)} less than last month"
+                    },
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                rows.groupBy { it.second }.forEach { (name, its) ->
-                    Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
-                        Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(start = 10.dp))
-                        Text(money(its.sumOf { it.third }), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+                if (kinds.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.padding(top = 16.dp).fillMaxWidth().height(10.dp).clip(CircleShape)) {
+                        kinds.forEach { (kind, value) -> Box(Modifier.weight(value.toFloat()).height(10.dp).background(shades[kind.ordinal])) }
                     }
+                    Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        kinds.forEach { (kind, value) -> Share(kind.label, money(value), shades[kind.ordinal]) }
+                    }
+                }
+            }
+        }
+    }
+    if (rows.isNotEmpty()) Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rows.groupBy { it.item.id }.values.sortedByDescending { list -> list.sumOf { it.amountMinor } }.forEach { list ->
+            val item = list.first().item
+            Surface(onClick = { onOpen(item.id) }, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(item.kind.icon, contentDescription = null, tint = shades[item.kind.ordinal], modifier = Modifier.size(24.dp))
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(item.name.ifBlank { item.kind.label }, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(item.kind.label + if (list.size > 1) " · ${list.size} times" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(money(list.sumOf { it.amountMinor }), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
                 }
             }
         }
