@@ -97,7 +97,7 @@ internal object SampleData {
         db.recurringBillDao().upsert(RecurringBillEntity(name = "Prime Video", amountMinor = 299_00, accountId = account, nextDueEpochDay = today.plusDays(1).toEpochDay(), isTrial = true))
         db.refundDao().upsert(RefundEntity(title = "Shoes from Myntra", amountMinor = 2_499_00, expectedEpochDay = today.minusDays(2).toEpochDay()))
 
-        val metro = db.cardDao().upsert(CardEntity(name = "Metro card", kind = CardKind.METRO, words = "metro", lowMinor = 100_00))
+        val metro = db.cardDao().upsert(CardEntity(name = "Metro card", design = "BHARAT_YATRA", kind = CardKind.METRO, words = "metro", lowMinor = 100_00))
         db.cardDao().addMove(CardMoveEntity(cardId = metro, kind = CardMoveKind.TOP_UP, amountMinor = 500_00, dateEpochDay = today.minusDays(9).toEpochDay()))
         db.transactionDao().getAll().filter { it.description == "Metro" && it.dateEpochDay > today.minusDays(40).toEpochDay() }.take(3)
             .forEach { db.cardDao().payWith(it.id, metro) }

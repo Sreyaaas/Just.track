@@ -28,7 +28,7 @@ object Cards {
 
     /** Words a new card starts with; they can be changed. */
     fun wordsFor(kind: CardKind, name: String): String = when (kind) {
-        CardKind.METRO -> "metro"
+        CardKind.METRO -> MetroDesign.fromName(name).noteWords
         CardKind.FASTAG -> "toll, fastag"
         CardKind.EV -> "ev, charging"
         CardKind.WALLET, CardKind.GIFT, CardKind.BANK -> name.lowercase().split(' ').firstOrNull { it.length > 2 && it !in plain }.orEmpty()

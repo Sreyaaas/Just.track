@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.justtrack.app.data.local.CardEntity
 import com.justtrack.app.data.local.CouponEntity
 import com.justtrack.app.domain.Cards
+import com.justtrack.app.domain.MetroDesign
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
@@ -98,7 +99,7 @@ internal fun DeductFromCard(
                                 modifier = Modifier.weight(1f, fill = false),
                             )
                             Spacer(Modifier.width(6.dp))
-                            TinyCard(card.kind.icon)
+                            TinyCard(card)
                         }
                         Text(
                             when {
@@ -130,7 +131,13 @@ internal fun DeductFromCard(
 
 /** A little card with its picture on it. */
 @Composable
-private fun TinyCard(icon: ImageVector) {
+private fun TinyCard(card: CardEntity) {
+    val design = MetroDesign.of(card)
+    if (design != null) {
+        MetroPicture(design, Modifier.size(width = 33.dp, height = 21.dp).clip(RoundedCornerShape(4.dp)))
+        return
+    }
+    val icon = card.kind.icon
     Surface(shape = RoundedCornerShape(5.dp), color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
         Icon(icon, contentDescription = null, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp).size(13.dp))
     }

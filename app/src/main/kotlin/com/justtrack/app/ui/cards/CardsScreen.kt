@@ -3,7 +3,14 @@ package com.justtrack.app.ui.cards
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -34,6 +41,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +49,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +67,7 @@ import com.justtrack.app.data.local.CouponEntity
 import com.justtrack.app.data.local.CouponKind
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.domain.Cards
+import com.justtrack.app.domain.MetroDesign
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.ui.sections.AmountDialog
 import com.justtrack.app.ui.sections.Choices
@@ -228,39 +239,97 @@ private fun BalanceCard(held: Cards.WithBalance, transactions: List<TransactionD
     val ink = if (held.isLow) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSecondaryContainer
     val masked = LocalPrivacyBlur.current
     val rides = remember(held, transactions) { ridesLeft(held, transactions) }
+    val design = MetroDesign.of(card)
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = if (held.isLow) colors.expenseContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.secondaryContainer,
+        color = when {
+            held.isLow -> colors.expenseContainer.copy(alpha = 0.55f)
+            design != null -> MaterialTheme.colorScheme.surfaceContainerLow
+            else -> MaterialTheme.colorScheme.secondaryContainer
+        },
         contentColor = ink,
         onClick = onOpen,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text(card.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Icon(card.kind.icon, contentDescription = card.kind.label, modifier = Modifier.size(24.dp))
+        Column(modifier = Modifier.padding(if (design == null) 18.dp else 10.dp)) {
+            if (design != null) {
+                MetroFace(design, card.name, MoneyFormat.format(held.balanceMinor, card.currency, masked = masked), arrive = held.balanceMinor)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text(card.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Icon(card.kind.icon, contentDescription = card.kind.label, modifier = Modifier.size(24.dp))
+                }
+                Text(
+                    MoneyFormat.format(held.balanceMinor, card.currency, masked = masked),
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                    modifier = Modifier.padding(top = 10.dp),
+                )
             }
-            Text(
-                MoneyFormat.format(held.balanceMinor, card.currency, masked = masked),
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                modifier = Modifier.padding(top = 10.dp),
-            )
+            val inset = if (design == null) Modifier else Modifier.padding(horizontal = 8.dp)
             val lines = listOfNotNull(
                 if (held.isLow) "Running low" else null,
                 rides,
                 card.expiryEpochDay?.let { if (it < today()) "Expired ${dayText(it)}" else "Use by ${dayText(it)}" },
             )
             if (lines.isNotEmpty()) {
-                Text(lines.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = if (held.isLow) colors.expense else ink)
+                Text(lines.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = if (held.isLow) colors.expense else if (design != null) MaterialTheme.colorScheme.onSurfaceVariant else ink, modifier = inset.padding(top = if (design == null) 0.dp else 10.dp))
             }
             if (card.kind != CardKind.GIFT) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = inset.padding(top = 8.dp)) {
                     val padding = PaddingValues(horizontal = 12.dp)
                     TOP_UPS.forEach { amount ->
                         OutlinedButton(onClick = { onTopUp(amount) }, contentPadding = padding) { Text("+${MoneyFormat.format(amount, card.currency)}", color = ink) }
                     }
                     OutlinedButton(onClick = onOther, contentPadding = padding) { Text("Other", color = ink) }
                 }
+            }
+        }
+    }
+}
+
+/** A metro card's face: the picture, with its name and balance up in the sky. */
+@Composable
+internal fun MetroFace(design: MetroDesign, name: String, balance: String, modifier: Modifier = Modifier, arrive: Any? = null) {
+    Box(modifier.fillMaxWidth().aspectRatio(1.586f).clip(RoundedCornerShape(16.dp))) {
+        MetroPicture(design, Modifier.fillMaxSize(), moving = true, arrive = arrive)
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth(0.72f)) {
+            Text(name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = design.look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(balance, style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold), color = design.look.ink, maxLines = 1)
+        }
+    }
+}
+
+/** Every metro card, side by side, with the picked one outlined. */
+@Composable
+private fun MetroDesigns(picked: MetroDesign, onPick: (MetroDesign) -> Unit) {
+    val designs = remember { listOf(MetroDesign.PLAIN) + (MetroDesign.entries - MetroDesign.PLAIN) }
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = designs.indexOf(picked))
+    // Typing a name can pick one that's out of sight.
+    LaunchedEffect(picked) {
+        val index = designs.indexOf(picked)
+        val shown = list.layoutInfo.visibleItemsInfo
+        if (shown.isNotEmpty() && shown.none { it.index == index }) list.animateScrollToItem(index)
+    }
+    LazyRow(state = list, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(designs, key = { it.name }) { design ->
+            val chosen = design == picked
+            Column(
+                modifier = Modifier
+                    .width(124.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .selectable(selected = chosen, role = Role.RadioButton) { onPick(design) }
+                    .padding(5.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(11.dp),
+                    border = if (chosen) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else null,
+                ) { MetroPicture(design, Modifier.fillMaxWidth().aspectRatio(1.586f)) }
+                Text(
+                    design.label,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp),
+                )
+                Text(design.city, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -297,7 +366,9 @@ private fun CardSheet(
         ) { onCorrect(it); correcting = false }
     }
     EditorSheet(held.card.name, onDismiss) {
-        Text(money(held.balanceMinor), style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold))
+        val design = MetroDesign.of(held.card)
+        if (design != null) MetroFace(design, held.card.name, money(held.balanceMinor), arrive = held.balanceMinor)
+        else Text(money(held.balanceMinor), style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SmallButton("Correct the balance") { correcting = true }
             SmallButton("Edit card", filled = false, onClick = onEdit)
@@ -344,10 +415,18 @@ private fun CardEditor(
     var categoryId by remember { mutableStateOf(initial?.categoryId) }
     var tip by remember { mutableStateOf(initial?.tip.orEmpty()) }
     var expiry by remember { mutableStateOf(initial?.expiryEpochDay) }
+    var design by remember { mutableStateOf(initial?.design.orEmpty()) }
     var picking by remember { mutableStateOf(false) }
     val symbol = MoneyFormat.symbolFor(initial?.currency ?: currency).trim()
-    val usedName = name.trim().ifEmpty { if (kind == CardKind.METRO || kind == CardKind.FASTAG) kind.label else "" }
-    val usedWords = words ?: Cards.wordsFor(kind, usedName)
+    val shownDesign = MetroDesign.entries.firstOrNull { it.name == design } ?: MetroDesign.fromName(name)
+    val usedName = name.trim().ifEmpty {
+        when (kind) {
+            CardKind.METRO -> shownDesign.label
+            CardKind.FASTAG -> kind.label
+            else -> ""
+        }
+    }
+    val usedWords = words ?: if (kind == CardKind.METRO) shownDesign.noteWords else Cards.wordsFor(kind, usedName)
     val balanceMinor = if (balance.isBlank()) 0L else parseMinor(balance)
 
     EditorSheet(
@@ -364,6 +443,7 @@ private fun CardEditor(
                     categoryId = categoryId,
                     tip = if (kind.hasBalance) "" else tip.trim(),
                     expiryEpochDay = if (kind.hasBalance) expiry else null,
+                    design = if (kind == CardKind.METRO) design else "",
                 ),
                 balanceMinor ?: 0L,
             )
@@ -372,10 +452,11 @@ private fun CardEditor(
         onDelete = onDelete,
     ) {
         Choices(CardKind.entries, kind, { it.label }) { kind = it }
+        if (kind == CardKind.METRO) MetroDesigns(shownDesign) { design = it.name }
         Field(
             name, { name = it }, "Name", capitals = KeyboardCapitalization.Words,
             placeholder = when (kind) {
-                CardKind.METRO -> "Metro card"
+                CardKind.METRO -> shownDesign.label
                 CardKind.FASTAG -> "FASTag"
                 CardKind.EV -> "Tata Power EZ Charge"
                 CardKind.WALLET -> "Amazon Pay"

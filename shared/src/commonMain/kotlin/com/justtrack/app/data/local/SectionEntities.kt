@@ -1,5 +1,6 @@
 package com.justtrack.app.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -37,6 +38,8 @@ data class CardEntity(
     /** What to remember about it, such as "5% back". */
     val tip: String = "",
     val expiryEpochDay: Long? = null,
+    /** The metro it's drawn as, or empty to go by its name. */
+    @ColumnInfo(defaultValue = "") val design: String = "",
     val createdAtMillis: Long = nowMillis(),
 )
 

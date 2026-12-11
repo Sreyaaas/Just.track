@@ -75,6 +75,7 @@ class DatabaseUpgradeTest {
         val card = db.cardDao().upsert(CardEntity(name = "Metro", kind = CardKind.METRO))
         db.cardDao().addMove(CardMoveEntity(cardId = card, kind = CardMoveKind.TOP_UP, amountMinor = 20_000, dateEpochDay = 20_800))
         assertEquals(20_000L, db.cardDao().getBalances().single().balanceMinor)
+        assertEquals("", db.cardDao().getAll().single().design)
         val place = db.placeDao().upsert(PlaceEntity(name = "Hampi", isBucket = true))
         db.placeDao().addVisit(PlaceVisitEntity(placeId = place, dateEpochDay = 20_800))
         assertEquals(-1L, db.placeDao().addVisit(PlaceVisitEntity(placeId = place, dateEpochDay = 20_800)))
