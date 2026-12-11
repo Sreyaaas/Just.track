@@ -340,9 +340,21 @@ class ScreenshotsTest {
     fun askToPay() = screen("ask-to-pay") {
         com.justtrack.app.data.local.PaymentStore.setMethod(app, com.justtrack.app.domain.PayService.UPI, "asha@okaxis")
         open("Settle up")
-        tap("Ask to pay")
+        tapIcon("Ask Swedha to pay")
         settle()
     }
+
+    @Test
+    fun askForOne() = screen("ask-for-one") {
+        com.justtrack.app.data.local.PaymentStore.setMethod(app, com.justtrack.app.domain.PayService.UPI, "asha@okaxis")
+        open("Settle up")
+        tap("Swedha")
+        tapIcon("Ask for only Movie tickets")
+        settle()
+    }
+
+    @Test
+    fun settleUpOpen() = screen("settle-up-open") { open("Settle up"); tap("Swedha") }
 
     @Test
     fun reminder() = screen("reminder") {

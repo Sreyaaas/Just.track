@@ -27,7 +27,8 @@ All notable changes to just.track. Each version is on the [Releases page](https:
 - **The app lock is stricter.** It locks again a minute after you leave the app (or right away, or after five), instead of only on a fresh start. It stays locked if the fingerprint reader isn't ready, and on Android 13 and newer your amounts no longer show in the recent apps list.
 - **A nicer payment QR** for friends, with round dots, the amount on top and just.track in the middle.
 - **Friend paid?** Pick who shared the bill, and only your share counts as your spending. Totals for months with such bills can go down, because they counted the whole bill before. Account balances don't change.
-- **Ask friends to pay on WhatsApp** with the QR and a ready message: funny, nice or short.
+- **Settle up, redone.** Clearer totals, and a colour for each friend.
+- **Ask friends to pay on WhatsApp** with the QR and a ready message: funny, filmy, dramatic, office, nice or short. Ask for everything, or tick only the payments you want back.
 - **Notifications** show the amounts and have buttons, so you can log, pay or ask a friend from there.
 - **Reminders** can be set for today, at any time.
 - The app opens on the period you last looked at.

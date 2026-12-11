@@ -9,12 +9,23 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import com.justtrack.app.ui.sections.dayText
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.Surface
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -35,7 +46,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -89,6 +99,8 @@ fun PaymentRequestAction(
     note: String,
     modifier: Modifier = Modifier,
     label: String = if (friendOwesYou) "Ask $friend to pay" else "Pay $friend",
+    /** What makes up the amount, so you can ask for only some of it. */
+    parts: List<OwedPart> = emptyList(),
 ) {
     val context = LocalContext.current
     if (!PaymentStore.enabled(context)) return
@@ -96,18 +108,22 @@ fun PaymentRequestAction(
 
     FilledTonalButton(
         onClick = { started = true },
+        colors = if (friendOwesYou) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(),
         enabled = amountMinor > 0L,
         shape = RoundedCornerShape(12.dp),
-        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+        modifier = modifier.fillMaxWidth().semantics { contentDescription = if (friendOwesYou) "Ask $friend to pay" else "Pay $friend" },
     ) {
         Icon(Icons.Rounded.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
         Text(
             label,
             maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = 8.dp),
         )
     }
-    if (started) PaymentFlow(friend, amountMinor, currency, friendOwesYou, note, onDone = { started = false })
+    if (started) PaymentFlow(friend, amountMinor, currency, friendOwesYou, note, parts = parts, onDone = { started = false })
 }
 
 /** Asks [friend] to pay, or opens your payment app to pay them. */
@@ -118,6 +134,9 @@ fun PaymentFlow(
     currency: String,
     friendOwesYou: Boolean,
     note: String,
+    parts: List<OwedPart> = emptyList(),
+    /** Starts with just this payment ticked. */
+    only: Long? = null,
     onDone: () -> Unit,
     /** Asks a client, so the message is polite instead of funny. */
     forWork: Boolean = false,
@@ -141,6 +160,8 @@ fun PaymentFlow(
             currency = currency,
             initialNote = note,
             tones = if (forWork) PayMessages.forClients else PayMessages.forFriends,
+            parts = parts,
+            only = only,
             onDismiss = onDone,
         )
         return
@@ -181,6 +202,8 @@ private fun PaymentRequestSheet(
     currency: String,
     initialNote: String,
     tones: List<PayMessages.Tone>,
+    parts: List<OwedPart>,
+    only: Long?,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -189,10 +212,14 @@ private fun PaymentRequestSheet(
     var editingMethod by remember {
         mutableStateOf(service == null || handle == null || !PayLink.supports(service!!, currency))
     }
-    var amountText by remember { mutableStateOf(MoneyFormat.formatPlainNumber(initialAmountMinor)) }
-    var note by remember { mutableStateOf(initialNote) }
+    var chosen by remember { mutableStateOf(if (only != null) setOf(only) else parts.map { it.id }.toSet()) }
+    // Never more than they owe in all, as part of it may have been paid back another way.
+    fun amountOf(ids: Set<Long>) = if (ids.size == parts.size) initialAmountMinor else parts.filter { it.id in ids }.sumOf { it.leftMinor }.coerceAtMost(initialAmountMinor)
+    fun noteOf(ids: Set<Long>) = if (ids.size == parts.size) initialNote else parts.filter { it.id in ids }.said()
+    var amountText by remember { mutableStateOf(MoneyFormat.formatPlainNumber(amountOf(chosen))) }
+    var note by remember { mutableStateOf(noteOf(chosen)) }
     var tone by remember { mutableStateOf(tones.first()) }
-    var pick by remember { mutableIntStateOf(if (tones.first() == PayMessages.Tone.FUNNY) Random.nextInt(100) else 0) }
+    var pick by remember { mutableIntStateOf(Random.nextInt(100)) }
     // Your own words, once you change the suggested ones.
     var typed by remember { mutableStateOf<String?>(null) }
     val amountMinor = parseMinor(amountText)
@@ -245,6 +272,22 @@ private fun PaymentRequestSheet(
             }
             val qr = remember(uri) { uri?.let { qrBitmap(context, it, 720) } }
 
+            if (parts.size > 1) {
+                Parts(parts, chosen, currency) { ids ->
+                    chosen = ids
+                    amountText = MoneyFormat.formatPlainNumber(amountOf(ids))
+                    note = noteOf(ids)
+                    typed = null
+                }
+            }
+
+            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.fillMaxWidth()) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(start = 16.dp, top = 18.dp, end = 16.dp, bottom = 6.dp)) {
+            Text(
+                MoneyFormat.format(amountMinor ?: 0L, currency, masked = false),
+                style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
+                maxLines = 1,
+            )
             if (qr != null) {
                 Image(
                     bitmap = qr.asImageBitmap(),
@@ -260,17 +303,17 @@ private fun PaymentRequestSheet(
             Text(
                 if (s == PayService.UPI) "Scan with GPay, PhonePe, Paytm or any UPI app" else "Scan with a phone camera",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "${s.label} · ${PayLink.cleanHandle(s, h)}",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 TextButton(onClick = { editingMethod = true }) { Text("Change") }
+            }
+            }
             }
             if (!s.takesAmount) {
                 Text(
@@ -308,16 +351,17 @@ private fun PaymentRequestSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
                 tones.forEach { option ->
                     FilterChip(
                         selected = typed == null && option == tone,
-                        onClick = { tone = option; pick = 0; typed = null },
+                        onClick = { tone = option; pick = Random.nextInt(100); typed = null },
                         label = { Text(option.label) },
                     )
                 }
-                Spacer(Modifier.weight(1f))
+                }
                 if (PayMessages.count(tone) > 1) {
-                    IconButton(onClick = { pick++; typed = null }) {
+                    FilledTonalIconButton(onClick = { pick++; typed = null }) {
                         Icon(Icons.Rounded.Shuffle, contentDescription = "Another message")
                     }
                 }
@@ -362,13 +406,50 @@ private fun PaymentRequestSheet(
     }
 }
 
-/** "Dinner", or "Dinner and 2 more": what [friend] still owes for, newest first. */
-internal fun owedFor(entries: List<TransactionDetailRow>, friend: String): String {
-    val names = entries.filter { tx ->
-        TripSettlementEngine.remainingMemberShares(
-            tx.type, tx.tripOwedMinor, tx.tripSettledMinor, tx.tripSplitWith, tx.tripSplitShares, tx.tripPaidBy, tx.tripSettledShares,
-        ).keys.any { it.equals(friend, ignoreCase = true) }
-    }.sortedByDescending { it.dateEpochDay }.map { it.description.ifBlank { it.categoryName.orEmpty() }.trim() }.filter { it.isNotEmpty() }
+/** Which payments to ask for. At least one stays ticked. */
+@Composable
+private fun Parts(parts: List<OwedPart>, chosen: Set<Long>, currency: String, onChange: (Set<Long>) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("What for", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            if (chosen.size < parts.size) TextButton(onClick = { onChange(parts.map { it.id }.toSet()) }) { Text("All ${parts.size}") }
+        }
+        parts.forEach { part ->
+            val on = part.id in chosen
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .toggleable(on, enabled = !on || chosen.size > 1, role = Role.Checkbox) { onChange(if (on) chosen - part.id else chosen + part.id) }
+                    .padding(vertical = 8.dp),
+            ) {
+                Checkbox(checked = on, onCheckedChange = null, modifier = Modifier.padding(end = 12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(part.what.ifEmpty { "Payment" }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(dayText(part.epochDay), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text(MoneyFormat.format(part.leftMinor, currency, masked = false), style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
+            }
+        }
+    }
+}
+
+/** One payment a friend still owes something for. */
+class OwedPart(val id: Long, val what: String, val epochDay: Long, val leftMinor: Long)
+
+/** Everything [friend] still owes for, newest first. */
+internal fun owedParts(entries: List<TransactionDetailRow>, friend: String, currency: String): List<OwedPart> = entries.mapNotNull { tx ->
+    val left = TripSettlementEngine.remainingMemberShares(
+        tx.type, tx.tripOwedMinor, tx.tripSettledMinor, tx.tripSplitWith, tx.tripSplitShares, tx.tripPaidBy, tx.tripSettledShares,
+    ).entries.firstOrNull { it.key.equals(friend, ignoreCase = true) }?.value ?: 0L
+    if (left <= 0L || !tx.currency.equals(currency, ignoreCase = true)) null
+    else OwedPart(tx.id, tx.description.ifBlank { tx.categoryName.orEmpty() }.trim(), tx.dateEpochDay, left)
+}.sortedByDescending { it.epochDay }
+
+/** "Dinner", or "Dinner and 2 more". */
+internal fun List<OwedPart>.said(): String {
+    val names = map { it.what }.filter { it.isNotEmpty() }
     val first = names.firstOrNull()?.take(30) ?: return ""
     return if (names.size == 1) first else "$first and ${names.size - 1} more"
 }
