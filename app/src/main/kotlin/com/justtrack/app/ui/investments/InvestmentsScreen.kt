@@ -60,6 +60,9 @@ import com.justtrack.app.ui.sections.today
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
 import java.time.LocalDate
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ChevronLeft
 import kotlin.math.abs
 
 private val InvestmentKind.icon: ImageVector
@@ -159,40 +162,45 @@ private fun Total(items: List<InvestmentEntity>, thisMonth: Long, currency: Stri
                     kinds.forEach { (kind, value) -> Share(kind.label, money(value), shades[kind.ordinal]) }
                 }
             }
-            if (thisMonth > 0L) Text("${money(thisMonth)} put in this month", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
+            if (thisMonth > 0L) Text("${money(thisMonth)} put in this month · ${items.size} investments", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
         }
     }
 }
 
-/** Month by month: how much went in, and into what. */
+/** One month at a time, with arrows: how much went in, and into what. */
 @Composable
 private fun Months(putIns: List<Triple<Long, String, Long>>, currency: String, masked: Boolean) {
     fun money(minor: Long) = MoneyFormat.format(minor, currency, masked = masked)
-    val months = putIns.groupBy { LocalDate.ofEpochDay(it.first).withDayOfMonth(1) }.toSortedMap(compareByDescending { it })
-    if (months.isEmpty()) return
-    var open by remember { mutableStateOf(months.firstKey()) }
-    var all by remember { mutableStateOf(false) }
+    if (putIns.isEmpty()) return
+    val first = remember(putIns) { LocalDate.ofEpochDay(putIns.minOf { it.first }).withDayOfMonth(1) }
+    val now = LocalDate.now().withDayOfMonth(1)
+    var month by remember { mutableStateOf(now) }
     val fmt = remember { java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy") }
+    val rows = putIns.filter { LocalDate.ofEpochDay(it.first).withDayOfMonth(1) == month }
+    val total = rows.sumOf { it.third }
+    val months = putIns.map { LocalDate.ofEpochDay(it.first).withDayOfMonth(1) }.toSet()
+    val average = putIns.sumOf { it.third } / months.size.coerceAtLeast(1)
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(vertical = 12.dp)) {
-            Text("Month by month", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
-            months.entries.let { if (all) it.toList() else it.take(6) }.forEach { (month, rows) ->
-                Surface(onClick = { open = if (open == month) null else month }, color = Color.Transparent) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(month.format(fmt), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                            Text(money(rows.sumOf { it.third }), style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
-                        }
-                        if (open == month) rows.groupBy { it.second }.forEach { (name, its) ->
-                            Row(Modifier.padding(top = 4.dp)) {
-                                Text(name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(start = 12.dp))
-                                Text(money(its.sumOf { it.third }), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
+        Column(Modifier.padding(horizontal = 8.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { month = month.minusMonths(1) }, enabled = month > first) { Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous month") }
+                Text(month.format(fmt), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                IconButton(onClick = { month = month.plusMonths(1) }, enabled = month < now) { Icon(Icons.Rounded.ChevronRight, contentDescription = "Next month") }
+            }
+            Column(Modifier.padding(horizontal = 12.dp)) {
+                Text(money(total), style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold))
+                Text(
+                    when { total == 0L -> "Nothing put in this month"; total >= average -> "Put in. Above your ${money(average)} a month"; else -> "Put in. Your usual is ${money(average)} a month" },
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                rows.groupBy { it.second }.forEach { (name, its) ->
+                    Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                        Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(start = 10.dp))
+                        Text(money(its.sumOf { it.third }), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
                     }
                 }
             }
-            if (months.size > 6 && !all) TextButton(onClick = { all = true }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Show all ${months.size} months") }
         }
     }
 }
