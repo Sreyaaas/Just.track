@@ -5,6 +5,9 @@ import com.justtrack.app.data.TrackerRepository
 import com.justtrack.app.data.local.AppPreferences
 import com.justtrack.app.data.local.CardEntity
 import com.justtrack.app.data.local.CardKind
+import com.justtrack.app.data.local.CardReminderStore
+import com.justtrack.app.domain.CardReminders
+import com.justtrack.app.domain.CardReminders.Kind
 import com.justtrack.app.data.local.CouponKind
 import com.justtrack.app.data.local.Feature
 import com.justtrack.app.data.local.NudgeStore
@@ -104,25 +107,30 @@ internal object SectionNotices {
 
     private fun key(service: ServiceUse) = "${service.billId}:${service.lastUsedEpochDay ?: 0}"
 
-    /** Three days before a credit card bill is due and on the day, while some of it is still to be paid. */
+    /** The credit card reminders that were picked in Cards & coupons. */
     private suspend fun cardBills(context: Context, today: LocalDate, masked: Boolean) {
         if (!NudgeStore.enabled(context, Extra.CARD_DUE)) return
         val repository = TrackerRepository(context)
-        val cards = repository.db.cardDao().getAll().filter { it.kind == CardKind.CREDIT && it.dueDay != null }
+        val cards = repository.db.cardDao().getAll().filter { it.kind == CardKind.CREDIT && !CardReminderStore.isQuiet(context, it) }
         if (cards.isEmpty()) return
+        val choices = CardReminderStore.load(context)
         val balances = repository.observeAccountBalances().first().associate { it.accountId to it.currentBalanceMinor }
         val rows = repository.observeAllTransactions(null).first()
         cards.forEach { card ->
             val standing = CreditCards.standing(card, balances[card.accountId] ?: return@forEach, rows, today)
-            val left = (standing.dueEpochDay ?: return@forEach) - today.toEpochDay()
-            if (standing.billLeftMinor <= 0L || (left != 3L && left != 0L)) return@forEach
-            val notice = NoticeText.cardBill(card, standing.billLeftMinor, left, masked)
-            Notices.post(
-                context, Notices.Channel.CARDS, cardNoticeId(card.id),
-                Notices.builder(context, Notices.Channel.CARDS, notice.title, notice.text, "A credit card bill is due")
-                    .setContentIntent(Notices.open(context, pageLink(Feature.CARDS)))
-                    .build(),
-            )
+            val said = CardReminders.on(card, standing, CardReminders.fee(card, rows, today), choices, today, masked)
+            // Once it's back under the limit, going over it again is news.
+            if (said.none { it.first == Kind.LIMIT }) CardReminderStore.setTold(context, card, Kind.LIMIT, null)
+            said.forEach { (kind, notice) ->
+                val key = if (kind == Kind.LIMIT) "${choices.limitPercent}" else today.toString()
+                if (CardReminderStore.lastTold(context, card, kind) == key) return@forEach
+                val open = Notices.open(context, pageLink(Feature.CARDS))
+                val builder = Notices.builder(context, Notices.Channel.CARDS, notice.title, notice.text, "A credit card reminder").setContentIntent(open)
+                if (kind == Kind.DUE || kind == Kind.UNPAID) builder.addAction(Notices.openAction("Note a payment", open))
+                // Bill, limit and fee reminders can be up at the same time.
+                val id = if (kind == Kind.LIMIT || kind == Kind.FEE) 60_000_000 + kind.ordinal * 1_000_000 + (card.id % 1_000_000).toInt() else cardNoticeId(card.id)
+                if (Notices.post(context, Notices.Channel.CARDS, id, builder.build())) CardReminderStore.setTold(context, card, kind, key)
+            }
         }
     }
 

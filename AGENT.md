@@ -11,7 +11,7 @@ This file is for anyone changing the code, human or AI agent. It covers the tool
 | Language | Kotlin 2.3 (Multiplatform), JVM target 17; Swift for the iPhone screens |
 | UI | Jetpack Compose (BOM 2026.03), Material 3 |
 | Navigation | Navigation 3 (`NavDisplay` with `NavKey` routes) |
-| Database | Room (Kotlin Multiplatform), **version 20**, file `just_track.db`, defined in `shared/` |
+| Database | Room (Kotlin Multiplatform), **version 21**, file `just_track.db`, defined in `shared/` |
 | Settings | SharedPreferences `just_track_prefs` through `AppPreferences` |
 | Undo history | SharedPreferences `just_track_undo` through `UndoJournal` |
 | Widgets | Jetpack Glance, 7 widgets |
@@ -73,7 +73,7 @@ Release builds are shrunk by R8; debug builds are not. Anything created by refle
 shared/src/                      Kotlin Multiplatform: Android + iPhone
 ├── commonMain/kotlin/com/justtrack/app/
 │   ├── data/local/
-│   │   ├── JustTrackDatabase.kt Room DB v20 definition (@ConstructedBy, shared by both platforms)
+│   │   ├── JustTrackDatabase.kt Room DB v21 definition (@ConstructedBy, shared by both platforms)
 │   │   ├── Entities.kt          Account, Category, Transaction, Investment, Trip, WishlistItem, SavedChat, SavedItemPreset, RecurringBill
 │   │   ├── SectionEntities.kt, SectionDaos.kt  Cards and coupons, places, watchlist, side jobs
 │   │   ├── Daos.kt              DAOs and query projections (all suspend or Flow)

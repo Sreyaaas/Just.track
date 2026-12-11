@@ -96,7 +96,7 @@ object NoticeText {
     fun unused(service: ServiceUse, masked: Boolean = false) =
         Notice("Nothing on ${service.name} in two months", "It's ${MoneyFormat.format(service.monthlyMinor, service.currency, masked = masked)} a month. Still worth it?")
     fun cardBill(card: CardEntity, leftMinor: Long, daysLeft: Long, masked: Boolean = false): Notice =
-        Notice("${card.name} bill is due ${if (daysLeft == 0L) "today" else "in $daysLeft days"}", "${MoneyFormat.format(leftMinor, card.currency, masked = masked)} still to pay")
+        Notice("${card.name} bill is due ${if (daysLeft == 0L) "today" else if (daysLeft == 1L) "tomorrow" else "in $daysLeft days"}", "${MoneyFormat.format(leftMinor, card.currency, masked = masked)} still to pay")
 
     /** [daysLeft] until a coupon ends, or until cashback is due. */
     fun coupon(coupon: CouponEntity, daysLeft: Long, masked: Boolean = false): Notice {

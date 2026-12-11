@@ -5,7 +5,7 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
 /** Upgrades used by both the Android and the iPhone app. Older, Android-only ones are in JustTrackDatabaseBuilder. */
-val SHARED_MIGRATIONS: Array<Migration> get() = arrayOf(MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20)
+val SHARED_MIGRATIONS: Array<Migration> get() = arrayOf(MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21)
 
 /** Free trials and refunds. Adds a column and a table. */
 internal val MIGRATION_14_15 = object : Migration(14, 15) {
@@ -198,5 +198,14 @@ internal val MIGRATION_19_20 = object : Migration(19, 20) {
         )
         connection.execSQL("CREATE INDEX IF NOT EXISTS `index_investment_moves_investmentId` ON `investment_moves` (`investmentId`)")
         connection.execSQL("CREATE INDEX IF NOT EXISTS `index_investment_moves_accountId` ON `investment_moves` (`accountId`)")
+    }
+}
+
+/** A credit card's yearly fee. Adds columns. */
+internal val MIGRATION_20_21 = object : Migration(20, 21) {
+    override fun migrate(connection: SQLiteConnection) {
+        listOf("feeMinor", "feeEpochDay", "feeWaivedAtMinor").forEach {
+            connection.execSQL("ALTER TABLE `cards` ADD COLUMN `$it` INTEGER")
+        }
     }
 }

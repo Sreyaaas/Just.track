@@ -1,5 +1,15 @@
 package com.justtrack.app.ui.cards
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,6 +42,7 @@ import com.justtrack.app.data.local.AccountBalanceRow
 import com.justtrack.app.data.local.CardEntity
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.domain.Cards
+import com.justtrack.app.domain.CardReminders
 import com.justtrack.app.domain.CreditCards
 import com.justtrack.app.domain.CreditDesign
 import com.justtrack.app.domain.MoneyFormat
@@ -171,6 +182,22 @@ internal fun CreditSheet(
         Face(held, standing)
         SecretsPanel(card)
         Details(card, standing)
+        remember(card, transactions) { CardReminders.fee(card, transactions, todayLocal()) }?.let { fee ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FieldLabel("Yearly fee")
+                Text("${money(fee.amountMinor)} on ${dayText(fee.epochDay)}", style = MaterialTheme.typography.bodyMedium)
+                val toGo = fee.toGoMinor
+                val goal = card.feeWaivedAtMinor
+                if (toGo != null && goal != null) {
+                    LinearProgressIndicator(
+                        progress = { (fee.spentMinor.toFloat() / goal).coerceIn(0f, 1f) },
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, strokeCap = StrokeCap.Round, gapSize = 0.dp, drawStopIndicator = {},
+                        modifier = Modifier.fillMaxWidth().height(8.dp),
+                    )
+                    Text(if (toGo == 0L) "You've spent enough to skip it" else "Spend ${money(toGo)} more by then to skip it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
         if (card.tip.isNotBlank()) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 FieldLabel("Benefits")
@@ -243,4 +270,68 @@ internal fun PayBillDialog(held: Cards.WithBalance, transactions: List<Transacti
         confirmButton = { Button(enabled = amount != null && from != null, onClick = { onPaid(from!!.accountId, amount!!) }) { Text("Note it") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** All the credit cards in one look: how much of the limits is used, what to pay and by when. */
+@Composable
+internal fun CreditOverview(cards: List<Cards.WithBalance>, transactions: List<TransactionDetailRow>, currency: String) {
+    val all = remember(cards, transactions) { CreditCards.overview(cards, transactions, todayLocal()) }
+    val masked = LocalPrivacyBlur.current
+    val colors = LocalTrackerColors.current
+    fun money(minor: Long) = MoneyFormat.format(minor, currency, masked = masked)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(20.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("Total outstanding", style = MaterialTheme.typography.labelLarge)
+                    Text(money(all.owedMinor), style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold), maxLines = 1)
+                    if (all.limitMinor > 0L) Text("${money(all.leftMinor)} of your limit left", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
+                }
+                all.used?.let { used -> UsedRing(used, Modifier.padding(start = 12.dp)) }
+            }
+        }
+        val due = all.nextDue
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(IntrinsicSize.Min)) {
+            Tile("Total limit", if (all.limitMinor > 0L) money(all.limitMinor) else "Not set", "On ${cards.size} ${if (cards.size == 1) "card" else "cards"}", Modifier.weight(1f))
+            Tile(
+                "To pay now", money(all.billLeftMinor),
+                if (due == null) "No bill is due" else (if (due.epochDay < today()) "From the last bill" else "By ${dayText(due.epochDay)}") + if (cards.size > 1) ", ${due.name}" else "",
+                Modifier.weight(1f), if (due != null && due.epochDay - today() in 0L..3L) colors.expense else null,
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(IntrinsicSize.Min)) {
+            Tile("Spent this month", money(all.spentMinor), "${money(all.spentLastMonthMinor)} last month", Modifier.weight(1f))
+            Tile("On the next bills", money(all.sinceMinor), "So far", Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun Tile(label: String, value: String, note: String, modifier: Modifier, accent: Color? = null) {
+    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = modifier.fillMaxHeight()) {
+        Column(Modifier.padding(14.dp)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), maxLines = 1)
+            Text(note, style = MaterialTheme.typography.bodySmall, color = accent ?: MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** How much of the limits is used, as a ring. */
+@Composable
+private fun UsedRing(used: Float, modifier: Modifier = Modifier) {
+    val ink = MaterialTheme.colorScheme.onPrimaryContainer
+    val full = if (used > 0.8f) LocalTrackerColors.current.expense else MaterialTheme.colorScheme.primary
+    val percent = if (used > 0f && used < 0.01f) "<1%" else "${(used * 100).toInt()}%"
+    Box(contentAlignment = Alignment.Center, modifier = modifier.size(84.dp).clearAndSetSemantics { contentDescription = "$percent of the limit used" }) {
+        Canvas(Modifier.fillMaxSize().padding(5.dp)) {
+            val line = Stroke(9.dp.toPx(), cap = StrokeCap.Round)
+            drawArc(ink.copy(alpha = 0.14f), 0f, 360f, false, style = line)
+            if (used > 0f) drawArc(full, -90f, 360f * used.coerceAtLeast(0.01f), false, style = line)
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(percent, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+            Text("used", style = MaterialTheme.typography.labelSmall)
+        }
+    }
 }

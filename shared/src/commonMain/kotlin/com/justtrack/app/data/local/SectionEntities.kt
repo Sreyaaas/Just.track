@@ -48,6 +48,10 @@ data class CardEntity(
     /** Days of the month a credit card's bill is made and has to be paid by. */
     val billDay: Int? = null,
     val dueDay: Int? = null,
+    /** The yearly fee, a day it's charged on, and what to spend in the year before to have it waived. */
+    val feeMinor: Long? = null,
+    val feeEpochDay: Long? = null,
+    val feeWaivedAtMinor: Long? = null,
 )
 
 enum class CardMoveKind { TOP_UP, CORRECTION }
