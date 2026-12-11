@@ -297,6 +297,9 @@ class ScreenshotsTest {
     fun settleUpOpen() = screen("settle-up-open") { open("Settle up"); tap("Swedha") }
 
     @Test
+    fun settleTrips() = screen("settle-trips") { open("Settle up"); compose.onAllNodes(hasText("Trips", substring = true)).onFirst().performClick(); settle() }
+
+    @Test
     fun reminder() = screen("reminder") {
         open("Settle up")
         tapIcon("Remind me")
