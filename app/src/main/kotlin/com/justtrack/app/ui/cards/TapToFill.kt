@@ -42,7 +42,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import android.util.Log
 import com.justtrack.app.domain.CardNumberReader
+import com.justtrack.app.domain.CardSecrets
 import com.justtrack.app.domain.TappedCard
 import java.io.IOException
 
@@ -67,7 +69,7 @@ internal fun TapToFill(onCard: (TappedCard) -> Unit) {
                     activity.runOnUiThread {
                         val card = (result as? Read.Card)?.card
                         found = card != null
-                        note = card?.let { it.note + if (it.secrets != null) " Ends in ${it.secrets!!.lastFour}." else "" } ?: if (result == Read.Moved) "Hold it there a little longer." else "Couldn't tell what that card is. Fill it in below."
+                        note = card?.let { it.note + " " + (it.secrets?.let { found -> "Ends in ${found.lastFour}." } ?: if (it === TappedCard.OLD_TRAVEL_CARD) "Its chip doesn't hold the printed number, so type that in." else "Its number didn't come through. Hold the card flat and still and try again, or type it in.") } ?: if (result == Read.Moved) "Hold it there a little longer." else "Couldn't tell what that card is. Fill it in below."
                         if (card != null) filled(card)
                     }
                 },
@@ -145,9 +147,8 @@ private fun read(tag: Tag): Read {
                 if (uses.isNotEmpty()) {
                     val more = uses.map { use -> use.copy(label = use.label + " " + TappedCard.labelIn(it.transceive(TappedCard.askForLabel(use.id)))) }
                     val card = TappedCard.of(more) ?: return Read.Unknown
-                    // Knowing what it is still helps when it moves away before its number is read.
-                    val secrets = uses.firstNotNullOfOrNull { use -> runCatching { CardNumberReader.read(use.id, it::transceive) }.getOrNull() }
-                    return Read.Card(card.copy(secrets = secrets))
+                    // Knowing what it is still helps when its number can't be read.
+                    return Read.Card(card.copy(secrets = uses.firstNotNullOfOrNull { use -> numberOf(it, use.id) }))
                 }
             }
         } catch (e: IOException) {
@@ -157,6 +158,31 @@ private fun read(tag: Tag): Read {
         }
     }
     return if (isTravelCard(tag)) Read.Card(TappedCard.OLD_TRAVEL_CARD) else Read.Unknown
+}
+
+/** Cards lose power for a moment when they move even a little, so this starts again a few times before giving up. */
+private fun numberOf(chip: IsoDep, id: String): CardSecrets? {
+    repeat(4) {
+        try {
+            if (!chip.isConnected) {
+                chip.connect()
+                chip.timeout = 1_500
+            }
+            return CardNumberReader.read(id) { question ->
+                chip.transceive(question).also { answer ->
+                    // What was asked and whether it worked, never what the card said.
+                    if (Log.isLoggable("CardTap", Log.DEBUG)) Log.d("CardTap", "ask %02X size %d answer %d ends %02X%02X".format(question[1], question.size, answer.size, answer[answer.size - 2], answer.last()))
+                }
+            }
+        } catch (e: IOException) {
+            if (Log.isLoggable("CardTap", Log.DEBUG)) Log.d("CardTap", "lost it, trying again")
+            runCatching { chip.close() }
+            Thread.sleep(150)
+        } catch (e: RuntimeException) {
+            return null
+        }
+    }
+    return null
 }
 
 /** The chips metros used before RuPay cards: MIFARE Classic, MIFARE DESFire and FeliCa. */

@@ -1,6 +1,10 @@
 package com.justtrack.app.ui.wishlist
 
 import android.content.Intent
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import android.widget.Toast
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -109,6 +113,7 @@ fun WishlistScreen(
     val snackbar = remember { SnackbarHostState() }
     var shown by remember { mutableStateOf(WishlistStatus.WAITING) }
     var editing by remember { mutableStateOf<WishlistItemEntity?>(null) }
+    var openId by remember { mutableStateOf<Long?>(null) }
     var showEditor by remember { mutableStateOf(false) }
     var prefill by remember { mutableStateOf<ParsedWishlistShare?>(null) }
     var celebrating by remember { mutableStateOf<WishlistItemEntity?>(null) }
@@ -138,6 +143,15 @@ fun WishlistScreen(
             onAdd = { celebrating = null; onLogItem(item) },
             onUndo = { celebrating = null; onMoveItem(item, item.status) },
             onDismiss = { celebrating = null },
+        )
+    }
+    items.firstOrNull { it.id == openId }?.let { item ->
+        WishSheet(
+            item,
+            ideas = if (item.status == WishlistStatus.WAITING) remember(habits, item.priceMinor, item.currency, masked) { habits.hints(item.priceMinor, item.currency, masked).map { it.title } } else emptyList(),
+            hours = LifeHoursHelper.formatWorkHours(item.priceMinor, monthlyIncomeMinor, monthlyWorkHours),
+            onMove = { openId = null; move(item, it) },
+            onDismiss = { openId = null },
         )
     }
     if (showEditor) {
@@ -192,7 +206,8 @@ fun WishlistScreen(
                 WishCard(
                     item,
                     idea = if (item.status == WishlistStatus.WAITING) remember(habits, item.priceMinor, item.currency, masked) { habits.oneLine(item.priceMinor, item.currency, masked) } else null,
-                    onOpen = { editing = item; prefill = null; showEditor = true },
+                    onOpen = { openId = item.id },
+                    onEdit = { editing = item; prefill = null; showEditor = true },
                     onMove = { move(item, it) },
                     onLog = { onLogItem(item) },
                     onDelete = {
@@ -219,12 +234,12 @@ private fun WishCard(
     item: WishlistItemEntity,
     idea: String?,
     onOpen: () -> Unit,
+    onEdit: () -> Unit,
     onMove: (WishlistStatus) -> Unit,
     onLog: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val masked = LocalPrivacyBlur.current
-    val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     val waiting = item.status == WishlistStatus.WAITING
     Surface(onClick = onOpen, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
@@ -249,8 +264,7 @@ private fun WishCard(
                             choice("I skipped it") { onMove(WishlistStatus.SKIPPED) }
                             choice("Add to expenses") { onLog() }
                         }
-                        if (item.url.isNotBlank()) choice("Open link") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, item.url.toUri())) } }
-                        choice("Edit") { onOpen() }
+                        choice("Edit") { onEdit() }
                         choice("Delete") { onDelete() }
                     }
                 }
@@ -262,11 +276,84 @@ private fun WishCard(
                 modifier = Modifier.padding(top = 6.dp),
             )
             if (idea != null) Text(idea, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (waiting) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 4.dp)) {
-                    SmallButton("Bought it") { onMove(WishlistStatus.BOUGHT) }
-                    SmallButton("Skip", filled = false) { onMove(WishlistStatus.SKIPPED) }
+            if (waiting || item.url.isNotBlank()) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().padding(top = 4.dp, end = 8.dp)) {
+                    if (waiting) {
+                        SmallButton("Bought it") { onMove(WishlistStatus.BOUGHT) }
+                        SmallButton("Skip", filled = false) { onMove(WishlistStatus.SKIPPED) }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (item.url.isNotBlank()) {
+                        val open = openLink(item)
+                        TextButton(onClick = open) {
+                            Text("Open")
+                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "link for ${item.title}", modifier = Modifier.padding(start = 6.dp).size(18.dp))
+                        }
+                    }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun openLink(item: WishlistItemEntity): () -> Unit {
+    val context = LocalContext.current
+    return {
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, item.url.toUri())) }
+            .onFailure { Toast.makeText(context, "No app can open this link", Toast.LENGTH_SHORT).show() }
+    }
+}
+
+/** Something on the list, to look at. Changing it is in the three dots on the list. */
+@Composable
+private fun WishSheet(item: WishlistItemEntity, ideas: List<String>, hours: String?, onMove: (WishlistStatus) -> Unit, onDismiss: () -> Unit) {
+    val waiting = item.status == WishlistStatus.WAITING
+    val days = today() - item.createdAtEpochDay
+    EditorSheet(item.title, onDismiss) {
+        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(20.dp)) {
+                if (item.storeName.isNotBlank()) Text(item.storeName, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    MoneyFormat.format(item.priceMinor, item.currency, masked = LocalPrivacyBlur.current),
+                    style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
+                )
+                Text(
+                    when {
+                        item.status == WishlistStatus.BOUGHT -> "Bought" + item.resolvedAtEpochDay?.let { " " + dayText(it) }.orEmpty()
+                        item.status == WishlistStatus.SKIPPED -> "Skipped" + item.resolvedAtEpochDay?.let { " " + dayText(it) }.orEmpty()
+                        days <= 0L -> "Added today"
+                        days == 1L -> "Added yesterday"
+                        else -> "On your list for $days days"
+                    } + if (waiting && item.coolDownDays != 2) ", " + priorityLabel(item.coolDownDays).lowercase() else "",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+        if (item.url.isNotBlank()) {
+            Button(onClick = openLink(item), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(20.dp))
+                Text(if (item.storeName.isBlank()) "Open link" else "Open in ${item.storeName.take(24)}")
+            }
+        }
+        if (item.notes.isNotBlank()) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FieldLabel("Note")
+                Text(item.notes, style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+        if (waiting && (ideas.isNotEmpty() || hours != null)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FieldLabel("Ways to get there")
+                (ideas + listOfNotNull(hours?.let { "It costs $it" })).forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (waiting) {
+                SmallButton("Bought it") { onMove(WishlistStatus.BOUGHT) }
+                SmallButton("Skip", filled = false) { onMove(WishlistStatus.SKIPPED) }
+            } else {
+                SmallButton("Put back on the list", filled = false) { onMove(WishlistStatus.WAITING) }
             }
         }
     }

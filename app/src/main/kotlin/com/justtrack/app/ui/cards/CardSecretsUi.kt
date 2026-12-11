@@ -40,6 +40,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.justtrack.app.data.local.CardEntity
+import com.justtrack.app.data.local.CardKind
 import com.justtrack.app.domain.CardSecrets
 import com.justtrack.app.lock.CardSafe
 import com.justtrack.app.lock.findFragmentActivity
@@ -59,7 +60,9 @@ internal class SecretsDraft(from: CardSecrets? = null) {
     var cvv by mutableStateOf(from?.cvv.orEmpty())
 
     val isEmpty get() = number.isBlank() && expiry.isBlank() && cvv.isBlank()
-    val numberOk get() = CardSecrets.isNumber(CardSecrets.digits(number))
+    /** Metro cards have numbers of their own kind, which don't follow the bank cards' rule. */
+    var anyNumber by mutableStateOf(false)
+    val numberOk get() = CardSecrets.digits(number).let { if (anyNumber) CardSecrets.isPrintedNumber(it) else CardSecrets.isNumber(it) }
     val expiryOk get() = expiry.isBlank() || CardSecrets.expiryOf(expiry.trim()) != null
     val cvvOk get() = cvv.isBlank() || cvv.length in 3..4
     val ok get() = isEmpty || (numberOk && expiryOk && cvvOk)
@@ -80,13 +83,13 @@ internal fun SecretsFields(draft: SecretsDraft) {
     val canLock = remember { CardSafe(context).canLock() }
     var shown by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FieldLabel("Card details (optional)")
+        FieldLabel(if (draft.anyNumber) "Number on the card (optional)" else "Card details (optional)")
         if (!canLock) {
             Text("To keep a card's number here, set a screen lock on your phone first.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             return
         }
         Secret(
-            draft.number, { text -> draft.number = CardSecrets.digits(text).take(19) }, "Card number", shown, Modifier.fillMaxWidth(),
+            draft.number, { text -> draft.number = CardSecrets.digits(text).take(20) }, "Card number", shown, Modifier.fillMaxWidth(),
             problem = if (draft.number.length >= 12 && !draft.numberOk || draft.number.isEmpty() && !draft.isEmpty) "Check the number" else null,
             onShow = { shown = !shown },
         )
@@ -176,7 +179,7 @@ internal fun SecretsPanel(card: CardEntity) {
 
     val ends = lastFour
     if (ends == null) {
-        SmallButton("Add card number", filled = false) { editing = SecretsDraft() }
+        SmallButton("Add card number") { editing = SecretsDraft().apply { anyNumber = card.kind == CardKind.METRO } }
     } else {
         Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(start = 16.dp, top = 4.dp, end = 4.dp, bottom = 4.dp)) {
@@ -208,7 +211,7 @@ internal fun SecretsPanel(card: CardEntity) {
                         if (secrets.cvv.isNotEmpty()) Detail("CVV", secrets.cvv)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        SmallButton("Change", filled = false) { editing = SecretsDraft(secrets) }
+                        SmallButton("Change", filled = false) { editing = SecretsDraft(secrets).apply { anyNumber = card.kind == CardKind.METRO } }
                         SmallButton("Remove", filled = false) {
                             safe.remove(card)
                             lastFour = null
