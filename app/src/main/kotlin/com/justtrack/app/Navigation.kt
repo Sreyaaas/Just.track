@@ -483,8 +483,8 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             onBack = { backStack.removeLastOrNull() },
                             onClearPendingShared = viewModel::clearPendingSharedWishlist,
                             onSaveItem = viewModel::saveWishlistItem,
-                            onSkipItem = viewModel::markWishlistSkipped,
-                            onBuyAndLogItem = viewModel::markWishlistBoughtAndLog,
+                            onMoveItem = viewModel::moveWishlistItem,
+                            onLogItem = viewModel::logWishlistItem,
                             onDeleteItem = viewModel::deleteWishlistItem,
                             transactions = allTransactionsForAnalysis,
                         )

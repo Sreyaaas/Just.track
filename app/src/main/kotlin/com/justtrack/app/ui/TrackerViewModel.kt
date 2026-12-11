@@ -1024,41 +1024,26 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun markWishlistSkipped(item: WishlistItemEntity) {
+    /** Puts it on another list. Also what Undo calls, with how it was before. */
+    fun moveWishlistItem(item: WishlistItemEntity, to: WishlistStatus) {
         viewModelScope.launch {
-            repository.upsertWishlistItem(
-                item.copy(
-                    status = WishlistStatus.SKIPPED,
-                    resolvedAtEpochDay = LocalDate.now().toEpochDay(),
-                ),
-            )
-            _statusMessage.value = "Marked ${item.title} as skipped"
+            val day = when (to) {
+                WishlistStatus.WAITING -> null
+                item.status -> item.resolvedAtEpochDay
+                else -> LocalDate.now().toEpochDay()
+            }
+            repository.upsertWishlistItem(item.copy(status = to, resolvedAtEpochDay = day))
         }
     }
 
-    fun markWishlistBoughtAndLog(item: WishlistItemEntity) {
-        viewModelScope.launch {
-            repository.upsertWishlistItem(
-                item.copy(
-                    status = WishlistStatus.BOUGHT,
-                    resolvedAtEpochDay = LocalDate.now().toEpochDay(),
-                ),
-            )
-            val shopCatId = uiState.value.activeCategories
-                .firstOrNull { it.type == CategoryType.EXPENSE && it.name.equals("Shopping", ignoreCase = true) }?.id
-            openQuickEntry(
-                type = TransactionType.EXPENSE,
-                categoryId = shopCatId,
-                initialAmountMinor = item.priceMinor,
-                initialDescription = item.title,
-            )
-        }
+    fun logWishlistItem(item: WishlistItemEntity) {
+        val shopping = uiState.value.activeCategories.firstOrNull { it.type == CategoryType.EXPENSE && it.name.equals("Shopping", ignoreCase = true) }?.id
+        openQuickEntry(type = TransactionType.EXPENSE, categoryId = shopping, initialAmountMinor = item.priceMinor, initialDescription = item.title)
     }
 
     fun deleteWishlistItem(id: Long) {
         viewModelScope.launch {
             repository.deleteWishlistItem(id)
-            _statusMessage.value = "Wishlist item removed"
         }
     }
 

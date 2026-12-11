@@ -35,7 +35,7 @@ object WishlistHints {
             val skips = treats.mapNotNull { treat ->
                 val times = ceilDiv(priceMinor, treat.eachMinor)
                 val days = ceil(times / treat.timesPerDay).toInt()
-                if (times !in 2..MAX_SKIPS || days > LONGEST_DAYS) return@mapNotNull null
+                if (times !in 2..MAX_SKIPS || days > MAX_HABIT_DAYS) return@mapNotNull null
                 Hint(
                     Kind.SKIP,
                     "Skip ${treat.name} $times times and it's yours",
@@ -47,7 +47,7 @@ object WishlistHints {
                 val saved = category.perWeekMinor / if (category.food) 4 else 2
                 if (saved <= 0L) return@mapNotNull null
                 val days = ceilDiv(priceMinor * 7, saved).toInt()
-                if (days !in 7..LONGEST_DAYS) return@mapNotNull null
+                if (days !in 7..MAX_HABIT_DAYS) return@mapNotNull null
                 Hint(
                     Kind.CUT,
                     if (category.food) "Spend a quarter less on ${category.name} for ${span(days)} and it's yours"
@@ -68,8 +68,12 @@ object WishlistHints {
             val byType = listOf(skips, cuts).map { list -> list.sortedBy { it.days } }
             // Take turns, so the list isn't five versions of the same idea.
             val mixed = (0 until PER_KIND).flatMap { i -> byType.mapNotNull { it.getOrNull(i) } }
-            return mixed + listOfNotNull(spare, save(priceMinor, ::money))
+            return mixed + listOfNotNull(spare ?: save(priceMinor, ::money))
         }
+
+        /** The calmest of them, for under a price: when you'd have it by, with no talk of giving things up. */
+        fun oneLine(priceMinor: Long, priceCurrency: String = currency, masked: Boolean = false): String? =
+            hints(priceMinor, priceCurrency, masked).firstOrNull { it.kind == Kind.SPARE || it.kind == Kind.SAVE }?.title
 
         private fun save(priceMinor: Long, money: (Long) -> String): Hint? {
             // A quarter of a normal day's spending is about what can be put aside without noticing.
@@ -174,7 +178,8 @@ object WishlistHints {
     private const val LOOKBACK_DAYS = 60L
     private const val MIN_DAYS = 14L
     private const val MIN_TIMES = 4
-    private const val MAX_SKIPS = 60L
+    private const val MAX_SKIPS = 8L
+    private const val MAX_HABIT_DAYS = 92
     private const val LONGEST_DAYS = 365
-    private const val PER_KIND = 2
+    private const val PER_KIND = 1
 }

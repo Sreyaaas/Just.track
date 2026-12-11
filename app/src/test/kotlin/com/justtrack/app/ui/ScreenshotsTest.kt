@@ -221,9 +221,15 @@ class ScreenshotsTest {
     fun wishlist() = screen("wishlist") { open("Wishlist") }
 
     @Test
+    fun wishlistBought() = screen("wishlist-bought") {
+        open("Wishlist")
+        compose.onAllNodes(hasText("Bought it")).onFirst().performClick()
+    }
+
+    @Test
     fun wishlistHints() = screen("wishlist-hints") {
         open("Wishlist")
-        tapIcon("More ideas")
+        tap("Trekking shoes")
     }
 
     @Test
