@@ -655,6 +655,8 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             openFor = openSettleRequest?.name,
                             askNow = openSettleRequest?.askNow == true,
                             onOpened = viewModel::clearOpenSettleRequest,
+                            trips = trips,
+                            onOpenTrip = { backStack.add(TripDetail(tripName = it)) },
                         )
                         }
                     }

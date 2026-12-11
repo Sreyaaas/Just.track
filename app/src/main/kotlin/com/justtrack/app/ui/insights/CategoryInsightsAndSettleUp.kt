@@ -367,7 +367,12 @@ fun SettleUpScreen(
     openFor: String? = null,
     askNow: Boolean = false,
     onOpened: () -> Unit = {},
+    /** Trips are settled inside each trip, so they're shown apart from everyday money, even with the same friend. */
+    trips: List<com.justtrack.app.domain.TripSummary> = emptyList(),
+    onOpenTrip: (String) -> Unit = {},
 ) {
+    var tripsTab by remember { mutableStateOf(false) }
+    val tripsOwed = trips.filter { trip -> trip.memberBalances.any { it.netOwedToYouMinor != 0L } }
     val trackerColors = LocalTrackerColors.current
     val privacyBlur = LocalPrivacyBlur.current
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
@@ -697,16 +702,11 @@ fun SettleUpScreen(
     }
 
     Scaffold(
-        topBar = {
+        topBar = { Column {
             TopAppBar(
                 title = {
                     Column {
                         Text("Settle up")
-                        Text(
-                            text = "Money between you and friends, outside trips",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 },
                 navigationIcon = {
@@ -752,14 +752,20 @@ fun SettleUpScreen(
                     }
                 },
             )
-        },
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !tripsTab, onClick = { tripsTab = false }, label = { Text("Everyday") })
+                FilterChip(selected = tripsTab, onClick = { tripsTab = true }, label = { Text(if (tripsOwed.isEmpty()) "Trips" else "Trips · ${tripsOwed.size}") })
+            }
+        } },
         floatingActionButton = {
-            FloatingActionButton(onClick = { showAddIouDialog = true }) {
+            if (!tripsTab) FloatingActionButton(onClick = { showAddIouDialog = true }) {
                 Icon(Icons.Rounded.Add, contentDescription = "Add Friend Entry")
             }
         },
     ) { innerPadding ->
-        if (people.isEmpty()) {
+        if (tripsTab) {
+            TripsOwed(tripsOwed, currency, privacyBlur, innerPadding, onOpenTrip)
+        } else if (people.isEmpty()) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -927,12 +933,13 @@ fun SettleUpScreen(
                                         note = parts.said(),
                                         parts = parts,
                                         label = if (net > 0L) PayMessages.ask(person.personName, LocalDate.now().toEpochDay()) else "Pay",
-                                        modifier = Modifier.weight(1.6f),
+                                        modifier = Modifier.weight(1f).height(38.dp),
                                     )
                                     OutlinedButton(
                                         onClick = { settleTarget = person },
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(50),
+                                        contentPadding = PaddingValues(horizontal = 16.dp),
+                                        modifier = Modifier.height(38.dp),
                                     ) {
                                         Text("Settle", maxLines = 1)
                                     }
@@ -1106,3 +1113,44 @@ private fun FriendBadge(name: String) {
         Text(name.trim().firstOrNull()?.uppercase() ?: "?", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = front)
     }
 }
+
+/** Each trip with friends still to settle, kept apart from everyday money. Tapping opens the trip to settle there. */
+@Composable
+private fun TripsOwed(trips: List<com.justtrack.app.domain.TripSummary>, currency: String, masked: Boolean, padding: PaddingValues, onOpen: (String) -> Unit) {
+    val colors = LocalTrackerColors.current
+    fun money(minor: Long) = MoneyFormat.format(minor, currency, masked = masked)
+    if (trips.isEmpty()) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().padding(padding).padding(32.dp)) {
+            Text("All trips are settled", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        }
+        return
+    }
+    LazyColumn(
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(trips, key = { it.tripName }) { trip ->
+            Surface(onClick = { onOpen(trip.tripName) }, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(trip.tripName, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Settle in trip", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    }
+                    trip.memberBalances.filter { it.netOwedToYouMinor != 0L }.forEach { m ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            FriendBadge(m.memberName)
+                            Text(m.memberName, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(start = 10.dp))
+                            val owes = m.netOwedToYouMinor > 0L
+                            Text(
+                                (if (owes) "owes you " else "you owe ") + money(kotlin.math.abs(m.netOwedToYouMinor)),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (owes) colors.income else colors.expense,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -110,13 +111,14 @@ fun PaymentRequestAction(
         onClick = { started = true },
         colors = if (friendOwesYou) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(),
         enabled = amountMinor > 0L,
-        shape = RoundedCornerShape(12.dp),
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(50),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
         modifier = modifier.fillMaxWidth().semantics { contentDescription = if (friendOwesYou) "Ask $friend to pay" else "Pay $friend" },
     ) {
-        Icon(Icons.Rounded.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
+        Icon(Icons.Rounded.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
         Text(
             label,
+            style = MaterialTheme.typography.labelLarge,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
@@ -294,7 +296,7 @@ private fun PaymentRequestSheet(
                     contentDescription = "Payment QR code",
                     filterQuality = FilterQuality.Medium,
                     modifier = Modifier
-                        .size(200.dp)
+                        .size(168.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(Color.White)
                         .padding(8.dp),
@@ -324,6 +326,7 @@ private fun PaymentRequestSheet(
                 )
             }
 
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedTextField(
                 value = amountText,
                 onValueChange = { amountText = it },
@@ -331,15 +334,16 @@ private fun PaymentRequestSheet(
                 isError = amountMinor == null || amountMinor <= 0L,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.weight(0.8f),
             )
             OutlinedTextField(
                 value = note,
                 onValueChange = { if (it.length <= 50) note = it },
                 label = { Text("Note") },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.weight(1.2f),
             )
+            }
 
             val payLine = if (s == PayService.UPI) "Scan the QR or pay to ${PayLink.cleanHandle(s, h)}" else uri.orEmpty()
             val generated = PayMessages.message(
@@ -379,12 +383,12 @@ private fun PaymentRequestSheet(
                 val card = requestCard(context, qr, MoneyFormat.format(amountMinor, currency, masked = false), note, if (s == PayService.UPI) PayLink.cleanHandle(s, h) else s.label)
                 shareRequest(context, friend, message, card, whatsApp)
             }
-            Button(enabled = uri != null && qr != null, onClick = { send(whatsApp = true) }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text("Send on WhatsApp", modifier = Modifier.padding(start = 8.dp))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Button(enabled = uri != null && qr != null, onClick = { send(whatsApp = true) }, shape = RoundedCornerShape(50), modifier = Modifier.weight(1f).height(44.dp)) {
+                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Text("WhatsApp", modifier = Modifier.padding(start = 8.dp))
+                }
+                FilledTonalIconButton(
                     enabled = uri != null,
                     onClick = {
                         val copied = if (s == PayService.UPI) PayLink.cleanHandle(s, h) else uri.orEmpty()
@@ -392,14 +396,10 @@ private fun PaymentRequestSheet(
                         clipboard.setPrimaryClip(ClipData.newPlainText("Payment", copied))
                         Toast.makeText(context, if (s == PayService.UPI) "UPI ID copied" else "Link copied", Toast.LENGTH_SHORT).show()
                     },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Text(if (s == PayService.UPI) "Copy ID" else "Copy link", modifier = Modifier.padding(start = 6.dp))
-                }
-                OutlinedButton(enabled = uri != null && qr != null, onClick = { send(whatsApp = false) }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Text("Other apps", maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+                    modifier = Modifier.size(44.dp),
+                ) { Icon(Icons.Rounded.ContentCopy, contentDescription = if (s == PayService.UPI) "Copy ID" else "Copy link", modifier = Modifier.size(18.dp)) }
+                FilledTonalIconButton(enabled = uri != null && qr != null, onClick = { send(whatsApp = false) }, modifier = Modifier.size(44.dp)) {
+                    Icon(Icons.Rounded.Share, contentDescription = "Other apps", modifier = Modifier.size(18.dp))
                 }
             }
         }
