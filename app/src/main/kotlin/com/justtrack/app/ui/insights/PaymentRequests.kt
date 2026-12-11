@@ -5,13 +5,7 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.RectF
-import android.graphics.Typeface
 import android.net.Uri
-import android.text.TextPaint
-import android.text.TextUtils
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -67,12 +61,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
-import androidx.core.content.res.ResourcesCompat
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.EncodeHintType
-import com.google.zxing.qrcode.QRCodeWriter
-import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
-import com.justtrack.app.R
 import com.justtrack.app.data.local.PaymentStore
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.domain.MoneyFormat
@@ -254,13 +242,13 @@ private fun PaymentRequestSheet(
             } else {
                 null
             }
-            val qr = remember(uri) { uri?.let { qrBitmap(it, 720) } }
+            val qr = remember(uri) { uri?.let { qrBitmap(context, it, 720) } }
 
             if (qr != null) {
                 Image(
                     bitmap = qr.asImageBitmap(),
                     contentDescription = "Payment QR code",
-                    filterQuality = FilterQuality.None,
+                    filterQuality = FilterQuality.Medium,
                     modifier = Modifier
                         .size(200.dp)
                         .clip(RoundedCornerShape(16.dp))
@@ -479,46 +467,6 @@ private fun openPayment(context: Context, uri: String) {
     } catch (_: ActivityNotFoundException) {
         Toast.makeText(context, "No app on this phone can open it", Toast.LENGTH_SHORT).show()
     }
-}
-
-private fun qrBitmap(content: String, sizePx: Int): Bitmap? = runCatching {
-    val hints = mapOf(
-        EncodeHintType.MARGIN to 1,
-        EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
-        EncodeHintType.CHARACTER_SET to "UTF-8",
-    )
-    val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
-    val pixels = IntArray(matrix.width * matrix.height) { i ->
-        if (matrix.get(i % matrix.width, i / matrix.width)) android.graphics.Color.BLACK else android.graphics.Color.WHITE
-    }
-    Bitmap.createBitmap(pixels, matrix.width, matrix.height, Bitmap.Config.ARGB_8888)
-}.getOrNull()
-
-/** The QR with the amount and what it's for, so the picture makes sense on its own in a chat. */
-private fun requestCard(context: Context, qr: Bitmap, amount: String, note: String, payTo: String): Bitmap {
-    val width = 900
-    val hasNote = note.isNotBlank()
-    val qrTop = if (hasNote) 270f else 210f
-    val card = Bitmap.createBitmap(width, (qrTop + 720 + 130).toInt(), Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(card)
-    canvas.drawColor(android.graphics.Color.WHITE)
-    val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-    val face = runCatching { ResourcesCompat.getFont(context, R.font.google_sans) }.getOrNull() ?: Typeface.DEFAULT
-    fun line(text: String, y: Float, size: Float, color: Int, bold: Boolean = false) {
-        paint.textSize = size
-        paint.color = color
-        paint.typeface = if (bold) Typeface.create(face, Typeface.BOLD) else face
-        val room = width - 80f
-        val fitted = if (paint.measureText(text) <= room) text else TextUtils.ellipsize(text, paint, room, TextUtils.TruncateAt.END).toString()
-        canvas.drawText(fitted, width / 2f, y, paint)
-    }
-    val ink = 0xFF14231C.toInt()
-    val soft = 0xFF5B6B63.toInt()
-    line(amount, 150f, 96f, ink, bold = true)
-    if (hasNote) line(note.trim(), 220f, 44f, soft)
-    canvas.drawBitmap(qr, null, RectF(90f, qrTop, 810f, qrTop + 720f), Paint().apply { isFilterBitmap = false })
-    line(payTo, qrTop + 720f + 70f, 40f, ink)
-    return card
 }
 
 private fun shareRequest(context: Context, friend: String, message: String, card: Bitmap, whatsApp: Boolean) {
