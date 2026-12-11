@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The app lock's key stays on this phone, so its file is no use on another one. -->
+<!-- The keys for the app lock and card numbers stay on this phone, so their files are no use on another one. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="just_track_app_lock.xml" />
+        <exclude domain="sharedpref" path="just_track_card_safe.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="just_track_app_lock.xml" />
+        <exclude domain="sharedpref" path="just_track_card_safe.xml" />
     </device-transfer>
 </data-extraction-rules>

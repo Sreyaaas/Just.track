@@ -76,9 +76,11 @@ Kotlin Multiplatform · Jetpack Compose · Material 3 · Room · Jetpack Glance 
 - **Free trials** warn you before they charge, and **refunds** you're waiting for remind you when they're late.
 
 ### Cards & coupons
+- **Credit cards:** what you owe, the limit, the bill and when it is due. Pick the card on an expense and it adds to what is outstanding; paying the bill is a transfer, so nothing is counted twice.
 - Balances for your metro card, FASTag, EV charging, wallets and gift cards, with one-tap top-ups.
 - Metro cards are drawn after the real ones: Bharat Yatra, Namma Metro, Delhi, Mumbai, Chennai, Hyderabad, Kolkata, Kochi and more.
-- **Tap to add:** hold a card to a phone with NFC and the app fills in what kind it is. It asks the card only for that, never for its number, expiry or CVV.
+- **Tap to add:** hold a card to a phone with NFC and the app fills in what kind it is, with its number and expiry if the card gives them out.
+- **Card numbers are optional and locked.** They are encrypted with a key in the phone's secure hardware that only works after your fingerprint or phone lock. They are not in the database, backups or screenshots.
 - **Deduct from Metro card** appears on an expense that mentions it. The ride is a normal expense and the balance goes down too; a top-up only moves money, so nothing is counted twice.
 - A warning when a card runs low, and a way to correct the balance.
 - Coupon codes, vouchers and promised cashback, with reminders before they end.
@@ -86,9 +88,9 @@ Kotlin Multiplatform · Jetpack Compose · Material 3 · Room · Jetpack Glance 
 ### Also included
 - **Spend analysis:** how this period compares with the last, what changed, where it went, small spends that add up, a calendar and the biggest expenses.
 - **App lock:** your fingerprint, the phone's lock, or a separate PIN or password for this app. The code is never stored, only a slow hash signed by a key that stays in the phone's secure hardware.
-- **Wishlist:** save things you're thinking of buying, straight from the share sheet of any shopping app, and mark each one bought or skipped.
+- **Wishlist:** save things you're thinking of buying, straight from the share sheet of any shopping app, and mark each one bought or skipped, with undo.
 - **Saved chats:** share a ChatGPT, Claude, Gemini or other AI chat to keep its link with a title, a note and a reminder, and open it in its own app again.
-- **Investments:** mutual funds and stocks, with amount invested, current value and gain or loss.
+- **Investments:** mutual funds and stocks, with amount invested, current value and gain or loss. Money put in comes off the account you pick without being an expense.
 - **Accounts:** optional separate wallets with transfers between them; the sidebar list can be collapsed.
 - **Home-screen widgets** (7 kinds):
   - Spent and quick add

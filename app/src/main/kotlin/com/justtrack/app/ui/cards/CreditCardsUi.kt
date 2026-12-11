@@ -167,8 +167,9 @@ internal fun CreditSheet(
             onDismiss = { correcting = false },
         ) { actions.onSetOwed(card, it); correcting = false }
     }
-    EditorSheet(card.name, onDismiss) {
+    EditorSheet(card.name, onDismiss, secure = true) {
         Face(held, standing)
+        SecretsPanel(card)
         Details(card, standing)
         if (card.tip.isNotBlank()) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

@@ -3,10 +3,10 @@ package com.justtrack.app.domain
 import com.justtrack.app.data.local.CardKind
 
 /**
- * What a contactless card says about itself when it's held to the phone. A card lists what it is ("RuPay Prepaid")
- * before anyone asks for its number, and the app stops there: the number, name and expiry are never asked for.
+ * What a contactless card says about itself when it's held to the phone: what it is ("RuPay Prepaid"), and its number
+ * and expiry when the card gives them out. The name on it is never asked for.
  */
-data class TappedCard(val kind: CardKind, val name: String, val note: String) {
+data class TappedCard(val kind: CardKind, val name: String, val note: String, val secrets: CardSecrets? = null) {
     /** One thing the card can be used as. [id] is in hex. */
     data class Use(val id: String, val label: String)
 
@@ -44,17 +44,17 @@ data class TappedCard(val kind: CardKind, val name: String, val note: String) {
         /** The uses in a card's answer to [askForUses]. */
         fun usesIn(answer: ByteArray): List<Use> {
             if (!accepted(answer)) return emptyList()
-            return all(parts(answer.copyOf(answer.size - 2)), 0x61).mapNotNull { entry ->
-                val inside = parts(entry)
+            return all(Tlv.parts(answer.copyOf(answer.size - 2)), 0x61).mapNotNull { entry ->
+                val inside = Tlv.parts(entry)
                 val id = inside.firstOrNull { it.first == 0x4F }?.second ?: return@mapNotNull null
-                Use(hex(id), inside.firstOrNull { it.first == 0x50 }?.second?.let(::plain).orEmpty())
+                Use(Tlv.hex(id), inside.firstOrNull { it.first == 0x50 }?.second?.let(::plain).orEmpty())
             }
         }
 
         /** The labels in a card's answer to [askForLabel]. */
         fun labelIn(answer: ByteArray): String {
             if (!accepted(answer)) return ""
-            val top = parts(answer.copyOf(answer.size - 2))
+            val top = Tlv.parts(answer.copyOf(answer.size - 2))
             return (all(top, 0x50) + all(top, 0x9F12)).joinToString(" ", transform = ::plain).trim()
         }
 
@@ -63,34 +63,10 @@ data class TappedCard(val kind: CardKind, val name: String, val note: String) {
         private fun all(parts: List<Pair<Int, ByteArray>>, tag: Int): List<ByteArray> = parts.flatMap { (t, value) ->
             when (t) {
                 tag -> listOf(value)
-                0x6F, 0xA5, 0xBF0C, 0x61 -> all(parts(value), tag)
+                0x6F, 0xA5, 0xBF0C, 0x61 -> all(Tlv.parts(value), tag)
                 else -> emptyList()
             }
         }
-
-        /** Splits an answer into its tagged parts. Stops at the first one that doesn't add up. */
-        private fun parts(bytes: ByteArray): List<Pair<Int, ByteArray>> {
-            val found = mutableListOf<Pair<Int, ByteArray>>()
-            var i = 0
-            fun next(): Int? = bytes.getOrNull(i++)?.let { it.toInt() and 0xFF }
-            while (i < bytes.size) {
-                var tag = next() ?: break
-                if (tag and 0x1F == 0x1F) tag = (tag shl 8) or (next() ?: break)
-                var length = next() ?: break
-                if (length > 0x80) {
-                    val more = length and 0x7F
-                    if (more > 2) break
-                    length = 0
-                    repeat(more) { length = (length shl 8) or (next() ?: return found) }
-                }
-                if (i + length > bytes.size) break
-                found += tag to bytes.copyOfRange(i, i + length)
-                i += length
-            }
-            return found
-        }
-
-        private fun hex(bytes: ByteArray) = bytes.joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }.uppercase()
 
         private fun plain(bytes: ByteArray) = bytes.map { it.toInt().toChar() }.filter { it in ' '..'~' }.joinToString("").trim()
 

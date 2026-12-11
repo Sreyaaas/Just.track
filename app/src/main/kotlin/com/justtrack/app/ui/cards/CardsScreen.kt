@@ -68,6 +68,8 @@ import com.justtrack.app.data.local.CouponKind
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.domain.Cards
 import com.justtrack.app.domain.CreditDesign
+import com.justtrack.app.lock.CardSafe
+import android.widget.Toast
 import com.justtrack.app.domain.MetroDesign
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.ui.sections.AmountDialog
@@ -385,6 +387,9 @@ private fun <T : Enum<T>> Designs(
     }
 }
 
+/** The kinds that are a card with a number on it, rather than a tag or an app. */
+private val CardKind.hasNumber: Boolean get() = this == CardKind.CREDIT || this == CardKind.BANK || this == CardKind.METRO
+
 private class HistoryLine(val day: Long, val at: Long, val text: String, val amount: Long, val move: CardMoveEntity?)
 
 @Composable
@@ -415,10 +420,11 @@ private fun CardSheet(
             onDismiss = { correcting = false },
         ) { onCorrect(it); correcting = false }
     }
-    EditorSheet(held.card.name, onDismiss) {
+    EditorSheet(held.card.name, onDismiss, secure = true) {
         val design = MetroDesign.of(held.card)
         if (design != null) MetroFace(design, held.card.name, money(held.balanceMinor), arrive = held.balanceMinor)
         else Text(money(held.balanceMinor), style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold))
+        if (held.card.kind.hasNumber) SecretsPanel(held.card)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SmallButton("Correct the balance") { correcting = true }
             SmallButton("Edit card", filled = false, onClick = onEdit)
@@ -471,6 +477,9 @@ private fun CardEditor(
     var billDay by remember { mutableStateOf(initial?.billDay?.toString().orEmpty()) }
     var dueDay by remember { mutableStateOf(initial?.dueDay?.toString().orEmpty()) }
     var picking by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val safe = remember { CardSafe(context) }
+    val secrets = remember { SecretsDraft() }
     val symbol = MoneyFormat.symbolFor(initial?.currency ?: currency).trim()
     val shownDesign = MetroDesign.entries.firstOrNull { it.name == design } ?: MetroDesign.fromName(name)
     val creditDesign = CreditDesign.entries.firstOrNull { it.name == design } ?: CreditDesign.fromName(name)
@@ -489,11 +498,10 @@ private fun CardEditor(
     EditorSheet(
         title = if (initial == null) "Add a card" else "Edit card",
         onDismiss = onDismiss,
-        canSave = usedName.isNotEmpty() && balanceMinor != null && (low.isBlank() || parseMinor(low) != null) &&
+        canSave = usedName.isNotEmpty() && (initial != null || secrets.ok) && balanceMinor != null && (low.isBlank() || parseMinor(low) != null) &&
             (kind != CardKind.CREDIT || ((limit.isBlank() || parseMinor(limit) != null) && dayOk(billDay) && dayOk(dueDay))),
         onSave = {
-            onSave(
-                (initial ?: CardEntity(name = "", kind = kind, currency = currency)).copy(
+            val saved = (initial ?: CardEntity(name = "", kind = kind, currency = currency)).copy(
                     name = usedName,
                     kind = kind,
                     lowMinor = if (kind.hasBalance) parseMinor(low)?.takeIf { it > 0L } else null,
@@ -505,15 +513,21 @@ private fun CardEditor(
                     limitMinor = if (kind == CardKind.CREDIT) parseMinor(limit)?.takeIf { it > 0L } else null,
                     billDay = if (kind == CardKind.CREDIT) billDay.trim().toIntOrNull() else null,
                     dueDay = if (kind == CardKind.CREDIT) dueDay.trim().toIntOrNull() else null,
-                ),
-                balanceMinor ?: 0L,
             )
+            if (initial == null && kind.hasNumber) {
+                secrets.toSecrets()?.let {
+                    if (!safe.put(saved, it)) Toast.makeText(context, "The card was added, but its number couldn't be locked away", Toast.LENGTH_LONG).show()
+                }
+            }
+            onSave(saved, balanceMinor ?: 0L)
         },
         deleteNote = if (kind == CardKind.CREDIT) "Its expenses stay in your records, under another account. That account's balance doesn't change." else "Expenses paid with it stay in your records.",
-        onDelete = onDelete,
+        onDelete = onDelete?.let { remove -> { safe.remove(initial!!); remove() } },
+        secure = true,
     ) {
         if (initial == null) {
             TapToFill { card ->
+                card.secrets?.let(secrets::fill)
                 // A tap can't always tell a credit card from a debit card, so it doesn't undo that choice.
                 kind = if (card.kind == CardKind.BANK && (kind == CardKind.CREDIT || "credit" in card.name.lowercase())) CardKind.CREDIT else card.kind
                 // Leaves alone a name or design that was chosen by hand.
@@ -539,8 +553,10 @@ private fun CardEditor(
                 CardKind.CREDIT -> creditDesign.fullName
                 CardKind.BANK -> "Amazon Pay ICICI"
             },
-            hint = if (!kind.hasBalance) "Just a name. Never put the card number or PIN here." else null,
         )
+        if (kind.hasNumber) {
+            if (initial == null) SecretsFields(secrets) else SecretsPanel(initial)
+        }
         if (kind.hasBalance) {
             if (initial == null) Field(balance, { balance = it }, "On it now ($symbol)", number = true)
             Field(low, { low = it }, "Tell me when it's below ($symbol)", number = true, hint = "Leave empty for never")
