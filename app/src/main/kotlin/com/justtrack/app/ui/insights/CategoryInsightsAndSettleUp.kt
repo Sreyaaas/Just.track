@@ -702,7 +702,7 @@ fun SettleUpScreen(
     }
 
     Scaffold(
-        topBar = { Column {
+        topBar = { Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
             TopAppBar(
                 title = {
                     Column {
