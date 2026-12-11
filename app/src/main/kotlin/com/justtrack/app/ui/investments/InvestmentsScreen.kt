@@ -1,54 +1,32 @@
 package com.justtrack.app.ui.investments
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ChevronLeft
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,569 +36,354 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.justtrack.app.data.local.AccountBalanceRow
 import com.justtrack.app.data.local.InvestmentEntity
 import com.justtrack.app.data.local.InvestmentKind
+import com.justtrack.app.data.local.InvestmentMoveEntity
 import com.justtrack.app.domain.MoneyFormat
+import com.justtrack.app.ui.sections.AmountDialog
+import com.justtrack.app.ui.sections.Choices
+import com.justtrack.app.ui.sections.DayField
+import com.justtrack.app.ui.sections.EditorSheet
+import com.justtrack.app.ui.sections.EmptyNote
+import com.justtrack.app.ui.sections.Field
+import com.justtrack.app.ui.sections.FieldLabel
+import com.justtrack.app.ui.sections.SectionPage
+import com.justtrack.app.ui.sections.SmallButton
+import com.justtrack.app.ui.sections.dayText
+import com.justtrack.app.ui.sections.parseMinor
+import com.justtrack.app.ui.sections.today
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
-import java.math.BigDecimal
-import java.math.RoundingMode
-import java.time.Instant
 import java.time.LocalDate
-import java.time.YearMonth
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
+import kotlin.math.abs
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val InvestmentKind.icon: ImageVector
+    get() = when (this) {
+        InvestmentKind.MUTUAL_FUND -> Icons.Rounded.Savings
+        InvestmentKind.STOCK -> Icons.Rounded.ShowChart
+        InvestmentKind.OTHER -> Icons.AutoMirrored.Rounded.TrendingUp
+    }
+
+/** More can come out than went in after a gain, and then there's nothing of yours left in it. */
+private val InvestmentEntity.putInMinor: Long get() = investedMinor.coerceAtLeast(0L)
+
+private enum class Way { IN, OUT }
+
 @Composable
 fun InvestmentsScreen(
     investments: List<InvestmentEntity>,
+    moves: List<InvestmentMoveEntity>,
+    accounts: List<AccountBalanceRow>,
     currency: String,
     onBack: () -> Unit,
-    onSaveInvestment: (
-        id: Long,
-        name: String,
-        kind: InvestmentKind,
-        investedMinor: Long,
-        currentValueMinor: Long,
-        currency: String,
-        dateEpochDay: Long,
-        notes: String,
-    ) -> Unit,
-    onDeleteInvestment: (Long) -> Unit,
+    /** The investment, and the account a new one was paid from. */
+    onSave: (InvestmentEntity, Long?) -> Unit,
+    /** The investment, how much (below zero to take out), the account and the day. */
+    onMove: (InvestmentEntity, Long, Long?, Long) -> Unit,
+    onUndoMove: (InvestmentMoveEntity) -> Unit,
+    onDelete: (Long) -> Unit,
 ) {
-    val trackerColors = LocalTrackerColors.current
-    val privacyBlur = LocalPrivacyBlur.current
-    var selectedKindFilter by remember { mutableStateOf<InvestmentKind?>(null) }
-    var selectedMonth by remember { mutableStateOf(YearMonth.now()) }
-    var showAllMonths by remember { mutableStateOf(false) }
-    var editingItem by remember { mutableStateOf<InvestmentEntity?>(null) }
-    var showEditor by remember { mutableStateOf(false) }
+    val masked = LocalPrivacyBlur.current
+    var openId by remember { mutableStateOf<Long?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<InvestmentEntity?>(null) }
+    var moving by remember { mutableStateOf<Pair<Long, Way>?>(null) }
+    // A credit card is money you owe, so it can't be where an investment comes from.
+    val banks = accounts.filter { it.cardId == null }
 
-    val monthStart = selectedMonth.atDay(1).toEpochDay()
-    val monthEnd = selectedMonth.atEndOfMonth().toEpochDay()
-    val monthFmt = remember { DateTimeFormatter.ofPattern("MMMM yyyy") }
+    val mine = investments.filter { it.currency == currency }
+    val monthStart = LocalDate.now().withDayOfMonth(1).toEpochDay()
+    val ids = mine.map { it.id }.toSet()
+    // Ones from before the app asked about accounts have no moves, so their own date says when.
+    val moved = moves.map { it.investmentId }.toSet()
+    val thisMonth = moves.filter { it.investmentId in ids && it.dateEpochDay >= monthStart && it.amountMinor > 0L }.sumOf { it.amountMinor } +
+        mine.filter { it.id !in moved && it.dateEpochDay >= monthStart }.sumOf { it.putInMinor }
 
-    val periodInvestments = remember(investments, showAllMonths, monthStart, monthEnd) {
-        if (showAllMonths) investments
-        else investments.filter { it.dateEpochDay in monthStart..monthEnd }
-    }
-
-    val filtered = remember(periodInvestments, selectedKindFilter) {
-        val base = if (selectedKindFilter == null) periodInvestments
-        else periodInvestments.filter { it.kind == selectedKindFilter }
-        base.sortedByDescending { it.dateEpochDay }
-    }
-
-    val periodTotal = remember(periodInvestments) { periodInvestments.sumOf { it.investedMinor } }
-    val mfTotal = remember(periodInvestments) {
-        periodInvestments.filter { it.kind == InvestmentKind.MUTUAL_FUND }.sumOf { it.investedMinor }
-    }
-    val stockTotal = remember(periodInvestments) {
-        periodInvestments.filter { it.kind == InvestmentKind.STOCK }.sumOf { it.investedMinor }
-    }
-    val otherTotal = remember(periodInvestments) {
-        periodInvestments.filter { it.kind == InvestmentKind.OTHER }.sumOf { it.investedMinor }
-    }
-    val allTimeTotal = remember(investments) { investments.sumOf { it.investedMinor } }
-
-    if (showEditor) {
-        val defaultDateForNew = if (!showAllMonths && selectedMonth != YearMonth.now()) {
-            selectedMonth.atDay(1).toEpochDay()
+    SectionPage("Investments", onBack, "Add", { adding = true }) {
+        if (investments.isEmpty()) {
+            item { EmptyNote(Icons.Rounded.Savings, "Nothing invested yet", "Add a fund or a stock and pick the account you paid from. It leaves that account but isn't counted as spending.") }
         } else {
-            LocalDate.now().toEpochDay()
+            item { Total(mine, thisMonth, currency, masked) }
+            items(investments.sortedByDescending { it.currentValueMinor }, key = { it.id }) { item ->
+                InvestmentCard(item, onOpen = { openId = item.id }, onAddMoney = { moving = item.id to Way.IN })
+            }
         }
-        InvestmentEditorDialog(
-            initial = editingItem,
-            defaultEpochDay = defaultDateForNew,
-            currency = currency,
-            onDismiss = { showEditor = false },
-            onSave = { id, name, kind, invested, dateEpochDay, notes ->
-                onSaveInvestment(
-                    id,
-                    name,
-                    kind,
-                    invested,
-                    invested,
-                    currency,
-                    dateEpochDay,
-                    notes,
-                )
-                showEditor = false
-            },
-            onDelete = { id ->
-                onDeleteInvestment(id)
-                showEditor = false
-            },
-        )
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("Investments")
-                        Text(
-                            text = "Monthly savings • Separate from expenses",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                },
+    if (adding) Editor(null, banks, currency, { adding = false }, { item, from -> onSave(item, from); adding = false }, null)
+    editing?.let { item ->
+        Editor(item, banks, item.currency, { editing = null }, { changed, _ -> onSave(changed, null); editing = null }, { onDelete(item.id); editing = null; openId = null })
+    }
+    if (editing == null) {
+        investments.firstOrNull { it.id == openId }?.let { item ->
+            Details(
+                item, moves.filter { it.investmentId == item.id }, accounts,
+                onDismiss = { openId = null },
+                onEdit = { editing = item },
+                onWorth = { onSave(item.copy(currentValueMinor = it), null) },
+                onMove = { moving = item.id to it },
+                onUndoMove = onUndoMove,
             )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    editingItem = null
-                    showEditor = true
-                },
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Add Investment")
-            }
-        },
-    ) { innerPadding ->
-        LazyColumn(
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = innerPadding.calculateTopPadding() + 8.dp,
-                bottom = innerPadding.calculateBottomPadding() + 88.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            // Month Selector Row
-            item {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                    ) {
-                        IconButton(
-                            onClick = {
-                                showAllMonths = false
-                                selectedMonth = selectedMonth.minusMonths(1)
-                            },
-                        ) {
-                            Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous month")
-                        }
-                        Text(
-                            text = if (showAllMonths) "All Months" else selectedMonth.format(monthFmt),
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(
-                                onClick = {
-                                    showAllMonths = false
-                                    selectedMonth = selectedMonth.plusMonths(1)
-                                },
-                            ) {
-                                Icon(Icons.Rounded.ChevronRight, contentDescription = "Next month")
-                            }
-                            FilterChip(
-                                selected = showAllMonths,
-                                onClick = { showAllMonths = !showAllMonths },
-                                label = { Text("All", maxLines = 1) },
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Monthly Summary Card
-            item {
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.padding(18.dp),
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (showAllMonths) "Total Invested" else "Saved in ${selectedMonth.format(DateTimeFormatter.ofPattern("MMM yyyy"))}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                                )
-                                Text(
-                                    text = MoneyFormat.format(periodTotal, currency, masked = privacyBlur),
-                                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            if (!showAllMonths && allTimeTotal > 0L) {
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
-                                ) {
-                                    Text(
-                                        text = "All: ${MoneyFormat.formatCompact(allTimeTotal, currency, masked = privacyBlur)}",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    )
-                                }
-                            }
-                        }
-
-                        if (periodTotal > 0L) {
-                            val mfRatio = (mfTotal.toFloat() / periodTotal.toFloat()).coerceIn(0f, 1f)
-                            LinearProgressIndicator(
-                                progress = { mfRatio },
-                                color = trackerColors.income,
-                                trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.16f),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(3.dp)),
-                            )
-                        }
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Mutual Funds",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
-                                )
-                                Text(
-                                    text = MoneyFormat.formatCompact(mfTotal, currency, masked = privacyBlur),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Stocks",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
-                                )
-                                Text(
-                                    text = MoneyFormat.formatCompact(stockTotal, currency, masked = privacyBlur),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
-                            }
-                            if (otherTotal > 0L) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Other",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
-                                    )
-                                    Text(
-                                        text = MoneyFormat.formatCompact(otherTotal, currency, masked = privacyBlur),
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Kind Filter Chips
-            item {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                ) {
-                    FilterChip(
-                        selected = selectedKindFilter == null,
-                        onClick = { selectedKindFilter = null },
-                        label = { Text("All (${periodInvestments.size})") },
-                    )
-                    InvestmentKind.entries.forEach { kind ->
-                        val count = periodInvestments.count { it.kind == kind }
-                        FilterChip(
-                            selected = selectedKindFilter == kind,
-                            onClick = { selectedKindFilter = kind },
-                            label = { Text("${kind.label} ($count)") },
-                        )
-                    }
-                }
-            }
-
-            if (filtered.isEmpty()) {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(28.dp),
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Rounded.TrendingUp,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(38.dp),
-                            )
-                            Text(
-                                text = if (showAllMonths) {
-                                    "Tap + to log Mutual Funds or Stocks separately from your monthly spending."
-                                } else {
-                                    "No investments logged for ${selectedMonth.format(monthFmt)}. Tap + to add."
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            } else {
-                items(filtered, key = { it.id }) { item ->
-                    val icon = when (item.kind) {
-                        InvestmentKind.MUTUAL_FUND -> Icons.Rounded.Savings
-                        InvestmentKind.STOCK -> Icons.Rounded.ShowChart
-                        InvestmentKind.OTHER -> Icons.AutoMirrored.Rounded.TrendingUp
-                    }
-                    val d = LocalDate.ofEpochDay(item.dateEpochDay).format(DateTimeFormatter.ofPattern("dd MMM yyyy"))
-                    val sub = if (item.notes.isNotBlank()) "${item.kind.label} • $d • ${item.notes}" else "${item.kind.label} • $d"
-
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .clickable {
-                                editingItem = item
-                                showEditor = true
-                            },
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.secondaryContainer),
-                            ) {
-                                Icon(
-                                    icon,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = item.name,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = sub,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                text = MoneyFormat.format(item.investedMinor, item.currency, masked = privacyBlur),
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = trackerColors.income,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-            }
+        }
+    }
+    moving?.let { (id, way) ->
+        investments.firstOrNull { it.id == id }?.let { item ->
+            MoveDialog(item, way, banks, { moving = null }) { amount, account, day -> onMove(item, if (way == Way.IN) amount else -amount, account, day); moving = null }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InvestmentEditorDialog(
-    initial: InvestmentEntity?,
-    defaultEpochDay: Long,
-    currency: String,
-    onDismiss: () -> Unit,
-    onSave: (Long, String, InvestmentKind, Long, Long, String) -> Unit,
-    onDelete: (Long) -> Unit,
-) {
-    var name by remember { mutableStateOf(initial?.name ?: "") }
-    var kind by remember { mutableStateOf(initial?.kind ?: InvestmentKind.MUTUAL_FUND) }
-    var investedText by remember {
-        mutableStateOf(initial?.let { MoneyFormat.formatPlainNumber(it.investedMinor) } ?: "")
-    }
-    var dateEpochDay by remember { mutableStateOf(initial?.dateEpochDay ?: defaultEpochDay) }
-    var notes by remember { mutableStateOf(initial?.notes ?: "") }
-    var showDatePicker by remember { mutableStateOf(false) }
-
-    if (showDatePicker) {
-        val pickerState = rememberDatePickerState(
-            initialSelectedDateMillis = LocalDate.ofEpochDay(dateEpochDay)
-                .atStartOfDay(ZoneOffset.UTC)
-                .toInstant()
-                .toEpochMilli(),
-        )
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pickerState.selectedDateMillis?.let { millis ->
-                            dateEpochDay = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toEpochDay()
-                        }
-                        showDatePicker = false
-                    },
-                ) { Text("OK") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
-            },
-        ) {
-            DatePicker(state = pickerState)
+private fun Total(items: List<InvestmentEntity>, thisMonth: Long, currency: String, masked: Boolean) {
+    fun money(minor: Long) = MoneyFormat.format(minor, currency, masked = masked)
+    val worth = items.sumOf { it.currentValueMinor }
+    val shades = listOf(MaterialTheme.colorScheme.primary, LocalTrackerColors.current.transfer, MaterialTheme.colorScheme.tertiary)
+    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp)) {
+            Text("Worth now", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(money(worth), style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold), maxLines = 1)
+            Gain(worth, items.sumOf { it.putInMinor }, currency, masked)
+            val kinds = InvestmentKind.entries.map { kind -> kind to items.filter { it.kind == kind }.sumOf { it.currentValueMinor } }.filter { it.second > 0L }
+            if (kinds.size > 1) {
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.padding(top = 16.dp).fillMaxWidth().height(10.dp).clip(CircleShape)) {
+                    kinds.forEach { (kind, value) -> Box(Modifier.weight(value.toFloat()).height(10.dp).background(shades[kind.ordinal])) }
+                }
+                Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    kinds.forEach { (kind, value) -> Share(kind.label, money(value), shades[kind.ordinal]) }
+                }
+            }
+            if (thisMonth > 0L) Text("${money(thisMonth)} put in this month", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
         }
     }
+}
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(if (initial == null) "Log Monthly Saving" else "Edit Investment")
-                if (initial != null) {
-                    IconButton(onClick = { onDelete(initial.id) }) {
-                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = Color(0xFFE05252))
+@Composable
+private fun Share(label: String, amount: String, shade: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(shade))
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(start = 8.dp))
+        Text(amount, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+    }
+}
+
+private fun percent(change: Long, of: Long) = "%.1f%%".format(abs(change) * 100.0 / of)
+
+/** "₹3,200 up (6.4%) on ₹50,000 put in". */
+@Composable
+private fun Gain(worth: Long, putIn: Long, currency: String, masked: Boolean) {
+    val colors = LocalTrackerColors.current
+    fun money(minor: Long) = MoneyFormat.format(minor, currency, masked = masked)
+    val up = worth - putIn
+    val share = if (putIn > 0L) " (${percent(up, putIn)})" else ""
+    Text(
+        when {
+            up > 0L -> "${money(up)} up$share on ${money(putIn)} put in"
+            up < 0L -> "${money(-up)} down$share on ${money(putIn)} put in"
+            else -> "${money(putIn)} put in"
+        },
+        style = MaterialTheme.typography.bodyMedium,
+        color = when { up > 0L -> colors.income; up < 0L -> colors.expense; else -> MaterialTheme.colorScheme.onSurfaceVariant },
+    )
+}
+
+@Composable
+private fun InvestmentCard(item: InvestmentEntity, onOpen: () -> Unit, onAddMoney: () -> Unit) {
+    val masked = LocalPrivacyBlur.current
+    val colors = LocalTrackerColors.current
+    Surface(onClick = onOpen, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(item.kind.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(item.name.ifBlank { item.kind.label }, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${MoneyFormat.format(item.putInMinor, item.currency, masked = masked)} put in", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(MoneyFormat.format(item.currentValueMinor, item.currency, masked = masked), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                    val up = item.currentValueMinor - item.putInMinor
+                    if (up != 0L && item.putInMinor > 0L) {
+                        Text((if (up > 0L) "+" else "−") + percent(up, item.putInMinor), style = MaterialTheme.typography.labelMedium, color = if (up > 0L) colors.income else colors.expense)
                     }
                 }
             }
-        },
+            Box(Modifier.padding(start = 20.dp)) { SmallButton("Add money", filled = false, onClick = onAddMoney) }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Details(
+    item: InvestmentEntity,
+    moves: List<InvestmentMoveEntity>,
+    accounts: List<AccountBalanceRow>,
+    onDismiss: () -> Unit,
+    onEdit: () -> Unit,
+    onWorth: (Long) -> Unit,
+    onMove: (Way) -> Unit,
+    onUndoMove: (InvestmentMoveEntity) -> Unit,
+) {
+    val masked = LocalPrivacyBlur.current
+    fun money(minor: Long) = MoneyFormat.format(minor, item.currency, masked = masked)
+    fun nameOf(move: InvestmentMoveEntity) = accounts.firstOrNull { it.accountId == move.accountId }?.name
+    var valuing by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<InvestmentMoveEntity?>(null) }
+    if (valuing) {
+        AmountDialog("What's it worth now?", "Worth (${MoneyFormat.symbolFor(item.currency).trim()})", "Save", allowZero = true, onDismiss = { valuing = false }) { onWorth(it); valuing = false }
+    }
+    removing?.let { move ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text("Remove this entry?") },
+            text = { Text(nameOf(move)?.let { "$it and the investment go back to what they were before it." } ?: "The investment goes back to what it was before it.") },
+            confirmButton = { TextButton(onClick = { onUndoMove(move); removing = null }) { Text("Remove", color = LocalTrackerColors.current.expense) } },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } },
+        )
+    }
+    EditorSheet(item.name.ifBlank { item.kind.label }, onDismiss) {
+        Column {
+            Text(money(item.currentValueMinor), style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold))
+            Gain(item.currentValueMinor, item.putInMinor, item.currency, masked)
+            if (item.notes.isNotBlank()) Text(item.notes, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SmallButton("Add money") { onMove(Way.IN) }
+            SmallButton("Take out") { onMove(Way.OUT) }
+            SmallButton("Update worth", filled = false) { valuing = true }
+            SmallButton("Edit", filled = false, onClick = onEdit)
+        }
+        Column {
+            moves.forEach { move ->
+                val account = nameOf(move)
+                HistoryRow(
+                    title = when {
+                        move.amountMinor > 0L -> account?.let { "From $it" } ?: "Put in"
+                        else -> account?.let { "To $it" } ?: "Taken out"
+                    },
+                    day = dayText(move.dateEpochDay),
+                    amount = (if (move.amountMinor > 0L) "" else "−") + money(abs(move.amountMinor)),
+                    onRemove = { removing = move },
+                )
+            }
+            val before = item.investedMinor - moves.sumOf { it.amountMinor }
+            if (before > 0L) HistoryRow("Put in", dayText(item.dateEpochDay), money(before), null)
+        }
+    }
+}
+
+@Composable
+private fun HistoryRow(title: String, day: String, amount: String, onRemove: (() -> Unit)?) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = if (onRemove == null) 8.dp else 0.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Text(day, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(amount, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+        if (onRemove != null) IconButton(onClick = onRemove) { Icon(Icons.Rounded.Close, contentDescription = "Remove $amount, $day", modifier = Modifier.size(18.dp)) }
+    }
+}
+
+/** An account, or that no account here was used. Nothing is picked to begin with, so the money can't come out of the wrong one. */
+private data class Source(val accountId: Long?, val label: String)
+
+@Composable
+private fun SourcePicker(title: String, none: String, banks: List<AccountBalanceRow>, currency: String, picked: Source?, onPick: (Source) -> Unit) {
+    val masked = LocalPrivacyBlur.current
+    val options = banks.filter { it.currency.equals(currency, ignoreCase = true) }.map { Source(it.accountId, it.name) } + Source(null, none)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FieldLabel(title)
+        Choices(options, picked, { it.label }, onPick = onPick)
+        banks.firstOrNull { picked?.accountId != null && it.accountId == picked.accountId }?.let {
+            Text("${MoneyFormat.format(it.currentBalanceMinor, it.currency, masked = masked)} in ${it.name} now", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun MoveDialog(item: InvestmentEntity, way: Way, banks: List<AccountBalanceRow>, onDismiss: () -> Unit, onDone: (Long, Long?, Long) -> Unit) {
+    var text by remember { mutableStateOf("") }
+    var source by remember { mutableStateOf<Source?>(null) }
+    var day by remember { mutableStateOf(today()) }
+    val amount = parseMinor(text)?.takeIf { it > 0L }
+    val tooMuch = way == Way.OUT && amount != null && amount > item.currentValueMinor
+    val name = item.name.ifBlank { item.kind.label }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (way == Way.IN) "Add to $name" else "Take out of $name") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                ) {
-                    InvestmentKind.entries.forEach { k ->
-                        FilterChip(
-                            selected = kind == k,
-                            onClick = { kind = k },
-                            label = { Text(k.label, maxLines = 1) },
-                        )
-                    }
-                }
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = {
-                        Text(
-                            if (kind == InvestmentKind.STOCK) "Stock Name (optional)" else "Fund / Name (optional)",
-                        )
-                    },
-                    placeholder = {
-                        Text(
-                            when (kind) {
-                                InvestmentKind.MUTUAL_FUND -> "e.g., Nifty 50 Index, Parag Parikh"
-                                InvestmentKind.STOCK -> "e.g., Tata Motors, HDFC Bank"
-                                InvestmentKind.OTHER -> "e.g., Gold, PPF, SGB"
-                            },
-                        )
-                    },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = investedText,
-                    onValueChange = { investedText = it },
-                    label = { Text("Amount (${MoneyFormat.symbolFor(currency)})") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedButton(
-                    onClick = { showDatePicker = true },
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    val d = LocalDate.ofEpochDay(dateEpochDay).format(DateTimeFormatter.ofPattern("dd MMM yyyy"))
-                    Text("Month / Date: $d")
-                }
-                OutlinedTextField(
-                    value = notes,
-                    onValueChange = { notes = it },
-                    label = { Text("Notes (optional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Field(text, { text = it }, "Amount (${MoneyFormat.symbolFor(item.currency).trim()})", number = true, hint = if (tooMuch) "That's more than it's worth" else null)
+                SourcePicker(if (way == Way.IN) "From which account?" else "To which account?", if (way == Way.IN) "Already paid" else "Somewhere else", banks, item.currency, source) { source = it }
+                DayField("When", day.takeIf { it != today() }, none = "Today") { day = it ?: today() }
             }
         },
         confirmButton = {
-            val invMinor = investedText.trim().replace(",", "").toBigDecimalOrNull()
-                ?.multiply(BigDecimal(100))?.setScale(0, RoundingMode.HALF_UP)?.toLong()
-            Button(
-                enabled = invMinor != null && invMinor > 0L,
-                onClick = {
-                    val finalName = name.trim().ifEmpty { kind.label }
-                    onSave(
-                        initial?.id ?: 0L,
-                        finalName,
-                        kind,
-                        invMinor ?: 0L,
-                        dateEpochDay,
-                        notes.trim(),
-                    )
-                },
-            ) { Text("Save") }
+            Button(enabled = amount != null && !tooMuch && source != null, onClick = { onDone(amount!!, source!!.accountId, day) }) { Text(if (way == Way.IN) "Add" else "Take out") }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+@Composable
+private fun Editor(
+    initial: InvestmentEntity?,
+    banks: List<AccountBalanceRow>,
+    currency: String,
+    onDismiss: () -> Unit,
+    onSave: (InvestmentEntity, Long?) -> Unit,
+    onDelete: (() -> Unit)?,
+) {
+    var name by remember { mutableStateOf(initial?.name.orEmpty()) }
+    var kind by remember { mutableStateOf(initial?.kind ?: InvestmentKind.MUTUAL_FUND) }
+    var text by remember { mutableStateOf("") }
+    var worth by remember { mutableStateOf("") }
+    var source by remember { mutableStateOf<Source?>(null) }
+    var day by remember { mutableStateOf(today()) }
+    var notes by remember { mutableStateOf(initial?.notes.orEmpty()) }
+    val amount = parseMinor(text)?.takeIf { it > 0L }
+    val symbol = MoneyFormat.symbolFor(currency).trim()
+    EditorSheet(
+        if (initial == null) "Add an investment" else "Edit",
+        onDismiss,
+        canSave = initial != null || (amount != null && source != null && (worth.isBlank() || parseMinor(worth) != null)),
+        onSave = {
+            val named = name.trim().ifEmpty { kind.label }
+            if (initial != null) {
+                onSave(initial.copy(name = named, kind = kind, notes = notes.trim()), null)
+            } else {
+                onSave(
+                    InvestmentEntity(
+                        name = named, kind = kind, investedMinor = amount!!, currentValueMinor = parseMinor(worth) ?: amount,
+                        currency = currency, dateEpochDay = day, notes = notes.trim(),
+                    ),
+                    source?.accountId,
+                )
+            }
+        },
+        deleteNote = "Money it took from your accounts goes back to them, as if you never added it.",
+        onDelete = onDelete,
+    ) {
+        Choices(InvestmentKind.entries, kind, { it.label }) { kind = it }
+        Field(
+            name, { name = it }, "Name",
+            placeholder = when (kind) {
+                InvestmentKind.MUTUAL_FUND -> "Nifty 50 index"
+                InvestmentKind.STOCK -> "Tata Motors"
+                InvestmentKind.OTHER -> "Gold, PPF"
+            },
+        )
+        if (initial == null) {
+            Field(text, { text = it }, "Amount put in ($symbol)", number = true)
+            SourcePicker("From which account?", "Already paid", banks, currency, source) { source = it }
+            Text("It comes off that account and isn't counted as an expense.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Field(worth, { worth = it }, "Worth now ($symbol, optional)", number = true)
+            DayField("When", day.takeIf { it != today() }, none = "Today") { day = it ?: today() }
+        }
+        Field(notes, { notes = it }, "Note (optional)", singleLine = false)
+    }
 }

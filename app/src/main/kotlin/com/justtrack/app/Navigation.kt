@@ -87,6 +87,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val monthInsights by viewModel.monthInsights.collectAsStateWithLifecycle()
     val sheetInsights by viewModel.sheetInsights.collectAsStateWithLifecycle()
     val investments by viewModel.investments.collectAsStateWithLifecycle()
+    val investmentMoves by viewModel.investmentMoves.collectAsStateWithLifecycle()
     val wishlistItems by viewModel.wishlistItems.collectAsStateWithLifecycle()
     val pendingSharedWishlist by viewModel.pendingSharedWishlist.collectAsStateWithLifecycle()
     val pendingTripImport by viewModel.pendingTripImport.collectAsStateWithLifecycle()
@@ -452,10 +453,14 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                         ReadableWidthPage {
                         InvestmentsScreen(
                             investments = investments,
+                            moves = investmentMoves,
+                            accounts = uiState.accounts,
                             currency = uiState.preferences.defaultCurrency,
                             onBack = { backStack.removeLastOrNull() },
-                            onSaveInvestment = viewModel::saveInvestment,
-                            onDeleteInvestment = viewModel::deleteInvestment,
+                            onSave = viewModel::saveInvestment,
+                            onMove = viewModel::moveInvestmentMoney,
+                            onUndoMove = viewModel::undoInvestmentMove,
+                            onDelete = viewModel::deleteInvestment,
                         )
                         }
                     }

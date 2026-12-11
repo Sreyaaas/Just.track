@@ -114,6 +114,21 @@ data class InvestmentEntity(
     val updatedAtMillis: Long = nowMillis(),
 )
 
+/**
+ * Money put into an investment, or taken back out when it's below zero. It comes off [accountId] without being an
+ * expense. No account means it was already paid some other way.
+ */
+@Serializable
+@Entity(tableName = "investment_moves", indices = [Index(value = ["investmentId"]), Index(value = ["accountId"])])
+data class InvestmentMoveEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val investmentId: Long,
+    val accountId: Long? = null,
+    val amountMinor: Long,
+    val dateEpochDay: Long,
+    val createdAtMillis: Long = nowMillis(),
+)
+
 @Entity(
     tableName = "trips",
     indices = [Index(value = ["name"], unique = true)],

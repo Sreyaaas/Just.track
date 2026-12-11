@@ -6,7 +6,11 @@ import com.justtrack.app.data.local.JustTrackDatabase
 import com.justtrack.app.data.local.RecurringBillEntity
 import com.justtrack.app.data.local.RefundEntity
 import com.justtrack.app.data.local.CardEntity
+import com.justtrack.app.data.local.InvestmentEntity
+import com.justtrack.app.data.local.InvestmentKind
+import com.justtrack.app.data.moveInvestmentMoney
 import com.justtrack.app.data.saveCreditCard
+import com.justtrack.app.data.startInvestment
 import com.justtrack.app.data.local.CardKind
 import com.justtrack.app.data.local.CardMoveEntity
 import com.justtrack.app.data.local.CardMoveKind
@@ -104,6 +108,15 @@ internal object SampleData {
         db.cardDao().upsertCoupon(CouponEntity(title = "20% off shoes", store = "Myntra", code = "STEP20", expiryEpochDay = today.plusDays(2).toEpochDay()))
         db.cardDao().upsertCoupon(CouponEntity(title = "Birthday voucher", kind = CouponKind.VOUCHER, store = "Crossword", valueMinor = 500_00, expiryEpochDay = today.plusDays(40).toEpochDay()))
 
+        val repository = TrackerRepository(app)
+        val fund = repository.startInvestment(
+            InvestmentEntity(name = "Nifty 50 index", kind = InvestmentKind.MUTUAL_FUND, investedMinor = 40_000_00, currentValueMinor = 43_200_00, dateEpochDay = today.minusMonths(5).toEpochDay()), null,
+        )
+        repository.moveInvestmentMoney(fund, 5_000_00, account, today.minusMonths(1).toEpochDay())
+        repository.moveInvestmentMoney(fund, 5_000_00, account, today.toEpochDay())
+        repository.startInvestment(
+            InvestmentEntity(name = "Tata Motors", kind = InvestmentKind.STOCK, investedMinor = 12_000_00, currentValueMinor = 11_050_00, dateEpochDay = today.minusMonths(3).toEpochDay()), null,
+        )
         db.wishlistDao().upsert(WishlistItemEntity(title = "Noise cancelling headphones", storeName = "Amazon", url = "https://amazon.in/dp/1", priceMinor = 7_999_00, coolDownDays = 2, createdAtEpochDay = today.minusDays(6).toEpochDay()))
         db.wishlistDao().upsert(WishlistItemEntity(title = "Trekking shoes", storeName = "Decathlon", url = "https://decathlon.in/1", priceMinor = 3_499_00, coolDownDays = 1, createdAtEpochDay = today.minusDays(2).toEpochDay()))
 

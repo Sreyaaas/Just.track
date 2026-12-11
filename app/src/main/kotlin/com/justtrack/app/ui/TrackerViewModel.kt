@@ -22,6 +22,9 @@ import com.justtrack.app.data.local.InvestmentKind
 import com.justtrack.app.data.local.RecurringBillEntity
 import com.justtrack.app.data.local.RefundEntity
 import com.justtrack.app.data.cardBalance
+import com.justtrack.app.data.moveInvestmentMoney
+import com.justtrack.app.data.startInvestment
+import com.justtrack.app.data.undoInvestmentMove
 import com.justtrack.app.data.local.SettledTxState
 import com.justtrack.app.data.local.UndoEntry
 import com.justtrack.app.data.local.UndoJournal
@@ -1261,31 +1264,26 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         )
     }
 
-    fun saveInvestment(
-        id: Long = 0L,
-        name: String,
-        kind: InvestmentKind,
-        investedMinor: Long,
-        currentValueMinor: Long,
-        currency: String,
-        dateEpochDay: Long,
-        notes: String,
-    ) {
+    val investmentMoves: StateFlow<List<com.justtrack.app.data.local.InvestmentMoveEntity>> = repository.observeInvestmentMoves()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** [accountId] is only for a new one: where the money came from, if it came from an account here. */
+    fun saveInvestment(item: InvestmentEntity, accountId: Long?) {
         viewModelScope.launch {
-            repository.upsertInvestment(
-                InvestmentEntity(
-                    id = id,
-                    name = name.trim(),
-                    kind = kind,
-                    investedMinor = investedMinor,
-                    currentValueMinor = currentValueMinor,
-                    currency = currency,
-                    dateEpochDay = dateEpochDay,
-                    notes = notes.trim(),
-                ),
-            )
-            _statusMessage.value = "Investment saved"
+            if (item.id == 0L) repository.startInvestment(item, accountId) else repository.upsertInvestment(item)
+            _statusMessage.value = if (item.id == 0L) "${item.name} added" else "Saved"
         }
+    }
+
+    fun moveInvestmentMoney(item: InvestmentEntity, amountMinor: Long, accountId: Long?, epochDay: Long) {
+        viewModelScope.launch {
+            repository.moveInvestmentMoney(item.id, amountMinor, accountId, epochDay)
+            _statusMessage.value = if (amountMinor > 0L) "Added to ${item.name}" else "Taken out of ${item.name}"
+        }
+    }
+
+    fun undoInvestmentMove(move: com.justtrack.app.data.local.InvestmentMoveEntity) {
+        viewModelScope.launch { repository.undoInvestmentMove(move) }
     }
 
     fun deleteInvestment(id: Long) {

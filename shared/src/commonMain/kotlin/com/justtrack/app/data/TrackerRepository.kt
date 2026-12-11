@@ -201,6 +201,8 @@ class TrackerRepository(
 
     fun observeInvestments(): Flow<List<InvestmentEntity>> = investmentDao.observeAll()
 
+    fun observeInvestmentMoves() = investmentDao.observeMoves()
+
     fun observeTrips(): Flow<List<TripEntity>> = tripDao.observeAll()
 
     fun observeTripPayments(): Flow<List<TripPaymentEntity>> = tripPaymentDao.observeAll()
@@ -463,7 +465,11 @@ class TrackerRepository(
     }
 
     suspend fun deleteInvestment(id: Long) {
-        investmentDao.deleteById(id)
+        db.inTransaction {
+            investmentDao.deleteMovesOf(id)
+            investmentDao.deleteById(id)
+        }
+        notifyChanged()
     }
 
     suspend fun upsertWishlistItem(item: WishlistItemEntity) {
@@ -887,6 +893,7 @@ class TrackerRepository(
         db.inTransaction {
             transactionDao.reassignAccount(account.id, fallbackAccountId)
             transactionDao.reassignTransferAccount(account.id, fallbackAccountId)
+            investmentDao.reassignAccount(account.id, fallbackAccountId)
             // Without its account a credit card has nowhere to keep what's owed.
             cardDao.getAll().filter { it.kind == CardKind.CREDIT && it.accountId == account.id }.forEach { deleteCard(it.id) }
             accountDao.delete(account)
@@ -1108,6 +1115,7 @@ class TrackerRepository(
             categories = categoryDao.getAll(),
             transactions = transactionDao.getAll(),
             investments = investmentDao.getAll(),
+            investmentMoves = investmentDao.getMoves(),
             trips = tripDao.getAll(),
             recurringBills = recurringBillDao.getAll(),
             wishlist = wishlistDao.getAll(),
@@ -1213,8 +1221,10 @@ class TrackerRepository(
             transactionDao.insertAll(txEntities)
 
             investmentDao.deleteAll()
+            investmentDao.deleteAllMoves()
+            val investmentIds = mutableMapOf<Long, Long>()
             payload.investments.forEach { dto ->
-                investmentDao.upsert(
+                val newId = investmentDao.upsert(
                     InvestmentEntity(
                         name = dto.name,
                         kind = JsonBackupManager.parseInvestmentKind(dto.kind),
@@ -1226,6 +1236,11 @@ class TrackerRepository(
                         updatedAtMillis = dto.updatedAtMillis,
                     ),
                 )
+                investmentIds[dto.id] = newId
+            }
+            payload.investmentMoves.orEmpty().forEach { move ->
+                val investmentId = investmentIds[move.investmentId] ?: return@forEach
+                investmentDao.addMove(move.copy(id = 0L, investmentId = investmentId, accountId = move.accountId?.let(accIdMap::get)))
             }
 
             tripDao.deleteAll()

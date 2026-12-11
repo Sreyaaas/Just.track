@@ -218,6 +218,15 @@ class ScreenshotsTest {
     }
 
     @Test
+    fun investments() = screen("investments") { open("Investments") }
+
+    @Test
+    fun investment() = screen("investment") { open("Investments"); tap("Nifty 50 index") }
+
+    @Test
+    fun newInvestment() = screen("new-investment") { open("Investments"); tapIcon("Add") }
+
+    @Test
     fun wishlist() = screen("wishlist") { open("Wishlist") }
 
     @Test

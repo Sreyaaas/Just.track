@@ -5,7 +5,7 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
 /** Upgrades used by both the Android and the iPhone app. Older, Android-only ones are in JustTrackDatabaseBuilder. */
-val SHARED_MIGRATIONS: Array<Migration> get() = arrayOf(MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19)
+val SHARED_MIGRATIONS: Array<Migration> get() = arrayOf(MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20)
 
 /** Free trials and refunds. Adds a column and a table. */
 internal val MIGRATION_14_15 = object : Migration(14, 15) {
@@ -178,5 +178,25 @@ internal val MIGRATION_18_19 = object : Migration(18, 19) {
         listOf("accountId", "limitMinor", "billDay", "dueDay").forEach {
             connection.execSQL("ALTER TABLE `cards` ADD COLUMN `$it` INTEGER")
         }
+    }
+}
+
+/** Which account an investment was paid from. */
+internal val MIGRATION_19_20 = object : Migration(19, 20) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `investment_moves` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `investmentId` INTEGER NOT NULL,
+                `accountId` INTEGER,
+                `amountMinor` INTEGER NOT NULL,
+                `dateEpochDay` INTEGER NOT NULL,
+                `createdAtMillis` INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        connection.execSQL("CREATE INDEX IF NOT EXISTS `index_investment_moves_investmentId` ON `investment_moves` (`investmentId`)")
+        connection.execSQL("CREATE INDEX IF NOT EXISTS `index_investment_moves_accountId` ON `investment_moves` (`accountId`)")
     }
 }
