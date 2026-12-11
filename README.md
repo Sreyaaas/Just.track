@@ -21,7 +21,6 @@ Kotlin Multiplatform · Jetpack Compose · Material 3 · Room · Jetpack Glance 
 - [How it works](#how-it-works)
 - [Working on the code](#working-on-the-code)
 - [More documentation](#more-documentation)
-- [License](#license)
 
 ---
 
@@ -251,17 +250,3 @@ These rules protect real users' data.
 - [iosApp/SETUP.md](iosApp/SETUP.md): building, running and testing the iPhone app
 - [iosApp/README.md](iosApp/README.md): how the iPhone app is put together
 - [DESIGN.md](DESIGN.md): design system, themes and screen structure
-
----
-
-## License
-
-Copyright © 2026 Sreyas Sai
-
-just.track is free software under the [GNU General Public License v3.0](LICENSE). You can use, change and share it. If you share a changed version, its source code has to be available under the same license. It comes with no warranty.
-
-The license doesn't cover:
-
-- **The just.track name and logo.** Use your own for any version you publish.
-- **Other companies' names and logos,** such as those of AI apps, banks and metros. They belong to their owners, who have no part in this app.
-- **The Google Sans font,** which has [its own license](licenses/GoogleSans-OFL.txt).
