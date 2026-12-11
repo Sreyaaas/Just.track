@@ -34,7 +34,7 @@ object Cards {
         CardKind.WALLET, CardKind.GIFT, CardKind.BANK -> name.lowercase().split(' ').firstOrNull { it.length > 2 && it !in plain }.orEmpty()
     }
 
-    private val plain = setOf("gift", "card", "pay", "wallet", "bank", "credit", "debit", "the", "my")
+    private val plain = setOf("gift", "card", "pay", "wallet", "bank", "credit", "debit", "the", "my", "visa", "rupay", "mastercard", "amex", "diners")
 
     /** The card an expense would come out of. Its words say more than its category, so they go first. */
     fun toPayWith(cards: List<WithBalance>, note: String, categoryId: Long?, currency: String): WithBalance? {

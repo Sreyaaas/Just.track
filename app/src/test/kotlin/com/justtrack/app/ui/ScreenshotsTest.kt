@@ -244,7 +244,11 @@ class ScreenshotsTest {
     fun cardHistory() = screen("card-history") { open("Cards & coupons"); tap("Metro card") }
 
     @Test
-    fun newCard() = screen("new-card") { open("Cards & coupons"); tapIcon("Add card") }
+    fun newCard() = screen("new-card") {
+        shadowOf(app.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_NFC, true)
+        shadowOf(android.nfc.NfcAdapter.getDefaultAdapter(app)).setEnabled(true)
+        open("Cards & coupons"); tapIcon("Add card")
+    }
 
     @Test
     fun metroRide() = screen("metro-ride") { spend("Metro", "45") }

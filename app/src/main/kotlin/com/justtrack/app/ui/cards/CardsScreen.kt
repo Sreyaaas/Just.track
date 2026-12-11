@@ -416,6 +416,7 @@ private fun CardEditor(
     var tip by remember { mutableStateOf(initial?.tip.orEmpty()) }
     var expiry by remember { mutableStateOf(initial?.expiryEpochDay) }
     var design by remember { mutableStateOf(initial?.design.orEmpty()) }
+    var tappedName by remember { mutableStateOf("") }
     var picking by remember { mutableStateOf(false) }
     val symbol = MoneyFormat.symbolFor(initial?.currency ?: currency).trim()
     val shownDesign = MetroDesign.entries.firstOrNull { it.name == design } ?: MetroDesign.fromName(name)
@@ -451,6 +452,15 @@ private fun CardEditor(
         deleteNote = "Expenses paid with it stay in your records.",
         onDelete = onDelete,
     ) {
+        if (initial == null) {
+            TapToFill { card ->
+                kind = card.kind
+                // Leaves alone a name or design that was chosen by hand.
+                if (name.isBlank() || name == tappedName) name = card.name
+                if (card.name.isNotEmpty()) design = ""
+                tappedName = card.name
+            }
+        }
         Choices(CardKind.entries, kind, { it.label }) { kind = it }
         if (kind == CardKind.METRO) MetroDesigns(shownDesign) { design = it.name }
         Field(

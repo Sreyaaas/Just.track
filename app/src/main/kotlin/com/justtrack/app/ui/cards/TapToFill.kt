@@ -1,0 +1,131 @@
+package com.justtrack.app.ui.cards
+
+import android.app.Activity
+import android.content.Intent
+import android.nfc.NfcAdapter
+import android.nfc.Tag
+import android.nfc.tech.IsoDep
+import android.nfc.tech.MifareClassic
+import android.nfc.tech.NfcA
+import android.nfc.tech.NfcF
+import android.provider.Settings
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Contactless
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.justtrack.app.domain.TappedCard
+import java.io.IOException
+
+/** Fills in a new card when it's held to the phone. Shows nothing on a phone without NFC. */
+@Composable
+internal fun TapToFill(onCard: (TappedCard) -> Unit) {
+    val activity = LocalActivity.current ?: return
+    val nfc = remember(activity) { NfcAdapter.getDefaultAdapter(activity) } ?: return
+    var on by remember { mutableStateOf(nfc.isEnabled) }
+    var found by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    val filled by rememberUpdatedState(onCard)
+
+    // While this is on screen the phone hands cards to it, instead of opening a payment app.
+    LifecycleResumeEffect(nfc) {
+        on = nfc.isEnabled
+        if (on) {
+            nfc.enableReaderMode(
+                activity,
+                { tag ->
+                    val result = read(tag)
+                    activity.runOnUiThread {
+                        val card = (result as? Read.Card)?.card
+                        found = card != null
+                        note = card?.note ?: if (result == Read.Moved) "Hold it there a little longer." else "Couldn't tell what that card is. Fill it in below."
+                        if (card != null) filled(card)
+                    }
+                },
+                NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_NFC_B or NfcAdapter.FLAG_READER_NFC_F or NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK,
+                null,
+            )
+        }
+        onPauseOrDispose { if (!activity.isDestroyed) runCatching { nfc.disableReaderMode(activity) } }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(horizontal = 14.dp)) {
+            Icon(if (found) Icons.Rounded.CheckCircle else Icons.Rounded.Contactless, contentDescription = null)
+            Text(
+                if (!on) "Turn on NFC to add a card by tapping it" else note ?: "Hold a card to the back of your phone to fill this in. Its number is never read.",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f).padding(vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            if (!on) TextButton(onClick = { openNfcSettings(activity) }) { Text("Turn on") }
+        }
+    }
+}
+
+private fun openNfcSettings(activity: Activity) {
+    runCatching { activity.startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) }
+        .onFailure { runCatching { activity.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) } }
+}
+
+private sealed interface Read {
+    class Card(val card: TappedCard) : Read
+    data object Unknown : Read
+    data object Moved : Read
+}
+
+/** Runs away from the main thread. Asks the card what it is and nothing more. */
+private fun read(tag: Tag): Read {
+    val chip = IsoDep.get(tag)
+    if (chip != null) {
+        try {
+            chip.use {
+                it.connect()
+                it.timeout = 1_500
+                val uses = TappedCard.usesIn(it.transceive(TappedCard.askForUses)).take(4)
+                if (uses.isNotEmpty()) {
+                    val more = uses.map { use -> use.copy(label = use.label + " " + TappedCard.labelIn(it.transceive(TappedCard.askForLabel(use.id)))) }
+                    return TappedCard.of(more)?.let(Read::Card) ?: Read.Unknown
+                }
+            }
+        } catch (e: IOException) {
+            if (!isTravelCard(tag)) return Read.Moved
+        } catch (e: SecurityException) {
+            return Read.Moved
+        }
+    }
+    return if (isTravelCard(tag)) Read.Card(TappedCard.OLD_TRAVEL_CARD) else Read.Unknown
+}
+
+/** The chips metros used before RuPay cards: MIFARE Classic, MIFARE DESFire and FeliCa. */
+private fun isTravelCard(tag: Tag): Boolean {
+    if (MifareClassic::class.java.name in tag.techList || NfcF::class.java.name in tag.techList) return true
+    val a = NfcA.get(tag) ?: return false
+    return a.sak.toInt() and 0x20 != 0 && a.atqa.contentEquals(byteArrayOf(0x44, 0x03))
+}
