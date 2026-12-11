@@ -119,7 +119,7 @@ object ReceiptReader {
             return minorOf(inside.groupValues[1])?.let { Candidate(line, it, null, marked = true) }
         }
         val digits = alone.groupValues[1]
-        val before = text.substring(0, alone.groups[1]!!.range.first)
+        val before = text.substring(0, text.indexOf(digits, alone.range.first))
         if (before.isNotEmpty() && (before.any { it.isLetter() } && before.trim().length > 3)) return null
         if (before.trim() in setOf("-", "x", "X", ":")) return null
         if (digits.length > 7 && ',' !in digits && '.' !in digits) return null

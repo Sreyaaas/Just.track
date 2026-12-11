@@ -82,7 +82,7 @@ class SavedChatsTest {
     fun `Saved chats comes before Wishlist in the share sheet`() {
         com.justtrack.app.ShareTargets.publish(context)
         val targets = androidx.core.content.pm.ShortcutManagerCompat.getDynamicShortcuts(context).sortedBy { it.rank }
-        assertEquals(listOf("Saved chats", "Wishlist"), targets.map { it.shortLabel.toString() })
+        assertEquals(listOf("Saved chats", "Wishlist", "New expense"), targets.map { it.shortLabel.toString() })
     }
 
     @Test
