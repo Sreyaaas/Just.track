@@ -6,6 +6,10 @@ All notable changes to just.track. Each version is on the [Releases page](https:
 
 ### New
 - **Cards & coupons.** Keep the balance of your metro card, FASTag, EV, wallet and gift cards, and top up with one tap. Type "metro" in an expense and tick **Deduct from Metro card**: it's still a normal expense, and the balance goes down too. You hear when a card runs low. Coupons, vouchers and promised cashback remind you before they end.
+- **Share a payment screenshot.** In GPay, PhonePe, Paytm or any other app, share the screenshot or receipt and pick just.track. A new expense opens with the amount, name, note and day filled in, for you to check and add. The picture is read on your phone and never leaves it. This needs Google Play services.
+- **Metro cards that look like yours.** Bharat Yatra, Namma Metro, Delhi, Mumbai, Chennai, Hyderabad, Kolkata, Kochi and nine more, each drawn with its own colours and landmarks.
+- **Tap to add a card.** On a phone with NFC, hold a card to the back while adding it, and it fills in what kind of card it is. Your card number, expiry and CVV are never read. Settings → Features shows whether NFC is on and opens the phone's switch for it.
+- **Unlock with a PIN or password of its own.** Settings → Reminders & lock. It can differ from your phone's, and your fingerprint can still open it. Wrong guesses make you wait longer each time. If you forget it, it can't be recovered, so keep a backup.
 - **Side income.** Who the work is for, what you agreed and when it's due. Log part payments as income, add what it cost you, and see what you really made by client and year. Ask a client to pay with a UPI QR on WhatsApp.
 - **Places** (off until you turn it on). Save places from Google Maps or Instagram, or type them: want to go, been, favourites and a **bucket list**. See how often you go and what it usually costs. Places in a trip's city show up on the trip.
 - **Watchlist** (off until you turn it on). Films, series, books and games, with the episode you're on and your rating. Shows what each subscription costs per title you finish, and tells you when you haven't used one in two months.
@@ -17,6 +21,8 @@ All notable changes to just.track. Each version is on the [Releases page](https:
 - **New evening notifications:** budget nearly used, today's trip spending, who owes you after a trip, and last month in one line. Each has its own switch.
 
 ### Improved
+- **The app lock is stricter.** It locks again a minute after you leave the app (or right away, or after five), instead of only on a fresh start. It stays locked if the fingerprint reader isn't ready, and on Android 13 and newer your amounts no longer show in the recent apps list.
+- **A nicer payment QR** for friends, with round dots, the amount on top and just.track in the middle.
 - **Friend paid?** Pick who shared the bill, and only your share counts as your spending. Totals for months with such bills can go down, because they counted the whole bill before. Account balances don't change.
 - **Ask friends to pay on WhatsApp** with the QR and a ready message: funny, nice or short.
 - **Notifications** show the amounts and have buttons, so you can log, pay or ask a friend from there.
@@ -28,7 +34,7 @@ All notable changes to just.track. Each version is on the [Releases page](https:
 - Screen readers now read out the Add buttons in Bills and Trips.
 
 ### Behind the scenes
-- The database is now version 17, with new tables for all of the above. Your existing data isn't changed.
+- The database is now version 18, with new tables for all of the above. Your existing data isn't changed.
 
 ## v1.3.1
 

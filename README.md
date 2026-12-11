@@ -77,6 +77,8 @@ Kotlin Multiplatform · Jetpack Compose · Material 3 · Room · Jetpack Glance 
 
 ### Cards & coupons
 - Balances for your metro card, FASTag, EV charging, wallets and gift cards, with one-tap top-ups.
+- Metro cards are drawn after the real ones: Bharat Yatra, Namma Metro, Delhi, Mumbai, Chennai, Hyderabad, Kolkata, Kochi and more.
+- **Tap to add:** hold a card to a phone with NFC and the app fills in what kind it is. It asks the card only for that, never for its number, expiry or CVV.
 - **Deduct from Metro card** appears on an expense that mentions it. The ride is a normal expense and the balance goes down too; a top-up only moves money, so nothing is counted twice.
 - A warning when a card runs low, and a way to correct the balance.
 - Coupon codes, vouchers and promised cashback, with reminders before they end.
@@ -94,6 +96,8 @@ Both are off until you turn them on in Settings → Features.
 
 ### Also included
 - **Spend analysis:** how this period compares with the last, what changed, where it went, small spends that add up, a calendar and the biggest expenses.
+- **App lock:** your fingerprint, the phone's lock, or a separate PIN or password for this app. The code is never stored, only a slow hash signed by a key that stays in the phone's secure hardware.
+- **Payment screenshots:** share one from GPay, PhonePe, Paytm or any other app, and a new expense opens with the amount, name, note and day filled in. Google Play services reads the text on the phone, and the picture never leaves it.
 - **Wishlist:** save things you're thinking of buying, straight from the share sheet of any shopping app, and mark each one bought or skipped.
 - **Saved chats:** share a ChatGPT, Claude, Gemini or other AI chat to keep its link with a title, a note and a reminder, and open it in its own app again.
 - **Investments:** mutual funds and stocks, with amount invested, current value and gain or loss.

@@ -11,7 +11,7 @@ This file is for anyone changing the code, human or AI agent. It covers the tool
 | Language | Kotlin 2.3 (Multiplatform), JVM target 17; Swift for the iPhone screens |
 | UI | Jetpack Compose (BOM 2026.03), Material 3 |
 | Navigation | Navigation 3 (`NavDisplay` with `NavKey` routes) |
-| Database | Room (Kotlin Multiplatform), **version 17**, file `just_track.db`, defined in `shared/` |
+| Database | Room (Kotlin Multiplatform), **version 18**, file `just_track.db`, defined in `shared/` |
 | Settings | SharedPreferences `just_track_prefs` through `AppPreferences` |
 | Undo history | SharedPreferences `just_track_undo` through `UndoJournal` |
 | Widgets | Jetpack Glance, 7 widgets |
@@ -19,7 +19,7 @@ This file is for anyone changing the code, human or AI agent. It covers the tool
 | Build | AGP 9, compileSdk 36, minSdk 26; iOS 17+ via XcodeGen |
 | Version | From git: `versionName` = latest `v*` tag (+ commits since), `versionCode` = commit count |
 
-The manifest asks only for `USE_BIOMETRIC`, `VIBRATE`, `POST_NOTIFICATIONS` and `RECEIVE_BOOT_COMPLETED`. There is no `INTERNET` permission.
+The manifest asks only for `USE_BIOMETRIC`, `NFC`, `VIBRATE`, `POST_NOTIFICATIONS` and `RECEIVE_BOOT_COMPLETED`. There is no `INTERNET` permission: the ML Kit text reader asks for it and for `ACCESS_NETWORK_STATE`, and the manifest removes both, along with its reporting services. Keep those `tools:node="remove"` lines; `SharingTest` checks the permissions.
 
 ---
 
@@ -73,7 +73,7 @@ Release builds are shrunk by R8; debug builds are not. Anything created by refle
 shared/src/                      Kotlin Multiplatform: Android + iPhone
 ├── commonMain/kotlin/com/justtrack/app/
 │   ├── data/local/
-│   │   ├── JustTrackDatabase.kt Room DB v17 definition (@ConstructedBy, shared by both platforms)
+│   │   ├── JustTrackDatabase.kt Room DB v18 definition (@ConstructedBy, shared by both platforms)
 │   │   ├── Entities.kt          Account, Category, Transaction, Investment, Trip, WishlistItem, SavedChat, SavedItemPreset, RecurringBill
 │   │   ├── SectionEntities.kt, SectionDaos.kt  Cards and coupons, places, watchlist, side jobs
 │   │   ├── Daos.kt              DAOs and query projections (all suspend or Flow)
