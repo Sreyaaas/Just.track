@@ -16,8 +16,4 @@
         <data android:mimeType="text/plain" />
         <category android:name="com.justtrack.app.category.WATCHLIST" />
     </share-target>
-    <share-target android:targetClass="com.justtrack.app.MainActivity">
-        <data android:mimeType="image/*" />
-        <category android:name="com.justtrack.app.category.EXPENSE" />
-    </share-target>
 </shortcuts>

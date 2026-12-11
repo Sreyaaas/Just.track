@@ -22,10 +22,8 @@ lifecycleViewmodelNav3 = "2.10.0"
 robolectric = "4.16"
 room = "2.8.5"
 zxing = "3.5.3"
-mlkitText = "19.0.1"
 
 [libraries]
-mlkit-text = { module = "com.google.android.gms:play-services-mlkit-text-recognition", version.ref = "mlkitText" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidxActivity" }

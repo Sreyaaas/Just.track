@@ -179,18 +179,7 @@ data class EntrySheetRequest(
     val sourceRefund: RefundEntity? = null,
     /** The side job this is a payment or a cost for. */
     val jobId: Long? = null,
-    val initialEpochDay: Long? = null,
-    /** Set when this was filled in from something another app shared. */
-    val receipt: FromReceipt? = null,
     val requestNonce: Long = System.currentTimeMillis(),
-)
-
-/** What to say above an entry filled in from a screenshot or a message. */
-data class FromReceipt(
-    val note: String,
-    /** The other way the amount could be read. */
-    val otherAmountMinor: Long? = null,
-    val warning: Boolean = false,
 )
 
 data class TrackerUiState(
@@ -830,11 +819,6 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         } else {
             null
         }
-        if (stream != null && intent.action == Intent.ACTION_SEND && intent.type?.startsWith("image/") == true) {
-            openReceipt(stream)
-            intent.action = null
-            return
-        }
         if (stream != null) {
             openTripFile(stream)
             intent.action = null
@@ -854,13 +838,6 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             }
             if (pickedChats || fromAiApp) {
                 _statusMessage.value = "There's no link in that. Share the whole chat from the AI app instead"
-                intent.action = null
-                return
-            }
-            val pickedSection = intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID) != null
-            val receipt = if (pickedSection) null else com.justtrack.app.domain.ReceiptReader.readText(sharedText, LocalDate.now().toEpochDay())
-            if (receipt != null) {
-                viewModelScope.launch { openReceipt(receipt, "message") }
                 intent.action = null
                 return
             }
@@ -973,55 +950,6 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         val added = _catchUp.value?.added.orEmpty().size
         _catchUp.value = null
         if (added > 0) _statusMessage.value = "Added $added ${if (added == 1) "entry" else "entries"}"
-    }
-
-    internal var readPicture: suspend (android.net.Uri) -> com.justtrack.app.PictureText.Result = { com.justtrack.app.PictureText.read(appContext, it) }
-
-    /** Reads a payment screenshot and opens an entry with what it says. */
-    private fun openReceipt(uri: android.net.Uri) {
-        viewModelScope.launch {
-            val blank = when (val result = readPicture(uri)) {
-                is com.justtrack.app.PictureText.Result.Found -> {
-                    val receipt = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                        com.justtrack.app.domain.ReceiptReader.read(result.lines, LocalDate.now().toEpochDay(), result.picture)
-                    }
-                    return@launch openReceipt(receipt, "screenshot")
-                }
-                com.justtrack.app.PictureText.Result.NotReady ->
-                    "Android is downloading its text reader, just this once. Type this one in, or share it again in a minute."
-                com.justtrack.app.PictureText.Result.Unavailable -> "Reading screenshots needs Google Play services, which this phone doesn't have."
-                com.justtrack.app.PictureText.Result.Unreadable -> "Couldn't open that picture."
-            }
-            openQuickEntry()
-            _entryRequest.value = _entryRequest.value?.copy(receipt = FromReceipt(blank))
-        }
-    }
-
-    private suspend fun openReceipt(receipt: com.justtrack.app.domain.Receipt, from: String) {
-        if (receipt.failed) {
-            _statusMessage.value = "That payment failed, so there's nothing to add"
-            return
-        }
-        repository.ensureSeeded()
-        val amount = receipt.amountMinor
-        val day = receipt.epochDay ?: LocalDate.now().toEpochDay()
-        val type = if (receipt.income) TransactionType.INCOME else TransactionType.EXPENSE
-        val already = amount != null && receipt.person.isNotEmpty() && repository.observeAllTransactions(null).first().any {
-            it.type == type && it.dateEpochDay == day && it.amountMinor + it.tripSettledMinor == amount && it.description.contains(receipt.person, ignoreCase = true)
-        }
-        openQuickEntry(type = type, initialAmountMinor = amount, initialDescription = receipt.description)
-        _entryRequest.value = _entryRequest.value?.copy(
-            initialEpochDay = day,
-            receipt = FromReceipt(
-                note = when {
-                    amount == null -> "Couldn't find an amount in that $from."
-                    already -> "You already have this one: same amount, name and day."
-                    else -> "Filled in from your $from. Check it before you add it."
-                },
-                otherAmountMinor = receipt.otherAmountMinor,
-                warning = already,
-            ),
-        )
     }
 
     private var sharedItem: SharedItem? = null
