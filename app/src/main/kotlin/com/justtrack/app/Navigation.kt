@@ -61,11 +61,7 @@ import com.justtrack.app.ui.wishlist.WishlistScreen
 import kotlinx.coroutines.launch
 import com.justtrack.app.ui.cards.CardsForExpense
 import com.justtrack.app.ui.cards.CardsScreen
-import com.justtrack.app.ui.places.PlaceActions
-import com.justtrack.app.ui.places.PlacesScreen
-import com.justtrack.app.ui.sections.SHARE_TO
 import com.justtrack.app.ui.sections.SectionsViewModel
-import com.justtrack.app.ui.sections.SharedItemSheet
 
 private fun pageOf(feature: Feature): androidx.navigation3.runtime.NavKey = when (feature) {
     Feature.TRIPS -> Trips
@@ -75,7 +71,6 @@ private fun pageOf(feature: Feature): androidx.navigation3.runtime.NavKey = when
     Feature.WISHLIST -> Wishlist
     Feature.INVESTMENTS -> Investments
     Feature.CHATS -> SavedChats
-    Feature.PLACES -> PlacesPage
 }
 
 @Composable
@@ -105,9 +100,6 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val cards by sections.cards.collectAsStateWithLifecycle()
     val cardMoves by sections.cardMoves.collectAsStateWithLifecycle()
     val coupons by sections.coupons.collectAsStateWithLifecycle()
-    val places by sections.places.collectAsStateWithLifecycle()
-    val placeVisits by sections.placeVisits.collectAsStateWithLifecycle()
-    val pendingShare by viewModel.pendingShare.collectAsStateWithLifecycle()
     val sectionMessage by sections.message.collectAsStateWithLifecycle()
     val entryRequest by viewModel.entryRequest.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
@@ -404,7 +396,6 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 Feature.SETTLE_UP to settleUpPeople.size,
                                 Feature.BILLS to recurringBills.size + refunds.size,
                                 Feature.CARDS to cards.size + coupons.size,
-                                Feature.PLACES to places.size,
                                 Feature.WISHLIST to wishlistItems.size,
                                 Feature.INVESTMENTS to investments.size,
                                 Feature.CHATS to savedChats.orEmpty().size,
@@ -486,11 +477,6 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             monthlyWorkHours = uiState.preferences.monthlyWorkHours,
                             onBack = { backStack.removeLastOrNull() },
                             onClearPendingShared = viewModel::clearPendingSharedWishlist,
-                            shareTo = SHARE_TO.filter { uiState.preferences.shows(it) },
-                            onMoveShared = { feature ->
-                                viewModel.saveSharedTo(feature)
-                                backStack.remove(Wishlist)
-                            },
                             onSaveItem = viewModel::saveWishlistItem,
                             onSkipItem = viewModel::markWishlistSkipped,
                             onBuyAndLogItem = viewModel::markWishlistBoughtAndLog,
@@ -544,24 +530,6 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 onSaveCoupon = sections::saveCoupon,
                                 onUseCoupon = sections::useCoupon,
                                 onDeleteCoupon = sections::deleteCoupon,
-                            )
-                        }
-                    }
-                    entry<PlacesPage> {
-                        ReadableWidthPage {
-                            PlacesScreen(
-                                places = places,
-                                visits = placeVisits,
-                                transactions = allTransactionsForAnalysis,
-                                currency = uiState.preferences.defaultCurrency,
-                                onBack = { backStack.removeLastOrNull() },
-                                actions = PlaceActions(
-                                    save = sections::savePlace,
-                                    delete = sections::deletePlace,
-                                    visit = sections::visitPlace,
-                                    removeVisit = sections::removeVisit,
-                                    logSpend = { viewModel.openQuickEntry(initialDescription = it.name) },
-                                ),
                             )
                         }
                     }
@@ -665,10 +633,6 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             onSetSavingsGoal = viewModel::setTripSavingsGoal,
                             onSendTrip = viewModel::buildTripShare,
                             extras = tripExtras,
-                            savedPlaces = if (matchedTrip == null || !uiState.preferences.shows(Feature.PLACES)) emptyList() else remember(places, matchedTrip.tripEntity) {
-                                com.justtrack.app.domain.Places.forTrip(places, matchedTrip.tripName, matchedTrip.tripEntity.notes)
-                            },
-                            onOpenPlaces = { backStack.add(PlacesPage) },
                             settleActions = com.justtrack.app.ui.trips.TripSettleActions(
                                 onPaid = { from, to, minor ->
                                     viewModel.recordTripPayment(key.tripName, from, to, minor, uiState.preferences.defaultCurrency)
@@ -753,19 +717,6 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                 usedLastTime = { card -> com.justtrack.app.domain.Cards.usedLastTime(card, allTransactionsForAnalysis) },
                 onTopUp = sections::topUp,
             ),
-        )
-    }
-    pendingShare?.let { item ->
-        SharedItemSheet(
-            item = item,
-            options = SHARE_TO.filter { uiState.preferences.shows(it) },
-            places = places,
-            onMove = viewModel::saveSharedTo,
-            onDismiss = viewModel::clearPendingShare,
-            onSavePlace = {
-                sections.savePlace(it)
-                viewModel.clearPendingShare()
-            },
         )
     }
     }

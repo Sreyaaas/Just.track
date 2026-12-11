@@ -172,20 +172,6 @@ class ScreenshotsTest {
     fun newRefund() = screen("new-refund") { open("Bills & subscriptions"); tapIcon("Add"); tap("Refund I'm waiting for"); settle() }
 
     @Test
-    fun places() = screen("places") { open("Places") }
-
-    @Test
-    fun placesBeen() = screen("places-been") { open("Places"); tap("Been") }
-
-    @Test
-    fun bucketList() = screen("bucket-list") { open("Places"); tap("Bucket list") }
-
-    @Test
-    fun placeOpen() = screen("place-open") { open("Places"); tap("Been"); tap("Blue Tokai") }
-
-    @Test
-    fun placeShared() = screen("place-shared", share("Check out this reel by @wander https://www.instagram.com/reel/xyz/")) { settle() }
-
     @Test
     fun appLock() {
         AppPreferences(app).setBiometricLockEnabled(true)
@@ -195,8 +181,6 @@ class ScreenshotsTest {
 
     @Test
     fun features() = screen("features") { open("Settings"); tap("Features") }
-
-    private fun share(text: String) = Intent(app, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
 
     @Test
     fun cards() = screen("cards") { open("Cards & coupons") }

@@ -18,7 +18,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.justtrack.app.FreshDatabase
 import com.justtrack.app.MainActivity
 import com.justtrack.app.data.local.AppPreferences
-import com.justtrack.app.data.local.Feature
 import com.justtrack.app.data.local.AppThemeStyle
 import com.justtrack.app.data.local.HomeBackdropStyle
 import com.justtrack.app.data.local.MainLayoutStyle
@@ -65,7 +64,6 @@ class EveryScreenTest(
             setThemeStyle(AppThemeStyle.entries[layout.ordinal * 3 % AppThemeStyle.entries.size])
             setHomeBackdropStyle(HomeBackdropStyle.entries[layout.ordinal % HomeBackdropStyle.entries.size])
         }
-        Feature.entries.forEach { AppPreferences(app).setFeatureShown(it, true) }
         if (withData) runBlocking { SampleData.fill(app) }
 
         ActivityScenario.launch<MainActivity>(Intent(app, MainActivity::class.java)).use { scenario ->
@@ -94,7 +92,7 @@ class EveryScreenTest(
                 draw()
             }
             goBack()
-            for (page in listOf("Trips", "Investments", "Wishlist", "Saved chats", "Settle up", "Bills & subscriptions", "Cards & coupons", "Places")) {
+            for (page in listOf("Trips", "Investments", "Wishlist", "Saved chats", "Settle up", "Bills & subscriptions", "Cards & coupons")) {
                 tapIcon("Open menu")
                 compose.onAllNodes(hasText(page)).onLast().performScrollTo().performClick()
                 draw()

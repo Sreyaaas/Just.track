@@ -64,8 +64,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
-import com.justtrack.app.data.local.Feature
-import com.justtrack.app.ui.sections.SaveTo
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.WishlistItemEntity
 import com.justtrack.app.data.local.WishlistStatus
@@ -96,9 +94,6 @@ fun WishlistScreen(
     onBuyAndLogItem: (WishlistItemEntity) -> Unit,
     onDeleteItem: (Long) -> Unit,
     transactions: List<TransactionDetailRow> = emptyList(),
-    /** Where something shared can go, the wishlist included. */
-    shareTo: List<Feature> = emptyList(),
-    onMoveShared: (Feature) -> Unit = {},
 ) {
     val habits = remember(transactions, currency, monthlyIncomeMinor) {
         WishlistHints.learn(transactions, todayLocal(), currency, monthlyIncomeMinor)
@@ -147,12 +142,6 @@ fun WishlistScreen(
             currency = currency,
             monthlyIncomeMinor = monthlyIncomeMinor,
             monthlyWorkHours = monthlyWorkHours,
-            shareTo = shareTo,
-            onMoveShared = { feature ->
-                showEditor = false
-                prefillFromShare = null
-                onMoveShared(feature)
-            },
             onDismiss = {
                 showEditor = false
                 prefillFromShare = null
@@ -466,8 +455,6 @@ private fun WishlistEditorDialog(
     onDismiss: () -> Unit,
     onSave: (WishlistItemEntity) -> Unit,
     onDelete: (Long) -> Unit,
-    shareTo: List<Feature> = emptyList(),
-    onMoveShared: (Feature) -> Unit = {},
 ) {
     var pasteInput by remember { mutableStateOf("") }
     var title by remember { mutableStateOf(initial?.title ?: sharedPrefill?.title ?: "") }
@@ -515,9 +502,6 @@ private fun WishlistEditorDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (initial == null && sharedPrefill != null && (sharedPrefill.url.isNotBlank() || sharedPrefill.title.isNotBlank())) {
-                    SaveTo(Feature.WISHLIST, shareTo, onMoveShared)
-                }
                 if (initial == null && sharedPrefill?.url.isNullOrBlank()) {
                     OutlinedTextField(
                         value = pasteInput,

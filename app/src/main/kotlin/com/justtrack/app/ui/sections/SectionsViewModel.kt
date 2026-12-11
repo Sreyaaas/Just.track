@@ -7,12 +7,9 @@ import com.justtrack.app.data.TrackerRepository
 import com.justtrack.app.data.addCard
 import com.justtrack.app.data.cardBalance
 import com.justtrack.app.data.deleteCard
-import com.justtrack.app.data.deletePlace
 import com.justtrack.app.data.local.CardEntity
 import com.justtrack.app.data.local.CardMoveEntity
 import com.justtrack.app.data.local.CouponEntity
-import com.justtrack.app.data.local.PlaceEntity
-import com.justtrack.app.data.local.PlaceVisitEntity
 import com.justtrack.app.data.setCardBalance
 import com.justtrack.app.data.topUpCard
 import com.justtrack.app.domain.Cards
@@ -69,20 +66,6 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
 
     fun useCoupon(coupon: CouponEntity, used: Boolean) =
         act { db.cardDao().upsertCoupon(coupon.copy(usedEpochDay = if (used) today() else null)) }
-
-    val places: StateFlow<List<PlaceEntity>> = db.placeDao().observeAll().held()
-    val placeVisits: StateFlow<List<PlaceVisitEntity>> = db.placeDao().observeVisits().held()
-
-    fun savePlace(place: PlaceEntity) = act(if (place.id != 0L) "Saved" else if (place.isBucket) "Added to your bucket list" else "Saved to Places") { db.placeDao().upsert(place) }
-
-    fun deletePlace(place: PlaceEntity) = act("${place.name} removed") { repository.deletePlace(place.id) }
-
-    fun visitPlace(place: PlaceEntity) = act {
-        db.placeDao().addVisit(PlaceVisitEntity(placeId = place.id, dateEpochDay = today()))
-        if (!place.isDone) db.placeDao().upsert(place.copy(isDone = true))
-    }
-
-    fun removeVisit(place: PlaceEntity, day: Long) = act { db.placeDao().deleteVisit(place.id, day) }
 
     fun deleteCoupon(coupon: CouponEntity) = act("${coupon.title} removed") { db.cardDao().deleteCoupon(coupon.id) }
 }

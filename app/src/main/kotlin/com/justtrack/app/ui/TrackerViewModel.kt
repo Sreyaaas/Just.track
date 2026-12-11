@@ -6,9 +6,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.justtrack.app.data.CsvImportSummary
 import com.justtrack.app.CHAT_SHARE_SHORTCUT
-import com.justtrack.app.ShareTargets
-import com.justtrack.app.domain.SharedLinks
-import com.justtrack.app.ui.sections.SharedItem
 import com.justtrack.app.OpenChat
 import com.justtrack.app.data.TrackerRepository
 import com.justtrack.app.data.undo
@@ -842,14 +839,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 return
             }
             if (sharedText.isNotBlank() || !sharedSubject.isNullOrBlank()) {
-                val picked = ShareTargets.sectionOf(intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID))
-                val fits = when (SharedLinks.sectionFor(sharedText)) {
-                    SharedLinks.Goes.PLACES -> Feature.PLACES
-                    else -> Feature.WISHLIST
-                }
-                val to = picked ?: fits.takeIf { prefs.state.value.shows(it) } ?: Feature.WISHLIST
-                sharedItem = SharedItem(sharedText, sharedSubject, to)
-                saveSharedTo(to)
+                _pendingSharedWishlist.value = com.justtrack.app.domain.WishlistShareParser.parse(sharedText, sharedSubject)
                 intent.action = null
             }
             return
@@ -949,27 +939,6 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         val added = _catchUp.value?.added.orEmpty().size
         _catchUp.value = null
         if (added > 0) _statusMessage.value = "Added $added ${if (added == 1) "entry" else "entries"}"
-    }
-
-    private var sharedItem: SharedItem? = null
-    private val _pendingShare = MutableStateFlow<SharedItem?>(null)
-
-    /** Something shared that's about to be saved, unless it goes to the wishlist. */
-    val pendingShare: StateFlow<SharedItem?> = _pendingShare.asStateFlow()
-
-    /** Saves what was just shared to [feature] instead. */
-    fun saveSharedTo(feature: Feature) {
-        val item = sharedItem ?: return
-        if (feature == Feature.WISHLIST) {
-            _pendingShare.value = null
-            _pendingSharedWishlist.value = com.justtrack.app.domain.WishlistShareParser.parse(item.text, item.subject)
-        } else {
-            _pendingShare.value = item.copy(to = feature)
-        }
-    }
-
-    fun clearPendingShare() {
-        _pendingShare.value = null
     }
 
     fun clearPendingSharedWishlist() {

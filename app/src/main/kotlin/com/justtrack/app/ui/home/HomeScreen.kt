@@ -686,7 +686,7 @@ fun HomeScreen(
                             modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                         )
                     }
-                    listOf(Feature.CARDS, Feature.PLACES).filter { uiState.preferences.shows(it) }.forEach { feature ->
+                    listOf(Feature.CARDS).filter { uiState.preferences.shows(it) }.forEach { feature ->
                         NavigationDrawerItem(
                             label = { Text(feature.title) },
                             selected = false,
