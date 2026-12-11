@@ -242,6 +242,20 @@ fun HomeScreen(
     val categoriesForRing = remember(uiState.activeCategories, uiState.breakdownMode) {
         uiState.activeCategories.filter { it.type == uiState.breakdownMode }
     }
+    val received = uiState.breakdownMode == CategoryType.INCOME
+    var listEverything by remember(uiState.breakdownMode) { mutableStateOf(false) }
+    // The list follows the chart: what went out, or what came in.
+    val listed = remember(uiState.transactions, uiState.selectedAccountId, received, listEverything) {
+        if (listEverything) uiState.transactions else uiState.transactions.filter { it.cameIn(uiState.selectedAccountId) == received }
+    }
+    val listedDays = remember(uiState.dayGroups, uiState.selectedAccountId, received, listEverything) {
+        if (listEverything) uiState.dayGroups else uiState.dayGroups.mapNotNull { day ->
+            val kept = day.transactions.filter { it.cameIn(uiState.selectedAccountId) == received }
+            if (kept.isEmpty()) return@mapNotNull null
+            val moved = kept.filter { it.type != TransactionType.TRANSFER || uiState.selectedAccountId != null }.sumOf { it.mySpendMinor }
+            day.copy(netMinor = if (received) moved else -moved, transactions = kept)
+        }
+    }
     // Category budgets are monthly, so their rings show only on a month's spending.
     val budgetProgress = remember(uiState.chartSlices, uiState.preferences.categoryBudgetsCsv, uiState.preferences.showBudgetRings, uiState.period.filter, uiState.breakdownMode) {
         if (!uiState.preferences.showBudgetRings || uiState.period.filter != PeriodFilter.MONTH || uiState.breakdownMode != CategoryType.EXPENSE) {
@@ -781,7 +795,11 @@ fun HomeScreen(
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                             ) {
                                 Text(
-                                    text = "Spent ${MoneyFormat.formatCompact(uiState.periodExpenseMinor, activeCurrency, masked = privacyBlur)}",
+                                    text = if (received) {
+                                        "Received ${MoneyFormat.formatCompact(uiState.periodIncomeMinor, activeCurrency, masked = privacyBlur)}"
+                                    } else {
+                                        "Spent ${MoneyFormat.formatCompact(uiState.periodExpenseMinor, activeCurrency, masked = privacyBlur)}"
+                                    },
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 )
@@ -789,7 +807,7 @@ fun HomeScreen(
                                     text = if (showLedgerView) {
                                         "Chart View"
                                     } else {
-                                        "${uiState.transactions.size} records"
+                                        "${listed.size} records"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f),
@@ -1094,8 +1112,14 @@ fun HomeScreen(
                 Box(modifier = Modifier.fillMaxSize()) {
                     if (showLedgerView) {
                         TransactionsLedgerList(
-                            transactions = uiState.transactions,
-                            dayGroups = uiState.dayGroups,
+                            transactions = listed,
+                            dayGroups = listedDays,
+                            mode = if (listEverything) null else uiState.breakdownMode,
+                            onMode = { mode ->
+                                haptics.tick()
+                                listEverything = mode == null
+                                if (mode != null && mode != uiState.breakdownMode) onToggleBreakdownMode()
+                            },
                             allCategories = uiState.allCategories,
                             activeFilterCategory = activeFilterCategory,
                             currency = activeCurrency,
@@ -2272,3 +2296,6 @@ private fun SideCategoryList(
     }
 }
 
+/** Money coming in: income, or a transfer into the account being looked at. */
+private fun TransactionDetailRow.cameIn(accountId: Long?): Boolean =
+    type == TransactionType.INCOME || (type == TransactionType.TRANSFER && accountId != null && transferAccountId == accountId)

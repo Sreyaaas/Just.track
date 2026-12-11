@@ -46,6 +46,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -64,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.justtrack.app.data.local.CategoryEntity
 import com.justtrack.app.data.local.CategoryIconCatalog
+import com.justtrack.app.data.local.CategoryType
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.domain.MoneyFormat
@@ -111,6 +115,9 @@ fun TransactionsLedgerList(
     onTransactionClick: (TransactionDetailRow) -> Unit,
     onOpenCategoryInsights: (CategoryEntity) -> Unit,
     modifier: Modifier = Modifier,
+    /** Which side of the money is listed, or null for both. */
+    mode: CategoryType? = null,
+    onMode: ((CategoryType?) -> Unit)? = null,
 ) {
     val trackerColors = LocalTrackerColors.current
     val animationsEnabled = LocalAnimationsEnabled.current
@@ -174,6 +181,19 @@ fun TransactionsLedgerList(
     }
 
     Column(modifier = modifier) {
+        if (onMode != null) {
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                val modes = listOf(CategoryType.EXPENSE to "Spent", CategoryType.INCOME to "Received", null to "Both")
+                modes.forEachIndexed { i, (which, label) ->
+                    SegmentedButton(
+                        selected = mode == which,
+                        onClick = { if (mode != which) onMode(which) },
+                        shape = SegmentedButtonDefaults.itemShape(i, modes.size),
+                        icon = {},
+                    ) { Text(label, maxLines = 1) }
+                }
+            }
+        }
         Row(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
