@@ -105,6 +105,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val canUndoLastSettlement by viewModel.canUndoLastSettlement.collectAsStateWithLifecycle()
     val recentUndoables by viewModel.recentUndoables.collectAsStateWithLifecycle()
+    var showCard by remember { mutableStateOf<Long?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -340,6 +341,10 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 val page = pageOf(feature)
                                 if (backStack.lastOrNull() != page) backStack.add(page)
                             },
+                            onOpenCard = { cardId ->
+                                showCard = cardId
+                                if (backStack.lastOrNull() != CardsAndCoupons) backStack.add(CardsAndCoupons)
+                            },
                             onOpenWishlist = {
                                 if (backStack.lastOrNull() != Wishlist) {
                                     backStack.add(Wishlist)
@@ -530,6 +535,20 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 onSaveCoupon = sections::saveCoupon,
                                 onUseCoupon = sections::useCoupon,
                                 onDeleteCoupon = sections::deleteCoupon,
+                                credit = com.justtrack.app.ui.cards.CreditActions(
+                                    accounts = uiState.accounts,
+                                    onSave = sections::saveCredit,
+                                    onSetOwed = sections::setCreditOwed,
+                                    onPay = sections::payCredit,
+                                    onDelete = { card ->
+                                        if (uiState.selectedAccountId == card.accountId) viewModel.setSelectedAccount(null)
+                                        sections.deleteCredit(card)
+                                    },
+                                    onAddExpense = { card -> viewModel.openQuickEntry(type = TransactionType.EXPENSE, accountId = card.accountId) },
+                                    onOpenEntry = { viewModel.openQuickEntry(editing = it) },
+                                ),
+                                showCard = showCard,
+                                onShownCard = { showCard = null },
                             )
                         }
                     }
@@ -675,7 +694,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
             defaultAccountId = uiState.selectedAccountId,
             smartNoteEnabled = uiState.preferences.smartNoteAutoCategory,
             keypadCalculatorLayout = uiState.preferences.keypadCalculatorLayout,
-            multiAccountEnabled = uiState.preferences.multiAccountAndTransferEnabled,
+            multiAccountEnabled = uiState.preferences.multiAccountAndTransferEnabled || uiState.accounts.any { it.cardId != null },
             activeTripTag = uiState.preferences.currentTrip,
             tripsShown = uiState.preferences.shows(Feature.TRIPS),
             settleUpShown = uiState.preferences.shows(Feature.SETTLE_UP),

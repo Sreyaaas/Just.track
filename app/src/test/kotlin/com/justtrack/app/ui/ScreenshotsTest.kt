@@ -198,6 +198,12 @@ class ScreenshotsTest {
     }
 
     @Test
+    fun creditCard() = screen("credit-card") { open("Cards & coupons"); tap("Swiggy Ornge") }
+
+    @Test
+    fun swiggyOrder() = screen("swiggy-order") { spend("Swiggy dinner", "450") }
+
+    @Test
     fun metroRide() = screen("metro-ride") { spend("Metro", "45") }
 
     @Test

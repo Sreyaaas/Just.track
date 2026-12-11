@@ -143,6 +143,8 @@ import com.justtrack.app.data.local.CategoryType
 import com.justtrack.app.data.local.MainLayoutStyle
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
+import com.justtrack.app.domain.CreditDesign
+import com.justtrack.app.ui.cards.CreditPicture
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.PeriodFilter
 import com.justtrack.app.domain.mySpendMinor
@@ -204,6 +206,7 @@ fun HomeScreen(
     onOpenTrips: () -> Unit,
     onOpenInvestments: () -> Unit,
     onOpenWishlist: () -> Unit,
+    onOpenCard: (Long) -> Unit = {},
     onOpenSavedChats: () -> Unit,
     /** The sections that only need opening. */
     onOpenSection: (Feature) -> Unit = {},
@@ -504,7 +507,8 @@ fun HomeScreen(
                         }
                     }
 
-                    if (uiState.preferences.multiAccountAndTransferEnabled) {
+                    val creditCards = uiState.accounts.filter { it.cardId != null }
+                    if (uiState.preferences.multiAccountAndTransferEnabled || creditCards.isNotEmpty()) {
                         HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
 
                         val drawerContext = androidx.compose.ui.platform.LocalContext.current
@@ -572,7 +576,7 @@ fun HomeScreen(
                             badge = { balanceText(uiState.totalAllAccountsBalanceMinor, uiState.preferences.defaultCurrency) },
                             modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                         )
-                        uiState.accounts.forEach { acc ->
+                        (uiState.accounts - creditCards.toSet()).forEach { acc ->
                             NavigationDrawerItem(
                                 label = { Text(acc.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 selected = uiState.selectedAccountId == acc.accountId,
@@ -581,6 +585,25 @@ fun HomeScreen(
                                     onSelectAccount(acc.accountId)
                                 },
                                 icon = { Icon(CategoryIconCatalog.iconFor(acc.iconKey), contentDescription = null) },
+                                badge = { balanceText(acc.currentBalanceMinor, acc.currency) },
+                                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                            )
+                        }
+                        // Credit cards open on their own page, where they're also added.
+                        creditCards.forEach { acc ->
+                            NavigationDrawerItem(
+                                label = { Text(acc.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                selected = uiState.selectedAccountId == acc.accountId,
+                                onClick = {
+                                    scope.launch { drawerState.close() }
+                                    if (uiState.preferences.shows(Feature.CARDS)) onOpenCard(acc.cardId!!) else onSelectAccount(acc.accountId)
+                                },
+                                icon = {
+                                    CreditPicture(
+                                        CreditDesign.fromName(acc.name),
+                                        Modifier.size(width = 24.dp, height = 16.dp).clip(RoundedCornerShape(3.dp)),
+                                    )
+                                },
                                 badge = { balanceText(acc.currentBalanceMinor, acc.currency) },
                                 modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                             )

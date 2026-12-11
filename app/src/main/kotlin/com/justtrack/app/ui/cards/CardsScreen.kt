@@ -67,6 +67,7 @@ import com.justtrack.app.data.local.CouponEntity
 import com.justtrack.app.data.local.CouponKind
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.domain.Cards
+import com.justtrack.app.domain.CreditDesign
 import com.justtrack.app.domain.MetroDesign
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.ui.sections.AmountDialog
@@ -77,6 +78,7 @@ import com.justtrack.app.ui.sections.EmptyNote
 import com.justtrack.app.ui.sections.Field
 import com.justtrack.app.ui.sections.FieldLabel
 import com.justtrack.app.ui.sections.GroupTitle
+import com.justtrack.app.ui.sections.Headline
 import com.justtrack.app.ui.sections.ItemCard
 import com.justtrack.app.ui.sections.SectionPage
 import com.justtrack.app.ui.sections.SmallButton
@@ -93,7 +95,7 @@ internal val CardKind.icon: ImageVector
         CardKind.EV -> Icons.Rounded.EvStation
         CardKind.WALLET -> Icons.Rounded.AccountBalanceWallet
         CardKind.GIFT -> Icons.Rounded.CardGiftcard
-        CardKind.BANK -> Icons.Rounded.CreditCard
+        CardKind.BANK, CardKind.CREDIT -> Icons.Rounded.CreditCard
     }
 
 private val CouponKind.icon: ImageVector
@@ -124,6 +126,10 @@ fun CardsScreen(
     onSaveCoupon: (CouponEntity) -> Unit,
     onUseCoupon: (CouponEntity, Boolean) -> Unit,
     onDeleteCoupon: (CouponEntity) -> Unit,
+    credit: CreditActions = CreditActions(),
+    /** A card to show straight away. */
+    showCard: Long? = null,
+    onShownCard: () -> Unit = {},
 ) {
     var onCoupons by rememberSaveable { mutableStateOf(false) }
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -131,21 +137,42 @@ fun CardsScreen(
     var openCardId by rememberSaveable { mutableStateOf<Long?>(null) }
     var editingCoupon by remember { mutableStateOf<CouponEntity?>(null) }
     var toppingUp by remember { mutableStateOf<CardEntity?>(null) }
+    var payingBill by remember { mutableStateOf<Long?>(null) }
+    androidx.compose.runtime.LaunchedEffect(showCard, cards) {
+        if (showCard != null && cards.any { it.card.id == showCard }) {
+            onCoupons = false
+            openCardId = showCard
+            onShownCard()
+        }
+    }
     val masked = LocalPrivacyBlur.current
     val now = today()
 
     SectionPage("Cards & coupons", onBack, if (onCoupons) "Add coupon" else "Add card", { adding = true }) {
         item { Choices(listOf(false, true), onCoupons, { if (it) "Coupons" else "Cards" }) { onCoupons = it } }
         if (!onCoupons) {
-            val (withMoney, bank) = cards.partition { it.card.kind.hasBalance }
+            val (creditCards, others) = cards.partition { it.card.kind == CardKind.CREDIT }
+            val (withMoney, bank) = others.partition { it.card.kind.hasBalance }
             if (cards.isEmpty()) {
                 item {
                     EmptyNote(
                         Icons.Rounded.CreditCard,
                         "No cards yet",
-                        "Add your metro card, FASTag or a gift card with what's on it. Rides you log can come out of the balance, and you'll hear when it runs low.",
+                        "Add your credit cards to see what you owe and how much of the limit is left. Metro cards, FASTag and gift cards keep their balance here too.",
                     )
                 }
+            }
+            if (creditCards.isNotEmpty()) {
+                if (creditCards.size > 1) {
+                    item {
+                        val owed = creditCards.filter { it.card.currency == currency }.sumOf { (-it.balanceMinor).coerceAtLeast(0L) }
+                        Headline("Outstanding on ${creditCards.size} credit cards", MoneyFormat.format(owed, currency, masked = masked))
+                    }
+                }
+                items(creditCards, key = { "card${it.card.id}" }) { held ->
+                    CreditCardItem(held, transactions, onOpen = { openCardId = held.card.id }, onPay = { payingBill = held.card.id }, onAddExpense = { credit.onAddExpense(held.card) })
+                }
+                if (withMoney.isNotEmpty()) item { GroupTitle("With money on them") }
             }
             items(withMoney, key = { "card${it.card.id}" }) { held ->
                 BalanceCard(held, transactions, onOpen = { openCardId = held.card.id }, onTopUp = { onTopUp(held.card, it) }, onOther = { toppingUp = held.card })
@@ -190,8 +217,8 @@ fun CardsScreen(
         card != null -> CardEditor(
             card, currency, categories,
             onDismiss = { editingCard = null },
-            onSave = { edited, _ -> onUpdateCard(edited); editingCard = null },
-            onDelete = { onDeleteCard(card); editingCard = null; openCardId = null },
+            onSave = { edited, _ -> if (edited.kind == CardKind.CREDIT) credit.onSave(edited, 0L) else onUpdateCard(edited); editingCard = null },
+            onDelete = { if (card.kind == CardKind.CREDIT) credit.onDelete(card) else onDeleteCard(card); editingCard = null; openCardId = null },
         )
         coupon != null -> CouponEditor(
             coupon, currency,
@@ -201,9 +228,14 @@ fun CardsScreen(
             onUnuse = if (coupon.usedEpochDay != null) ({ onUseCoupon(coupon, false); editingCoupon = null }) else null,
         )
         adding && onCoupons -> CouponEditor(null, currency, { adding = false }, { onSaveCoupon(it); adding = false }, null, null)
-        adding -> CardEditor(null, currency, categories, { adding = false }, { added, balance -> onAddCard(added, balance); adding = false }, null)
+        adding -> CardEditor(null, currency, categories, { adding = false }, { added, balance -> if (added.kind == CardKind.CREDIT) credit.onSave(added, balance) else onAddCard(added, balance); adding = false }, null)
         else -> cards.firstOrNull { it.card.id == openCardId }?.let { open ->
-            CardSheet(
+            if (open.card.kind == CardKind.CREDIT) CreditSheet(
+                open, transactions, credit,
+                onDismiss = { openCardId = null },
+                onEdit = { editingCard = open.card },
+                onPay = { payingBill = open.card.id },
+            ) else CardSheet(
                 open, moves.filter { it.cardId == open.card.id }, transactions.filter { it.cardId == open.card.id },
                 onDismiss = { openCardId = null },
                 onEdit = { editingCard = open.card },
@@ -211,6 +243,9 @@ fun CardsScreen(
                 onRemoveMove = onRemoveMove,
             )
         }
+    }
+    cards.firstOrNull { it.card.id == payingBill }?.let { held ->
+        PayBillDialog(held, transactions, credit.accounts, { payingBill = null }) { from, amount -> credit.onPay(held.card, from, amount); payingBill = null }
     }
     toppingUp?.let { held -> TopUpDialog(held, { toppingUp = null }) { onTopUp(held, it); toppingUp = null } }
 }
@@ -299,10 +334,25 @@ internal fun MetroFace(design: MetroDesign, name: String, balance: String, modif
     }
 }
 
-/** Every metro card, side by side, with the picked one outlined. */
+/** Every metro card, side by side. */
 @Composable
-private fun MetroDesigns(picked: MetroDesign, onPick: (MetroDesign) -> Unit) {
-    val designs = remember { listOf(MetroDesign.PLAIN) + (MetroDesign.entries - MetroDesign.PLAIN) }
+private fun MetroDesigns(picked: MetroDesign, onPick: (MetroDesign) -> Unit) =
+    Designs(remember { listOf(MetroDesign.PLAIN) + (MetroDesign.entries - MetroDesign.PLAIN) }, picked, { it.label }, { it.city }, onPick) { design, modifier -> MetroPicture(design, modifier) }
+
+@Composable
+private fun CreditDesigns(picked: CreditDesign, onPick: (CreditDesign) -> Unit) =
+    Designs(remember { listOf(CreditDesign.PLAIN) + (CreditDesign.entries - CreditDesign.PLAIN) }, picked, { it.label }, { it.bank }, onPick) { design, modifier -> CreditPicture(design, modifier) }
+
+/** Cards to pick from, with the picked one outlined. */
+@Composable
+private fun <T : Enum<T>> Designs(
+    designs: List<T>,
+    picked: T,
+    label: (T) -> String,
+    about: (T) -> String,
+    onPick: (T) -> Unit,
+    picture: @Composable (T, Modifier) -> Unit,
+) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = designs.indexOf(picked))
     // Typing a name can pick one that's out of sight.
     LaunchedEffect(picked) {
@@ -323,13 +373,13 @@ private fun MetroDesigns(picked: MetroDesign, onPick: (MetroDesign) -> Unit) {
                 Surface(
                     shape = RoundedCornerShape(11.dp),
                     border = if (chosen) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else null,
-                ) { MetroPicture(design, Modifier.fillMaxWidth().aspectRatio(1.586f)) }
+                ) { picture(design, Modifier.fillMaxWidth().aspectRatio(1.586f)) }
                 Text(
-                    design.label,
+                    label(design),
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium),
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp),
                 )
-                Text(design.city, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(about(design), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -407,7 +457,7 @@ private fun CardEditor(
     onSave: (CardEntity, Long) -> Unit,
     onDelete: (() -> Unit)?,
 ) {
-    var kind by remember { mutableStateOf(initial?.kind ?: CardKind.METRO) }
+    var kind by remember { mutableStateOf(initial?.kind ?: CardKind.CREDIT) }
     var name by remember { mutableStateOf(initial?.name.orEmpty()) }
     var balance by remember { mutableStateOf("") }
     var low by remember { mutableStateOf(if (initial == null) "100" else initial.lowMinor?.let(MoneyFormat::formatPlainNumber).orEmpty()) }
@@ -417,23 +467,30 @@ private fun CardEditor(
     var expiry by remember { mutableStateOf(initial?.expiryEpochDay) }
     var design by remember { mutableStateOf(initial?.design.orEmpty()) }
     var tappedName by remember { mutableStateOf("") }
+    var limit by remember { mutableStateOf(initial?.limitMinor?.let(MoneyFormat::formatPlainNumber).orEmpty()) }
+    var billDay by remember { mutableStateOf(initial?.billDay?.toString().orEmpty()) }
+    var dueDay by remember { mutableStateOf(initial?.dueDay?.toString().orEmpty()) }
     var picking by remember { mutableStateOf(false) }
     val symbol = MoneyFormat.symbolFor(initial?.currency ?: currency).trim()
     val shownDesign = MetroDesign.entries.firstOrNull { it.name == design } ?: MetroDesign.fromName(name)
+    val creditDesign = CreditDesign.entries.firstOrNull { it.name == design } ?: CreditDesign.fromName(name)
+    fun dayOk(text: String) = text.isBlank() || text.trim().toIntOrNull() in 1..31
     val usedName = name.trim().ifEmpty {
         when (kind) {
             CardKind.METRO -> shownDesign.label
+            CardKind.CREDIT -> creditDesign.fullName
             CardKind.FASTAG -> kind.label
             else -> ""
         }
     }
-    val usedWords = words ?: if (kind == CardKind.METRO) shownDesign.noteWords else Cards.wordsFor(kind, usedName)
+    val usedWords = words ?: if (kind == CardKind.METRO) shownDesign.noteWords else if (kind == CardKind.CREDIT) creditDesign.noteWords else Cards.wordsFor(kind, usedName)
     val balanceMinor = if (balance.isBlank()) 0L else parseMinor(balance)
 
     EditorSheet(
         title = if (initial == null) "Add a card" else "Edit card",
         onDismiss = onDismiss,
-        canSave = usedName.isNotEmpty() && balanceMinor != null && (low.isBlank() || parseMinor(low) != null),
+        canSave = usedName.isNotEmpty() && balanceMinor != null && (low.isBlank() || parseMinor(low) != null) &&
+            (kind != CardKind.CREDIT || ((limit.isBlank() || parseMinor(limit) != null) && dayOk(billDay) && dayOk(dueDay))),
         onSave = {
             onSave(
                 (initial ?: CardEntity(name = "", kind = kind, currency = currency)).copy(
@@ -444,25 +501,33 @@ private fun CardEditor(
                     categoryId = categoryId,
                     tip = if (kind.hasBalance) "" else tip.trim(),
                     expiryEpochDay = if (kind.hasBalance) expiry else null,
-                    design = if (kind == CardKind.METRO) design else "",
+                    design = if (kind == CardKind.METRO || kind == CardKind.CREDIT) design else "",
+                    limitMinor = if (kind == CardKind.CREDIT) parseMinor(limit)?.takeIf { it > 0L } else null,
+                    billDay = if (kind == CardKind.CREDIT) billDay.trim().toIntOrNull() else null,
+                    dueDay = if (kind == CardKind.CREDIT) dueDay.trim().toIntOrNull() else null,
                 ),
                 balanceMinor ?: 0L,
             )
         },
-        deleteNote = "Expenses paid with it stay in your records.",
+        deleteNote = if (kind == CardKind.CREDIT) "Its expenses stay in your records, under another account. That account's balance doesn't change." else "Expenses paid with it stay in your records.",
         onDelete = onDelete,
     ) {
         if (initial == null) {
             TapToFill { card ->
-                kind = card.kind
+                // A tap can't always tell a credit card from a debit card, so it doesn't undo that choice.
+                kind = if (card.kind == CardKind.BANK && (kind == CardKind.CREDIT || "credit" in card.name.lowercase())) CardKind.CREDIT else card.kind
                 // Leaves alone a name or design that was chosen by hand.
                 if (name.isBlank() || name == tappedName) name = card.name
                 if (card.name.isNotEmpty()) design = ""
                 tappedName = card.name
             }
         }
-        Choices(CardKind.entries, kind, { it.label }) { kind = it }
+        // What's owed on a credit card lives in its account, so a saved card can't turn into or out of one.
+        if (initial?.kind != CardKind.CREDIT) {
+            Choices(if (initial == null) CardKind.entries else CardKind.entries - CardKind.CREDIT, kind, { it.label }) { if (it != kind) design = ""; kind = it }
+        }
         if (kind == CardKind.METRO) MetroDesigns(shownDesign) { design = it.name }
+        if (kind == CardKind.CREDIT) CreditDesigns(creditDesign) { design = it.name }
         Field(
             name, { name = it }, "Name", capitals = KeyboardCapitalization.Words,
             placeholder = when (kind) {
@@ -471,13 +536,22 @@ private fun CardEditor(
                 CardKind.EV -> "Tata Power EZ Charge"
                 CardKind.WALLET -> "Amazon Pay"
                 CardKind.GIFT -> "Myntra gift card"
+                CardKind.CREDIT -> creditDesign.fullName
                 CardKind.BANK -> "Amazon Pay ICICI"
             },
-            hint = if (kind == CardKind.BANK) "Just a name. Never put the card number or PIN here." else null,
+            hint = if (!kind.hasBalance) "Just a name. Never put the card number or PIN here." else null,
         )
         if (kind.hasBalance) {
             if (initial == null) Field(balance, { balance = it }, "On it now ($symbol)", number = true)
             Field(low, { low = it }, "Tell me when it's below ($symbol)", number = true, hint = "Leave empty for never")
+        } else if (kind == CardKind.CREDIT) {
+            if (initial == null) Field(balance, { balance = it }, "Outstanding now ($symbol)", number = true, hint = "What you owe on it today. Leave empty for nothing")
+            Field(limit, { limit = it }, "Credit limit ($symbol)", number = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Field(billDay, { billDay = it }, "Bill day", Modifier.weight(1f), number = true, placeholder = "14", hint = if (dayOk(billDay)) "Of the month" else "From 1 to 31")
+                Field(dueDay, { dueDay = it }, "Due day", Modifier.weight(1f), number = true, placeholder = "3", hint = if (dayOk(dueDay)) "Of the month" else "From 1 to 31")
+            }
+            Field(tip, { tip = it }, "Benefits (optional)", placeholder = "Cashback, lounge visits, fee waiver", singleLine = false)
         } else {
             Field(tip, { tip = it }, "What's it good for", placeholder = "5% back on Amazon")
         }

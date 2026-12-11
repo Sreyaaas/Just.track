@@ -2,6 +2,7 @@ package com.justtrack.app.domain
 
 import com.justtrack.app.data.local.RecurringBillEntity
 import com.justtrack.app.data.local.RefundEntity
+import com.justtrack.app.data.local.CardEntity
 import com.justtrack.app.data.local.CouponEntity
 import com.justtrack.app.data.local.CouponKind
 import com.justtrack.app.data.local.TransactionType
@@ -86,6 +87,9 @@ object NoticeText {
         val left = MoneyFormat.format(held.balanceMinor, held.card.currency, masked = masked)
         return Notice("${held.card.name} is running low", if (held.balanceMinor > 0L) "$left left on it" else "Nothing left on it")
     }
+
+    fun cardBill(card: CardEntity, leftMinor: Long, daysLeft: Long, masked: Boolean = false): Notice =
+        Notice("${card.name} bill is due ${if (daysLeft == 0L) "today" else "in $daysLeft days"}", "${MoneyFormat.format(leftMinor, card.currency, masked = masked)} still to pay")
 
     /** [daysLeft] until a coupon ends, or until cashback is due. */
     fun coupon(coupon: CouponEntity, daysLeft: Long, masked: Boolean = false): Notice {

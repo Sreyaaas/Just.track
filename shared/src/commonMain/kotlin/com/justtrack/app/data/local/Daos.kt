@@ -48,9 +48,53 @@ data class AccountBalanceRow(
     val colorHex: Long,
     val initialBalanceMinor: Long,
     val netChangeMinor: Long,
+    /** Set when this account is a credit card in Cards & coupons. */
+    val cardId: Long? = null,
 ) {
     val currentBalanceMinor: Long get() = initialBalanceMinor + netChangeMinor
 }
+
+private const val CREDIT_ACCOUNTS = "SELECT accountId FROM cards WHERE kind = 'CREDIT' AND accountId IS NOT NULL"
+
+/**
+ * When friends pay back part of something bought on a credit card, the bank still wants all of it, and the money lands
+ * in your own account. So the card keeps the whole price and the first ordinary account gets what came back.
+ */
+private const val ACCOUNT_BALANCES = """
+    SELECT 
+        a.id AS accountId,
+        a.name AS name,
+        a.currency AS currency,
+        a.iconKey AS iconKey,
+        a.colorHex AS colorHex,
+        a.initialBalanceMinor AS initialBalanceMinor,
+        COALESCE((
+            SELECT SUM(
+                CASE
+                    WHEN t.accountId = a.id AND t.type = 'INCOME' THEN t.amountMinor
+                    WHEN t.accountId = a.id AND t.type = 'EXPENSE' AND t.tripPaidBy IS NULL THEN -t.amountMinor
+                    WHEN t.accountId = a.id AND t.type = 'TRANSFER' THEN -t.amountMinor
+                    WHEN t.transferAccountId = a.id AND t.type = 'TRANSFER' THEN t.amountMinor
+                    ELSE 0
+                END
+            )
+            FROM transactions t
+            WHERE (t.accountId = a.id OR t.transferAccountId = a.id)
+              AND t.dateEpochDay <= :maxEpochDay
+        ), 0) + COALESCE((
+            SELECT SUM(CASE WHEN t.accountId = a.id THEN -t.tripSettledMinor ELSE t.tripSettledMinor END)
+            FROM transactions t
+            WHERE t.tripSettledMinor > 0 AND t.type = 'EXPENSE' AND t.tripPaidBy IS NULL
+              AND t.dateEpochDay <= :maxEpochDay
+              AND t.accountId IN ($CREDIT_ACCOUNTS)
+              AND (t.accountId = a.id OR a.id = (
+                  SELECT b.id FROM accounts b WHERE b.id NOT IN ($CREDIT_ACCOUNTS) ORDER BY b.sortOrder ASC, b.id ASC LIMIT 1
+              ))
+        ), 0) AS netChangeMinor,
+        (SELECT c.id FROM cards c WHERE c.kind = 'CREDIT' AND c.accountId = a.id LIMIT 1) AS cardId
+    FROM accounts a
+    ORDER BY a.sortOrder ASC, a.id ASC
+"""
 
 @Dao
 interface AccountDao {
@@ -78,62 +122,10 @@ interface AccountDao {
     @Query("DELETE FROM accounts")
     suspend fun deleteAll()
 
-    @Query(
-        """
-        SELECT 
-            a.id AS accountId,
-            a.name AS name,
-            a.currency AS currency,
-            a.iconKey AS iconKey,
-            a.colorHex AS colorHex,
-            a.initialBalanceMinor AS initialBalanceMinor,
-            COALESCE((
-                SELECT SUM(
-                    CASE
-                        WHEN t.accountId = a.id AND t.type = 'INCOME' THEN t.amountMinor
-                        WHEN t.accountId = a.id AND t.type = 'EXPENSE' AND t.tripPaidBy IS NULL THEN -t.amountMinor
-                        WHEN t.accountId = a.id AND t.type = 'TRANSFER' THEN -t.amountMinor
-                        WHEN t.transferAccountId = a.id AND t.type = 'TRANSFER' THEN t.amountMinor
-                        ELSE 0
-                    END
-                )
-                FROM transactions t
-                WHERE (t.accountId = a.id OR t.transferAccountId = a.id)
-                  AND t.dateEpochDay <= :maxEpochDay
-            ), 0) AS netChangeMinor
-        FROM accounts a
-        ORDER BY a.sortOrder ASC, a.id ASC
-        """,
-    )
+    @Query(ACCOUNT_BALANCES)
     fun observeAccountBalances(maxEpochDay: Long): Flow<List<AccountBalanceRow>>
 
-    @Query(
-        """
-        SELECT 
-            a.id AS accountId,
-            a.name AS name,
-            a.currency AS currency,
-            a.iconKey AS iconKey,
-            a.colorHex AS colorHex,
-            a.initialBalanceMinor AS initialBalanceMinor,
-            COALESCE((
-                SELECT SUM(
-                    CASE
-                        WHEN t.accountId = a.id AND t.type = 'INCOME' THEN t.amountMinor
-                        WHEN t.accountId = a.id AND t.type = 'EXPENSE' AND t.tripPaidBy IS NULL THEN -t.amountMinor
-                        WHEN t.accountId = a.id AND t.type = 'TRANSFER' THEN -t.amountMinor
-                        WHEN t.transferAccountId = a.id AND t.type = 'TRANSFER' THEN t.amountMinor
-                        ELSE 0
-                    END
-                )
-                FROM transactions t
-                WHERE (t.accountId = a.id OR t.transferAccountId = a.id)
-                  AND t.dateEpochDay <= :maxEpochDay
-            ), 0) AS netChangeMinor
-        FROM accounts a
-        ORDER BY a.sortOrder ASC, a.id ASC
-        """,
-    )
+    @Query(ACCOUNT_BALANCES)
     suspend fun getAccountBalancesOnce(maxEpochDay: Long): List<AccountBalanceRow>
 }
 

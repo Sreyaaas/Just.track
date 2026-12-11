@@ -5,7 +5,7 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
 /** Upgrades used by both the Android and the iPhone app. Older, Android-only ones are in JustTrackDatabaseBuilder. */
-val SHARED_MIGRATIONS: Array<Migration> get() = arrayOf(MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
+val SHARED_MIGRATIONS: Array<Migration> get() = arrayOf(MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19)
 
 /** Free trials and refunds. Adds a column and a table. */
 internal val MIGRATION_14_15 = object : Migration(14, 15) {
@@ -169,5 +169,14 @@ internal val MIGRATION_16_17 = object : Migration(16, 17) {
 internal val MIGRATION_17_18 = object : Migration(17, 18) {
     override fun migrate(connection: SQLiteConnection) {
         connection.execSQL("ALTER TABLE `cards` ADD COLUMN `design` TEXT NOT NULL DEFAULT ''")
+    }
+}
+
+/** Credit cards. Adds columns. */
+internal val MIGRATION_18_19 = object : Migration(18, 19) {
+    override fun migrate(connection: SQLiteConnection) {
+        listOf("accountId", "limitMinor", "billDay", "dueDay").forEach {
+            connection.execSQL("ALTER TABLE `cards` ADD COLUMN `$it` INTEGER")
+        }
     }
 }

@@ -725,6 +725,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         initialDescription: String? = null,
         tripTag: String? = null,
         jobId: Long? = null,
+        accountId: Long? = null,
     ) {
         AppLog.i("Do", "Opened an entry")
         _entryRequest.value = EntrySheetRequest(
@@ -735,6 +736,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             initialDescription = initialDescription,
             tripTag = tripTag,
             jobId = jobId ?: editing?.jobId,
+            preselectedAccountId = accountId,
         )
     }
 
@@ -1202,7 +1204,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun deleteAccount(row: AccountBalanceRow) {
-        val fallback = uiState.value.accounts.firstOrNull { it.accountId != row.accountId } ?: return
+        val fallback = uiState.value.accounts.firstOrNull { it.accountId != row.accountId && it.cardId == null } ?: return
         viewModelScope.launch {
             repository.deleteAccountReassigning(
                 account = AccountEntity(

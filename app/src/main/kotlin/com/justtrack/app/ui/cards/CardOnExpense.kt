@@ -2,6 +2,7 @@ package com.justtrack.app.ui.cards
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,8 +37,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.justtrack.app.data.local.CardEntity
+import com.justtrack.app.data.local.CardKind
 import com.justtrack.app.data.local.CouponEntity
 import com.justtrack.app.domain.Cards
+import com.justtrack.app.domain.CreditDesign
 import com.justtrack.app.domain.MetroDesign
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
@@ -137,6 +140,10 @@ private fun TinyCard(card: CardEntity) {
         MetroPicture(design, Modifier.size(width = 33.dp, height = 21.dp).clip(RoundedCornerShape(4.dp)))
         return
     }
+    if (card.kind == CardKind.CREDIT) {
+        CreditPicture(CreditDesign.of(card) ?: CreditDesign.PLAIN, Modifier.size(width = 33.dp, height = 21.dp).clip(RoundedCornerShape(4.dp)))
+        return
+    }
     val icon = card.kind.icon
     Surface(shape = RoundedCornerShape(5.dp), color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
         Icon(icon, contentDescription = null, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp).size(13.dp))
@@ -145,15 +152,16 @@ private fun TinyCard(card: CardEntity) {
 
 /** A bank card or coupons worth using for this. */
 @Composable
-internal fun WorthUsing(card: CardEntity?, coupons: List<CouponEntity>) {
+internal fun WorthUsing(card: CardEntity?, coupons: List<CouponEntity>, onPick: (CardEntity) -> Unit = {}) {
     val lines = listOfNotNull(card?.let { it.kind.icon to (if (it.tip.isEmpty()) "Pay with ${it.name}" else "Pay with ${it.name}: ${it.tip}") }) +
         coupons.take(2).map { coupon ->
             Icons.Rounded.ConfirmationNumber to ("You have: ${coupon.title}" + if (coupon.code.isEmpty()) "" else " (${coupon.code})")
         }
     if (lines.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(horizontal = 4.dp)) {
-        lines.forEach { (icon, text) ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        lines.forEachIndexed { i, (icon, text) ->
+            val credit = card?.takeIf { i == 0 && it.accountId != null }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = if (credit != null) Modifier.clickable { onPick(credit) }.padding(vertical = 8.dp) else Modifier) {
                 Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)

@@ -10,6 +10,7 @@ import kotlinx.serialization.Serializable
 // so every field added later needs a default.
 
 enum class CardKind(val label: String, val hasBalance: Boolean = true) {
+    CREDIT("Credit card", hasBalance = false),
     METRO("Metro card"),
     FASTAG("FASTag"),
     EV("EV charging"),
@@ -19,7 +20,7 @@ enum class CardKind(val label: String, val hasBalance: Boolean = true) {
 }
 
 /**
- * A card with money on it, or a bank card worth remembering at some shops. The balance isn't stored: it is
+ * A card with money on it, a bank card worth remembering at some shops, or a credit card. The balance isn't stored: it is
  * every top-up and correction, less the expenses paid with it, so editing or deleting an expense puts it right.
  */
 @Serializable
@@ -38,9 +39,15 @@ data class CardEntity(
     /** What to remember about it, such as "5% back". */
     val tip: String = "",
     val expiryEpochDay: Long? = null,
-    /** The metro it's drawn as, or empty to go by its name. */
+    /** The card it's drawn as, or empty to go by its name. */
     @ColumnInfo(defaultValue = "") val design: String = "",
     val createdAtMillis: Long = nowMillis(),
+    /** A credit card's own account. What's owed is that account's balance, below zero. */
+    val accountId: Long? = null,
+    val limitMinor: Long? = null,
+    /** Days of the month a credit card's bill is made and has to be paid by. */
+    val billDay: Int? = null,
+    val dueDay: Int? = null,
 )
 
 enum class CardMoveKind { TOP_UP, CORRECTION }

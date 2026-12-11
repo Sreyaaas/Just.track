@@ -11,6 +11,7 @@ import com.justtrack.app.data.local.PresetCatalog
 import com.justtrack.app.data.local.RecurringBillEntity
 import com.justtrack.app.data.local.RefundEntity
 import com.justtrack.app.data.local.CardEntity
+import com.justtrack.app.data.local.CardKind
 import com.justtrack.app.data.local.CardMoveEntity
 import com.justtrack.app.data.local.CouponEntity
 import com.justtrack.app.data.local.PlaceEntity
@@ -886,6 +887,8 @@ class TrackerRepository(
         db.inTransaction {
             transactionDao.reassignAccount(account.id, fallbackAccountId)
             transactionDao.reassignTransferAccount(account.id, fallbackAccountId)
+            // Without its account a credit card has nowhere to keep what's owed.
+            cardDao.getAll().filter { it.kind == CardKind.CREDIT && it.accountId == account.id }.forEach { deleteCard(it.id) }
             accountDao.delete(account)
         }
         notifyChanged()
@@ -1143,6 +1146,10 @@ class TrackerRepository(
                 // Categories are about to get new ids.
                 cardDao.getAll().filter { it.categoryId != null }.forEach { cardDao.upsert(it.copy(categoryId = null)) }
             }
+            // Credit cards the backup doesn't know about keep what's owed, on an account of their own again.
+            val owedNow = if (payload.cards != null) emptyMap() else {
+                accountDao.getAccountBalancesOnce(todayLocal().toEpochDay()).associate { it.accountId to -it.currentBalanceMinor }
+            }
             transactionDao.deleteAll()
             categoryDao.deleteAll()
             accountDao.deleteAll()
@@ -1283,9 +1290,14 @@ class TrackerRepository(
             // These keep their ids, which the entries above point at.
             payload.cards?.let { cards ->
                 cardDao.deleteAll()
-                cards.forEach { cardDao.upsert(it.copy(categoryId = it.categoryId?.let(catIdMap::get))) }
+                cards.forEach { cardDao.upsert(it.copy(categoryId = it.categoryId?.let(catIdMap::get), accountId = it.accountId?.let(accIdMap::get))) }
                 cardDao.deleteAllMoves()
                 payload.cardMoves.orEmpty().forEach { cardDao.addMove(it) }
+            }
+            if (payload.cards == null) {
+                cardDao.getAll().filter { it.kind == CardKind.CREDIT }.forEach {
+                    cardDao.upsert(withAccount(it, owedNow[it.accountId] ?: 0L))
+                }
             }
             payload.coupons?.let { coupons ->
                 cardDao.deleteAllCoupons()
