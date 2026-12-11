@@ -156,14 +156,38 @@ if (ring) {
   }
 }
 
-/* The phone beside the questions shows the screen for the one being read. */
-const steps = [...document.querySelectorAll(".step")];
-if (steps.length) {
-  const shots = [...document.querySelectorAll(".phone img")];
-  const pick = i => { steps.forEach((s, k) => s.classList.toggle("on", k === i)); shots.forEach((s, k) => s.classList.toggle("on", k === i)); };
-  pick(0);
-  const seen = new IntersectionObserver(list => list.forEach(e => { if (e.isIntersecting) pick(steps.indexOf(e.target)); }), { rootMargin: "-50% 0px -50% 0px" });
-  steps.forEach(s => seen.observe(s));
+/* The trackers: names and arrows move the row sideways. */
+const rail = document.querySelector(".rail");
+if (rail) {
+  const cards = [...rail.children], tabs = [...document.querySelectorAll(".tabs a")], bar = document.querySelector(".tabs");
+  const arrows = [...document.querySelectorAll("[data-go]")];
+  const how = calm ? "auto" : "smooth";
+  let at = -1, goal = -1; // goal: the card a click is still sliding to
+  const mark = i => {
+    if (i === at) return;
+    at = i;
+    tabs.forEach((t, k) => (k === i ? t.setAttribute("aria-current", "true") : t.removeAttribute("aria-current")));
+    bar.scrollTo({ left: tabs[i].offsetLeft - bar.offsetLeft - (bar.clientWidth - tabs[i].offsetWidth) / 2, behavior: how });
+    arrows[0].disabled = i === 0;
+    arrows[1].disabled = i === cards.length - 1;
+  };
+  const go = i => {
+    goal = i;
+    rail.scrollTo({ left: cards[i].offsetLeft - cards[0].offsetLeft, behavior: how });
+    mark(i);
+  };
+  const read = () => {
+    const end = rail.scrollWidth - rail.clientWidth;
+    const offs = cards.map(c => Math.abs(Math.min(end, c.offsetLeft - cards[0].offsetLeft) - rail.scrollLeft));
+    if (goal >= 0) { if (offs[goal] < 4) goal = -1; return; }
+    mark(rail.scrollLeft >= end - 4 ? cards.length - 1 : offs.indexOf(Math.min(...offs)));
+  };
+  rail.addEventListener("scroll", read, { passive: true });
+  rail.addEventListener("scrollend", () => { goal = -1; read(); });
+  ["wheel", "pointerdown", "touchstart", "keydown"].forEach(e => rail.addEventListener(e, () => { goal = -1; }, { passive: true }));
+  tabs.forEach((t, i) => t.addEventListener("click", e => { e.preventDefault(); go(i); }));
+  arrows.forEach(b => b.addEventListener("click", () => go(Math.min(cards.length - 1, Math.max(0, at + +b.dataset.go)))));
+  mark(0);
 }
 
 /* Paid back: other trackers against just.track. */

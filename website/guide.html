@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>just.track guide: how everything works</title>
-<meta name="description" content="How to log spends, split trips, track bills, save AI chats and bring your old data into just.track.">
+<meta name="description" content="How to log spends, split trips, track bills, cards, side income, places and shows, and bring your old data into just.track.">
 <link rel="canonical" href="https://just-track.netlify.app/guide">
 <meta name="theme-color" content="#F5F8F6">
 <meta name="color-scheme" content="only light">
 <meta property="og:title" content="just.track guide: how everything works">
-<meta property="og:description" content="How to log spends, split trips, track bills, save AI chats and bring your old data into just.track.">
+<meta property="og:description" content="How to log spends, split trips, track bills, cards, side income, places and shows, and bring your old data into just.track.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://just-track.netlify.app/guide">
 <meta property="og:image" content="https://just-track.netlify.app/img/og.png">
@@ -46,6 +46,10 @@
       <a href="#trips">Trips</a>
       <a href="#settle-up">Settle up with friends</a>
       <a href="#bills">Bills and subscriptions</a>
+      <a href="#cards">Cards and coupons</a>
+      <a href="#side-income">Side income</a>
+      <a href="#places">Places</a>
+      <a href="#watchlist">Watchlist</a>
       <a href="#chats">Saved chats</a>
       <a href="#wishlist">Wishlist</a>
       <a href="#settings">Making it yours</a>
@@ -80,7 +84,7 @@
       <div>
         <h2>Trips</h2>
         <p class="lead">Start a trip from the sidebar. While it’s active, new expenses are added to it.</p>
-        <dl><div><dt>Splitting</dt><dd>Split equally, set custom shares, or mark that a friend paid.</dd></div><div><dt>Sharing with friends</dt><dd>Send the trip as a file. When they import it, their expenses merge and likely duplicates are pointed out.</dd></div><div><dt>Adding older expenses</dt><dd>“Tag past” finds expenses from the trip dates and adds them in one go.</dd></div><div><dt>Saving up</dt><dd>Set a goal for a trip and see how much to put aside each day.</dd></div></dl>
+        <dl><div><dt>Splitting</dt><dd>Split equally, set custom shares, or mark that a friend paid.</dd></div><div><dt>Sharing with friends</dt><dd>Send the trip as a file, and again after you change something. They see what’s new, changed or deleted and pick what to take.</dd></div><div><dt>Settling</dt><dd>Members shows who pays whom, in the fewest payments. Part payments count.</dd></div><div><dt>Adding older expenses</dt><dd>“Tag past” finds expenses from the trip dates and adds them in one go.</dd></div><div><dt>Saving up</dt><dd>Set a goal for a trip and see how much to put aside each day.</dd></div></dl>
       </div>
       <figure class="g-shot"><img src="/img/trip.webp" alt="A trip with your share, what friends owe and each day" width="760" height="1645" loading="lazy"></figure>
     </section>
@@ -96,9 +100,41 @@
       <div>
         <h2>Bills and subscriptions</h2>
         <p class="lead">Rent, Wi-Fi, EMIs and streaming, each with the days left.</p>
-        <dl><div><dt>Paying</dt><dd>“Pay” logs the expense and moves the due date to the next cycle.</dd></div><div><dt>What it all costs</dt><dd>Weekly, monthly and yearly plans are added up into one monthly amount.</dd></div><div><dt>Reminders</dt><dd>A notification before a bill is due. Turn it off in Settings → Reminders &amp; lock.</dd></div></dl>
+        <dl><div><dt>Paying</dt><dd>“Pay” logs the expense and moves the due date to the next cycle.</dd></div><div><dt>What it all costs</dt><dd>Weekly, monthly and yearly plans are added up into one monthly amount.</dd></div><div><dt>Free trials and refunds</dt><dd>A warning before a trial charges you, and a nudge when a refund is late.</dd></div><div><dt>Reminders</dt><dd>A notification before a bill is due. Turn it off in Settings → Reminders &amp; lock.</dd></div></dl>
       </div>
       <figure class="g-shot"><img src="/img/bills.webp" alt="Bills with the days left for each" width="760" height="1645" loading="lazy"></figure>
+    </section>
+    <section id="cards" class="has-shot">
+      <div>
+        <h2>Cards and coupons</h2>
+        <p class="lead">Balances for your metro card, FASTag, EV charging, wallets and gift cards.</p>
+        <dl><div><dt>Paying with a card</dt><dd>Write “metro” in the note and a “Deduct from Metro card” box appears. The ride is saved as a normal expense and the balance goes down too.</dd></div><div><dt>Topping up</dt><dd>+₹100, +₹200, +₹500 or any amount. A top-up only moves your money, so it isn’t counted as spending. The rides are.</dd></div><div><dt>When the balance is off</dt><dd>Type the real balance and the card is corrected.</dd></div><div><dt>Coupons and cashback</dt><dd>Keep the code and the last day, and get a reminder before it ends.</dd></div></dl>
+      </div>
+      <figure class="g-shot"><img src="/img/metro.webp" alt="An expense with the Deduct from Metro card box ticked" width="760" height="1645" loading="lazy"></figure>
+    </section>
+    <section id="side-income" class="has-shot">
+      <div>
+        <h2>Side income</h2>
+        <p class="lead">For freelance and weekend work: who it’s for, what you agreed and when it’s due.</p>
+        <dl><div><dt>Getting paid</dt><dd>“Got paid” logs the money as income. Part payments are fine, and the job shows what’s left.</dd></div><div><dt>Asking for it</dt><dd>Send a UPI QR with a polite message on WhatsApp. You pick the chat and press send.</dd></div><div><dt>What you really made</dt><dd>Link an expense to a job as a cost. By client and By year show what was left after costs.</dd></div></dl>
+      </div>
+      <figure class="g-shot"><img src="/img/side.webp" alt="Side jobs waiting for payment, in progress and paid" width="760" height="1645" loading="lazy"></figure>
+    </section>
+    <section id="places" class="has-shot">
+      <div>
+        <h2>Places</h2>
+        <p class="lead">Off until you turn it on in Settings → Features.</p>
+        <dl><div><dt>Saving one</dt><dd>Share it from Google Maps or Instagram, or type the name. Add the city, who told you about it and a note.</dd></div><div><dt>Bucket list</dt><dd>A separate list inside Places for the things you want to do once.</dd></div><div><dt>Going there</dt><dd>“I went” moves it to Been. Log what you spent and you’ll see the usual cost next time.</dd></div><div><dt>On trips</dt><dd>Places saved for a city show up on your trip to it.</dd></div></dl>
+      </div>
+      <figure class="g-shot"><img src="/img/places.webp" alt="Places to go, with who recommended them" width="760" height="1645" loading="lazy"></figure>
+    </section>
+    <section id="watchlist" class="has-shot">
+      <div>
+        <h2>Watchlist</h2>
+        <p class="lead">Films, series, books and games. Also off until you turn it on.</p>
+        <dl><div><dt>Keeping your place</dt><dd>“+1 episode” remembers where you stopped.</dd></div><div><dt>Is it worth it?</dt><dd>Say which subscription a title is on, and see what that subscription costs you per title.</dd></div><div><dt>Unused subscriptions</dt><dd>You get a nudge when you haven’t watched anything on one for two months.</dd></div></dl>
+      </div>
+      <figure class="g-shot"><img src="/img/watchlist.webp" alt="A watchlist with episodes and what Netflix costs per title" width="760" height="1645" loading="lazy"></figure>
     </section>
     <section id="chats" class="has-shot">
       <div>
@@ -112,7 +148,7 @@
       <div>
         <h2>Wishlist</h2>
         <p class="lead">Share a product link from a shopping app and decide later.</p>
-        <dl><div><dt>Bought or skipped</dt><dd>Bought logs the expense. Skipped adds the price to what you’ve kept.</dd></div></dl>
+        <dl><div><dt>Bought or skipped</dt><dd>Bought logs the expense. Skipped adds the price to what you’ve kept.</dd></div><div><dt>Affording it</dt><dd>It looks at small things you buy often and shows how many to skip.</dd></div></dl>
       </div>
       <figure class="g-shot"><img src="/img/wishlist.webp" alt="Wishlist with two things on it" width="760" height="1645" loading="lazy"></figure>
     </section>
@@ -120,7 +156,7 @@
       <div>
         <h2>Making it yours</h2>
         <p class="lead">Everything here is in Settings, which has a search box at the top.</p>
-        <dl><div><dt>Looks</dt><dd>16 themes, light or dark, and how many icons sit around the ring.</dd></div><div><dt>Hide and lock</dt><dd>Hide every amount with one switch, and lock the app with your fingerprint or screen lock.</dd></div><div><dt>Features you may not need</dt><dd>Accounts, subscriptions and payment requests can each be turned off.</dd></div><div><dt>Widgets</dt><dd>Hold your home screen, choose Widgets and look for just.track.</dd></div><div><dt>Report a bug</dt><dd>Settings → Help &amp; about. It opens GitHub with the details filled in, without your amounts, notes or names.</dd></div></dl>
+        <dl><div><dt>Looks</dt><dd>16 themes, light or dark, and how many icons sit around the ring.</dd></div><div><dt>Hide and lock</dt><dd>Hide every amount with one switch, and lock the app with your fingerprint or screen lock.</dd></div><div><dt>Features you may not need</dt><dd>Settings → Features has a switch for each part. Turning one off only hides it.</dd></div><div><dt>Widgets</dt><dd>Hold your home screen, choose Widgets and look for just.track.</dd></div><div><dt>Report a bug</dt><dd>Settings → Help &amp; about. It opens GitHub with the details filled in, without your amounts, notes or names.</dd></div></dl>
       </div>
 
     </section>
@@ -149,7 +185,7 @@
     <div class="wrap">
       <div class="about">
         <a class="mark" href="/"><svg aria-hidden="true" viewBox="18 18 72 72" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="k" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0E2A22"/><stop offset="1" stop-color="#081612"/></linearGradient><clipPath id="kc"><rect x="18" y="18" width="72" height="72" rx="20"/></clipPath></defs><g clip-path="url(#kc)"><rect width="108" height="108" fill="url(#k)"/><g fill="none" stroke="#F8FAFC" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"><path d="M40.5 48v15.5c0 5-3.7 7.5-8 6.7"/><path d="M64 37.5v24c0 4.3 2.8 6.3 7 5.5"/><path d="M57 48h14"/></g><g fill="#F8FAFC"><circle cx="40.5" cy="39" r="3.5"/><circle cx="51.5" cy="64.8" r="3.3"/></g></g></svg>just.track</a>
-        <p>An expense tracker that stays on your phone.</p>
+        <p>A tracker that stays on your phone.</p>
       </div>
       <div>
         <h3>App</h3>
