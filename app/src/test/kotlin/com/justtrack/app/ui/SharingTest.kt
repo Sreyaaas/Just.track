@@ -56,13 +56,6 @@ class SharingTest {
     }
 
     @Test
-    fun `films go to the watchlist once it's on`() {
-        assertNull(share("https://www.netflix.com/title/1").pendingShare.value)
-        AppPreferences(app).setFeatureShown(Feature.WATCHLIST, true)
-        assertEquals(Feature.WATCHLIST, share("https://www.netflix.com/title/1").pendingShare.value?.to)
-    }
-
-    @Test
     fun `picking Places in the share sheet wins`() {
         AppPreferences(app).setFeatureShown(Feature.PLACES, true)
         assertEquals(Feature.PLACES, share("https://www.myntra.com/123", PLACES_SHARE_SHORTCUT).pendingShare.value?.to)

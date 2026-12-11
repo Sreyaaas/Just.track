@@ -8,17 +8,14 @@ import androidx.compose.ui.unit.dp
 import com.justtrack.app.data.local.Feature
 import com.justtrack.app.data.local.PlaceEntity
 import com.justtrack.app.data.local.PlaceKind
-import com.justtrack.app.data.local.WatchItemEntity
-import com.justtrack.app.data.local.WatchKind
 import com.justtrack.app.domain.SharedLinks
 import com.justtrack.app.ui.places.PlaceEditor
-import com.justtrack.app.ui.watchlist.WatchEditor
 
 /** Something another app shared, and the section it's being saved to. */
 data class SharedItem(val text: String, val subject: String?, val to: Feature)
 
 /** The sections something shared can be saved to, in the order they're offered. */
-internal val SHARE_TO = listOf(Feature.PLACES, Feature.WATCHLIST, Feature.WISHLIST)
+internal val SHARE_TO = listOf(Feature.PLACES, Feature.WISHLIST)
 
 /** Picks where something shared goes. Hidden when there's nowhere else. */
 @Composable
@@ -35,12 +32,9 @@ internal fun SharedItemSheet(
     item: SharedItem,
     options: List<Feature>,
     places: List<PlaceEntity>,
-    watchlist: List<WatchItemEntity>,
-    subscriptions: List<String>,
     onMove: (Feature) -> Unit,
     onDismiss: () -> Unit,
     onSavePlace: (PlaceEntity) -> Unit,
-    onSaveTitle: (WatchItemEntity) -> Unit,
 ) = key(item) {
     val thing = SharedLinks.read(item.text, item.subject)
     val header: @Composable () -> Unit = { SaveTo(item.to, options, onMove) }
@@ -52,15 +46,6 @@ internal fun SharedItemSheet(
             ),
             onDismiss = onDismiss,
             onSave = onSavePlace,
-            header = header,
-        )
-        Feature.WATCHLIST -> WatchEditor(
-            start = watchlist.firstOrNull { it.url.isNotBlank() && it.url == thing.url } ?: WatchItemEntity(
-                title = thing.title, kind = thing.watchKind ?: WatchKind.MOVIE, whereTo = thing.service, url = thing.url,
-            ),
-            services = subscriptions,
-            onDismiss = onDismiss,
-            onSave = onSaveTitle,
             header = header,
         )
         else -> Unit

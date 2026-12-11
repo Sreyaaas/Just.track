@@ -8,9 +8,6 @@ import com.justtrack.app.data.local.RefundEntity
 import com.justtrack.app.data.local.AppPreferences
 import com.justtrack.app.data.local.Feature
 import com.justtrack.app.data.local.PlaceEntity
-import com.justtrack.app.data.local.WatchItemEntity
-import com.justtrack.app.data.local.WatchKind
-import com.justtrack.app.data.local.WatchStatus
 import com.justtrack.app.data.local.PlaceKind
 import com.justtrack.app.data.local.PlaceVisitEntity
 import com.justtrack.app.data.local.CardEntity
@@ -114,17 +111,6 @@ internal object SampleData {
         db.placeDao().upsert(PlaceEntity(name = "Cafe Piti", kind = PlaceKind.CAFE, city = "Spiti", isDone = true))
         db.placeDao().upsert(PlaceEntity(name = "See the northern lights", kind = PlaceKind.THING, city = "Tromsø", isBucket = true))
         db.placeDao().upsert(PlaceEntity(name = "Scuba dive", kind = PlaceKind.THING, city = "Havelock", isBucket = true, isDone = true))
-
-        val old = System.currentTimeMillis() - 90L * 86_400_000
-        fun ago(days: Long) = today.minusDays(days).toEpochDay()
-        listOf(
-            WatchItemEntity(title = "Past Lives", recommendedBy = "Meera", whereTo = "Prime Video"),
-            WatchItemEntity(title = "Project Hail Mary", kind = WatchKind.BOOK),
-            WatchItemEntity(title = "Severance", kind = WatchKind.SERIES, status = WatchStatus.STARTED, season = 2, episode = 4, whereTo = "Apple TV", touchedEpochDay = ago(1)),
-            WatchItemEntity(title = "Hades II", kind = WatchKind.GAME, status = WatchStatus.STARTED, whereTo = "Steam", touchedEpochDay = ago(6)),
-            WatchItemEntity(title = "Dune: Part Two", status = WatchStatus.FINISHED, rating = 5, whereTo = "Netflix", finishedEpochDay = ago(20), touchedEpochDay = ago(20), createdAtMillis = old),
-            WatchItemEntity(title = "Dark", kind = WatchKind.SERIES, status = WatchStatus.FINISHED, rating = 4, whereTo = "Netflix", finishedEpochDay = ago(40), touchedEpochDay = ago(40), createdAtMillis = old),
-        ).forEach { db.watchDao().upsert(it) }
 
         db.wishlistDao().upsert(WishlistItemEntity(title = "Noise cancelling headphones", storeName = "Amazon", url = "https://amazon.in/dp/1", priceMinor = 7_999_00, coolDownDays = 2, createdAtEpochDay = today.minusDays(6).toEpochDay()))
         db.wishlistDao().upsert(WishlistItemEntity(title = "Trekking shoes", storeName = "Decathlon", url = "https://decathlon.in/1", priceMinor = 3_499_00, coolDownDays = 1, createdAtEpochDay = today.minusDays(2).toEpochDay()))

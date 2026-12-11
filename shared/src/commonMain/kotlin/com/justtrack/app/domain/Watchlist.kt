@@ -29,8 +29,6 @@ object Watchlist {
 
     private val streaming = listOf("netflix", "prime", "hotstar", "sonyliv", "zee5", "apple tv", "crunchyroll", "mubi", "kindle", "audible", "game pass", "playstation plus")
 
-    fun isStreaming(name: String): Boolean = streaming.any { it in name.lowercase() }
-
     private fun plain(name: String) = name.lowercase().filter { it.isLetterOrDigit() }
 
     fun sameService(a: String, b: String): Boolean {
@@ -45,7 +43,7 @@ object Watchlist {
         val since = items.minOfOrNull { localDateOfMillis(it.createdAtMillis).toEpochDay() } ?: return emptyList()
         return bills.filter { it.isActive && !it.isTrial && it.kind == RecurringBillKind.SUBSCRIPTION }.mapNotNull { bill ->
             val mine = items.filter { sameService(it.whereTo, bill.name) }
-            if (mine.isEmpty() && !isStreaming(bill.name)) return@mapNotNull null
+            if (mine.isEmpty() && streaming.none { it in bill.name.lowercase() }) return@mapNotNull null
             val monthly = monthly(bill)
             val finished = mine.count { it.status == WatchStatus.FINISHED && (it.finishedEpochDay ?: 0L) in (today - WINDOW_DAYS + 1)..today }
             val months = ((today - since) / 30 + 1).coerceIn(1, 3)
@@ -77,14 +75,6 @@ object Watchlist {
 
     fun finish(item: WatchItemEntity, rating: Int, today: Long): WatchItemEntity =
         item.copy(status = WatchStatus.FINISHED, rating = rating.coerceIn(0, 5), finishedEpochDay = today, touchedEpochDay = today)
-
-    /** [item] after being moved between lists by hand. */
-    fun moved(item: WatchItemEntity, from: WatchStatus, to: WatchStatus, today: Long): WatchItemEntity = when {
-        from == to -> item.copy(status = to)
-        to == WatchStatus.STARTED -> start(item, today)
-        to == WatchStatus.FINISHED -> finish(item, item.rating, today)
-        else -> item.copy(status = to, finishedEpochDay = null)
-    }
 
     fun progress(item: WatchItemEntity): String = when {
         item.kind == WatchKind.SERIES && item.episode > 0 -> "S${item.season} E${item.episode}"

@@ -14,7 +14,6 @@ import com.justtrack.app.data.local.JustTrackDatabase
 import com.justtrack.app.data.local.NudgeStore
 import com.justtrack.app.data.local.RecurringBillEntity
 import com.justtrack.app.data.local.RefundEntity
-import com.justtrack.app.data.local.WatchItemEntity
 import com.justtrack.app.data.setCardBalance
 import com.justtrack.app.data.topUpCard
 import com.justtrack.app.data.addCard
@@ -367,21 +366,5 @@ class NoticesTest {
         SectionNotices.check(context)
         assertEquals("Did the cashback come?", only().title)
         assertEquals("20% off shoes, ₹100", only().text)
-    }
-
-    @Test
-    fun `an unused subscription is mentioned once, and only with the watchlist on`() = runBlocking {
-        val long = System.currentTimeMillis() - 100L * 86_400_000
-        db.recurringBillDao().upsert(RecurringBillEntity(name = "Netflix", amountMinor = 64_900, nextDueEpochDay = today + 9, createdAtMillis = long))
-        db.watchDao().upsert(WatchItemEntity(title = "Dark", whereTo = "Netflix", touchedEpochDay = today - 70, createdAtMillis = long))
-        SectionNotices.check(context)
-        assertEquals(0, shown.size())
-        AppPreferences(context).setFeatureShown(Feature.WATCHLIST, true)
-        SectionNotices.check(context)
-        assertEquals("Nothing on Netflix in two months", only().title)
-        assertEquals("It's ₹649 a month. Still worth it?", only().text)
-        (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancelAll()
-        SectionNotices.check(context)
-        assertEquals(0, shown.size())
     }
 }

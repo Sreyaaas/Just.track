@@ -66,7 +66,6 @@ import com.justtrack.app.ui.places.PlacesScreen
 import com.justtrack.app.ui.sections.SHARE_TO
 import com.justtrack.app.ui.sections.SectionsViewModel
 import com.justtrack.app.ui.sections.SharedItemSheet
-import com.justtrack.app.ui.watchlist.WatchlistScreen
 
 private fun pageOf(feature: Feature): androidx.navigation3.runtime.NavKey = when (feature) {
     Feature.TRIPS -> Trips
@@ -77,7 +76,6 @@ private fun pageOf(feature: Feature): androidx.navigation3.runtime.NavKey = when
     Feature.INVESTMENTS -> Investments
     Feature.CHATS -> SavedChats
     Feature.PLACES -> PlacesPage
-    Feature.WATCHLIST -> WatchlistPage
 }
 
 @Composable
@@ -109,7 +107,6 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val coupons by sections.coupons.collectAsStateWithLifecycle()
     val places by sections.places.collectAsStateWithLifecycle()
     val placeVisits by sections.placeVisits.collectAsStateWithLifecycle()
-    val watchlist by sections.watchlist.collectAsStateWithLifecycle()
     val pendingShare by viewModel.pendingShare.collectAsStateWithLifecycle()
     val sectionMessage by sections.message.collectAsStateWithLifecycle()
     val entryRequest by viewModel.entryRequest.collectAsStateWithLifecycle()
@@ -408,7 +405,6 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 Feature.BILLS to recurringBills.size + refunds.size,
                                 Feature.CARDS to cards.size + coupons.size,
                                 Feature.PLACES to places.size,
-                                Feature.WATCHLIST to watchlist.size,
                                 Feature.WISHLIST to wishlistItems.size,
                                 Feature.INVESTMENTS to investments.size,
                                 Feature.CHATS to savedChats.orEmpty().size,
@@ -548,18 +544,6 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 onSaveCoupon = sections::saveCoupon,
                                 onUseCoupon = sections::useCoupon,
                                 onDeleteCoupon = sections::deleteCoupon,
-                            )
-                        }
-                    }
-                    entry<WatchlistPage> {
-                        ReadableWidthPage {
-                            WatchlistScreen(
-                                items = watchlist,
-                                bills = if (uiState.preferences.shows(Feature.BILLS)) recurringBills else emptyList(),
-                                onBack = { backStack.removeLastOrNull() },
-                                onSave = sections::saveTitle,
-                                onDelete = sections::deleteTitle,
-                                onOpenBills = { backStack.add(Subscriptions) },
                             )
                         }
                     }
@@ -776,16 +760,10 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
             item = item,
             options = SHARE_TO.filter { uiState.preferences.shows(it) },
             places = places,
-            watchlist = watchlist,
-            subscriptions = recurringBills.filter { it.isActive }.map { it.name },
             onMove = viewModel::saveSharedTo,
             onDismiss = viewModel::clearPendingShare,
             onSavePlace = {
                 sections.savePlace(it)
-                viewModel.clearPendingShare()
-            },
-            onSaveTitle = {
-                sections.saveTitle(it)
                 viewModel.clearPendingShare()
             },
         )

@@ -8,7 +8,6 @@ import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.FlightTakeoff
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Handshake
-import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.justtrack.app.data.local.Feature
@@ -23,5 +22,4 @@ internal val Feature.icon: ImageVector
         Feature.INVESTMENTS -> Icons.AutoMirrored.Rounded.TrendingUp
         Feature.CHATS -> Icons.Rounded.Forum
         Feature.PLACES -> Icons.Rounded.Place
-        Feature.WATCHLIST -> Icons.Rounded.LiveTv
     }

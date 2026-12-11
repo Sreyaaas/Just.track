@@ -10,13 +10,11 @@ import com.justtrack.app.data.local.NudgeStore
 import com.justtrack.app.data.local.NudgeStore.Extra
 import com.justtrack.app.domain.Cards
 import com.justtrack.app.domain.NoticeText
-import com.justtrack.app.domain.ServiceUse
-import com.justtrack.app.domain.Watchlist
 import com.justtrack.app.domain.toEpochDay
 import com.justtrack.app.domain.todayLocal
 import kotlinx.datetime.LocalDate
 
-/** Evening notifications from Cards & coupons and the Watchlist. */
+/** Evening notifications from Cards & coupons. */
 internal object SectionNotices {
     fun cardNoticeId(cardId: Long) = 6_000_000 + (cardId % 1_000_000).toInt()
     private fun couponNoticeId(couponId: Long) = 7_000_000 + (couponId % 1_000_000).toInt()
@@ -30,7 +28,6 @@ internal object SectionNotices {
             lowCards(context, prefs.privacyBlurEnabled)
             coupons(context, today, prefs.privacyBlurEnabled)
         }
-        if (prefs.shows(Feature.WATCHLIST) && prefs.shows(Feature.BILLS)) unused(context, today, prefs.privacyBlurEnabled)
     }
 
     /** Once when a card drops below its limit, and again only after it has been topped up past it. */
@@ -54,25 +51,6 @@ internal object SectionNotices {
             if (shown) NudgeStore.setShownFor(context, Extra.CARD_LOW, key)
         }
     }
-
-    /** Once per subscription, until something on it is watched again. */
-    private suspend fun unused(context: Context, today: LocalDate, masked: Boolean) {
-        if (!NudgeStore.enabled(context, Extra.UNUSED)) return
-        val db = TrackerRepository(context).db
-        val told = NudgeStore.shownFor(context, Extra.UNUSED)
-        val service = Watchlist.services(db.watchDao().getAll(), db.recurringBillDao().getAll(), today.toEpochDay())
-            .firstOrNull { it.isIdle && key(it) !in told } ?: return
-        val notice = NoticeText.unused(service, masked)
-        val shown = Notices.post(
-            context, Notices.Channel.BILLS, 8_000_000 + (service.billId % 1_000_000).toInt(),
-            Notices.builder(context, Notices.Channel.BILLS, notice.title, notice.text, "A subscription you may not be using")
-                .setContentIntent(Notices.open(context, pageLink(Feature.BILLS)))
-                .build(),
-        )
-        if (shown) NudgeStore.setShownFor(context, Extra.UNUSED, key(service))
-    }
-
-    private fun key(service: ServiceUse) = "${service.billId}:${service.lastUsedEpochDay ?: 0}"
 
     /** Three days before a coupon ends and on its last day. Cashback is asked about on the day it's due. */
     private suspend fun coupons(context: Context, today: LocalDate, masked: Boolean) {

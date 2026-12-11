@@ -199,21 +199,6 @@ class ScreenshotsTest {
     private fun share(text: String) = Intent(app, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
 
     @Test
-    fun watchUpNext() = screen("watch-next") { open("Watchlist") }
-
-    @Test
-    fun watchStarted() = screen("watch-started") { open("Watchlist"); tap("In progress") }
-
-    @Test
-    fun watchFinished() = screen("watch-finished") { open("Watchlist"); tap("Finished") }
-
-    @Test
-    fun watchEpisode() = screen("watch-episode") { open("Watchlist"); tap("In progress"); tap("+1 episode"); tap("Severance") }
-
-    @Test
-    fun watchShared() = screen("watch-shared", share("Check out \"Severance\" on Netflix https://www.netflix.com/title/80211234")) { settle() }
-
-    @Test
     fun cards() = screen("cards") { open("Cards & coupons") }
 
     @Test
