@@ -61,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.justtrack.app.ui.components.sheetScroll
 import com.justtrack.app.data.local.PaymentStore
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.domain.MoneyFormat
@@ -199,7 +200,7 @@ private fun PaymentRequestSheet(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .sheetScroll()
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 16.dp)
                 .navigationBarsPadding(),

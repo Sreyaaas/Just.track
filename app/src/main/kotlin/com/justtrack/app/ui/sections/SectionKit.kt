@@ -67,6 +67,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.justtrack.app.ui.components.sheetScroll
 import com.justtrack.app.ui.theme.LocalTrackerColors
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -336,7 +337,7 @@ internal fun EditorSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .sheetScroll()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 16.dp)
                 .navigationBarsPadding()

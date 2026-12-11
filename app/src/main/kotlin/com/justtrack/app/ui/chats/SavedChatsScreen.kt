@@ -90,6 +90,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.justtrack.app.ui.components.sheetScroll
 import com.justtrack.app.OpenChat
 import com.justtrack.app.data.local.SavedChatEntity
 import com.justtrack.app.domain.AiApp
@@ -479,7 +480,7 @@ private fun ChatEditorSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .imePadding()
-                .verticalScroll(rememberScrollState())
+                .sheetScroll()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 20.dp)
                 .navigationBarsPadding(),
