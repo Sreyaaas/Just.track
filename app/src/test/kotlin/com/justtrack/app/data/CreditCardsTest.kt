@@ -126,4 +126,19 @@ class CreditCardsTest {
         assertEquals(0L, paid.billLeftMinor)
         assertEquals(2_500L, paid.owedMinor)
     }
+
+    @Test
+    fun `all cards together add up, and one without a limit doesn't change how much is used`() {
+        val today = LocalDate.parse("2026-12-12")
+        fun held(id: Long, owed: Long, limit: Long?, billDay: Int?, dueDay: Int?) =
+            com.justtrack.app.domain.Cards.WithBalance(CardEntity(id = id, name = "Card $id", kind = CardKind.CREDIT, accountId = id, limitMinor = limit, billDay = billDay, dueDay = dueDay), -owed)
+        val all = CreditCards.overview(listOf(held(1, 20_000, 100_000, 1, 20), held(2, 5_000, null, 5, 15), held(3, -1_000, 100_000, null, null)), emptyList(), today)
+        assertEquals(25_000L, all.owedMinor)
+        assertEquals(200_000L, all.limitMinor)
+        assertEquals(181_000L, all.leftMinor)
+        assertEquals(0.1f, all.used!!, 0.001f)
+        assertEquals(25_000L, all.billLeftMinor)
+        assertEquals("Card 2", all.nextDue!!.name)
+        assertEquals(LocalDate.parse("2026-12-15").toEpochDays(), all.nextDue!!.epochDay)
+    }
 }

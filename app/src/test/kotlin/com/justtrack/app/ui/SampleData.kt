@@ -100,7 +100,7 @@ internal object SampleData {
         val tag = db.cardDao().upsert(CardEntity(name = "FASTag", kind = CardKind.FASTAG, words = "toll", lowMinor = 200_00))
         db.cardDao().addMove(CardMoveEntity(cardId = tag, kind = CardMoveKind.TOP_UP, amountMinor = 85_00, dateEpochDay = today.minusDays(3).toEpochDay()))
         val swiggy = TrackerRepository(app).saveCreditCard(
-            CardEntity(name = "Swiggy Ornge", kind = CardKind.CREDIT, limitMinor = 150_000_00, billDay = 14, dueDay = 3, tip = "Cashback on Swiggy orders"),
+            CardEntity(name = "Swiggy Ornge", kind = CardKind.CREDIT, limitMinor = 150_000_00, billDay = 14, dueDay = 3, tip = "Cashback on Swiggy orders", feeMinor = 500_00, feeEpochDay = today.plusDays(120).toEpochDay(), feeWaivedAtMinor = 200_000_00),
             owedMinor = 12_270_00,
         )
         TrackerRepository(app).saveTransaction(accountId = db.cardDao().getAll().single { it.id == swiggy }.accountId!!, categoryId = null, type = TransactionType.EXPENSE, amountMinor = 438_00, dateEpochDay = java.time.LocalDate.now().toEpochDay(), description = "Swiggy dinner")

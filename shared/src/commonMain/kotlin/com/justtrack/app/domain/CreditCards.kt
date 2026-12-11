@@ -4,6 +4,7 @@ import com.justtrack.app.data.local.CardEntity
 import com.justtrack.app.data.local.CardKind
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
+import kotlinx.datetime.YearMonth
 import kotlinx.datetime.LocalDate
 
 /**
@@ -45,6 +46,41 @@ object CreditCards {
             sinceMinor = minOf(since, owed.coerceAtLeast(0L)),
             dueEpochDay = card.dueDay?.let { nextOn(it, lastBill).toEpochDay() }?.takeIf { billLeft > 0L },
             nextBillEpochDay = nextOn(billDay, today).toEpochDay(),
+        )
+    }
+
+    /** Every credit card taken together. [limitMinor] and [leftMinor] only count the cards whose limit is known. */
+    data class Overview(
+        val owedMinor: Long,
+        val limitMinor: Long,
+        val leftMinor: Long,
+        val used: Float?,
+        val billLeftMinor: Long,
+        val nextDue: Due?,
+        val sinceMinor: Long,
+        val spentMinor: Long,
+        val spentLastMonthMinor: Long,
+    )
+
+    data class Due(val name: String, val epochDay: Long, val leftMinor: Long)
+
+    fun overview(cards: List<Cards.WithBalance>, rows: List<TransactionDetailRow>, today: LocalDate): Overview {
+        val each = cards.map { it.card to standing(it.card, it.balanceMinor, rows, today) }
+        val limited = each.filter { (card, _) -> (card.limitMinor ?: 0L) > 0L }
+        val limit = limited.sumOf { (card, _) -> card.limitMinor!! }
+        val accounts = cards.mapNotNull { it.card.accountId }.toSet()
+        val month = yearMonthOf(today)
+        fun spentIn(which: YearMonth) = rows.filter { it.accountId in accounts && it.dateEpochDay in which.atDay(1).toEpochDay()..which.atEndOfMonth().toEpochDay() }.sumOf(::spentOn)
+        return Overview(
+            owedMinor = each.sumOf { (_, standing) -> standing.owedMinor.coerceAtLeast(0L) },
+            limitMinor = limit,
+            leftMinor = limited.sumOf { (_, standing) -> (standing.availableMinor ?: 0L).coerceAtLeast(0L) },
+            used = if (limit > 0L) (limited.sumOf { (_, standing) -> standing.owedMinor.coerceAtLeast(0L) }.toFloat() / limit).coerceIn(0f, 1f) else null,
+            billLeftMinor = each.sumOf { (_, standing) -> standing.billLeftMinor },
+            nextDue = each.mapNotNull { (card, standing) -> standing.dueEpochDay?.let { Due(card.name, it, standing.billLeftMinor) } }.minByOrNull { it.epochDay },
+            sinceMinor = each.sumOf { (_, standing) -> standing.sinceMinor },
+            spentMinor = spentIn(month),
+            spentLastMonthMinor = spentIn(month.minusMonths(1)),
         )
     }
 

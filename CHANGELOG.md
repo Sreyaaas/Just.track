@@ -5,7 +5,8 @@ All notable changes to just.track. Each version is on the [Releases page](https:
 ## v1.4.0
 
 ### New
-- **Credit cards.** Add them in Cards & coupons with what you owe, the limit, bill and due days, and the benefits. Pick one on an expense and it goes straight to what's outstanding. **Pay bill** moves the money from your bank without counting it as spending twice, and you're reminded before a bill is due. 30 Indian cards are drawn in their own style, including Swiggy Ornge, super.money, Amazon Pay, Flipkart, Millennia and SBI Cashback.
+- **Credit cards.** Their own section in Cards & coupons, with your total outstanding, total limit, how much is used, what to pay and by when. Add each card with what you owe, the limit, bill and due days, and the benefits. Pick one on an expense and it goes straight to what's outstanding. **Pay bill** moves the money from your bank without counting it as spending twice. 30 Indian cards are drawn in their own style, including Swiggy Ornge, super.money, Amazon Pay, Flipkart, Millennia and SBI Cashback.
+- **Card reminders you pick.** Bill ready, due (any days before), still unpaid, limit nearly used, and the yearly fee with how much more to spend to skip it. Turn them off for single cards.
 - **Card numbers behind your fingerprint.** Optional. Tap a card on the phone or type its number, expiry and CVV, then press the eye and use your fingerprint or phone lock to see them. They're locked with a key in your phone's secure hardware, hidden from screenshots, and left out of backups. A card's chip never gives out the CVV, so that one is typed.
 - **Cards & coupons.** Keep the balance of your metro card, FASTag, EV, wallet and gift cards, and top up with one tap. Type "metro" in an expense and tick **Deduct from Metro card**: it's still a normal expense, and the balance goes down too. You hear when a card runs low. Coupons, vouchers and promised cashback remind you before they end.
 - **Metro cards that look like yours.** Bharat Yatra, Namma Metro, Delhi, Mumbai, Chennai, Hyderabad, Kolkata, Kochi and nine more, each drawn with its own colours and landmarks.
@@ -36,7 +37,7 @@ All notable changes to just.track. Each version is on the [Releases page](https:
 - Screen readers now read out the Add buttons in Bills and Trips.
 
 ### Behind the scenes
-- The database is now version 20, with new tables for all of the above. Your existing data isn't changed.
+- The database is now version 21, with new tables for all of the above. Your existing data isn't changed.
 
 ## v1.3.1
 

@@ -188,7 +188,10 @@ class ScreenshotsTest {
     fun coupons() = screen("coupons") { open("Cards & coupons"); tap("Coupons") }
 
     @Test
-    fun cardHistory() = screen("card-history") { open("Cards & coupons"); tap("Metro card") }
+    fun cardHistory() = screen("card-history") { open("Cards & coupons"); tap("Other cards"); settle(); tap("Metro card") }
+
+    @Test
+    fun otherCards() = screen("other-cards") { open("Cards & coupons"); tap("Other cards") }
 
     @Test
     fun newCard() = screen("new-card") {
@@ -199,6 +202,9 @@ class ScreenshotsTest {
 
     @Test
     fun creditCard() = screen("credit-card") { open("Cards & coupons"); tap("Swiggy Ornge") }
+
+    @Test
+    fun cardReminders() = screen("card-reminders") { open("Cards & coupons"); compose.onAllNodes(hasText("Reminders")).onFirst().performScrollTo(); tap("Reminders") }
 
     @Test
     fun swiggyOrder() = screen("swiggy-order") { spend("Swiggy dinner", "450") }

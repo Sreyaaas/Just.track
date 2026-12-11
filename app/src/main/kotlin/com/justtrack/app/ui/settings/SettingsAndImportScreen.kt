@@ -1575,7 +1575,7 @@ private fun SettingsPageContent(
                         Triple(NudgeStore.Extra.TRIP_OVER, "After a trip", "Who still owes you, the day after it ends"),
                         Triple(NudgeStore.Extra.MONTH, "Last month", "What you spent, on the 1st"),
                         Triple(NudgeStore.Extra.CARD_LOW, "Cards running low", "Once, when a balance drops below the limit you set"),
-                        Triple(NudgeStore.Extra.CARD_DUE, "Credit card bills", "Three days before one is due, and on the day"),
+                        Triple(NudgeStore.Extra.CARD_DUE, "Credit cards", "Bills, limits and yearly fees. Pick which in Cards & coupons"),
                         Triple(NudgeStore.Extra.COUPON, "Coupons ending", "Three days before, and on the last day"),
                     ).forEach { (extra, title, subtitle) ->
                         var on by remember { mutableStateOf(NudgeStore.enabled(context, extra)) }
