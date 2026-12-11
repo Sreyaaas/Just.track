@@ -1022,7 +1022,7 @@ private fun SettingsGroup(title: String?, content: @Composable ColumnScope.() ->
 }
 
 @Composable
-private fun FieldLabel(text: String) {
+internal fun FieldLabel(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelMedium,
@@ -1033,7 +1033,7 @@ private fun FieldLabel(text: String) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> ChoiceChips(
+internal fun <T> ChoiceChips(
     options: List<T>,
     selected: T,
     label: (T) -> String,
@@ -1485,22 +1485,7 @@ private fun SettingsPageContent(
 
             SettingsPage.REMINDERS -> {
                 SettingsGroup("App lock") {
-                    SettingSwitchRow(
-                        title = "Lock when opening",
-                        subtitle = "Fingerprint or the phone's screen lock",
-                        checked = prefs.biometricLockEnabled,
-                        onCheckedChange = { turnOn ->
-                            if (turnOn) {
-                                onToggleBiometricLock(true)
-                            } else {
-                                confirmIdentity(
-                                    context = context,
-                                    title = "Turn off app lock",
-                                    subtitle = "Confirm it's you",
-                                ) { onToggleBiometricLock(false) }
-                            }
-                        },
-                    )
+                    com.justtrack.app.lock.LockSettings(prefs.biometricLockEnabled, onToggleBiometricLock)
                 }
                 val reminderTimes = prefs.reminderTimes
                 val formatTimeLabel: (Int, Int) -> String = { h, m ->
@@ -2311,7 +2296,7 @@ private fun FeatureRow(feature: Feature, shown: Boolean, kept: Int, onChange: (B
 }
 
 @Composable
-private fun SettingSwitchRow(
+internal fun SettingSwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,

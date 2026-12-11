@@ -188,6 +188,13 @@ class ScreenshotsTest {
     fun placeShared() = screen("place-shared", share("Check out this reel by @wander https://www.instagram.com/reel/xyz/")) { settle() }
 
     @Test
+    fun appLock() {
+        AppPreferences(app).setBiometricLockEnabled(true)
+        com.justtrack.app.lock.AppLock.open()
+        screen("app-lock") { open("Settings"); tap("Reminders & lock") }
+    }
+
+    @Test
     fun features() = screen("features") { open("Settings"); tap("Features") }
 
     private fun share(text: String) = Intent(app, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
