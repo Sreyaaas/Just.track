@@ -18,7 +18,7 @@ All notable changes to just.track. Each version is on the [Releases page](https:
 - **New evening notifications:** budget nearly used, today's trip spending, who owes you after a trip, and last month in one line. Each has its own switch.
 
 ### Improved
-- **Wishlist, redone.** Undo a wrong tap on Bought or Skip, or move things between lists from the three dots. Buying something gets a proper cheer, and then asks whether to add it to your expenses.
+- **Wishlist, redone.** Undo a wrong tap on Bought or Skip, or move things between lists from the three dots. Tap something to see it up close, and open its link with one tap. Buying something gets a proper cheer, and then asks whether to add it to your expenses.
 - **Investments, redone.** Adding money asks which account it comes from. That account's balance goes down, but it isn't counted as an expense. You can take money out, update what it's worth, and see or remove each entry.
 - **The app lock is stricter.** It locks again a minute after you leave the app (or right away, or after five), instead of only on a fresh start. It stays locked if the fingerprint reader isn't ready, and on Android 13 and newer your amounts no longer show in the recent apps list.
 - **A nicer payment QR** for friends, with round dots, the amount on top and just.track in the middle.
