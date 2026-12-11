@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.net.Uri
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.ShoppingBag
@@ -23,6 +24,9 @@ const val CHAT_SHARE_SHORTCUT = "chat_share"
 const val WISHLIST_SHARE_SHORTCUT = "wishlist_share"
 const val PLACES_SHARE_SHORTCUT = "places_share"
 const val WATCHLIST_SHARE_SHORTCUT = "watchlist_share"
+
+/** For payment screenshots. Android offers it only when a picture is shared. */
+const val EXPENSE_SHARE_SHORTCUT = "expense_share"
 
 /** The app's sections in the system share sheet. */
 object ShareTargets {
@@ -47,6 +51,7 @@ object ShareTargets {
                 target(context, WISHLIST_SHARE_SHORTCUT, "Wishlist", "Add to wishlist", "wishlist", "WISHLIST", Icons.Rounded.ShoppingBag, 1).takeIf { prefs.shows(Feature.WISHLIST) },
                 target(context, PLACES_SHARE_SHORTCUT, "Places", "Save this place", "open?page=PLACES", "PLACES", Icons.Rounded.Place, 2).takeIf { prefs.shows(Feature.PLACES) },
                 target(context, WATCHLIST_SHARE_SHORTCUT, "Watchlist", "Add to watchlist", "open?page=WATCHLIST", "WATCHLIST", Icons.Rounded.LiveTv, 3).takeIf { prefs.shows(Feature.WATCHLIST) },
+                target(context, EXPENSE_SHARE_SHORTCUT, "New expense", "Add an expense", "entry?type=EXPENSE", "EXPENSE", Icons.Rounded.ReceiptLong, 4),
             ),
         )
     }

@@ -234,7 +234,7 @@ fun QuickEntrySheet(
         mutableStateOf(editing?.description ?: request.initialDescription.orEmpty())
     }
     var dateEpochDay by remember(request.requestNonce) {
-        mutableLongStateOf(editing?.dateEpochDay ?: LocalDate.now().toEpochDay())
+        mutableLongStateOf(editing?.dateEpochDay ?: request.initialEpochDay ?: LocalDate.now().toEpochDay())
     }
     var selectedAccountId by remember(request.requestNonce) {
         mutableLongStateOf(
@@ -906,6 +906,29 @@ fun QuickEntrySheet(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         )
+                    }
+                }
+
+                request.receipt?.let { receipt ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (receipt.warning) trackerColors.expenseContainer else MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = if (receipt.warning) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp)) {
+                            Text(
+                                receipt.note,
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+                            )
+                            receipt.otherAmountMinor?.let { other ->
+                                val typed = MoneyFormat.formatPlainNumber(other)
+                                if (expression != typed) {
+                                    TextButton(onClick = { expression = typed }) { Text("Or ${MoneyFormat.format(other, activeCurrency)}?") }
+                                }
+                            }
+                        }
                     }
                 }
 

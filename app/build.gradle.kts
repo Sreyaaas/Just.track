@@ -129,6 +129,8 @@ dependencies {
   // Serialization
   implementation(libs.kotlinx.serialization.json)
   implementation(libs.zxing.core)
+  // Reads payment screenshots. The reader itself is part of Google Play services, so this adds very little.
+  implementation(libs.mlkit.text)
 
   // Tooling
   debugImplementation(libs.androidx.compose.ui.tooling)
