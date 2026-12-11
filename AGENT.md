@@ -233,3 +233,7 @@ All must pass before an APK goes on a phone.
 2. Commit it, then tag and push: `git tag vX.Y.Z` and `git push origin vX.Y.Z`.
 3. `.github/workflows/release.yml` runs all tests, builds the signed APK (`just-track-vX.Y.Z.apk`) and publishes the release.
 4. Check the release page shows the notes and the APK.
+
+## Two branches
+
+`main` is what gets released. `personal` is `main` plus Places, the watchlist, side income and reading payment screenshots, for the owner's own phone; never release or tag it. Do shared work on `main`, then merge `main` into `personal`, never the other way. Their tables stay in `main`'s database on purpose: both branches need the same version number, so a phone can move between them and backups restore on either.
