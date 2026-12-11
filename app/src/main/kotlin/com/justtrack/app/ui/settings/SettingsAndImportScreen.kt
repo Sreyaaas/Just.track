@@ -1647,6 +1647,7 @@ private fun SettingsPageContent(
                             paymentsOn = it
                         },
                     )
+                    if (prefs.shows(Feature.CARDS)) com.justtrack.app.ui.cards.NfcSettingRow()
                 }
                 if (paymentsOn) {
                     PaymentMethodGroup(currency = prefs.defaultCurrency)

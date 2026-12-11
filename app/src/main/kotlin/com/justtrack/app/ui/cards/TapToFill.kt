@@ -10,12 +10,16 @@ import android.nfc.tech.NfcA
 import android.nfc.tech.NfcF
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Contactless
 import androidx.compose.material3.Icon
@@ -32,8 +36,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.justtrack.app.domain.TappedCard
@@ -86,6 +92,32 @@ internal fun TapToFill(onCard: (TappedCard) -> Unit) {
             )
             if (!on) TextButton(onClick = { openNfcSettings(activity) }) { Text("Turn on") }
         }
+    }
+}
+
+/** Says whether NFC is on, and opens the phone's own switch for it. An app can't flip that switch itself. */
+@Composable
+internal fun NfcSettingRow() {
+    val activity = LocalActivity.current ?: return
+    val nfc = remember(activity) { NfcAdapter.getDefaultAdapter(activity) } ?: return
+    var on by remember { mutableStateOf(nfc.isEnabled) }
+    LifecycleResumeEffect(nfc) {
+        on = nfc.isEnabled
+        onPauseOrDispose { }
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { openNfcSettings(activity) }.padding(vertical = 8.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("NFC", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+            Text(
+                if (on) "On. Add a metro or bank card by tapping it on the phone" else "Off. Turn it on in your phone's settings to add cards by tapping them",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Opens your phone's NFC settings", modifier = Modifier.padding(start = 12.dp).size(20.dp))
     }
 }
 
