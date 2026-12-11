@@ -9,7 +9,12 @@ import com.justtrack.app.data.cardBalance
 import com.justtrack.app.data.deleteCard
 import com.justtrack.app.data.deletePlace
 import com.justtrack.app.data.deleteSideJob
+import com.justtrack.app.data.deleteCreditCard
+import com.justtrack.app.data.payCreditCard
+import com.justtrack.app.data.saveCreditCard
+import com.justtrack.app.data.setCreditOwed
 import com.justtrack.app.data.local.CardEntity
+import com.justtrack.app.data.local.CardKind
 import com.justtrack.app.data.local.CardMoveEntity
 import com.justtrack.app.data.local.CouponEntity
 import com.justtrack.app.data.local.PlaceEntity
@@ -45,14 +50,25 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    val cards: StateFlow<List<Cards.WithBalance>> = combine(db.cardDao().observeAll(), db.cardDao().observeBalances()) { cards, balances ->
+    val cards: StateFlow<List<Cards.WithBalance>> = combine(db.cardDao().observeAll(), db.cardDao().observeBalances(), repository.observeAccountBalances()) { cards, balances, accounts ->
         val left = balances.associate { it.cardId to it.balanceMinor }
-        cards.map { Cards.WithBalance(it, left[it.id] ?: 0L) }
+        // What's owed on a credit card is its account's balance, below zero.
+        val owed = accounts.associate { it.accountId to it.currentBalanceMinor }
+        cards.map { Cards.WithBalance(it, (if (it.kind == CardKind.CREDIT) owed[it.accountId] else left[it.id]) ?: 0L) }
     }.held()
     val cardMoves: StateFlow<List<CardMoveEntity>> = db.cardDao().observeMoves().held()
     val coupons: StateFlow<List<CouponEntity>> = db.cardDao().observeCoupons().held()
 
     fun addCard(card: CardEntity, balanceMinor: Long) = act("${card.name} added") { repository.addCard(card, balanceMinor) }
+
+    fun saveCredit(card: CardEntity, owedMinor: Long) = act(if (card.id == 0L) "${card.name} added" else "Saved") { repository.saveCreditCard(card, owedMinor) }
+
+    fun setCreditOwed(card: CardEntity, owedMinor: Long) = act("Outstanding corrected") { repository.setCreditOwed(card, owedMinor) }
+
+    fun payCredit(card: CardEntity, fromAccountId: Long, amountMinor: Long) =
+        act("Bill payment noted") { repository.payCreditCard(card, fromAccountId, amountMinor, today()) }
+
+    fun deleteCredit(card: CardEntity) = act("${card.name} removed") { repository.deleteCreditCard(card) }
 
     fun updateCard(card: CardEntity) = act("Saved") { db.cardDao().upsert(card) }
 

@@ -20,6 +20,7 @@ import com.justtrack.app.data.local.CategoryEntity
 import com.justtrack.app.data.local.CategoryType
 import com.justtrack.app.data.local.InvestmentEntity
 import com.justtrack.app.data.local.InvestmentKind
+import com.justtrack.app.data.local.InvestmentMoveEntity
 import com.justtrack.app.data.local.TransactionEntity
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.data.local.TripEntity
@@ -202,6 +203,7 @@ data class JustTrackBackupPayload(
     val refunds: List<BackupRefundDto>? = null,
     val cards: List<CardEntity>? = null,
     val cardMoves: List<CardMoveEntity>? = null,
+    val investmentMoves: List<InvestmentMoveEntity>? = null,
     val coupons: List<CouponEntity>? = null,
     val places: List<PlaceEntity>? = null,
     val placeVisits: List<PlaceVisitEntity>? = null,
@@ -231,6 +233,7 @@ object JsonBackupManager {
         refunds: List<RefundEntity> = emptyList(),
         cards: List<CardEntity> = emptyList(),
         cardMoves: List<CardMoveEntity> = emptyList(),
+        investmentMoves: List<InvestmentMoveEntity> = emptyList(),
         coupons: List<CouponEntity> = emptyList(),
         places: List<PlaceEntity> = emptyList(),
         placeVisits: List<PlaceVisitEntity> = emptyList(),
@@ -388,6 +391,7 @@ object JsonBackupManager {
             },
             cards = cards,
             cardMoves = cardMoves,
+            investmentMoves = investmentMoves,
             coupons = coupons,
             places = places,
             placeVisits = placeVisits,

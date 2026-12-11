@@ -31,6 +31,7 @@ object Cards {
         CardKind.METRO -> MetroDesign.fromName(name).noteWords
         CardKind.FASTAG -> "toll, fastag"
         CardKind.EV -> "ev, charging"
+        CardKind.CREDIT -> CreditDesign.fromName(name).noteWords
         CardKind.WALLET, CardKind.GIFT, CardKind.BANK -> name.lowercase().split(' ').firstOrNull { it.length > 2 && it !in plain }.orEmpty()
     }
 

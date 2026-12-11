@@ -12,6 +12,7 @@ import androidx.room.TypeConverters
         CategoryEntity::class,
         TransactionEntity::class,
         InvestmentEntity::class,
+        InvestmentMoveEntity::class,
         TripEntity::class,
         WishlistItemEntity::class,
         SavedItemPresetEntity::class,
@@ -27,7 +28,7 @@ import androidx.room.TypeConverters
         SideJobEntity::class,
         TripPaymentEntity::class,
     ],
-    version = 18,
+    version = 20,
     exportSchema = false,
 )
 @TypeConverters(RoomConverters::class)

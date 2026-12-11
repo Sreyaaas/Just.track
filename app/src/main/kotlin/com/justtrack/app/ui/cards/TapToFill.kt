@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.justtrack.app.domain.CardNumberReader
 import com.justtrack.app.domain.TappedCard
 import java.io.IOException
 
@@ -66,7 +67,7 @@ internal fun TapToFill(onCard: (TappedCard) -> Unit) {
                     activity.runOnUiThread {
                         val card = (result as? Read.Card)?.card
                         found = card != null
-                        note = card?.note ?: if (result == Read.Moved) "Hold it there a little longer." else "Couldn't tell what that card is. Fill it in below."
+                        note = card?.let { it.note + if (it.secrets != null) " Ends in ${it.secrets!!.lastFour}." else "" } ?: if (result == Read.Moved) "Hold it there a little longer." else "Couldn't tell what that card is. Fill it in below."
                         if (card != null) filled(card)
                     }
                 },
@@ -86,7 +87,7 @@ internal fun TapToFill(onCard: (TappedCard) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(horizontal = 14.dp)) {
             Icon(if (found) Icons.Rounded.CheckCircle else Icons.Rounded.Contactless, contentDescription = null)
             Text(
-                if (!on) "Turn on NFC to add a card by tapping it" else note ?: "Hold a card to the back of your phone to fill this in. Its number is never read.",
+                if (!on) "Turn on NFC to add a card by tapping it" else note ?: "Hold a card to the back of your phone to fill this in. The number is hidden and locked on this phone.",
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f).padding(vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
             )
@@ -132,7 +133,7 @@ private sealed interface Read {
     data object Moved : Read
 }
 
-/** Runs away from the main thread. Asks the card what it is and nothing more. */
+/** Runs away from the main thread. Asks the card what it is, then for its number and expiry. */
 private fun read(tag: Tag): Read {
     val chip = IsoDep.get(tag)
     if (chip != null) {
@@ -143,7 +144,10 @@ private fun read(tag: Tag): Read {
                 val uses = TappedCard.usesIn(it.transceive(TappedCard.askForUses)).take(4)
                 if (uses.isNotEmpty()) {
                     val more = uses.map { use -> use.copy(label = use.label + " " + TappedCard.labelIn(it.transceive(TappedCard.askForLabel(use.id)))) }
-                    return TappedCard.of(more)?.let(Read::Card) ?: Read.Unknown
+                    val card = TappedCard.of(more) ?: return Read.Unknown
+                    // Knowing what it is still helps when it moves away before its number is read.
+                    val secrets = uses.firstNotNullOfOrNull { use -> runCatching { CardNumberReader.read(use.id, it::transceive) }.getOrNull() }
+                    return Read.Card(card.copy(secrets = secrets))
                 }
             }
         } catch (e: IOException) {

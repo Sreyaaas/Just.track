@@ -1,0 +1,246 @@
+package com.justtrack.app.ui.cards
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.justtrack.app.data.local.AccountBalanceRow
+import com.justtrack.app.data.local.CardEntity
+import com.justtrack.app.data.local.TransactionDetailRow
+import com.justtrack.app.domain.Cards
+import com.justtrack.app.domain.CreditCards
+import com.justtrack.app.domain.CreditDesign
+import com.justtrack.app.domain.MoneyFormat
+import com.justtrack.app.domain.todayLocal
+import com.justtrack.app.ui.sections.AmountDialog
+import com.justtrack.app.ui.sections.Choices
+import com.justtrack.app.ui.sections.EditorSheet
+import com.justtrack.app.ui.sections.Field
+import com.justtrack.app.ui.sections.FieldLabel
+import com.justtrack.app.ui.sections.SmallButton
+import com.justtrack.app.ui.sections.dayText
+import com.justtrack.app.ui.sections.parseMinor
+import com.justtrack.app.ui.sections.today
+import com.justtrack.app.ui.theme.LocalPrivacyBlur
+import com.justtrack.app.ui.theme.LocalTrackerColors
+
+/** What the credit cards need from the rest of the app. */
+data class CreditActions(
+    val accounts: List<AccountBalanceRow> = emptyList(),
+    /** The card and what's owed on it, which only counts for a new one. */
+    val onSave: (CardEntity, Long) -> Unit = { _, _ -> },
+    val onSetOwed: (CardEntity, Long) -> Unit = { _, _ -> },
+    /** The card, the account to pay from and how much. */
+    val onPay: (CardEntity, Long, Long) -> Unit = { _, _, _ -> },
+    val onDelete: (CardEntity) -> Unit = {},
+    val onAddExpense: (CardEntity) -> Unit = {},
+    val onOpenEntry: (TransactionDetailRow) -> Unit = {},
+)
+
+@Composable
+private fun standingOf(held: Cards.WithBalance, transactions: List<TransactionDetailRow>) =
+    remember(held, transactions) { CreditCards.standing(held.card, held.balanceMinor, transactions, todayLocal()) }
+
+@Composable
+private fun Face(held: Cards.WithBalance, standing: CreditCards.Standing) {
+    val masked = LocalPrivacyBlur.current
+    val extra = standing.owedMinor < 0L
+    CreditFace(
+        CreditDesign.of(held.card) ?: CreditDesign.PLAIN, held.card.name,
+        if (extra) "Paid extra" else "Outstanding",
+        MoneyFormat.format(if (extra) -standing.owedMinor else standing.owedMinor, held.card.currency, masked = masked),
+        arrive = held.balanceMinor,
+    )
+}
+
+/** How much of the limit is used, what's left of it and the bill. */
+@Composable
+private fun Details(card: CardEntity, standing: CreditCards.Standing, modifier: Modifier = Modifier) {
+    val masked = LocalPrivacyBlur.current
+    val colors = LocalTrackerColors.current
+    fun money(minor: Long) = MoneyFormat.format(minor, card.currency, masked = masked)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val limit = card.limitMinor
+        val left = standing.availableMinor
+        if (limit != null && left != null) {
+            standing.used?.let { used ->
+                LinearProgressIndicator(
+                    progress = { used },
+                    color = if (used > 0.8f) colors.expense else MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    strokeCap = StrokeCap.Round,
+                    gapSize = 0.dp,
+                    drawStopIndicator = {},
+                    modifier = Modifier.fillMaxWidth().height(8.dp),
+                )
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(
+                    if (left >= 0L) "${money(left)} left" else "${money(-left)} over",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (left < 0L) colors.expense else MaterialTheme.colorScheme.onSurface,
+                )
+                Text("${money(limit)} limit", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        val due = standing.dueEpochDay
+        val bill = when {
+            standing.billLeftMinor <= 0L -> null
+            // What was owed when the card was added may not have been billed yet, so this isn't called late.
+            due == null || due < today() -> "${money(standing.billLeftMinor)} left from the last bill"
+            due == today() -> "${money(standing.billLeftMinor)} due today"
+            else -> "${money(standing.billLeftMinor)} due by ${dayText(due)}"
+        }
+        if (bill != null) {
+            Text(
+                bill,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = if (due != null && due - today() in 0L..3L) colors.expense else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        standing.nextBillEpochDay?.let { next ->
+            Text("${money(standing.sinceMinor)} on the next bill, ${dayText(next)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CreditCardItem(held: Cards.WithBalance, transactions: List<TransactionDetailRow>, onOpen: () -> Unit, onPay: () -> Unit, onAddExpense: () -> Unit) {
+    val standing = standingOf(held, transactions)
+    Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(10.dp)) {
+            Face(held, standing)
+            Details(held.card, standing, Modifier.padding(start = 8.dp, end = 8.dp, top = 12.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(start = 8.dp, top = 6.dp)) {
+                if (standing.owedMinor > 0L) SmallButton("Pay bill", onClick = onPay)
+                SmallButton("Add expense", filled = false, onClick = onAddExpense)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CreditSheet(
+    held: Cards.WithBalance,
+    transactions: List<TransactionDetailRow>,
+    actions: CreditActions,
+    onDismiss: () -> Unit,
+    onEdit: () -> Unit,
+    onPay: () -> Unit,
+) {
+    val card = held.card
+    val masked = LocalPrivacyBlur.current
+    val standing = standingOf(held, transactions)
+    var correcting by remember { mutableStateOf(false) }
+    fun money(minor: Long) = MoneyFormat.format(minor, card.currency, masked = masked)
+    if (correcting) {
+        AmountDialog(
+            "What do you owe now?", "Outstanding (${MoneyFormat.symbolFor(card.currency).trim()})", "Save",
+            initial = if (masked) "" else MoneyFormat.formatPlainNumber(standing.owedMinor.coerceAtLeast(0L)),
+            allowZero = true,
+            onDismiss = { correcting = false },
+        ) { actions.onSetOwed(card, it); correcting = false }
+    }
+    EditorSheet(card.name, onDismiss, secure = true) {
+        Face(held, standing)
+        SecretsPanel(card)
+        Details(card, standing)
+        if (card.tip.isNotBlank()) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                FieldLabel("Benefits")
+                Text(card.tip, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (standing.owedMinor > 0L) SmallButton("Pay bill", onClick = onPay)
+            SmallButton("Add expense", onClick = { actions.onAddExpense(card) })
+            SmallButton("Correct the amount", filled = false, onClick = { correcting = true })
+            SmallButton("Edit card", filled = false, onClick = onEdit)
+        }
+        val history = remember(transactions, card.accountId) {
+            transactions.filter { card.accountId != null && (it.accountId == card.accountId || it.transferAccountId == card.accountId) }
+                .filter { it.tripPaidBy == null }
+                .sortedWith(compareByDescending<TransactionDetailRow> { it.dateEpochDay }.thenByDescending { it.createdAtMillis })
+        }
+        if (history.isNotEmpty()) {
+            Column {
+                history.take(60).forEach { row ->
+                    val spent = if (row.accountId == card.accountId) CreditCards.spentOn(row) else 0L
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { actions.onOpenEntry(row) }.padding(vertical = 8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(row.description.ifBlank { row.categoryName ?: "Entry" }, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                listOfNotNull(dayText(row.dateEpochDay), row.accountName.takeIf { row.transferAccountId == card.accountId }?.let { "from $it" }).joinToString(", "),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            if (spent > 0L) money(spent) else "−${money(row.amountMinor)}",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                            color = if (spent > 0L) MaterialTheme.colorScheme.onSurface else LocalTrackerColors.current.income,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Notes a payment that was made. The app moves no money itself. */
+@Composable
+internal fun PayBillDialog(held: Cards.WithBalance, transactions: List<TransactionDetailRow>, accounts: List<AccountBalanceRow>, onDismiss: () -> Unit, onPaid: (Long, Long) -> Unit) {
+    val card = held.card
+    val masked = LocalPrivacyBlur.current
+    val standing = standingOf(held, transactions)
+    val banks = accounts.filter { it.cardId == null && it.currency.equals(card.currency, ignoreCase = true) }
+    var from by remember { mutableStateOf(banks.firstOrNull()) }
+    var text by remember { mutableStateOf(MoneyFormat.formatPlainNumber(if (standing.billLeftMinor > 0L) standing.billLeftMinor else standing.owedMinor)) }
+    val amount = parseMinor(text)?.takeIf { it > 0L }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Paid ${card.name}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Field(text, { text = it }, "Amount (${MoneyFormat.symbolFor(card.currency).trim()})", number = true)
+                if (standing.billLeftMinor in 1 until standing.owedMinor) {
+                    Choices(
+                        listOf(standing.billLeftMinor, standing.owedMinor), amount,
+                        { (if (it == standing.owedMinor) "Everything " else "Last bill ") + MoneyFormat.format(it, card.currency, masked = masked) },
+                    ) { text = MoneyFormat.formatPlainNumber(it) }
+                }
+                FieldLabel(if (banks.isEmpty()) "Add a bank account first, to pay from" else "From")
+                Choices(banks, from, { it.name }) { from = it }
+                Text("Noted as a transfer, so it isn't counted as spending twice.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = { Button(enabled = amount != null && from != null, onClick = { onPaid(from!!.accountId, amount!!) }) { Text("Note it") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}

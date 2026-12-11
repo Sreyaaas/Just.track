@@ -95,6 +95,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.justtrack.app.ui.components.sheetScroll
 import com.justtrack.app.data.local.BillingCycle
 import com.justtrack.app.data.local.CategoryEntity
 import com.justtrack.app.data.local.CategoryIconCatalog
@@ -818,7 +819,7 @@ private fun RecurringBillEditorSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .sheetScroll()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 16.dp)
                 .navigationBarsPadding()

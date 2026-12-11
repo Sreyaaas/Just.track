@@ -965,7 +965,11 @@ fun QuickEntrySheet(
                                 selected = false,
                                 onClick = { showAccountMenu = true },
                                 leadingIcon = {
-                                    Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    if (selectedAccount?.cardId != null) {
+                                        CreditThumb(selectedAccount.name)
+                                    } else {
+                                        Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    }
                                 },
                                 label = { Text(selectedAccount?.name ?: "Account", maxLines = 1) },
                             )
@@ -975,7 +979,7 @@ fun QuickEntrySheet(
                             ) {
                                 accounts.forEach { acc ->
                                     DropdownMenuItem(
-                                        text = { Text("${acc.name} (${MoneyFormat.formatCompact(acc.currentBalanceMinor, acc.currency)})") },
+                                        text = { AccountChoice(acc) },
                                         onClick = {
                                             selectedAccountId = acc.accountId
                                             showAccountMenu = false
@@ -1161,7 +1165,7 @@ fun QuickEntrySheet(
                                 ) {
                                     accounts.forEach { acc ->
                                         DropdownMenuItem(
-                                            text = { Text("${acc.name} (${MoneyFormat.formatCompact(acc.currentBalanceMinor, acc.currency)})") },
+                                            text = { AccountChoice(acc) },
                                             onClick = {
                                                 selectedAccountId = acc.accountId
                                                 if (transferToAccountId == acc.accountId) {
@@ -1198,7 +1202,7 @@ fun QuickEntrySheet(
                                 ) {
                                     accounts.forEach { acc ->
                                         DropdownMenuItem(
-                                            text = { Text("${acc.name} (${MoneyFormat.formatCompact(acc.currentBalanceMinor, acc.currency)})") },
+                                            text = { AccountChoice(acc) },
                                             onClick = {
                                                 transferToAccountId = acc.accountId
                                                 showToAccountMenu = false
@@ -1689,8 +1693,10 @@ fun QuickEntrySheet(
                 }
                 if (txType == TransactionType.EXPENSE && editing == null && !paysWithCard) {
                     WorthUsing(
-                        card = Cards.toRemember(cards.cards, description, selectedCategoryId),
+                        // Nothing to suggest once it's the one being paid with.
+                        card = Cards.toRemember(cards.cards, description, selectedCategoryId)?.takeIf { it.accountId == null || it.accountId != selectedAccountId },
                         coupons = Cards.couponsFor(cards.coupons, description, LocalDate.now().toEpochDay()),
+                        onPick = { card -> card.accountId?.let { selectedAccountId = it } },
                     )
                 }
 
@@ -2269,5 +2275,26 @@ private fun FriendSplitPanel(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CreditThumb(name: String) =
+    com.justtrack.app.ui.cards.CreditPicture(
+        com.justtrack.app.domain.CreditDesign.fromName(name),
+        Modifier.size(width = 24.dp, height = 16.dp).clip(RoundedCornerShape(3.dp)),
+    )
+
+/** An account to pay from, with what's in it, or what's owed when it's a credit card. */
+@Composable
+private fun AccountChoice(account: AccountBalanceRow) {
+    val masked = com.justtrack.app.ui.theme.LocalPrivacyBlur.current
+    fun money(minor: Long) = if (masked) MoneyFormat.format(minor, account.currency, masked = true) else MoneyFormat.formatCompact(minor, account.currency)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (account.cardId != null) CreditThumb(account.name)
+        Text(
+            if (account.cardId == null) "${account.name} (${money(account.currentBalanceMinor)})"
+            else "${account.name} (${money((-account.currentBalanceMinor).coerceAtLeast(0L))} owed)",
+        )
     }
 }

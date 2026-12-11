@@ -23,7 +23,7 @@ internal tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (t
     else -> null
 }
 
-private fun prompt(activity: FragmentActivity, onError: (String) -> Unit, onDone: (BiometricPrompt.AuthenticationResult) -> Unit) = BiometricPrompt(
+internal fun prompt(activity: FragmentActivity, onError: (String) -> Unit, onDone: (BiometricPrompt.AuthenticationResult) -> Unit) = BiometricPrompt(
     activity,
     ContextCompat.getMainExecutor(activity),
     object : BiometricPrompt.AuthenticationCallback() {

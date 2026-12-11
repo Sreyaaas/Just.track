@@ -143,6 +143,8 @@ import com.justtrack.app.data.local.CategoryType
 import com.justtrack.app.data.local.MainLayoutStyle
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
+import com.justtrack.app.domain.CreditDesign
+import com.justtrack.app.ui.cards.CreditPicture
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.PeriodFilter
 import com.justtrack.app.domain.mySpendMinor
@@ -204,6 +206,7 @@ fun HomeScreen(
     onOpenTrips: () -> Unit,
     onOpenInvestments: () -> Unit,
     onOpenWishlist: () -> Unit,
+    onOpenCard: (Long) -> Unit = {},
     onOpenSavedChats: () -> Unit,
     /** The sections that only need opening. */
     onOpenSection: (Feature) -> Unit = {},
@@ -241,6 +244,20 @@ fun HomeScreen(
     val activeFilterCategory = uiState.allCategories.firstOrNull { it.id == uiState.selectedCategoryFilterId }
     val categoriesForRing = remember(uiState.activeCategories, uiState.breakdownMode) {
         uiState.activeCategories.filter { it.type == uiState.breakdownMode }
+    }
+    val received = uiState.breakdownMode == CategoryType.INCOME
+    var listEverything by remember(uiState.breakdownMode) { mutableStateOf(false) }
+    // The list follows the chart: what went out, or what came in.
+    val listed = remember(uiState.transactions, uiState.selectedAccountId, received, listEverything) {
+        if (listEverything) uiState.transactions else uiState.transactions.filter { it.cameIn(uiState.selectedAccountId) == received }
+    }
+    val listedDays = remember(uiState.dayGroups, uiState.selectedAccountId, received, listEverything) {
+        if (listEverything) uiState.dayGroups else uiState.dayGroups.mapNotNull { day ->
+            val kept = day.transactions.filter { it.cameIn(uiState.selectedAccountId) == received }
+            if (kept.isEmpty()) return@mapNotNull null
+            val moved = kept.filter { it.type != TransactionType.TRANSFER || uiState.selectedAccountId != null }.sumOf { it.mySpendMinor }
+            day.copy(netMinor = if (received) moved else -moved, transactions = kept)
+        }
     }
     // Category budgets are monthly, so their rings show only on a month's spending.
     val budgetProgress = remember(uiState.chartSlices, uiState.preferences.categoryBudgetsCsv, uiState.preferences.showBudgetRings, uiState.period.filter, uiState.breakdownMode) {
@@ -490,7 +507,8 @@ fun HomeScreen(
                         }
                     }
 
-                    if (uiState.preferences.multiAccountAndTransferEnabled) {
+                    val creditCards = uiState.accounts.filter { it.cardId != null }
+                    if (uiState.preferences.multiAccountAndTransferEnabled || creditCards.isNotEmpty()) {
                         HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
 
                         val drawerContext = androidx.compose.ui.platform.LocalContext.current
@@ -558,7 +576,7 @@ fun HomeScreen(
                             badge = { balanceText(uiState.totalAllAccountsBalanceMinor, uiState.preferences.defaultCurrency) },
                             modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                         )
-                        uiState.accounts.forEach { acc ->
+                        (uiState.accounts - creditCards.toSet()).forEach { acc ->
                             NavigationDrawerItem(
                                 label = { Text(acc.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 selected = uiState.selectedAccountId == acc.accountId,
@@ -567,6 +585,25 @@ fun HomeScreen(
                                     onSelectAccount(acc.accountId)
                                 },
                                 icon = { Icon(CategoryIconCatalog.iconFor(acc.iconKey), contentDescription = null) },
+                                badge = { balanceText(acc.currentBalanceMinor, acc.currency) },
+                                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                            )
+                        }
+                        // Credit cards open on their own page, where they're also added.
+                        creditCards.forEach { acc ->
+                            NavigationDrawerItem(
+                                label = { Text(acc.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                selected = uiState.selectedAccountId == acc.accountId,
+                                onClick = {
+                                    scope.launch { drawerState.close() }
+                                    if (uiState.preferences.shows(Feature.CARDS)) onOpenCard(acc.cardId!!) else onSelectAccount(acc.accountId)
+                                },
+                                icon = {
+                                    CreditPicture(
+                                        CreditDesign.fromName(acc.name),
+                                        Modifier.size(width = 24.dp, height = 16.dp).clip(RoundedCornerShape(3.dp)),
+                                    )
+                                },
                                 badge = { balanceText(acc.currentBalanceMinor, acc.currency) },
                                 modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                             )
@@ -781,7 +818,11 @@ fun HomeScreen(
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                             ) {
                                 Text(
-                                    text = "Spent ${MoneyFormat.formatCompact(uiState.periodExpenseMinor, activeCurrency, masked = privacyBlur)}",
+                                    text = if (received) {
+                                        "Received ${MoneyFormat.formatCompact(uiState.periodIncomeMinor, activeCurrency, masked = privacyBlur)}"
+                                    } else {
+                                        "Spent ${MoneyFormat.formatCompact(uiState.periodExpenseMinor, activeCurrency, masked = privacyBlur)}"
+                                    },
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 )
@@ -789,7 +830,7 @@ fun HomeScreen(
                                     text = if (showLedgerView) {
                                         "Chart View"
                                     } else {
-                                        "${uiState.transactions.size} records"
+                                        "${listed.size} records"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f),
@@ -1094,8 +1135,14 @@ fun HomeScreen(
                 Box(modifier = Modifier.fillMaxSize()) {
                     if (showLedgerView) {
                         TransactionsLedgerList(
-                            transactions = uiState.transactions,
-                            dayGroups = uiState.dayGroups,
+                            transactions = listed,
+                            dayGroups = listedDays,
+                            mode = if (listEverything) null else uiState.breakdownMode,
+                            onMode = { mode ->
+                                haptics.tick()
+                                listEverything = mode == null
+                                if (mode != null && mode != uiState.breakdownMode) onToggleBreakdownMode()
+                            },
                             allCategories = uiState.allCategories,
                             activeFilterCategory = activeFilterCategory,
                             currency = activeCurrency,
@@ -2272,3 +2319,6 @@ private fun SideCategoryList(
     }
 }
 
+/** Money coming in: income, or a transfer into the account being looked at. */
+private fun TransactionDetailRow.cameIn(accountId: Long?): Boolean =
+    type == TransactionType.INCOME || (type == TransactionType.TRANSFER && accountId != null && transferAccountId == accountId)

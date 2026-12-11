@@ -5,10 +5,12 @@ All notable changes to just.track. Each version is on the [Releases page](https:
 ## v1.4.0
 
 ### New
+- **Credit cards.** Add them in Cards & coupons with what you owe, the limit, bill and due days, and the benefits. Pick one on an expense and it goes straight to what's outstanding. **Pay bill** moves the money from your bank without counting it as spending twice, and you're reminded before a bill is due. 30 Indian cards are drawn in their own style, including Swiggy Ornge, super.money, Amazon Pay, Flipkart, Millennia and SBI Cashback.
+- **Card numbers behind your fingerprint.** Optional. Tap a card on the phone or type its number, expiry and CVV, then press the eye and use your fingerprint or phone lock to see them. They're locked with a key in your phone's secure hardware, hidden from screenshots, and left out of backups. A card's chip never gives out the CVV, so that one is typed.
 - **Cards & coupons.** Keep the balance of your metro card, FASTag, EV, wallet and gift cards, and top up with one tap. Type "metro" in an expense and tick **Deduct from Metro card**: it's still a normal expense, and the balance goes down too. You hear when a card runs low. Coupons, vouchers and promised cashback remind you before they end.
 - **Share a payment screenshot.** In GPay, PhonePe, Paytm or any other app, share the screenshot or receipt and pick just.track. A new expense opens with the amount, name, note and day filled in, for you to check and add. The picture is read on your phone and never leaves it. This needs Google Play services.
 - **Metro cards that look like yours.** Bharat Yatra, Namma Metro, Delhi, Mumbai, Chennai, Hyderabad, Kolkata, Kochi and nine more, each drawn with its own colours and landmarks.
-- **Tap to add a card.** On a phone with NFC, hold a card to the back while adding it, and it fills in what kind of card it is. Your card number, expiry and CVV are never read. Settings → Features shows whether NFC is on and opens the phone's switch for it.
+- **Tap to add a card.** On a phone with NFC, hold a card to the back while adding it, and it fills in what kind of card it is, with its number and expiry if the card gives them out. Settings → Features shows whether NFC is on and opens the phone's switch for it.
 - **Unlock with a PIN or password of its own.** Settings → Reminders & lock. It can differ from your phone's, and your fingerprint can still open it. Wrong guesses make you wait longer each time. If you forget it, it can't be recovered, so keep a backup.
 - **Side income.** Who the work is for, what you agreed and when it's due. Log part payments as income, add what it cost you, and see what you really made by client and year. Ask a client to pay with a UPI QR on WhatsApp.
 - **Places** (off until you turn it on). Save places from Google Maps or Instagram, or type them: want to go, been, favourites and a **bucket list**. See how often you go and what it usually costs. Places in a trip's city show up on the trip.
@@ -17,10 +19,11 @@ All notable changes to just.track. Each version is on the [Releases page](https:
 - **Settle a whole trip with the fewest payments,** including between friends, with part payments and people who left early.
 - **Send trip updates.** Send the trip file again after changes; your friends see what's new, changed or deleted and pick what to take.
 - **Hide what you don't use** in Settings → Features. Nothing in it is deleted.
-- **Ways to afford a wishlist item,** from what you usually spend on small things.
 - **New evening notifications:** budget nearly used, today's trip spending, who owes you after a trip, and last month in one line. Each has its own switch.
 
 ### Improved
+- **Wishlist, redone.** Undo a wrong tap on Bought or Skip, or move things between lists from the three dots. Buying something gets a proper cheer, and then asks whether to add it to your expenses.
+- **Investments, redone.** Adding money asks which account it comes from. That account's balance goes down, but it isn't counted as an expense. You can take money out, update what it's worth, and see or remove each entry.
 - **The app lock is stricter.** It locks again a minute after you leave the app (or right away, or after five), instead of only on a fresh start. It stays locked if the fingerprint reader isn't ready, and on Android 13 and newer your amounts no longer show in the recent apps list.
 - **A nicer payment QR** for friends, with round dots, the amount on top and just.track in the middle.
 - **Friend paid?** Pick who shared the bill, and only your share counts as your spending. Totals for months with such bills can go down, because they counted the whole bill before. Account balances don't change.
@@ -30,11 +33,13 @@ All notable changes to just.track. Each version is on the [Releases page](https:
 - The app opens on the period you last looked at.
 
 ### Fixed
+- **Sheets no longer bounce** up and down when you scroll them to the end, such as the one behind the daily limit bar.
+- **Received on the chart** now shows received records and totals on the middle button too.
 - **The "Saved" message no longer covers the add buttons,** so you can log the next thing right away.
 - Screen readers now read out the Add buttons in Bills and Trips.
 
 ### Behind the scenes
-- The database is now version 18, with new tables for all of the above. Your existing data isn't changed.
+- The database is now version 20, with new tables for all of the above. Your existing data isn't changed.
 
 ## v1.3.1
 

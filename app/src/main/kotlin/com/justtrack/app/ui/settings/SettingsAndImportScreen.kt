@@ -609,7 +609,7 @@ fun SettingsAndImportScreen(
         AccountEditorDialog(
             initial = editingAccount,
             defaultCurrency = uiState.preferences.defaultCurrency,
-            canDelete = editingAccount != null && uiState.accounts.size > 1,
+            canDelete = editingAccount != null && uiState.accounts.count { it.cardId == null } > 1,
             onDismiss = { showAccountEditor = false },
             onSaveNew = { acc ->
                 onSaveAccount(acc)
@@ -1575,6 +1575,7 @@ private fun SettingsPageContent(
                         Triple(NudgeStore.Extra.TRIP_OVER, "After a trip", "Who still owes you, the day after it ends"),
                         Triple(NudgeStore.Extra.MONTH, "Last month", "What you spent, on the 1st"),
                         Triple(NudgeStore.Extra.CARD_LOW, "Cards running low", "Once, when a balance drops below the limit you set"),
+                        Triple(NudgeStore.Extra.CARD_DUE, "Credit card bills", "Three days before one is due, and on the day"),
                         Triple(NudgeStore.Extra.COUPON, "Coupons ending", "Three days before, and on the last day"),
                         Triple(NudgeStore.Extra.JOB_LATE, "Late payments for side work", "Once, after the day a payment was due"),
                         Triple(NudgeStore.Extra.UNUSED, "Subscriptions you don't use", "When nothing on one was watched in two months, going by your watchlist"),
@@ -2052,7 +2053,7 @@ private fun DataAndAccountsTab(
                     },
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        uiState.accounts.forEach { acc ->
+                        uiState.accounts.filter { it.cardId == null }.forEach { acc ->
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f),
@@ -2102,6 +2103,13 @@ private fun DataAndAccountsTab(
                                     }
                                 }
                             }
+                        }
+                        if (uiState.accounts.any { it.cardId != null }) {
+                            Text(
+                                "Credit cards are in Cards & coupons.",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         if (uiState.accounts.size >= 2) {
                             OutlinedButton(

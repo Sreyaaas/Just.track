@@ -25,11 +25,11 @@ class WishlistHintsTest {
 
     @Test
     fun `says how many to skip, and how long that takes`() {
-        val hints = WishlistHints.learn(biryani, today, "INR").hints(240_000)
+        val hints = WishlistHints.learn(biryani, today, "INR").hints(120_000)
         val skip = hints.first { it.kind == Kind.SKIP }
-        assertEquals("Skip Biryani 10 times and it's yours", skip.title)
-        assertEquals("₹240 each. At your usual pace that takes 6 weeks.", skip.detail)
-        assertEquals(40, skip.days)
+        assertEquals("Skip Biryani 5 times and it's yours", skip.title)
+        assertEquals("₹240 each. At your usual pace that takes 3 weeks.", skip.detail)
+        assertEquals(20, skip.days)
     }
 
     @Test
@@ -47,13 +47,13 @@ class WishlistHintsTest {
         }
         val hints = WishlistHints.learn(rows, today, "INR").hints(100_000)
         assertFalse(hints.any { it.kind == Kind.SKIP || it.kind == Kind.CUT })
-        assertTrue(WishlistHints.learn(listOf(row(1, "Gossip mag", 5_000)) + (0L until 60L step 3).map { row(it, "Gossip mag", 5_000) }, today, "INR").hints(50_000).any { it.kind == Kind.SKIP })
+        assertTrue(WishlistHints.learn(listOf(row(1, "Gossip mag", 5_000)) + (0L until 60L step 3).map { row(it, "Gossip mag", 5_000) }, today, "INR").hints(25_000).any { it.kind == Kind.SKIP })
     }
 
     @Test
     fun `leaves out silly numbers`() {
         val hints = WishlistHints.learn(biryani, today, "INR")
-        assertFalse("more than 60 skips", hints.hints(24_000 * 61).any { it.kind == Kind.SKIP })
+        assertFalse("more than 8 skips", hints.hints(24_000 * 9).any { it.kind == Kind.SKIP })
         assertFalse("just one", hints.hints(20_000).any { it.kind == Kind.SKIP })
         assertTrue(hints.hints(0).isEmpty())
         assertTrue(hints.hints(100_000, "USD").isEmpty())
@@ -85,8 +85,8 @@ class WishlistHintsTest {
     fun `the same treat under different names is one habit`() {
         val names = listOf("biriyani", "Cool land biriyani", "Nandhanas biriyani + coke", "briyani")
         val rows = (0L until 60L step 5).map { row(it, names[(it / 5 % 4).toInt()], 20_000, "Food") }
-        val hints = WishlistHints.learn(rows, today, "INR").hints(200_000)
-        assertEquals("Skip biriyani 10 times and it's yours", hints.first { it.kind == Kind.SKIP }.title)
+        val hints = WishlistHints.learn(rows, today, "INR").hints(100_000)
+        assertEquals("Skip biriyani 5 times and it's yours", hints.first { it.kind == Kind.SKIP }.title)
     }
 
     @Test

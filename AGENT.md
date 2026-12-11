@@ -11,7 +11,7 @@ This file is for anyone changing the code, human or AI agent. It covers the tool
 | Language | Kotlin 2.3 (Multiplatform), JVM target 17; Swift for the iPhone screens |
 | UI | Jetpack Compose (BOM 2026.03), Material 3 |
 | Navigation | Navigation 3 (`NavDisplay` with `NavKey` routes) |
-| Database | Room (Kotlin Multiplatform), **version 18**, file `just_track.db`, defined in `shared/` |
+| Database | Room (Kotlin Multiplatform), **version 20**, file `just_track.db`, defined in `shared/` |
 | Settings | SharedPreferences `just_track_prefs` through `AppPreferences` |
 | Undo history | SharedPreferences `just_track_undo` through `UndoJournal` |
 | Widgets | Jetpack Glance, 7 widgets |
@@ -73,7 +73,7 @@ Release builds are shrunk by R8; debug builds are not. Anything created by refle
 shared/src/                      Kotlin Multiplatform: Android + iPhone
 ├── commonMain/kotlin/com/justtrack/app/
 │   ├── data/local/
-│   │   ├── JustTrackDatabase.kt Room DB v18 definition (@ConstructedBy, shared by both platforms)
+│   │   ├── JustTrackDatabase.kt Room DB v20 definition (@ConstructedBy, shared by both platforms)
 │   │   ├── Entities.kt          Account, Category, Transaction, Investment, Trip, WishlistItem, SavedChat, SavedItemPreset, RecurringBill
 │   │   ├── SectionEntities.kt, SectionDaos.kt  Cards and coupons, places, watchlist, side jobs
 │   │   ├── Daos.kt              DAOs and query projections (all suspend or Flow)
@@ -127,7 +127,9 @@ app/src/main/kotlin/com/justtrack/app/
     ├── wishlist/WishlistScreen.kt
     ├── chats/SavedChatsScreen.kt
     ├── sections/                SectionKit (shared pieces), SectionsViewModel, SharedItemSheet (what another app shared)
-    ├── cards/                   CardsScreen, CardOnExpense (the "Deduct from" box in the entry sheet)
+    ├── cards/                   CardsScreen, CardOnExpense (the "Deduct from" box in the entry sheet), CreditCardsUi, CreditArt, CardSecretsUi
+    │                            A credit card is a CardEntity joined to an account of its own: owed = that balance below zero.
+    │                            Card numbers live only in lock/CardSafe.kt. Never put them in Room, backups or logs.
     ├── places/, watchlist/, sideincome/
     ├── investments/InvestmentsScreen.kt
     ├── settings/SettingsAndImportScreen.kt  Tabs: Customize, Categories, Widget, Data
@@ -234,3 +236,7 @@ All must pass before an APK goes on a phone.
 2. Commit it, then tag and push: `git tag vX.Y.Z` and `git push origin vX.Y.Z`.
 3. `.github/workflows/release.yml` runs all tests, builds the signed APK (`just-track-vX.Y.Z.apk`) and publishes the release.
 4. Check the release page shows the notes and the APK.
+
+## Two branches
+
+`main` is what gets released. `personal` is `main` plus Places, the watchlist, side income and reading payment screenshots, for the owner's own phone; never release or tag it. Do shared work on `main`, then merge `main` into `personal`, never the other way. Their tables stay in `main`'s database on purpose: both branches need the same version number, so a phone can move between them and backups restore on either.

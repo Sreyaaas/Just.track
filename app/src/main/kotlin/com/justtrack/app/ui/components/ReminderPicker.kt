@@ -99,7 +99,7 @@ fun ReminderPicker(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .sheetScroll()
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 16.dp)
                 .navigationBarsPadding(),

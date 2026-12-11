@@ -258,6 +258,12 @@ class ScreenshotsTest {
     }
 
     @Test
+    fun creditCard() = screen("credit-card") { open("Cards & coupons"); tap("Swiggy Ornge") }
+
+    @Test
+    fun swiggyOrder() = screen("swiggy-order") { spend("Swiggy dinner", "450") }
+
+    @Test
     fun metroRide() = screen("metro-ride") { spend("Metro", "45") }
 
     @Test
@@ -278,12 +284,27 @@ class ScreenshotsTest {
     }
 
     @Test
+    fun investments() = screen("investments") { open("Investments") }
+
+    @Test
+    fun investment() = screen("investment") { open("Investments"); tap("Nifty 50 index") }
+
+    @Test
+    fun newInvestment() = screen("new-investment") { open("Investments"); tapIcon("Add") }
+
+    @Test
     fun wishlist() = screen("wishlist") { open("Wishlist") }
+
+    @Test
+    fun wishlistBought() = screen("wishlist-bought") {
+        open("Wishlist")
+        compose.onAllNodes(hasText("Bought it")).onFirst().performClick()
+    }
 
     @Test
     fun wishlistHints() = screen("wishlist-hints") {
         open("Wishlist")
-        tapIcon("More ideas")
+        tap("Trekking shoes")
     }
 
     @Test

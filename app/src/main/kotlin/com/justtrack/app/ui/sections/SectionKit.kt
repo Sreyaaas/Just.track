@@ -44,9 +44,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -70,6 +73,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.SecureFlagPolicy
+import com.justtrack.app.ui.components.sheetScroll
 import com.justtrack.app.ui.theme.LocalTrackerColors
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -100,9 +105,11 @@ internal fun SectionPage(
     onBack: () -> Unit,
     addLabel: String,
     onAdd: () -> Unit,
+    snackbar: SnackbarHostState? = null,
     content: LazyListScope.() -> Unit,
 ) {
     Scaffold(
+        snackbarHost = { snackbar?.let { SnackbarHost(it) } },
         topBar = {
             TopAppBar(
                 title = { Text(title) },
@@ -328,6 +335,8 @@ internal fun EditorSheet(
     onSave: (() -> Unit)? = null,
     deleteNote: String = "",
     onDelete: (() -> Unit)? = null,
+    /** Keeps it out of screenshots, recordings and the recent apps. */
+    secure: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var confirming by remember { mutableStateOf(false) }
@@ -345,12 +354,16 @@ internal fun EditorSheet(
             dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancel") } },
         )
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        properties = ModalBottomSheetProperties(securePolicy = if (secure) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit),
+    ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .sheetScroll()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 16.dp)
                 .navigationBarsPadding()

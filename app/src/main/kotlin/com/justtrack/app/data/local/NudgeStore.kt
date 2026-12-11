@@ -26,6 +26,7 @@ object NudgeStore {
         TRIP_OVER("extra_trip_over"),
         MONTH("extra_month"),
         CARD_LOW("extra_card_low"),
+        CARD_DUE("extra_card_due"),
         COUPON("extra_coupon"),
         UNUSED("extra_unused"),
         JOB_LATE("extra_job_late"),

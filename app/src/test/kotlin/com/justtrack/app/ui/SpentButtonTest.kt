@@ -78,6 +78,18 @@ class SpentButtonTest(private val qualifiers: String, private val fontScale: Flo
             compose.onNode(hasText("RECEIVED")).performClick()
             compose.waitForIdle()
         }
+
+        // The button and the list follow the chart.
+        compose.onNode(hasText("SPENT")).performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Received ", substring = true)[0].assertExists()
+        compose.onNodeWithText("records", substring = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Both").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Spent").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Spent ", substring = true)[0].assertExists()
     }
 
     companion object {
