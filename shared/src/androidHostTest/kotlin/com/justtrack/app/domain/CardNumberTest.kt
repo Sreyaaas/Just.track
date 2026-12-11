@@ -45,6 +45,27 @@ class CardNumberTest {
     }
 
     @Test
+    fun `asks again as another machine, with today's date, then looks in the usual places`() {
+        val asked = mutableListOf<String>()
+        val found = CardNumberReader.read(id, kotlinx.datetime.LocalDate(2026, 12, 11)) { ask ->
+            asked += text(ask)
+            when {
+                asked.last().startsWith("00A4") -> part("6F", part("A5", part("9F38", bytes("9F6604 9A03")))) + fine
+                asked.last() == "00B2010C00" -> part("70", part("5A", bytes("4111111111111111")) + part("5F24", bytes("290831"))) + fine
+                else -> bytes("6985")
+            }
+        }!!
+        assertEquals("08/29", found.expiry)
+        assertEquals(listOf("80A800000983073680400026121100", "80A80000098307B6A0C00026121100"), asked.filter { it.startsWith("80A8") })
+    }
+
+    @Test
+    fun `a metro card can have any printed number`() {
+        assertTrue(CardSecrets.isPrintedNumber("10023456"))
+        assertFalse(CardSecrets.isPrintedNumber("123"))
+    }
+
+    @Test
     fun `gives up quietly when the card says no`() {
         assertNull(CardNumberReader.read(id) { bytes("6985") })
         assertNull(CardNumberReader.read(id) { if (it[1] == 0xA4.toByte()) part("6F", bytes("")) + fine else bytes("80 02 1980 9000") })

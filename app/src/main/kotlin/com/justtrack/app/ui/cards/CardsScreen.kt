@@ -480,6 +480,7 @@ private fun CardEditor(
     val context = LocalContext.current
     val safe = remember { CardSafe(context) }
     val secrets = remember { SecretsDraft() }
+    secrets.anyNumber = kind == CardKind.METRO
     val symbol = MoneyFormat.symbolFor(initial?.currency ?: currency).trim()
     val shownDesign = MetroDesign.entries.firstOrNull { it.name == design } ?: MetroDesign.fromName(name)
     val creditDesign = CreditDesign.entries.firstOrNull { it.name == design } ?: CreditDesign.fromName(name)
