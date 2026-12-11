@@ -8,13 +8,11 @@ import com.justtrack.app.data.addCard
 import com.justtrack.app.data.cardBalance
 import com.justtrack.app.data.deleteCard
 import com.justtrack.app.data.deletePlace
-import com.justtrack.app.data.deleteSideJob
 import com.justtrack.app.data.local.CardEntity
 import com.justtrack.app.data.local.CardMoveEntity
 import com.justtrack.app.data.local.CouponEntity
 import com.justtrack.app.data.local.PlaceEntity
 import com.justtrack.app.data.local.PlaceVisitEntity
-import com.justtrack.app.data.local.SideJobEntity
 import com.justtrack.app.data.local.WatchItemEntity
 import com.justtrack.app.data.setCardBalance
 import com.justtrack.app.data.topUpCard
@@ -92,12 +90,6 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
     fun saveTitle(item: WatchItemEntity) = act(if (item.id == 0L) "Added to your watchlist" else null) { db.watchDao().upsert(item) }
 
     fun deleteTitle(item: WatchItemEntity) = act("${item.title} removed") { db.watchDao().deleteById(item.id) }
-
-    val sideJobs: StateFlow<List<SideJobEntity>> = db.sideJobDao().observeAll().held()
-
-    fun saveJob(job: SideJobEntity) = act(if (job.id == 0L) "Job added" else "Saved") { db.sideJobDao().upsert(job) }
-
-    fun deleteJob(job: SideJobEntity) = act("Job removed") { repository.deleteSideJob(job.id) }
 
     fun deleteCoupon(coupon: CouponEntity) = act("${coupon.title} removed") { db.cardDao().deleteCoupon(coupon.id) }
 }

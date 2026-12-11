@@ -11,7 +11,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -215,33 +214,6 @@ class ScreenshotsTest {
     fun watchShared() = screen("watch-shared", share("Check out \"Severance\" on Netflix https://www.netflix.com/title/80211234")) { settle() }
 
     @Test
-    fun sideIncome() = screen("side-income") { open("Side income") }
-
-    @Test
-    fun sideClients() = screen("side-clients") { open("Side income"); tap("By client") }
-
-    @Test
-    fun sideJob() = screen("side-job") { open("Side income"); openJob() }
-
-    @Test
-    fun sideAsk() = screen("side-ask") {
-        com.justtrack.app.data.local.PaymentStore.setMethod(app, com.justtrack.app.domain.PayService.UPI, "name@okaxis")
-        open("Side income")
-        compose.onAllNodes(hasText("Ask for it")).onFirst().performClick()
-    }
-
-    @Test
-    fun sidePaid() = screen("side-paid") { open("Side income"); compose.onAllNodes(hasText("Got paid")).onFirst().performClick() }
-
-    @Test
-    fun sideAdd() = screen("side-add") { open("Side income"); tapIcon("Add job") }
-
-    /** The middle of the card is a button, so this uses the card's own click. */
-    private fun openJob() {
-        compose.onAllNodes(hasText("Logo design") and hasClickAction()).onFirst().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-    }
-
-    @Test
     fun cards() = screen("cards") { open("Cards & coupons") }
 
     @Test
@@ -259,12 +231,6 @@ class ScreenshotsTest {
 
     @Test
     fun metroRide() = screen("metro-ride") { spend("Metro", "45") }
-
-    @Test
-    fun metroSaved() = screen("metro-saved") {
-        spend("Metro", "45")
-        compose.onAllNodes(hasText("ADD", substring = true) and hasClickAction()).onLast().performClick()
-    }
 
     @Test
     fun amazonOrder() = screen("amazon-order") { spend("Amazon order", "45") }

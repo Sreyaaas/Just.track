@@ -10,7 +10,6 @@ enum class Feature(val title: String, val about: String, val startsOff: Boolean 
     SETTLE_UP("Settle up", "Who owes whom, outside trips"),
     BILLS("Bills & subscriptions", "What's due, free trials and refunds to come"),
     CARDS("Cards & coupons", "Metro card, FASTag and gift card balances, and coupons"),
-    SIDE_INCOME("Side income", "Freelance and other paid work, who still owes you, and what it made"),
     WISHLIST("Wishlist", "Things you want, and how to afford them"),
     INVESTMENTS("Investments", "What you've put in and what it's worth"),
     CHATS("Saved chats", "AI chats to come back to"),

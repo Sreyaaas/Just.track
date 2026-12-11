@@ -2,10 +2,7 @@ package com.justtrack.app.domain
 
 /** The words that go with a payment request. They tease, but never shame. */
 object PayMessages {
-    enum class Tone(val label: String) { FUNNY("Funny"), NICE("Nice"), SHORT("Short"), POLITE("Polite") }
-
-    val forFriends = listOf(Tone.FUNNY, Tone.NICE, Tone.SHORT)
-    val forClients = listOf(Tone.POLITE, Tone.SHORT)
+    enum class Tone(val label: String) { FUNNY("Funny"), NICE("Nice"), SHORT("Short") }
 
     private val funny: List<(friend: String, amount: String, what: String) -> String> = listOf(
         { f, a, w -> "Hi $f, this is your $a$w speaking. I've had a lovely time with you, but I want to go home now. 🥺" },
@@ -26,17 +23,10 @@ object PayMessages {
         { f, a, w -> "Hey $f, that was fun, let's do it again soon! Your part comes to $a$w." },
     )
 
-    private val polite: List<(friend: String, amount: String, what: String) -> String> = listOf(
-        { f, a, w -> "Hi $f, sharing the payment details for $a$w. Please let me know once it's done. Thank you!" },
-        { f, a, w -> "Hi $f, a gentle reminder that $a$w is still pending. The details are below. Thanks!" },
-        { f, a, w -> "Hi $f, it was great working with you. Here are the details to pay $a$w." },
-    )
-
     fun count(tone: Tone): Int = when (tone) {
         Tone.FUNNY -> funny.size
         Tone.NICE -> nice.size
         Tone.SHORT -> 1
-        Tone.POLITE -> polite.size
     }
 
     /** Message number [pick] in [tone], wrapping round, ending with [payLine] on its own line. */
@@ -46,7 +36,6 @@ object PayMessages {
         val words = when (tone) {
             Tone.FUNNY -> funny[pick.mod(funny.size)](name, amount, what)
             Tone.NICE -> nice[pick.mod(nice.size)](name, amount, what)
-            Tone.POLITE -> polite[pick.mod(polite.size)](name, amount, what)
             Tone.SHORT -> "$name, $amount$what."
         }
         return "$words\n\n$payLine"
