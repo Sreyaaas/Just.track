@@ -205,6 +205,7 @@ class Tracker(
             currency = bill.currency, dateEpochDay = dateEpochDay, note = bill.name, tripName = "",
             excludeFromBudget = false, splitWith = "", owedMinor = 0L, splitShares = "", paidBy = "",
         )
+        repository.linkBillPayment(savedId, billId)
         val states = repository.advanceRecurringBill(billId, dateEpochDay, true) ?: return null
         val entry = UndoEntry(
             id = undoBook.newId(), kind = UndoKind.BILL_PAYMENT, createdAtMillis = nowMillis(),

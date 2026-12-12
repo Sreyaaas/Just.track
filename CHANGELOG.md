@@ -2,6 +2,12 @@
 
 All notable changes to just.track. Each version is on the [Releases page](https://github.com/Sreyaaas/Just.track/releases), with the APK attached.
 
+## v1.4.1
+
+### Changed
+- **Investments, month by month.** Pick a month with the arrows and see only that month: how much you put in, compared with the month before, split between mutual funds and stocks, and what it went into. No more "worth now".
+- **Settle up.** Everyday money and trips have their own tabs, so a friend's trip share stays apart from what they owe you otherwise. Slimmer buttons, and a tidier sheet to ask with a QR code.
+
 ## v1.4.0
 
 ### New

@@ -245,6 +245,7 @@ private fun WishCard(
     Surface(onClick = onOpen, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(start = 16.dp, top = 8.dp, end = 4.dp, bottom = if (waiting) 8.dp else 14.dp)) {
             Row {
+                ShopBadge(item.storeName, item.url, modifier = Modifier.padding(top = 8.dp, end = 12.dp))
                 Column(Modifier.weight(1f).padding(top = 8.dp)) {
                     Text(item.title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     val about = listOfNotNull(
@@ -313,7 +314,12 @@ private fun WishSheet(item: WishlistItemEntity, ideas: List<String>, hours: Stri
     EditorSheet(item.title, onDismiss) {
         Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(20.dp)) {
-                if (item.storeName.isNotBlank()) Text(item.storeName, style = MaterialTheme.typography.titleSmall)
+                if (item.storeName.isNotBlank() || shopFor(item.storeName, item.url) != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ShopBadge(item.storeName, item.url, size = 24.dp)
+                        if (item.storeName.isNotBlank()) Text(item.storeName, style = MaterialTheme.typography.titleSmall)
+                    }
+                }
                 Text(
                     MoneyFormat.format(item.priceMinor, item.currency, masked = LocalPrivacyBlur.current),
                     style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),

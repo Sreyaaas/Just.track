@@ -429,6 +429,9 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             initialValue = emptyList(),
         )
 
+    val billPayments: StateFlow<List<com.justtrack.app.data.local.TransactionEntity>> = repository.observeBillPayments()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val recurringBills: StateFlow<List<RecurringBillEntity>> = repository.observeRecurringBills()
         .stateIn(
             scope = viewModelScope,
@@ -1199,6 +1202,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             repository.db.sideJobDao().linkTo(savedId, jobId.takeIf { type != TransactionType.TRANSFER })
             _entryRequest.value = null
             if (paidBill != null) {
+                repository.linkBillPayment(savedId, paidBill.id)
                 val states = repository.advanceRecurringBill(paidBill.id, paidOnEpochDay = dateEpochDay)
                 if (states != null) {
                     undoJournal.add(
@@ -1666,17 +1670,23 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun saveRecurringBill(bill: RecurringBillEntity) {
+    /** Saves a bill. A new one already paid on [paidOnEpochDay] also logs that payment as an expense. */
+    fun saveRecurringBill(bill: RecurringBillEntity, paidOnEpochDay: Long? = null) {
         viewModelScope.launch {
-            repository.upsertRecurringBill(bill)
-            _statusMessage.value = "Saved '${bill.name}'"
+            if (paidOnEpochDay != null && bill.id == 0L) {
+                repository.addPaidRecurringBill(bill, paidOnEpochDay)
+                _statusMessage.value = "Added '${bill.name}' and logged the payment"
+            } else {
+                repository.upsertRecurringBill(bill)
+                _statusMessage.value = "Saved '${bill.name}'"
+            }
         }
     }
 
-    fun deleteRecurringBill(id: Long) {
+    fun deleteRecurringBill(id: Long, removePayments: Boolean = false) {
         viewModelScope.launch {
-            repository.deleteRecurringBill(id)
-            _statusMessage.value = "Removed recurring entry"
+            repository.deleteRecurringBill(id, removePayments)
+            _statusMessage.value = if (removePayments) "Removed it and its payments" else "Removed recurring entry"
         }
     }
 
