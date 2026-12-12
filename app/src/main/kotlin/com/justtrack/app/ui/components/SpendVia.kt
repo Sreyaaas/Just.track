@@ -1,0 +1,261 @@
+package com.justtrack.app.ui.components
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DirectionsBus
+import androidx.compose.material.icons.rounded.DirectionsSubway
+import androidx.compose.material.icons.rounded.ElectricRickshaw
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CheckBox
+import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
+import androidx.compose.ui.draw.alpha
+import androidx.compose.material.icons.rounded.DeliveryDining
+import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.Train
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.justtrack.app.R
+
+/**
+ * The app or way an expense went through: Swiggy for food, Rapido for a ride. Saved on the entry
+ * as [key], so it can be shown and added up.
+ */
+class Via(
+    val key: String,
+    val label: String,
+    /** Words in a note that mean this one. */
+    val words: List<String> = listOf(key),
+    val logo: BrandLogo? = null,
+    val icon: ImageVector? = null,
+    /** For one with no logo: a letter on this colour. */
+    val tile: Color? = null,
+)
+
+enum class ViaGroup(val label: String) {
+    FOOD("Food, ordered online"),
+    GROCERIES("Groceries"),
+    TRANSPORT("Rides"),
+    TRAVEL("Trips and stays"),
+    SHOPPING("Shopping"),
+    TECH("Gadgets and tech"),
+}
+
+private val food = listOf(
+    Via("swiggy", "Swiggy", logo = BrandLogo(R.drawable.logo_swiggy, Color(0xFFFC8019))),
+    Via("zomato", "Zomato", logo = BrandLogo(R.drawable.logo_zomato, Color(0xFFE23744))),
+    Via("zeptocafe", "Zepto Café", listOf("zepto cafe", "zepto café", "zeptocafe"), logo = BrandLogo(R.drawable.logo_zepto)),
+    Via("swish", "Swish", tile = Color(0xFF6C2BD9)),
+    Via("eatsure", "EatSure", logo = BrandLogo(R.drawable.logo_eatsure)),
+    Via("hungerbox", "HungerBox", listOf("hungerbox", "hunger box"), logo = BrandLogo(R.drawable.logo_hungerbox)),
+)
+
+private val groceries = listOf(
+    Via("blinkit", "Blinkit", logo = BrandLogo(R.drawable.logo_blinkit)),
+    Via("zepto", "Zepto", logo = BrandLogo(R.drawable.logo_zepto)),
+    Via("instamart", "Instamart", logo = BrandLogo(R.drawable.logo_instamart)),
+    Via("bigbasket", "BigBasket", listOf("bigbasket", "bb now"), logo = BrandLogo(R.drawable.logo_bigbasket, Color(0xFFA5CD39))),
+    Via("jiomart", "JioMart", logo = BrandLogo(R.drawable.logo_jiomart)),
+    Via("store", "Store", listOf("store", "kirana", "shop"), icon = Icons.Rounded.Storefront),
+)
+
+private val transport = listOf(
+    Via("uber", "Uber", logo = BrandLogo(R.drawable.logo_uber, Color(0xFF000000))),
+    Via("rapido", "Rapido", logo = BrandLogo(R.drawable.logo_rapido)),
+    Via("ola", "Ola", logo = BrandLogo(R.drawable.logo_ola)),
+    Via("nammayatri", "Namma Yatri", listOf("namma yatri", "nammayatri"), tile = Color(0xFF1C1C1C)),
+    Via("auto", "Auto", listOf("auto"), icon = Icons.Rounded.ElectricRickshaw),
+    Via("bus", "Bus", listOf("bus", "bmtc"), icon = Icons.Rounded.DirectionsBus),
+    Via("metro", "Metro", listOf("metro"), icon = Icons.Rounded.DirectionsSubway),
+    Via("train", "Train", listOf("train", "irctc"), icon = Icons.Rounded.Train),
+)
+
+private val shopping = listOf(
+    Via("amazon", "Amazon", listOf("amazon", "amzn"), logo = BrandLogo(R.drawable.logo_amazon)),
+    Via("flipkart", "Flipkart", logo = BrandLogo(R.drawable.logo_flipkart)),
+    Via("myntra", "Myntra", logo = BrandLogo(R.drawable.logo_myntra)),
+    Via("meesho", "Meesho", tile = Color(0xFF9F2089)),
+    Via("ajio", "Ajio", tile = Color(0xFF2C4152)),
+    Via("nykaa", "Nykaa", logo = BrandLogo(R.drawable.logo_nykaa)),
+    Via("store", "Store", listOf("store", "mall", "shop"), icon = Icons.Rounded.Storefront),
+)
+
+private val travel = listOf(
+    Via("makemytrip", "MakeMyTrip", listOf("makemytrip", "mmt"), logo = BrandLogo(R.drawable.logo_makemytrip)),
+    Via("goibibo", "Goibibo", logo = BrandLogo(R.drawable.logo_goibibo)),
+    Via("cleartrip", "Cleartrip", logo = BrandLogo(R.drawable.logo_cleartrip)),
+    Via("bookingcom", "Booking.com", listOf("booking.com", "bookingcom"), logo = BrandLogo(R.drawable.logo_booking)),
+    Via("agoda", "Agoda", logo = BrandLogo(R.drawable.logo_agoda)),
+    Via("airbnb", "Airbnb", logo = BrandLogo(R.drawable.logo_airbnb)),
+    Via("ixigo", "ixigo", logo = BrandLogo(R.drawable.logo_ixigo)),
+    Via("easemytrip", "EaseMyTrip", logo = BrandLogo(R.drawable.logo_easemytrip)),
+    Via("irctc", "IRCTC", tile = Color(0xFF213D77)),
+    Via("redbus", "redBus", tile = Color(0xFFD84E55)),
+    Via("oyo", "OYO", logo = BrandLogo(R.drawable.logo_oyo)),
+    Via("indigo", "IndiGo", logo = BrandLogo(R.drawable.logo_indigo)),
+)
+
+private val tech = listOf(
+    Via("amazon", "Amazon", listOf("amazon", "amzn"), logo = BrandLogo(R.drawable.logo_amazon)),
+    Via("flipkart", "Flipkart", logo = BrandLogo(R.drawable.logo_flipkart)),
+    Via("croma", "Croma", logo = BrandLogo(R.drawable.logo_croma)),
+    Via("reliancedigital", "Reliance Digital", listOf("reliance digital", "reliancedigital"), tile = Color(0xFFE42529)),
+    Via("vijaysales", "Vijay Sales", listOf("vijay sales", "vijaysales"), logo = BrandLogo(R.drawable.logo_vijaysales)),
+    Via("apple", "Apple", logo = BrandLogo(R.drawable.logo_apple, Color(0xFF000000))),
+    Via("samsung", "Samsung", logo = BrandLogo(R.drawable.logo_samsung)),
+    Via("zepto", "Zepto", logo = BrandLogo(R.drawable.logo_zepto)),
+    Via("blinkit", "Blinkit", logo = BrandLogo(R.drawable.logo_blinkit)),
+    Via("store", "Store", listOf("store", "shop"), icon = Icons.Rounded.Storefront),
+)
+
+private val all: Map<String, Via> = (food + groceries + transport + shopping + travel + tech).associateBy { it.key }
+
+object SpendVia {
+    /** Which apps to offer for a category, from its name. Null: none. */
+    fun groupFor(categoryName: String?): ViaGroup? {
+        val n = categoryName?.lowercase() ?: return null
+        return when {
+            listOf("grocer", "vegetable", "fruit", "milk", "provision").any { it in n } -> ViaGroup.GROCERIES
+            listOf("food", "eat", "restaurant", "snack", "lunch", "dinner", "breakfast", "cafe", "café", "drink").any { it in n } -> ViaGroup.FOOD
+            listOf("trip", "flight", "hotel", "stay", "vacation", "holiday", "tour", "booking").any { it in n } -> ViaGroup.TRAVEL
+            listOf("tech", "electronic", "gadget", "mobile", "phone", "laptop", "computer").any { it in n } -> ViaGroup.TECH
+            listOf("transport", "travel", "cab", "taxi", "commute", "ride", "auto").any { it in n } -> ViaGroup.TRANSPORT
+            listOf("shopping", "clothes", "clothing", "fashion").any { it in n } -> ViaGroup.SHOPPING
+            else -> null
+        }
+    }
+
+    fun options(group: ViaGroup): List<Via> = when (group) {
+        ViaGroup.FOOD -> food
+        ViaGroup.GROCERIES -> groceries
+        ViaGroup.TRANSPORT -> transport
+        ViaGroup.SHOPPING -> shopping
+        ViaGroup.TRAVEL -> travel
+        ViaGroup.TECH -> tech
+    }
+
+    fun of(key: String?): Via? = key?.let { all[it] }
+
+    /** The option a note names, like "rapido to office". */
+    fun guess(group: ViaGroup, note: String): Via? {
+        val text = note.lowercase()
+        if (text.isBlank()) return null
+        return options(group).firstOrNull { via -> via.words.any { word -> Regex("\\b${Regex.escape(word)}\\b").containsMatchIn(text) } }
+    }
+}
+
+/** A via's little picture: its logo, icon, or first letter on its colour. */
+@Composable
+fun ViaMark(via: Via, size: Dp, modifier: Modifier = Modifier) {
+    when {
+        via.logo != null -> BrandLogoImage(via.logo, size, modifier)
+        via.icon != null -> Box(
+            contentAlignment = Alignment.Center,
+            modifier = modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(MaterialTheme.colorScheme.secondaryContainer),
+        ) {
+            Icon(via.icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(size * 0.62f))
+        }
+        else -> Box(
+            contentAlignment = Alignment.Center,
+            modifier = modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(via.tile ?: MaterialTheme.colorScheme.primary),
+        ) {
+            Text(via.label.take(1), color = Color.White, fontWeight = FontWeight.Black, fontSize = (size.value * 0.5f).sp)
+        }
+    }
+}
+
+/** One pickable app: a small rounded card with its logo and name. */
+@Composable
+fun ViaChip(via: Via, selected: Boolean, onClick: () -> Unit) {
+    val border by animateColorAsState(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, label = "via")
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(if (selected) 1.5.dp else 1.dp, border),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(start = 5.dp, end = 10.dp, top = 5.dp, bottom = 5.dp),
+        ) {
+            ViaMark(via, 22.dp)
+            Text(
+                via.label,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium),
+                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+/** A yes/no chip in the same row, like "Ordered online". */
+@Composable
+fun ViaToggle(label: String, on: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(if (on) 1.5.dp else 1.dp, if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+        ) {
+            Icon(
+                if (on) androidx.compose.material.icons.Icons.Rounded.CheckCircle else androidx.compose.material.icons.Icons.Rounded.DeliveryDining,
+                contentDescription = null,
+                tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium))
+        }
+    }
+}
+
+/** An app with a tick, for choosing which apps are offered. */
+@Composable
+fun ViaCheckChip(via: Via, checked: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = if (checked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(start = 5.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+        ) {
+            ViaMark(via, 22.dp, Modifier.then(if (checked) Modifier else Modifier.alpha(0.4f)))
+            Text(via.label, style = MaterialTheme.typography.labelMedium)
+            Icon(
+                if (checked) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
+                contentDescription = if (checked) "Shown" else "Hidden",
+                tint = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}

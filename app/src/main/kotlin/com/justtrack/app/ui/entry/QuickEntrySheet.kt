@@ -153,6 +153,10 @@ import kotlinx.coroutines.delay
 import com.justtrack.app.domain.Cards
 import com.justtrack.app.ui.cards.CardsForExpense
 import com.justtrack.app.ui.cards.DeductFromCard
+import com.justtrack.app.ui.components.SpendVia
+import com.justtrack.app.ui.components.ViaChip
+import com.justtrack.app.ui.components.ViaToggle
+import com.justtrack.app.ui.components.ViaGroup
 import com.justtrack.app.ui.cards.WorthUsing
 
 private const val SPLIT_ME = "\u0000me"
@@ -179,6 +183,10 @@ fun QuickEntrySheet(
     onPinItemPreset: (title: String, categoryId: Long?, txType: TransactionType, amountMinor: Long, currency: String) -> Unit = { _, _, _, _, _ -> },
     onUnpinItemPreset: (title: String) -> Unit = {},
     onSuggestCategoryForNote: suspend (TransactionType, String) -> Long?,
+    /** The app last picked for a category, to offer it again. */
+    onLastViaFor: suspend (Long) -> String? = { null },
+    /** Apps turned off in Settings, as "GROUP:key". */
+    hiddenVia: Set<String> = emptySet(),
     onDismiss: () -> Unit,
     onSave: (
         existingId: Long?,
@@ -197,6 +205,7 @@ fun QuickEntrySheet(
         tripSplitShares: String?,
         tripPaidBy: String?,
         cardId: Long?,
+        via: String?,
     ) -> Unit,
     onDelete: (Long) -> Unit,
     /** Names already in Friend Settle-Up, offered as one-tap chips when splitting. */
@@ -671,6 +680,22 @@ fun QuickEntrySheet(
         (cardTicked ?: if (editing != null) editing.cardId == cardOnOffer.card.id else remember(cardOnOffer.card.id) { cards.usedLastTime(cardOnOffer.card) })
 
     /** When cards are hidden, the card already on an entry is left as it is. */
+    // Which app it went through (Swiggy, Rapido...), offered for food, groceries, rides and shopping.
+    val viaGroup = if (txType != TransactionType.EXPENSE) null else
+        SpendVia.groupFor(categories.firstOrNull { it.id == selectedCategoryId }?.name)
+    var via by remember(request.requestNonce) { mutableStateOf(editing?.via) }
+    var viaPicked by remember(request.requestNonce) { mutableStateOf(editing != null) }
+    LaunchedEffect(viaGroup, selectedCategoryId, description) {
+        if (viaGroup == null || viaPicked) return@LaunchedEffect
+        val guess = SpendVia.guess(viaGroup, description)?.key
+            // Food isn't always ordered in, so it isn't picked from last time.
+            ?: selectedCategoryId?.takeIf { viaGroup != ViaGroup.FOOD }?.let { onLastViaFor(it) }?.takeIf { key -> SpendVia.options(viaGroup).any { it.key == key } }
+        via = guess
+    }
+    var foodOnlineTapped by remember(request.requestNonce) { mutableStateOf<Boolean?>(null) }
+    val foodOnline = foodOnlineTapped ?: (via != null && via != "dinein")
+    fun viaToSave(): String? = via?.takeIf { key -> viaGroup != null && SpendVia.options(viaGroup).any { it.key == key } }
+
     fun payWithCardId(): Long? = if (cardOnOffer != null) cardOnOffer.card.id.takeIf { paysWithCard } else editing?.cardId
 
     if (showCategoryPopup) {
@@ -743,6 +768,7 @@ fun QuickEntrySheet(
                                             payload.splitShares,
                                             payload.paidBy,
                                             payWithCardId(),
+                                            viaToSave(),
                                         )
                                     }
                                 }
@@ -1654,19 +1680,52 @@ fun QuickEntrySheet(
 
                 // Someone else paying means it wasn't your card.
                 val someoneElsePaid = (tripTag != null && tripSplitEnabled && tripPaidBy != null) || (tripTag == null && friendSplitOn && splitPaidBy != null)
-                if (cardOnOffer != null && !someoneElsePaid) {
-                    DeductFromCard(
-                        held = cardOnOffer,
-                        amountMinor = computeEffectiveMinor(evaluatedMinor ?: 0L) + (editing?.tripSettledMinor ?: 0L),
-                        alreadyTakenMinor = editing?.takeIf { it.cardId == cardOnOffer.card.id }?.let(Cards::takenBy) ?: 0L,
-                        ticked = paysWithCard,
-                        onTick = {
-                            haptics.tick()
-                            focusManager.clearFocus()
-                            cardTicked = it
-                        },
-                        onTopUp = { cards.onTopUp(cardOnOffer.card, it) },
-                    )
+                val showCard = cardOnOffer != null && !someoneElsePaid
+                if (showCard || viaGroup != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    ) {
+                        if (showCard && cardOnOffer != null) {
+                            DeductFromCard(
+                                held = cardOnOffer,
+                                amountMinor = computeEffectiveMinor(evaluatedMinor ?: 0L) + (editing?.tripSettledMinor ?: 0L),
+                                alreadyTakenMinor = editing?.takeIf { it.cardId == cardOnOffer.card.id }?.let(Cards::takenBy) ?: 0L,
+                                ticked = paysWithCard,
+                                onTick = {
+                                    haptics.tick()
+                                    focusManager.clearFocus()
+                                    cardTicked = it
+                                    // A metro card ride is the metro.
+                                    if (it && viaGroup == ViaGroup.TRANSPORT && via == null) via = "metro"
+                                },
+                                onTopUp = { cards.onTopUp(cardOnOffer.card, it) },
+                            )
+                        }
+                        // Food: an "Ordered online" chip first; the apps show once it's on.
+                        if (viaGroup == ViaGroup.FOOD) {
+                            ViaToggle("Ordered online", on = foodOnline) {
+                                haptics.tick()
+                                focusManager.clearFocus()
+                                viaPicked = true
+                                foodOnlineTapped = !foodOnline
+                                if (foodOnline) via = null
+                            }
+                        }
+                        viaGroup?.takeIf { it != ViaGroup.FOOD || foodOnline }?.let { group ->
+                            // A metro ride (by card or not) isn't a cab: only Metro stays.
+                            val metroRide = group == ViaGroup.TRANSPORT && (via == "metro" || (showCard && paysWithCard))
+                            SpendVia.options(group).filter { (!metroRide || it.key == "metro") && "${group.name}:${it.key}" !in hiddenVia }.forEach { option ->
+                                ViaChip(option, selected = via == option.key) {
+                                    haptics.tick()
+                                    focusManager.clearFocus()
+                                    viaPicked = true
+                                    via = if (via == option.key) null else option.key
+                                }
+                            }
+                        }
+                    }
                 }
                 if (txType == TransactionType.EXPENSE && editing == null && !paysWithCard) {
                     WorthUsing(
@@ -1750,6 +1809,7 @@ fun QuickEntrySheet(
                                 null,
                                 null,
                                 null,
+                                null,
                             )
                         },
                         enabled = hasValidAmount && fromId != toId,
@@ -1817,6 +1877,7 @@ fun QuickEntrySheet(
                                     payload.splitShares,
                                     payload.paidBy,
                                     payWithCardId(),
+                                    viaToSave(),
                                 )
                             },
                             enabled = hasValidAmount && computeTripSplitPayload(computeEffectiveMinor(evaluatedMinor ?: 0L)).isValid,

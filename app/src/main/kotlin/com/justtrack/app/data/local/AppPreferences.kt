@@ -118,6 +118,8 @@ data class UserPreferences(
     val keypadCalculatorLayout: Boolean = false,
     val showMonthStrip: Boolean = true,
     val showBudgetRings: Boolean = true,
+    /** Apps not offered when adding an expense, as "GROUP:key" (like "FOOD:swish"). */
+    val hiddenVia: Set<String> = emptySet(),
 ) {
     fun shows(feature: Feature): Boolean =
         if (feature == Feature.BILLS) subscriptionsAndRecurringEnabled else feature !in hiddenFeatures
@@ -236,6 +238,7 @@ class AppPreferences(context: Context) {
             keypadCalculatorLayout = prefs.getBoolean(KEY_KEYPAD_CALCULATOR, false),
             showMonthStrip = prefs.getBoolean(KEY_SHOW_MONTH_STRIP, true),
             showBudgetRings = prefs.getBoolean(KEY_SHOW_BUDGET_RINGS, true),
+            hiddenVia = prefs.getStringSet(KEY_HIDDEN_VIA, null).orEmpty().toSet(),
         )
     }
 
@@ -479,6 +482,12 @@ class AppPreferences(context: Context) {
         _state.value = _state.value.copy(keypadCalculatorLayout = enabled)
     }
 
+    fun setViaShown(id: String, shown: Boolean) {
+        val hidden = if (shown) _state.value.hiddenVia - id else _state.value.hiddenVia + id
+        prefs.edit().putStringSet(KEY_HIDDEN_VIA, hidden).apply()
+        _state.value = _state.value.copy(hiddenVia = hidden)
+    }
+
     fun setShowMonthStrip(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_SHOW_MONTH_STRIP, enabled).apply()
         _state.value = _state.value.copy(showMonthStrip = enabled)
@@ -532,6 +541,7 @@ class AppPreferences(context: Context) {
         private const val KEY_WEEK_STARTS_SUNDAY = "week_starts_sunday"
         private const val KEY_KEYPAD_CALCULATOR = "keypad_calculator_layout"
         private const val KEY_SHOW_MONTH_STRIP = "show_month_strip"
+        private const val KEY_HIDDEN_VIA = "hidden_via"
         private const val KEY_SHOW_BUDGET_RINGS = "show_budget_rings"
     }
 }

@@ -162,6 +162,14 @@ fun AnalyticsScreen(
     val monthAverage = remember(monthTotals) { SpendAnalysis.monthlyAverage(monthTotals, kToday) }
     val changes = remember(expenses, period) { SpendAnalysis.categoryChanges(expenses, period, kToday) }
     val shares = remember(expenses, period) { SpendAnalysis.categoryShares(expenses, period, kToday) }
+    // Spend per app it went through (Swiggy, Rapido...), biggest first.
+    val byApp = remember(current) {
+        current.filter { it.via != null }
+            .groupBy { it.via!! }
+            .mapNotNull { (key, rows) -> com.justtrack.app.ui.components.SpendVia.of(key)?.let { Triple(it, rows.sumOf { r -> r.mySpendMinor }, rows.size) } }
+            .filter { it.second > 0L }
+            .sortedByDescending { it.second }
+    }
     val split = remember(current, bills) { SpendAnalysis.fixedSplit(current, bills) }
     val small = remember(current) { SpendAnalysis.smallSpends(current) }
     val calendar = remember(current, range, pickedMonth) {
@@ -527,6 +535,33 @@ fun AnalyticsScreen(
                                 amount = money(share.totalMinor),
                                 onClick = category?.let { { onOpenCategoryInsights(it) } },
                             )
+                        }
+                    }
+                }
+            }
+
+            if (byApp.isNotEmpty()) {
+                item {
+                    Section(title = "Through apps", subtitle = "Food, rides, groceries and shopping, by the app you used") {
+                        val top = byApp.first().second.toFloat()
+                        byApp.forEach { (via, total, count) ->
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) {
+                                com.justtrack.app.ui.components.ViaMark(via, 30.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(via.label, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
+                                    Box(
+                                        Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                    ) {
+                                        Box(Modifier.fillMaxWidth((total / top).coerceIn(0.02f, 1f)).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
+                                    }
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(money(total), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold))
+                                    Text("$count ${if (count == 1) "time" else "times"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
                         }
                     }
                 }

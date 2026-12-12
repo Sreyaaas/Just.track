@@ -1554,6 +1554,37 @@ private fun PieCategoryDroplistCard(
                 }
             }
 
+            // How much of it went through each app (Swiggy, Zomato...), as little logo pills.
+            val byApp = remember(transactions) {
+                transactions.filter { it.via != null }
+                    .groupBy { it.via!! }
+                    .mapNotNull { (key, rows) -> com.justtrack.app.ui.components.SpendVia.of(key)?.let { it to rows.sumOf { r -> r.mySpendMinor } } }
+                    .filter { it.second > 0L }
+                    .sortedByDescending { it.second }
+            }
+            if (byApp.isNotEmpty()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp),
+                ) {
+                    byApp.forEach { (via, total) ->
+                        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(start = 4.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+                            ) {
+                                com.justtrack.app.ui.components.ViaMark(via, 20.dp)
+                                Text(
+                                    MoneyFormat.format(total, currency, masked = privacyBlur),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             if (transactions.isNotEmpty()) {
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),

@@ -470,7 +470,18 @@ private fun WishEditor(
         }
         Field(title, { title = it }, "What is it")
         Field(priceText, { priceText = it }, "Price (${MoneyFormat.symbolFor(initial?.currency ?: currency).trim()})", number = true)
-        Field(storeName, { storeName = it }, "Store")
+        // The shop's logo pops in as soon as its name (or link) is one we know.
+        val knownShop = com.justtrack.app.ui.components.brandLogoFor(storeName, url) != null || shopFor(storeName, url) != null
+        Field(
+            storeName,
+            { storeName = it },
+            "Store",
+            leading = if (knownShop) {
+                { ShopBadge(storeName, url, size = 26.dp) }
+            } else {
+                null
+            },
+        )
         Choices(listOf(1, 2, 3), priorityCode, ::priorityLabel) { priorityCode = it }
         Field(notes, { notes = it }, "Note", singleLine = false)
         if (price > 0L && (initial == null || initial.status == WishlistStatus.WAITING)) {

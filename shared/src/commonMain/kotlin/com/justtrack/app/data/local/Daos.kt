@@ -38,6 +38,7 @@ data class TransactionDetailRow(
     val tripSettledShares: String? = null,
     val cardId: Long? = null,
     val jobId: Long? = null,
+    val via: String? = null,
 )
 
 data class AccountBalanceRow(
@@ -196,7 +197,8 @@ interface TransactionDao {
             t.tripSettledMinor AS tripSettledMinor,
             t.tripSettledShares AS tripSettledShares,
             t.cardId AS cardId,
-            t.jobId AS jobId
+            t.jobId AS jobId,
+            t.via AS via
         FROM transactions t
         INNER JOIN accounts a ON t.accountId = a.id
         LEFT JOIN categories c ON t.categoryId = c.id
@@ -239,7 +241,8 @@ interface TransactionDao {
             t.tripSettledMinor AS tripSettledMinor,
             t.tripSettledShares AS tripSettledShares,
             t.cardId AS cardId,
-            t.jobId AS jobId
+            t.jobId AS jobId,
+            t.via AS via
         FROM transactions t
         INNER JOIN accounts a ON t.accountId = a.id
         LEFT JOIN categories c ON t.categoryId = c.id
@@ -255,6 +258,13 @@ interface TransactionDao {
 
     @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
     suspend fun findById(id: Long): TransactionEntity?
+
+    @Query("UPDATE transactions SET via = :via WHERE id = :id")
+    suspend fun setVia(id: Long, via: String?)
+
+    /** The app last picked for a category, to pick it again. */
+    @Query("SELECT via FROM transactions WHERE categoryId = :categoryId AND via IS NOT NULL ORDER BY dateEpochDay DESC, id DESC LIMIT 1")
+    suspend fun lastViaFor(categoryId: Long): String?
 
     /** When the most recent entry was logged, or null when there are none. */
     @Query("SELECT MAX(createdAtMillis) FROM transactions")
