@@ -18,6 +18,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.justtrack.app.ui.components.BrandLogoImage
+import com.justtrack.app.ui.components.brandLogoFor
 
 /** A shop's badge: its colours and a short mark, drawn in the app (no images to download). */
 internal data class Shop(val mark: String, val background: Color, val foreground: Color)
@@ -72,6 +74,10 @@ internal fun shopFor(storeName: String, url: String): Shop? {
 
 @Composable
 internal fun ShopBadge(storeName: String, url: String, size: Dp = 36.dp, modifier: Modifier = Modifier) {
+    brandLogoFor(storeName, url)?.let {
+        BrandLogoImage(it, size, modifier)
+        return
+    }
     val shop = shopFor(storeName, url)
     Box(
         contentAlignment = Alignment.Center,

@@ -99,6 +99,9 @@ import com.justtrack.app.ui.components.sheetScroll
 import com.justtrack.app.data.local.BillingCycle
 import com.justtrack.app.data.local.TransactionEntity
 import com.justtrack.app.data.local.UndoKind
+import com.justtrack.app.ui.components.BrandLogoImage
+import com.justtrack.app.ui.components.brandLogoFor
+import androidx.compose.ui.draw.alpha
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material3.Checkbox
 import com.justtrack.app.data.local.CategoryEntity
@@ -722,7 +725,10 @@ private fun BillRow(
         ) {
             Column(modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
+                    val logo = remember(bill.name, bill.notes) { brandLogoFor(bill.name, bill.notes) }
+                    if (logo != null) {
+                        BrandLogoImage(logo, 40.dp, Modifier.alpha(if (bill.isActive) 1f else 0.45f))
+                    } else Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(40.dp)
@@ -1193,7 +1199,10 @@ private fun BillDetailsSheet(
                 .navigationBarsPadding(),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
+                val logo = brandLogoFor(bill.name, bill.notes)
+                if (logo != null) {
+                    BrandLogoImage(logo, 48.dp)
+                } else Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.size(48.dp).clip(CircleShape).background(accent.copy(alpha = 0.18f)),
                 ) {
