@@ -935,7 +935,7 @@ private fun SettingsIndex(
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
-                    .clickable { runCatching { uriHandler.openUri("https://sreyassai.online") } }
+                    .clickable { runCatching { uriHandler.openUri("https://sreyassai.site") } }
                     .padding(horizontal = 2.dp, vertical = 4.dp),
             )
             Icon(
