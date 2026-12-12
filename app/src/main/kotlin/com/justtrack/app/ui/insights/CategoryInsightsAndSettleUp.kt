@@ -354,6 +354,8 @@ fun SettleUpScreen(
     currency: String,
     onBack: () -> Unit,
     onRecordFriendEntry: (personName: String, amountMinor: Long, currency: String, iPaidForThem: Boolean, iOweThem: Boolean, note: String) -> Unit = { _, _, _, _, _, _ -> },
+    /** You pay back a friend you owe: clears the debt, adds no spend. */
+    onPayFriendBack: (personName: String, amountMinor: Long, currency: String, note: String) -> Unit = { _, _, _, _ -> },
     onSettlePersonExpense: (personName: String, amountMinor: Long, currency: String, transactionId: Long?) -> Unit = { _, _, _, _ -> },
     onUndoPersonExpenseSettlement: (personName: String, transactionId: Long) -> Unit = { _, _ -> },
     onEditTransaction: (TransactionDetailRow) -> Unit = {},
@@ -519,6 +521,8 @@ fun SettleUpScreen(
                     onClick = {
                         if (receiving) {
                             onSettlePersonExpense(target.personName, minor, currency, null)
+                        } else if (target.netOwedToYouMinor < 0L) {
+                            onPayFriendBack(target.personName, minor, currency, noteDraft)
                         } else {
                             onRecordFriendEntry(target.personName, minor, currency, true, false, noteDraft)
                         }
