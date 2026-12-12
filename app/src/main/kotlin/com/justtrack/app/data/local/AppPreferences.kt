@@ -120,6 +120,12 @@ data class UserPreferences(
     val showBudgetRings: Boolean = true,
     /** Apps not offered when adding an expense, as "GROUP:key" (like "FOOD:swish"). */
     val hiddenVia: Set<String> = emptySet(),
+    /** Who paid back what on each credit card's sheet. Turns itself on with the first split on a card. */
+    val showCardShares: Boolean = false,
+    /** Hints in the entry sheet (pay back, refund, transfer). */
+    val entryHints: Boolean = true,
+    /** Hint kinds closed three times, no longer shown. */
+    val mutedHints: Set<String> = emptySet(),
 ) {
     fun shows(feature: Feature): Boolean =
         if (feature == Feature.BILLS) subscriptionsAndRecurringEnabled else feature !in hiddenFeatures
@@ -239,6 +245,9 @@ class AppPreferences(context: Context) {
             showMonthStrip = prefs.getBoolean(KEY_SHOW_MONTH_STRIP, true),
             showBudgetRings = prefs.getBoolean(KEY_SHOW_BUDGET_RINGS, true),
             hiddenVia = prefs.getStringSet(KEY_HIDDEN_VIA, null).orEmpty().toSet(),
+            showCardShares = prefs.getBoolean("show_card_shares", false),
+            entryHints = prefs.getBoolean("entry_hints", true),
+            mutedHints = HINT_KINDS.filter { prefs.getInt("hint_closed_$it", 0) >= 3 }.toSet(),
         )
     }
 
@@ -490,6 +499,32 @@ class AppPreferences(context: Context) {
         prefs.edit().putLong("payback_to_" + person.trim().lowercase(), accountId).apply()
     }
 
+    fun setShowCardShares(on: Boolean) {
+        prefs.edit().putBoolean("show_card_shares", on).putBoolean("card_shares_decided", true).apply()
+        _state.value = _state.value.copy(showCardShares = on)
+    }
+
+    /** True once the switch has been set, by you or automatically. */
+    val cardSharesDecided: Boolean get() = prefs.getBoolean("card_shares_decided", false)
+
+    fun setEntryHints(on: Boolean) {
+        prefs.edit().putBoolean("entry_hints", on).apply()
+        _state.value = _state.value.copy(entryHints = on)
+    }
+
+    /** A hint was closed; the third time, that kind stops showing. */
+    fun closeHint(kind: String) {
+        val n = prefs.getInt("hint_closed_$kind", 0) + 1
+        prefs.edit().putInt("hint_closed_$kind", n).apply()
+        if (n >= 3) _state.value = _state.value.copy(mutedHints = _state.value.mutedHints + kind)
+    }
+
+    fun resetHints() {
+        prefs.edit().apply { HINT_KINDS.forEach { remove("hint_closed_$it") } }.apply()
+        _state.value = _state.value.copy(mutedHints = emptySet(), entryHints = true)
+        prefs.edit().putBoolean("entry_hints", true).apply()
+    }
+
     fun setViaShown(id: String, shown: Boolean) {
         val hidden = if (shown) _state.value.hiddenVia - id else _state.value.hiddenVia + id
         prefs.edit().putStringSet(KEY_HIDDEN_VIA, hidden).apply()
@@ -550,6 +585,7 @@ class AppPreferences(context: Context) {
         private const val KEY_KEYPAD_CALCULATOR = "keypad_calculator_layout"
         private const val KEY_SHOW_MONTH_STRIP = "show_month_strip"
         private const val KEY_HIDDEN_VIA = "hidden_via"
+        val HINT_KINDS = listOf("owe", "payback", "refund", "transfer")
         private const val KEY_SHOW_BUDGET_RINGS = "show_budget_rings"
     }
 }

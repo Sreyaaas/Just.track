@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Home
@@ -239,6 +241,9 @@ fun SettingsAndImportScreen(
     onToggleShowMonthStrip: (Boolean) -> Unit = {},
     onSetViaShown: (String, Boolean) -> Unit = { _, _ -> },
     onToggleShowBudgetRings: (Boolean) -> Unit = {},
+    onSetCardShares: (Boolean) -> Unit = {},
+    onSetEntryHints: (Boolean) -> Unit = {},
+    onResetHints: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -713,6 +718,9 @@ fun SettingsAndImportScreen(
                     onToggleShowMonthStrip = onToggleShowMonthStrip,
                     onSetViaShown = onSetViaShown,
                     onToggleShowBudgetRings = onToggleShowBudgetRings,
+                    onSetCardShares = onSetCardShares,
+                    onSetEntryHints = onSetEntryHints,
+                    onResetHints = onResetHints,
                     onReportBug = reportBug,
                     onSelectAppearanceMode = onSelectAppearanceMode,
                     onSelectThemeStyle = onSelectThemeStyle,
@@ -758,7 +766,7 @@ internal enum class SettingsPage(val title: String, val subtitle: String) {
     CATEGORIES("Categories", "Order, icons, colours, archive"),
     WIDGET("Widgets", "Style, period and what they show"),
     DATA("Backup & import", "Backups, restore, CSV import and export, accounts"),
-    HELP("Help & about", "Report a bug, version, updates"),
+    HELP("Help & about", "How to use the app, report a bug, updates"),
 }
 
 @Composable
@@ -1152,6 +1160,9 @@ private fun SettingsPageContent(
     onToggleShowMonthStrip: (Boolean) -> Unit,
     onSetViaShown: (String, Boolean) -> Unit,
     onToggleShowBudgetRings: (Boolean) -> Unit,
+    onSetCardShares: (Boolean) -> Unit,
+    onSetEntryHints: (Boolean) -> Unit,
+    onResetHints: () -> Unit,
     onReportBug: () -> Unit,
     onSelectAppearanceMode: (ThemeAppearanceMode) -> Unit,
     onSelectThemeStyle: (AppThemeStyle) -> Unit,
@@ -1353,10 +1364,19 @@ private fun SettingsPageContent(
                         onCheckedChange = onToggleShowBottomStrip,
                     )
                 }
-                SettingsGroup("Adding expenses") {
+                if (com.justtrack.app.Experiments.ON) SettingsGroup("Adding expenses") {
                     var appsPage by remember { mutableStateOf(false) }
                     AppsOnExpensesRow(prefs.hiddenVia) { appsPage = true }
                     if (appsPage) AppsOnExpensesPage(prefs.hiddenVia, onSetViaShown) { appsPage = false }
+                    SettingSwitchRow(
+                        title = "Helpful hints",
+                        subtitle = "A short tip when an entry looks like a payback, a refund or a transfer",
+                        checked = prefs.entryHints,
+                        onCheckedChange = onSetEntryHints,
+                    )
+                    if (prefs.entryHints && prefs.mutedHints.isNotEmpty()) {
+                        TextButton(onClick = onResetHints) { Text("Show hints again") }
+                    }
                 }
                 SettingsGroup("Month summary") {
                     SettingSwitchRow(
@@ -1641,6 +1661,16 @@ private fun SettingsPageContent(
                     )
                     if (prefs.shows(Feature.CARDS)) com.justtrack.app.ui.cards.NfcSettingRow()
                 }
+                if (prefs.shows(Feature.CARDS) && com.justtrack.app.Experiments.ON) {
+                    SettingsGroup("Cards") {
+                        SettingSwitchRow(
+                            title = "Show friends' shares on credit cards",
+                            subtitle = "On each card, the split bills and who has paid you back",
+                            checked = prefs.showCardShares,
+                            onCheckedChange = onSetCardShares,
+                        )
+                    }
+                }
                 if (paymentsOn) {
                     PaymentMethodGroup(currency = prefs.defaultCurrency)
                 }
@@ -1651,6 +1681,26 @@ private fun SettingsPageContent(
                     runCatching {
                         context.packageManager.getPackageInfo(context.packageName, 0).versionName
                     }.getOrNull()?.takeIf { it.isNotBlank() } ?: "1.0"
+                }
+                SettingsGroup("Learn the app") {
+                    var guideOpen by remember { mutableStateOf(false) }
+                    Surface(
+                        onClick = { guideOpen = true },
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(16.dp)) {
+                            Icon(Icons.Rounded.MenuBook, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("How to use just.track", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                Text("Every feature, in short chapters", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                            }
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                        }
+                    }
+                    if (guideOpen) GuidePage { guideOpen = false }
                 }
                 SettingsGroup("Something not working?") {
                     Text(

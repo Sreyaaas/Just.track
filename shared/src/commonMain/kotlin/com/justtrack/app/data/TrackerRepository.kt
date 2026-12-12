@@ -1105,27 +1105,39 @@ class TrackerRepository(
      * Takes a refund off an expense; it can't go below nothing. The note says how much came back.
      * Returns what was taken off and its currency.
      */
-    suspend fun refundExpense(expenseId: Long, amountMinor: Long): Pair<Long, String>? {
+    suspend fun refundExpense(expenseId: Long, amountMinor: Long): EntryChange? {
         val tx = transactionDao.findById(expenseId) ?: return null
         val back = amountMinor.coerceAtMost(tx.amountMinor)
         if (back <= 0L) return null
         val note = tx.description.trim().let { if (it.isEmpty()) it else "$it · " } +
             "refunded " + com.justtrack.app.domain.MoneyFormat.format(back, tx.currency)
-        transactionDao.update(tx.copy(amountMinor = tx.amountMinor - back, description = note))
+        val updated = tx.copy(amountMinor = tx.amountMinor - back, description = note)
+        transactionDao.update(updated)
         notifyChanged()
-        return back to tx.currency
+        return EntryChange(back, listOf(SettledTxState.withNote(tx)), listOf(SettledTxState.withNote(updated)), emptyList(), tx.currency)
     }
+
+    /** What [payFriendBack] or [refundExpense] changed, to undo it. */
+    data class EntryChange(
+        val appliedMinor: Long,
+        val before: List<SettledTxState>,
+        val after: List<SettledTxState>,
+        val createdIds: List<Long>,
+        val currency: String = "INR",
+    )
 
     /**
      * You pay [person] back for bills they paid (outside trips), from [accountId], oldest first. Your
      * share of each becomes your own expense from that account: your spend stays the same, the
      * account goes down and the debt clears. Anything past what you owe is lent to them.
-     * Returns what cleared debt.
      */
-    suspend fun payFriendBack(person: String, amountMinor: Long, accountId: Long, dateEpochDay: Long, note: String): Long {
-        if (amountMinor <= 0L) return 0L
+    suspend fun payFriendBack(person: String, amountMinor: Long, accountId: Long, dateEpochDay: Long, note: String): EntryChange {
+        if (amountMinor <= 0L) return EntryChange(0L, emptyList(), emptyList(), emptyList())
         val name = person.trim()
         var left = amountMinor
+        val before = mutableListOf<SettledTxState>()
+        val after = mutableListOf<SettledTxState>()
+        val created = mutableListOf<Long>()
         db.inTransaction {
             val owedBills = transactionDao.getAll()
                 .filter { it.type == TransactionType.EXPENSE && it.tripTag.isNullOrBlank() && it.tripPaidBy?.trim().equals(name, ignoreCase = true) && it.tripOwedMinor > 0L }
@@ -1133,13 +1145,12 @@ class TrackerRepository(
             for (bill in owedBills) {
                 if (left <= 0L) break
                 val take = minOf(left, bill.tripOwedMinor)
-                val rest = bill.amountMinor - take
-                if (rest <= 0L && bill.tripOwedMinor - take <= 0L) {
-                    transactionDao.deleteById(bill.id)
-                } else {
-                    transactionDao.update(bill.copy(amountMinor = rest.coerceAtLeast(0L), tripOwedMinor = bill.tripOwedMinor - take))
-                }
-                transactionDao.insert(
+                // Kept, not deleted, so undo can bring it back; at nothing owed it's out of your lists.
+                val updated = bill.copy(amountMinor = (bill.amountMinor - take).coerceAtLeast(0L), tripOwedMinor = bill.tripOwedMinor - take)
+                transactionDao.update(updated)
+                before.add(SettledTxState.of(bill))
+                after.add(SettledTxState.of(updated))
+                created += transactionDao.insert(
                     bill.copy(
                         id = 0L,
                         accountId = accountId,
@@ -1158,12 +1169,20 @@ class TrackerRepository(
                 left -= take
             }
         }
-        val cleared = amountMinor - left
+        val currency = accountDao.findById(accountId)?.currency ?: "INR"
         if (left > 0L) {
-            addFriendEntry(name, left, currency = transactionDao.getAll().firstOrNull { it.accountId == accountId }?.currency ?: "INR", theyOweMe = true, note = note, dateEpochDay = dateEpochDay, accountId = accountId)
+            created += addFriendEntry(name, left, currency = currency, theyOweMe = true, note = note, dateEpochDay = dateEpochDay, accountId = accountId)
         }
         notifyChanged()
-        return cleared
+        return EntryChange(amountMinor - left, before, after, created, currency)
+    }
+
+    /** Removes entries an action added, unless they're gone already. */
+    suspend fun deleteCreated(ids: List<Long>): Boolean {
+        var any = false
+        ids.forEach { id -> if (transactionDao.findById(id) != null) { transactionDao.deleteById(id); any = true } }
+        if (any) notifyChanged()
+        return any
     }
 
     suspend fun settleFriendExpenseReduction(

@@ -99,6 +99,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val recurringBills by viewModel.recurringBills.collectAsStateWithLifecycle()
     val billPayments by viewModel.billPayments.collectAsStateWithLifecycle()
     val paybackPrompt by viewModel.paybackPrompt.collectAsStateWithLifecycle()
+    val paybackChangeable by viewModel.paybackChangeable.collectAsStateWithLifecycle()
     val refunds by viewModel.refunds.collectAsStateWithLifecycle()
     val cards by sections.cards.collectAsStateWithLifecycle()
     val cardMoves by sections.cardMoves.collectAsStateWithLifecycle()
@@ -225,7 +226,11 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
 
     LaunchedEffect(statusMessage, canUndoLastSettlement) {
         statusMessage?.let { msg ->
-            if (canUndoLastSettlement && msg.startsWith("Settled ")) {
+            val change = paybackChangeable
+            if (change != null && msg.contains(" from ${change.person} → ")) {
+                val res = snackbarHostState.showSnackbar(message = msg, actionLabel = "Change", withDismissAction = true)
+                if (res == androidx.compose.material3.SnackbarResult.ActionPerformed) viewModel.changeLastPayback() else viewModel.forgetPaybackChange()
+            } else if (canUndoLastSettlement && msg.startsWith("Settled ")) {
                 val res = snackbarHostState.showSnackbar(
                     message = msg,
                     actionLabel = "Undo",
@@ -448,6 +453,9 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             onToggleKeypadCalculator = viewModel::setKeypadCalculatorLayout,
                             onToggleShowMonthStrip = viewModel::setShowMonthStrip,
                             onSetViaShown = viewModel::setViaShown,
+                            onSetCardShares = viewModel::setShowCardShares,
+                            onSetEntryHints = viewModel::setEntryHints,
+                            onResetHints = viewModel::resetHints,
                             onToggleShowBudgetRings = viewModel::setShowBudgetRings,
                         )
                         }
@@ -555,6 +563,8 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                     },
                                     onAddExpense = { card -> viewModel.openQuickEntry(type = TransactionType.EXPENSE, accountId = card.accountId) },
                                     onOpenEntry = { viewModel.openQuickEntry(editing = it) },
+                                    showShares = uiState.preferences.showCardShares,
+                                    onChangePayback = viewModel::changePaybackFor,
                                 ),
                                 showCard = showCard,
                                 onShownCard = { showCard = null },
@@ -713,9 +723,13 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
         }
         QuickEntrySheet(
             recentExpenses = recentExpenses,
-            onRefund = viewModel::refundExpense,
+            onRefund = { id, amt -> viewModel.refundExpense(id, amt, req.sourceRefund) },
             friendsYouOwe = settleUpPeople.filter { it.netOwedToYouMinor < 0L }.associate { it.personName to -it.netOwedToYouMinor },
             onPayFriendBack = { person, amt, acc, note -> viewModel.payFriendBack(person, amt, uiState.preferences.defaultCurrency, acc, note) },
+            onSettleWith = viewModel::openSettleFor,
+            hintsEnabled = uiState.preferences.entryHints,
+            mutedHints = uiState.preferences.mutedHints,
+            onCloseHint = viewModel::closeHint,
             request = req,
             accounts = uiState.accounts,
             categories = uiState.activeCategories,

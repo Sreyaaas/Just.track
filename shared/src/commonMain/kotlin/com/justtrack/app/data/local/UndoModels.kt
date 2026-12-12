@@ -21,6 +21,8 @@ data class SettledTxState(
     val tripSettledMinor: Long,
     val tripSettledShares: String? = null,
     val tripSplitShares: String? = null,
+    /** The note, when the action changed it. */
+    val description: String? = null,
 ) {
     fun matches(tx: TransactionEntity): Boolean =
         tx.id == txId &&
@@ -36,6 +38,7 @@ data class SettledTxState(
         tripSettledMinor = tripSettledMinor,
         tripSettledShares = tripSettledShares,
         tripSplitShares = tripSplitShares,
+        description = description ?: tx.description,
     )
 
     companion object {
@@ -47,6 +50,8 @@ data class SettledTxState(
             tripSettledShares = tx.tripSettledShares,
             tripSplitShares = tx.tripSplitShares,
         )
+
+        fun withNote(tx: TransactionEntity) = of(tx).copy(description = tx.description)
     }
 }
 
@@ -80,6 +85,8 @@ data class UndoEntry(
     val refundId: Long? = null,
     /** A trip payment recorded along with the settle. */
     val tripPaymentKey: Long? = null,
+    /** Entries the action added, removed on undo. */
+    val createdTxIds: List<Long> = emptyList(),
 ) {
     fun expiresAtMillis(): Long = createdAtMillis + UndoJournalCodec.WINDOW_MILLIS
 }

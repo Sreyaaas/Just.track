@@ -7,12 +7,16 @@ import com.justtrack.app.data.local.UndoKind
 suspend fun TrackerRepository.undo(entry: UndoEntry): Boolean = when (entry.kind) {
     UndoKind.FRIEND_SETTLEMENT, UndoKind.TRIP_SETTLEMENT -> {
         val removed = entry.tripPaymentKey?.let { deleteTripPayment(it) } == true
-        undoSettlement(entry.txBefore, entry.txAfter) > 0 || removed
+        val unmade = deleteCreated(entry.createdTxIds)
+        undoSettlement(entry.txBefore, entry.txAfter) > 0 || removed || unmade
     }
     UndoKind.BILL_PAYMENT, UndoKind.BILL_SKIP -> {
         val before = entry.billBefore
         val after = entry.billAfter
         before != null && after != null && undoRecurringBillAdvance(before, after, entry.loggedTransactionId)
     }
-    UndoKind.REFUND -> entry.refundId?.let { undoRefund(it, entry.loggedTransactionId) } ?: false
+    UndoKind.REFUND -> {
+        val expense = undoSettlement(entry.txBefore, entry.txAfter) > 0
+        (entry.refundId?.let { undoRefund(it, entry.loggedTransactionId) } ?: false) || expense
+    }
 }

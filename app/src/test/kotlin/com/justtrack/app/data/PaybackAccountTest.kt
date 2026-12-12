@@ -78,9 +78,56 @@ class PaybackAccountTest {
         fun spend() = runBlocking { db.transactionDao().getAll().sumOf { com.justtrack.app.domain.mySpendMinor(it.type, it.amountMinor, it.tripPaidBy, it.tripOwedMinor) } }
         assertEquals(25_000L, spend())
         assertEquals(0L, balances()[bank])
-        assertEquals(25_000L, repository.payFriendBack("Revanth", 25_000, bank, 20_001, "revanth gpay"))
+        val change = repository.payFriendBack("Revanth", 25_000, bank, 20_001, "revanth gpay")
+        assertEquals(25_000L, change.appliedMinor)
         assertEquals(25_000L, spend())
         assertEquals(-25_000L, balances()[bank])
         assertEquals(0, db.transactionDao().getAll().count { it.tripPaidBy != null && it.tripOwedMinor > 0L })
+
+        // Undo puts it all back.
+        val entry = com.justtrack.app.data.local.UndoEntry(
+            id = 1, kind = com.justtrack.app.data.local.UndoKind.FRIEND_SETTLEMENT, createdAtMillis = 0, title = "x",
+            txBefore = change.before, txAfter = change.after, createdTxIds = change.createdIds,
+        )
+        assertEquals(true, repository.undo(entry))
+        assertEquals(25_000L, spend())
+        assertEquals(0L, balances()[bank])
+        assertEquals(1, db.transactionDao().getAll().count { it.tripPaidBy == "Revanth" && it.tripOwedMinor == 25_000L })
+        assertEquals(1, db.transactionDao().getAll().size)
+    }
+
+    @Test
+    fun `a refund comes off the expense and undo restores it`() = runBlocking {
+        val (_, bank, _) = setUp()
+        val id = repository.saveTransaction(accountId = bank, categoryId = null, type = TransactionType.EXPENSE, amountMinor = 40_000, dateEpochDay = 20_000, description = "shoes")
+        val change = repository.refundExpense(id, 15_000)!!
+        assertEquals(25_000L, db.transactionDao().findById(id)!!.amountMinor)
+        assertEquals(-25_000L, balances()[bank])
+        val entry = com.justtrack.app.data.local.UndoEntry(
+            id = 2, kind = com.justtrack.app.data.local.UndoKind.REFUND, createdAtMillis = 0, title = "x",
+            txBefore = change.before, txAfter = change.after,
+        )
+        assertEquals(true, repository.undo(entry))
+        val back = db.transactionDao().findById(id)!!
+        assertEquals(40_000L, back.amountMinor)
+        assertEquals("shoes", back.description)
+    }
+
+    @Test
+    fun `a card shows what friends have covered`() = runBlocking {
+        val (card, bank, _) = setUp()
+        repository.saveTransaction(
+            accountId = card, categoryId = null, type = TransactionType.EXPENSE, amountMinor = 800_000, dateEpochDay = 20_000,
+            description = "Airbnb", tripSplitWith = "Saniya,Rayan", tripOwedMinor = 400_000, tripSplitShares = com.justtrack.app.domain.TripSplitCodec.encodeShares(mapOf("Saniya" to 200_000L, "Rayan" to 200_000L)),
+        )
+        repository.settleFriendExpenseReduction("Saniya", 200_000)
+        val rows = repository.observeAllTransactions(null).first()
+        val payoff = com.justtrack.app.domain.CardPayoff.of(card, rows)
+        assertEquals(1, payoff.bills.size)
+        assertEquals(800_000L, payoff.bills.single().totalMinor)
+        assertEquals(200_000L, payoff.backInBankMinor)
+        assertEquals(200_000L, payoff.waitingMinor)
+        assertEquals(400_000L, payoff.yoursMinor(800_000L))
+        assertEquals(200_000L, balances()[bank])
     }
 }

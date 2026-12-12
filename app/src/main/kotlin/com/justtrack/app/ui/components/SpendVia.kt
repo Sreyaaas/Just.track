@@ -136,6 +136,7 @@ private val all: Map<String, Via> = (food + groceries + transport + shopping + t
 object SpendVia {
     /** Which apps to offer for a category, from its name. Null: none. */
     fun groupFor(categoryName: String?): ViaGroup? {
+        if (!com.justtrack.app.Experiments.ON) return null
         val n = categoryName?.lowercase() ?: return null
         return when {
             listOf("grocer", "vegetable", "fruit", "milk", "provision").any { it in n } -> ViaGroup.GROCERIES
@@ -157,7 +158,7 @@ object SpendVia {
         ViaGroup.TECH -> tech
     }
 
-    fun of(key: String?): Via? = key?.let { all[it] }
+    fun of(key: String?): Via? = if (!com.justtrack.app.Experiments.ON) null else key?.let { all[it] }
 
     /** The option a note names, like "rapido to office". */
     fun guess(group: ViaGroup, note: String): Via? {
