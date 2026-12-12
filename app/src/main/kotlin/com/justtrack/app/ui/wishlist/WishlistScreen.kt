@@ -314,7 +314,7 @@ private fun WishSheet(item: WishlistItemEntity, ideas: List<String>, hours: Stri
     EditorSheet(item.title, onDismiss) {
         Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(20.dp)) {
-                if (item.storeName.isNotBlank() || shopFor(item.storeName, item.url) != null) {
+                if (item.storeName.isNotBlank() || shopFor(item.storeName, item.url) != null || com.justtrack.app.ui.components.brandLogoFor(item.storeName, item.url) != null) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ShopBadge(item.storeName, item.url, size = 24.dp)
                         if (item.storeName.isNotBlank()) Text(item.storeName, style = MaterialTheme.typography.titleSmall)
