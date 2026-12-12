@@ -482,6 +482,14 @@ class AppPreferences(context: Context) {
         _state.value = _state.value.copy(keypadCalculatorLayout = enabled)
     }
 
+    /** The account a friend's paybacks last came into, to offer it first next time. */
+    fun paybackAccountFor(person: String): Long? =
+        prefs.getLong("payback_to_" + person.trim().lowercase(), -1L).takeIf { it > 0L }
+
+    fun rememberPaybackAccount(person: String, accountId: Long) {
+        prefs.edit().putLong("payback_to_" + person.trim().lowercase(), accountId).apply()
+    }
+
     fun setViaShown(id: String, shown: Boolean) {
         val hidden = if (shown) _state.value.hiddenVia - id else _state.value.hiddenVia + id
         prefs.edit().putStringSet(KEY_HIDDEN_VIA, hidden).apply()

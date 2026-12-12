@@ -187,6 +187,10 @@ fun QuickEntrySheet(
     onLastViaFor: suspend (Long) -> String? = { null },
     /** Apps turned off in Settings, as "GROUP:key". */
     hiddenVia: Set<String> = emptySet(),
+    /** Recent expenses, newest first, to take a refund off. */
+    recentExpenses: List<com.justtrack.app.data.local.TransactionDetailRow> = emptyList(),
+    /** A refund: [amountMinor] comes off expense [expenseId] instead of counting as income. */
+    onRefund: (expenseId: Long, amountMinor: Long) -> Unit = { _, _ -> },
     onDismiss: () -> Unit,
     onSave: (
         existingId: Long?,
@@ -1680,6 +1684,57 @@ fun QuickEntrySheet(
 
                 // Someone else paying means it wasn't your card.
                 val someoneElsePaid = (tripTag != null && tripSplitEnabled && tripPaidBy != null) || (tripTag == null && friendSplitOn && splitPaidBy != null)
+                // Money from a friend who owes you is a payback, not income: settling it avoids counting it twice.
+                val payingBack = if (txType != TransactionType.INCOME || editing != null) null else
+                    friendSuggestions.firstOrNull { name -> name.length >= 2 && Regex("\\b${Regex.escape(name.lowercase())}\\b").containsMatchIn(description.lowercase()) }
+                AnimatedVisibility(visible = payingBack != null) {
+                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            "Is this ${payingBack ?: ""} paying you back? Settle it in Settle up instead. Adding it here counts it twice: as income, and off your spend.",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+
+                // A refund is money back on something you bought: it lowers that spend, it isn't income.
+                val noteLc = description.lowercase()
+                val looksRefund = txType == TransactionType.INCOME && editing == null && payingBack == null &&
+                    Regex("\\b(refund\\w*|cancel\\w*|return\\w*|reversal|reversed|chargeback)\\b").containsMatchIn(noteLc)
+                var pickRefund by remember { mutableStateOf(false) }
+                AnimatedVisibility(visible = looksRefund) {
+                    EntryHint(
+                        "A refund lowers what you spent. Added here it counts as income instead.",
+                        action = "Take it off an expense",
+                    ) { pickRefund = true }
+                }
+                if (pickRefund) {
+                    RefundPicker(
+                        note = noteLc,
+                        expenses = recentExpenses,
+                        amountMinor = evaluatedMinor ?: 0L,
+                        onPick = { id ->
+                            pickRefund = false
+                            val amt = evaluatedMinor ?: 0L
+                            if (amt > 0L) { haptics.confirm(); onRefund(id, amt); onDismiss() }
+                        },
+                        onDismiss = { pickRefund = false },
+                    )
+                }
+                // Moving your own money isn't spending or earning.
+                val looksTransfer = txType != TransactionType.TRANSFER && editing == null && accounts.size > 1 &&
+                    Regex("\\b(atm|withdraw\\w*|cash out|self transfer|own account|top ?up|add(ed)? money|wallet|credit card bill|cc bill|card bill|card payment|paid (my )?card)\\b").containsMatchIn(noteLc)
+                AnimatedVisibility(visible = looksTransfer) {
+                    EntryHint(
+                        "Moving money between your own accounts is a transfer. As ${if (txType == TransactionType.INCOME) "income" else "an expense"} it's counted wrongly.",
+                        action = "Make it a transfer",
+                    ) {
+                        haptics.tick()
+                        txType = TransactionType.TRANSFER
+                    }
+                }
+
                 val showCard = cardOnOffer != null && !someoneElsePaid
                 if (showCard || viaGroup != null) {
                     Row(
@@ -2335,4 +2390,62 @@ private fun AccountChoice(account: AccountBalanceRow) {
             else "${account.name} (${money((-account.currentBalanceMinor).coerceAtLeast(0L))} owed)",
         )
     }
+}
+
+@Composable
+private fun EntryHint(text: String, action: String, onAction: () -> Unit) {
+    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
+            Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.weight(1f))
+            TextButton(onClick = onAction) { Text(action) }
+        }
+    }
+}
+
+/** Which expense is this refund for? Ones that share a word with the note come first. */
+@Composable
+private fun RefundPicker(
+    note: String,
+    expenses: List<com.justtrack.app.data.local.TransactionDetailRow>,
+    amountMinor: Long,
+    onPick: (Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val words = note.split(Regex("\\W+")).filter { it.length > 2 && it !in setOf("refund", "refunded", "cancelled", "canceled", "return", "returned", "for", "the", "from") }
+    val sorted = expenses.sortedByDescending { tx ->
+        val hay = (tx.description + " " + (tx.via ?: "") + " " + (tx.categoryName ?: "")).lowercase()
+        words.count { it in hay }
+    }.take(30)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Refund for which expense?") },
+        text = {
+            if (amountMinor <= 0L) {
+                Text("Type the refund amount first.")
+            } else if (sorted.isEmpty()) {
+                Text("No recent expenses.")
+            } else {
+                androidx.compose.foundation.lazy.LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.heightIn(max = 420.dp)) {
+                    items(sorted.size) { i ->
+                        val tx = sorted[i]
+                        Surface(onClick = { onPick(tx.id) }, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(tx.description.ifBlank { tx.categoryName ?: "Expense" }, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                                    Text(
+                                        LocalDate.ofEpochDay(tx.dateEpochDay).format(DateTimeFormatter.ofPattern("d MMM")) + (tx.categoryName?.let { " · $it" } ?: ""),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                com.justtrack.app.ui.components.ViaBadge(tx.via)
+                                Text(MoneyFormat.format(tx.amountMinor, tx.currency), style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

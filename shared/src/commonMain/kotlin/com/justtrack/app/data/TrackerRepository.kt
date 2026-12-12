@@ -857,6 +857,7 @@ class TrackerRepository(
             jobId = existingRow?.jobId,
             billId = existingRow?.billId,
             via = existingRow?.via,
+            paybackAccountId = existingRow?.paybackAccountId,
         )
         val savedId: Long
         if (existingId != null && existingId > 0L) {
@@ -1091,6 +1092,21 @@ class TrackerRepository(
         return reverted
     }
 
+    /**
+     * Takes a refund off an expense; it can't go below nothing. The note says how much came back.
+     * Returns what was taken off and its currency.
+     */
+    suspend fun refundExpense(expenseId: Long, amountMinor: Long): Pair<Long, String>? {
+        val tx = transactionDao.findById(expenseId) ?: return null
+        val back = amountMinor.coerceAtMost(tx.amountMinor)
+        if (back <= 0L) return null
+        val note = tx.description.trim().let { if (it.isEmpty()) it else "$it · " } +
+            "refunded " + com.justtrack.app.domain.MoneyFormat.format(back, tx.currency)
+        transactionDao.update(tx.copy(amountMinor = tx.amountMinor - back, description = note))
+        notifyChanged()
+        return back to tx.currency
+    }
+
     suspend fun settleFriendExpenseReduction(
         personName: String,
         amountMinor: Long,
@@ -1267,6 +1283,7 @@ class TrackerRepository(
                     jobId = dto.jobId,
                     billId = dto.billId,
                     via = dto.via,
+                    paybackAccountId = dto.paybackAccountId,
                 )
             }
             transactionDao.insertAll(txEntities)

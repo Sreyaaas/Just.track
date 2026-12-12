@@ -61,6 +61,14 @@ private const val CREDIT_ACCOUNTS = "SELECT accountId FROM cards WHERE kind = 'C
  * When friends pay back part of something bought on a credit card, the bank still wants all of it, and the money lands
  * in your own account. So the card keeps the whole price and the first ordinary account gets what came back.
  */
+/**
+ * The account friends' paybacks on an expense land in: the one picked when settling, or else the
+ * account it was paid from, or for a credit card the first ordinary account.
+ */
+private const val PAYBACK_TO = """COALESCE(t.paybackAccountId, CASE WHEN t.accountId IN ($CREDIT_ACCOUNTS)
+    THEN (SELECT b.id FROM accounts b WHERE b.id NOT IN ($CREDIT_ACCOUNTS) ORDER BY b.sortOrder ASC, b.id ASC LIMIT 1)
+    ELSE t.accountId END)"""
+
 private const val ACCOUNT_BALANCES = """
     SELECT 
         a.id AS accountId,
@@ -83,14 +91,14 @@ private const val ACCOUNT_BALANCES = """
             WHERE (t.accountId = a.id OR t.transferAccountId = a.id)
               AND t.dateEpochDay <= :maxEpochDay
         ), 0) + COALESCE((
-            SELECT SUM(CASE WHEN t.accountId = a.id THEN -t.tripSettledMinor ELSE t.tripSettledMinor END)
+            SELECT SUM(
+                (CASE WHEN t.accountId = a.id THEN -t.tripSettledMinor ELSE 0 END) +
+                (CASE WHEN $PAYBACK_TO = a.id THEN t.tripSettledMinor ELSE 0 END)
+            )
             FROM transactions t
             WHERE t.tripSettledMinor > 0 AND t.type = 'EXPENSE' AND t.tripPaidBy IS NULL
               AND t.dateEpochDay <= :maxEpochDay
-              AND t.accountId IN ($CREDIT_ACCOUNTS)
-              AND (t.accountId = a.id OR a.id = (
-                  SELECT b.id FROM accounts b WHERE b.id NOT IN ($CREDIT_ACCOUNTS) ORDER BY b.sortOrder ASC, b.id ASC LIMIT 1
-              ))
+              AND (t.accountId = a.id OR $PAYBACK_TO = a.id)
         ), 0) - COALESCE((
             SELECT SUM(m.amountMinor) FROM investment_moves m WHERE m.accountId = a.id AND m.dateEpochDay <= :maxEpochDay
         ), 0) AS netChangeMinor,
@@ -258,6 +266,9 @@ interface TransactionDao {
 
     @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
     suspend fun findById(id: Long): TransactionEntity?
+
+    @Query("UPDATE transactions SET paybackAccountId = :accountId WHERE id IN (:ids)")
+    suspend fun setPaybackAccount(ids: List<Long>, accountId: Long?)
 
     @Query("UPDATE transactions SET via = :via WHERE id = :id")
     suspend fun setVia(id: Long, via: String?)

@@ -936,6 +936,7 @@ internal fun PastPaymentsPickerSheet(
                                     maxLines = 1,
                                 )
                             }
+                            com.justtrack.app.ui.components.ViaBadge(tx.via)
                             Text(
                                 text = MoneyFormat.format(tx.amountMinor, currency, masked = privacyBlur),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),

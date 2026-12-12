@@ -1119,6 +1119,7 @@ private fun DrillDownTransactionList(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    com.justtrack.app.ui.components.ViaBadge(tx.via)
                     Text(
                         text = MoneyFormat.format(tx.mySpendMinor, tx.currency, masked = privacyBlur),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),

@@ -97,6 +97,11 @@ data class TransactionEntity(
     val billId: Long? = null,
     /** The app or way it went through, like "swiggy" or "rapido" (see SpendVia). */
     val via: String? = null,
+    /**
+     * Where friends' paybacks for this expense came in. Null: the account it was paid from, or for
+     * a credit card the first ordinary account. The card itself: they paid the card directly.
+     */
+    val paybackAccountId: Long? = null,
 )
 
 enum class InvestmentKind(val label: String) {

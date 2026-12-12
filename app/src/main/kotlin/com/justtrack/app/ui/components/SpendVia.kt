@@ -110,8 +110,10 @@ private val travel = listOf(
     Via("ixigo", "ixigo", logo = BrandLogo(R.drawable.logo_ixigo)),
     Via("easemytrip", "EaseMyTrip", logo = BrandLogo(R.drawable.logo_easemytrip)),
     Via("irctc", "IRCTC", tile = Color(0xFF213D77)),
-    Via("redbus", "redBus", tile = Color(0xFFD84E55)),
+    Via("redbus", "redBus", logo = BrandLogo(R.drawable.logo_redbus, Color(0xFFD84E55))),
     Via("oyo", "OYO", logo = BrandLogo(R.drawable.logo_oyo)),
+    Via("zostel", "Zostel", tile = Color(0xFFF15824)),
+    Via("hosteller", "The Hosteller", listOf("hosteller", "the hosteller"), logo = BrandLogo(R.drawable.logo_hosteller)),
     Via("indigo", "IndiGo", logo = BrandLogo(R.drawable.logo_indigo)),
 )
 
@@ -123,6 +125,7 @@ private val tech = listOf(
     Via("vijaysales", "Vijay Sales", listOf("vijay sales", "vijaysales"), logo = BrandLogo(R.drawable.logo_vijaysales)),
     Via("apple", "Apple", logo = BrandLogo(R.drawable.logo_apple, Color(0xFF000000))),
     Via("samsung", "Samsung", logo = BrandLogo(R.drawable.logo_samsung)),
+    Via("olx", "OLX", logo = BrandLogo(R.drawable.logo_olx)),
     Via("zepto", "Zepto", logo = BrandLogo(R.drawable.logo_zepto)),
     Via("blinkit", "Blinkit", logo = BrandLogo(R.drawable.logo_blinkit)),
     Via("store", "Store", listOf("store", "shop"), icon = Icons.Rounded.Storefront),
@@ -137,7 +140,7 @@ object SpendVia {
         return when {
             listOf("grocer", "vegetable", "fruit", "milk", "provision").any { it in n } -> ViaGroup.GROCERIES
             listOf("food", "eat", "restaurant", "snack", "lunch", "dinner", "breakfast", "cafe", "café", "drink").any { it in n } -> ViaGroup.FOOD
-            listOf("trip", "flight", "hotel", "stay", "vacation", "holiday", "tour", "booking").any { it in n } -> ViaGroup.TRAVEL
+            listOf("accommodation", "accomodation", "hostel", "lodging", "long travel", "long trip", "trip", "flight", "hotel", "stay", "vacation", "holiday", "tour", "booking", "outstation").any { it in n } -> ViaGroup.TRAVEL
             listOf("tech", "electronic", "gadget", "mobile", "phone", "laptop", "computer").any { it in n } -> ViaGroup.TECH
             listOf("transport", "travel", "cab", "taxi", "commute", "ride", "auto").any { it in n } -> ViaGroup.TRANSPORT
             listOf("shopping", "clothes", "clothing", "fashion").any { it in n } -> ViaGroup.SHOPPING
@@ -258,4 +261,12 @@ fun ViaCheckChip(via: Via, checked: Boolean, onClick: () -> Unit) {
             )
         }
     }
+}
+
+/** In a row, just before an amount: the app it went through, if any, and a little gap. */
+@Composable
+fun ViaBadge(viaKey: String?) {
+    val via = SpendVia.of(viaKey) ?: return
+    ViaMark(via, 18.dp)
+    androidx.compose.foundation.layout.Spacer(Modifier.size(width = 6.dp, height = 1.dp))
 }

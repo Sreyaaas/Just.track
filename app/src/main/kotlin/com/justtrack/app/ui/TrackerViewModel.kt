@@ -234,6 +234,21 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     private val _entryRequest = MutableStateFlow<EntrySheetRequest?>(null)
     val entryRequest: StateFlow<EntrySheetRequest?> = _entryRequest
 
+    /** After a friend pays back: where did the money come in? */
+    data class PaybackPrompt(
+        val person: String,
+        val amountMinor: Long,
+        val currency: String,
+        val transactionIds: List<Long>,
+        /** Where it's counted now. */
+        val currentAccountId: Long?,
+        /** The card it was paid with, when it was; offers "paid my card directly". */
+        val cardAccountId: Long?,
+    )
+
+    private val _paybackPrompt = MutableStateFlow<PaybackPrompt?>(null)
+    val paybackPrompt: StateFlow<PaybackPrompt?> = _paybackPrompt
+
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage
 
@@ -1958,6 +1973,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             if (outcome.appliedMinor > 0L) {
                 recordSettlementUndo(UndoKind.FRIEND_SETTLEMENT, personName, null, currency, outcome)
                 _statusMessage.value = "Settled ${MoneyFormat.formatCompact(outcome.appliedMinor, currency)} with $personName"
+                askWherePaybackCame(personName, outcome.appliedMinor, currency, outcome.postSettlementSnapshots)
             } else {
                 _statusMessage.value = "No unsettled expenses found for $personName"
             }
@@ -1980,6 +1996,52 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /**
+     * Sends what [person] paid back on [settled] to the account it last came into for them, then
+     * asks where it came in, when there's more than one place it could be.
+     */
+    private suspend fun askWherePaybackCame(person: String, amountMinor: Long, currency: String, settled: List<com.justtrack.app.data.local.TransactionEntity>) {
+        if (settled.isEmpty() || amountMinor <= 0L) return
+        val accounts = uiState.value.accounts
+        val ordinary = accounts.filter { it.cardId == null }
+        val card = settled.firstNotNullOfOrNull { tx -> accounts.firstOrNull { it.accountId == tx.accountId && it.cardId != null }?.accountId }
+        val ids = settled.map { it.id }
+        val remembered = prefs.paybackAccountFor(person)?.takeIf { id -> ordinary.any { it.accountId == id } }
+        if (remembered != null) repository.db.transactionDao().setPaybackAccount(ids, remembered)
+        val current = remembered ?: settled.first().paybackAccountId
+            ?: settled.first().accountId.takeIf { card == null }
+            ?: ordinary.firstOrNull()?.accountId
+        if (ordinary.size > 1 || card != null) {
+            _paybackPrompt.value = PaybackPrompt(person, amountMinor, currency, ids, current, card)
+        }
+        repository.notifyChanged()
+    }
+
+    /** The answer to [paybackPrompt]: [accountId] is where it came in (the card: they paid the card). */
+    fun setPaybackAccount(accountId: Long) {
+        val prompt = _paybackPrompt.value ?: return
+        _paybackPrompt.value = null
+        viewModelScope.launch {
+            repository.db.transactionDao().setPaybackAccount(prompt.transactionIds, accountId)
+            repository.notifyChanged()
+            if (accountId != prompt.cardAccountId) prefs.rememberPaybackAccount(prompt.person, accountId)
+            val name = uiState.value.accounts.firstOrNull { it.accountId == accountId }?.name ?: "it"
+            _statusMessage.value = if (accountId == prompt.cardAccountId) "${prompt.person} paid your card" else "Added to $name"
+        }
+    }
+
+    /** Money back on an expense: it comes off that expense, so spend and the account both go back. */
+    fun refundExpense(expenseId: Long, amountMinor: Long) {
+        viewModelScope.launch {
+            val back = repository.refundExpense(expenseId, amountMinor) ?: return@launch
+            _statusMessage.value = "Refunded ${MoneyFormat.formatCompact(back.first, back.second)}"
+        }
+    }
+
+    fun dismissPaybackPrompt() {
+        _paybackPrompt.value = null
+    }
+
     fun settleTripMember(
         tripName: String,
         memberName: String,
@@ -1998,6 +2060,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             if (outcome.appliedMinor > 0L) {
                 recordSettlementUndo(UndoKind.TRIP_SETTLEMENT, memberName, tripName, currency, outcome)
                 _statusMessage.value = "Settled ${MoneyFormat.formatCompact(outcome.appliedMinor, currency)} with $memberName"
+                askWherePaybackCame(memberName, outcome.appliedMinor, currency, outcome.postSettlementSnapshots)
             } else {
                 _statusMessage.value = "No unsettled split expenses found for $memberName"
             }
@@ -2012,6 +2075,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             val who = listOf(from, to).filter { it.isNotBlank() }.joinToString(" and ")
             recordSettlementUndo(UndoKind.TRIP_SETTLEMENT, who, tripName, currency, outcome)
             _statusMessage.value = "Marked ${MoneyFormat.formatCompact(outcome.appliedMinor, currency)} as paid"
+            if (to.isBlank() && from.isNotBlank()) askWherePaybackCame(from, outcome.appliedMinor, currency, outcome.postSettlementSnapshots)
         }
     }
 

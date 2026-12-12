@@ -1353,25 +1353,10 @@ private fun SettingsPageContent(
                         onCheckedChange = onToggleShowBottomStrip,
                     )
                 }
-                SettingsGroup("Apps on expenses") {
-                    Text(
-                        "Tick the apps you use. They show as chips when you add food, rides, trips, groceries, shopping or gadgets.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    com.justtrack.app.ui.components.ViaGroup.entries.forEach { group ->
-                        FieldLabel(group.label)
-                        androidx.compose.foundation.layout.FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            com.justtrack.app.ui.components.SpendVia.options(group).forEach { via ->
-                                val id = "${group.name}:${via.key}"
-                                val shown = id !in prefs.hiddenVia
-                                com.justtrack.app.ui.components.ViaCheckChip(via, shown) { onSetViaShown(id, !shown) }
-                            }
-                        }
-                    }
+                SettingsGroup("Adding expenses") {
+                    var appsPage by remember { mutableStateOf(false) }
+                    AppsOnExpensesRow(prefs.hiddenVia) { appsPage = true }
+                    if (appsPage) AppsOnExpensesPage(prefs.hiddenVia, onSetViaShown) { appsPage = false }
                 }
                 SettingsGroup("Month summary") {
                     SettingSwitchRow(
