@@ -1892,6 +1892,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         iPaidForThem: Boolean,
         iOweThem: Boolean = false,
         note: String = "",
+        accountId: Long? = null,
     ) {
         val cleanName = personName.trim()
         if (cleanName.isEmpty() || amountMinor <= 0L) return
@@ -1909,7 +1910,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 }
                 return@launch
             }
-            val accId = selectedAccountIdFlow.value ?: uiState.value.accounts.firstOrNull()?.accountId ?: 1L
+            val accId = accountId ?: selectedAccountIdFlow.value ?: uiState.value.accounts.firstOrNull()?.accountId ?: 1L
             repository.addFriendEntry(
                 personName = cleanName,
                 amountMinor = amountMinor,
@@ -1919,7 +1920,11 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 dateEpochDay = LocalDate.now().toEpochDay(),
                 accountId = accId,
             )
-            _statusMessage.value = if (iOweThem) "Recorded you owe $cleanName" else "Recorded $cleanName owes you"
+            _statusMessage.value = when {
+                iOweThem -> "Recorded you owe $cleanName"
+                accountId != null -> "Paid back $cleanName"
+                else -> "Recorded $cleanName owes you"
+            }
         }
     }
 
@@ -2035,6 +2040,17 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val back = repository.refundExpense(expenseId, amountMinor) ?: return@launch
             _statusMessage.value = "Refunded ${MoneyFormat.formatCompact(back.first, back.second)}"
+        }
+    }
+
+    /** You paid [person] back from [accountId]: clears what you owe without adding spend. */
+    fun payFriendBack(person: String, amountMinor: Long, currency: String, accountId: Long? = null, note: String = "") {
+        val name = person.trim()
+        if (name.isEmpty() || amountMinor <= 0L) return
+        viewModelScope.launch {
+            val acc = accountId ?: selectedAccountIdFlow.value ?: uiState.value.accounts.firstOrNull { it.cardId == null }?.accountId ?: 1L
+            val cleared = repository.payFriendBack(name, amountMinor, acc, LocalDate.now().toEpochDay(), note.ifBlank { "Paid back $name" })
+            _statusMessage.value = if (cleared > 0L) "Paid back ${MoneyFormat.formatCompact(cleared, currency)} to $name" else "Recorded $name owes you"
         }
     }
 

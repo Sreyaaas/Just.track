@@ -569,6 +569,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             currency = uiState.preferences.defaultCurrency,
                             onBack = { backStack.removeLastOrNull() },
                             onRecordFriendEntry = viewModel::recordFriendEntry,
+                            onPayFriendBack = { p, a, c, n -> viewModel.payFriendBack(p, a, c, note = n) },
                             onSettlePersonExpense = viewModel::settleFriendMember,
                             onUndoPersonExpenseSettlement = viewModel::undoFriendExpenseSettlement,
                             onEditTransaction = { tx -> viewModel.openQuickEntry(editing = tx) },
@@ -713,6 +714,8 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
         QuickEntrySheet(
             recentExpenses = recentExpenses,
             onRefund = viewModel::refundExpense,
+            friendsYouOwe = settleUpPeople.filter { it.netOwedToYouMinor < 0L }.associate { it.personName to -it.netOwedToYouMinor },
+            onPayFriendBack = { person, amt, acc, note -> viewModel.payFriendBack(person, amt, uiState.preferences.defaultCurrency, acc, note) },
             request = req,
             accounts = uiState.accounts,
             categories = uiState.activeCategories,

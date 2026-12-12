@@ -733,6 +733,15 @@ class TrackerRepository(
         // 2. Fallback keyword rules tailored to common items & user's custom categories
         val catType = if (type == TransactionType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
         val categories = categoryDao.getAll().filter { it.type == catType && !it.isArchived }
+        // Snacks first, used only when you have a Snacks category.
+        val snackWords = listOf(
+            "snack", "lays", "chips", "kurkure", "bingo", "murukku", "chocolate", "biscuit", "cookie",
+            "chaat", "chat", "samosa", "pani puri", "dahi puri", "bhel", "vada pav", "vadapav", "pori", "bhajji",
+            "puffs", "ice cream", "icecream", "kulfi", "softie", "mcflurry", "coke", "sprite", "fizz", "soda",
+        )
+        if (snackWords.any { cleaned.contains(it) }) {
+            categories.firstOrNull { it.name.equals("Snacks", ignoreCase = true) }?.let { return it.id }
+        }
         val keywordToCategoryName = mapOf(
             "biriyani" to "Food",
             "dinner" to "Food",
@@ -780,7 +789,7 @@ class TrackerRepository(
             .firstOrNull { (kw, _) -> cleaned.contains(kw) }
             ?.value
         if (matchedName != null) {
-            return categories.firstOrNull { it.name.equals(matchedName, ignoreCase = true) }?.id
+            categories.firstOrNull { it.name.equals(matchedName, ignoreCase = true) }?.let { return it.id }
         }
         return categories.firstOrNull { cleaned.contains(it.name.lowercase()) }?.id
     }
@@ -1105,6 +1114,56 @@ class TrackerRepository(
         transactionDao.update(tx.copy(amountMinor = tx.amountMinor - back, description = note))
         notifyChanged()
         return back to tx.currency
+    }
+
+    /**
+     * You pay [person] back for bills they paid (outside trips), from [accountId], oldest first. Your
+     * share of each becomes your own expense from that account: your spend stays the same, the
+     * account goes down and the debt clears. Anything past what you owe is lent to them.
+     * Returns what cleared debt.
+     */
+    suspend fun payFriendBack(person: String, amountMinor: Long, accountId: Long, dateEpochDay: Long, note: String): Long {
+        if (amountMinor <= 0L) return 0L
+        val name = person.trim()
+        var left = amountMinor
+        db.inTransaction {
+            val owedBills = transactionDao.getAll()
+                .filter { it.type == TransactionType.EXPENSE && it.tripTag.isNullOrBlank() && it.tripPaidBy?.trim().equals(name, ignoreCase = true) && it.tripOwedMinor > 0L }
+                .sortedWith(compareBy({ it.dateEpochDay }, { it.id }))
+            for (bill in owedBills) {
+                if (left <= 0L) break
+                val take = minOf(left, bill.tripOwedMinor)
+                val rest = bill.amountMinor - take
+                if (rest <= 0L && bill.tripOwedMinor - take <= 0L) {
+                    transactionDao.deleteById(bill.id)
+                } else {
+                    transactionDao.update(bill.copy(amountMinor = rest.coerceAtLeast(0L), tripOwedMinor = bill.tripOwedMinor - take))
+                }
+                transactionDao.insert(
+                    bill.copy(
+                        id = 0L,
+                        accountId = accountId,
+                        amountMinor = take,
+                        tripPaidBy = null,
+                        tripOwedMinor = 0L,
+                        tripSplitWith = null,
+                        tripSplitShares = null,
+                        tripSettledMinor = 0L,
+                        tripSettledShares = null,
+                        excludeFromBudget = false,
+                        description = bill.description.ifBlank { "Paid back $name" },
+                        createdAtMillis = com.justtrack.app.data.local.nowMillis(),
+                    ),
+                )
+                left -= take
+            }
+        }
+        val cleared = amountMinor - left
+        if (left > 0L) {
+            addFriendEntry(name, left, currency = transactionDao.getAll().firstOrNull { it.accountId == accountId }?.currency ?: "INR", theyOweMe = true, note = note, dateEpochDay = dateEpochDay, accountId = accountId)
+        }
+        notifyChanged()
+        return cleared
     }
 
     suspend fun settleFriendExpenseReduction(

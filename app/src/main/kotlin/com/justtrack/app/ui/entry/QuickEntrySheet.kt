@@ -64,6 +64,8 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.CallSplit
 import androidx.compose.material.icons.rounded.Category
@@ -191,6 +193,10 @@ fun QuickEntrySheet(
     recentExpenses: List<com.justtrack.app.data.local.TransactionDetailRow> = emptyList(),
     /** A refund: [amountMinor] comes off expense [expenseId] instead of counting as income. */
     onRefund: (expenseId: Long, amountMinor: Long) -> Unit = { _, _ -> },
+    /** Friends you owe, and how much. */
+    friendsYouOwe: Map<String, Long> = emptyMap(),
+    /** Paying a friend back from [accountId]: clears what you owe, not spend. */
+    onPayFriendBack: (person: String, amountMinor: Long, accountId: Long, note: String) -> Unit = { _, _, _, _ -> },
     onDismiss: () -> Unit,
     onSave: (
         existingId: Long?,
@@ -821,7 +827,7 @@ fun QuickEntrySheet(
             ItemPresetMatcher.suggestMatches(
                 query = description,
                 candidates = itemSuggestions.filter { it.txType == txType },
-                limit = 5,
+                limit = 10,
             ).filterNot {
                 description.trim().equals(it.title.trim(), ignoreCase = true)
             }
@@ -831,10 +837,10 @@ fun QuickEntrySheet(
     // keypad never moves and never needs a scroll.
     // The note picked from the list; the list stays closed until the note is edited again.
     var pickedSuggestion by remember { mutableStateOf<String?>(null) }
-    val showSuggestionsBox = txType != TransactionType.TRANSFER &&
-        fuzzyMatches.isNotEmpty() &&
-        noteFieldFocused &&
-        description != pickedSuggestion
+    // Closed with the arrow in the note field; stays closed until it's opened again.
+    var suggestionsHidden by remember(request.requestNonce) { mutableStateOf(false) }
+    val hasSuggestions = txType != TransactionType.TRANSFER && fuzzyMatches.isNotEmpty() && description != pickedSuggestion
+    val showSuggestionsBox = hasSuggestions && noteFieldFocused && !suggestionsHidden
     var noteFieldBounds by remember { mutableStateOf<Rect?>(null) }
     var entryRootOrigin by remember { mutableStateOf(Offset.Zero) }
 
@@ -1614,6 +1620,16 @@ fun QuickEntrySheet(
                     },
                     leadingIcon = { Icon(Icons.Rounded.EditNote, contentDescription = null) },
                     trailingIcon = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (hasSuggestions && noteFieldFocused) {
+                            IconButton(onClick = { haptics.tick(); suggestionsHidden = !suggestionsHidden }) {
+                                Icon(
+                                    imageVector = if (suggestionsHidden) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp,
+                                    contentDescription = if (suggestionsHidden) "Show suggestions" else "Hide suggestions",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                         if (txType != TransactionType.TRANSFER && description.trim().length >= 2) {
                             IconButton(
                                 onClick = {
@@ -1638,6 +1654,7 @@ fun QuickEntrySheet(
                                     tint = if (alreadyPinnedExact) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
+                        }
                         }
                     },
                     singleLine = true,
@@ -1695,6 +1712,25 @@ fun QuickEntrySheet(
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         )
+                    }
+                }
+
+                // Paying back a friend you owe isn't new spend: their bill already counted your share.
+                val owedTo = if (txType != TransactionType.EXPENSE || editing != null) null else
+                    friendsYouOwe.keys.firstOrNull { name -> name.length >= 2 && Regex("\\b${Regex.escape(name.lowercase())}\\b").containsMatchIn(description.lowercase()) }
+                AnimatedVisibility(visible = owedTo != null) {
+                    val who = owedTo ?: ""
+                    EntryHint(
+                        "You owe $who ${MoneyFormat.format(friendsYouOwe[who] ?: 0L, defaultCurrency)}. Paying them back isn't new spend.",
+                        action = "Pay back",
+                    ) {
+                        val amt = evaluatedMinor ?: 0L
+                        val acc = selectedAccount?.accountId
+                        if (amt > 0L && acc != null) {
+                            haptics.confirm()
+                            onPayFriendBack(who, amt, acc, description)
+                            onDismiss()
+                        }
                     }
                 }
 
@@ -2046,13 +2082,15 @@ fun QuickEntrySheet(
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         tonalElevation = 3.dp,
-                        shadowElevation = 6.dp,
+                        shadowElevation = 10.dp,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                         modifier = Modifier
                             .width(with(density) { bounds.width.toDp() })
-                            .heightIn(max = 210.dp),
+                            .heightIn(max = 172.dp),
                     ) {
-                        Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
                             fuzzyMatches.forEachIndexed { idx, sug ->
+                                if (idx > 0) HorizontalDivider(Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -2125,12 +2163,6 @@ fun QuickEntrySheet(
                                             )
                                         }
                                     }
-                                }
-                                if (idx < fuzzyMatches.lastIndex) {
-                                    HorizontalDivider(
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                                        modifier = Modifier.padding(horizontal = 12.dp),
-                                    )
                                 }
                             }
                         }

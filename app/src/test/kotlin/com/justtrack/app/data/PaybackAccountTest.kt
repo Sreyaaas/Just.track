@@ -67,4 +67,20 @@ class PaybackAccountTest {
         assertEquals(-100_000L, balances()[bank])
         assertEquals(50_000L, balances()[cash])
     }
+
+    @Test
+    fun `paying back a friend who paid keeps spend and clears the debt`() = runBlocking {
+        val (_, bank, _) = setUp()
+        repository.saveTransaction(
+            accountId = bank, categoryId = null, type = TransactionType.EXPENSE, amountMinor = 25_000, dateEpochDay = 20_000,
+            description = "biriyani", tripSplitWith = "Revanth", tripOwedMinor = 25_000, tripPaidBy = "Revanth",
+        )
+        fun spend() = runBlocking { db.transactionDao().getAll().sumOf { com.justtrack.app.domain.mySpendMinor(it.type, it.amountMinor, it.tripPaidBy, it.tripOwedMinor) } }
+        assertEquals(25_000L, spend())
+        assertEquals(0L, balances()[bank])
+        assertEquals(25_000L, repository.payFriendBack("Revanth", 25_000, bank, 20_001, "revanth gpay"))
+        assertEquals(25_000L, spend())
+        assertEquals(-25_000L, balances()[bank])
+        assertEquals(0, db.transactionDao().getAll().count { it.tripPaidBy != null && it.tripOwedMinor > 0L })
+    }
 }
