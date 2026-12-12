@@ -83,6 +83,7 @@ data class BackupTransactionDto(
     val jobId: Long? = null,
     val billId: Long? = null,
     val via: String? = null,
+    val paybackAccountId: Long? = null,
 )
 
 @Serializable
@@ -293,6 +294,7 @@ object JsonBackupManager {
                     jobId = it.jobId,
                     billId = it.billId,
                     via = it.via,
+                    paybackAccountId = it.paybackAccountId,
                 )
             },
             investments = investments.map {

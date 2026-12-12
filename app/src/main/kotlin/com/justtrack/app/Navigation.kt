@@ -108,6 +108,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val savedItemPresets by viewModel.savedItemPresets.collectAsStateWithLifecycle()
     val recurringBills by viewModel.recurringBills.collectAsStateWithLifecycle()
     val billPayments by viewModel.billPayments.collectAsStateWithLifecycle()
+    val paybackPrompt by viewModel.paybackPrompt.collectAsStateWithLifecycle()
     val refunds by viewModel.refunds.collectAsStateWithLifecycle()
     val cards by sections.cards.collectAsStateWithLifecycle()
     val cardMoves by sections.cardMoves.collectAsStateWithLifecycle()
@@ -768,6 +769,15 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
         )
     }
 
+    paybackPrompt?.let { prompt ->
+        com.justtrack.app.ui.components.PaybackDialog(
+            prompt = prompt,
+            accounts = uiState.accounts,
+            onPick = viewModel::setPaybackAccount,
+            onDismiss = viewModel::dismissPaybackPrompt,
+        )
+    }
+
     entryRequest?.let { req ->
         val itemSuggestions = remember(savedItemPresets, allTransactionsForAnalysis, uiState.allCategories, req.type) {
             com.justtrack.app.domain.ItemPresetMatcher.buildCandidates(
@@ -777,7 +787,13 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                 txType = req.type,
             )
         }
+        val recentExpenses = remember(allTransactionsForAnalysis) {
+            allTransactionsForAnalysis.filter { it.type == com.justtrack.app.data.local.TransactionType.EXPENSE && it.amountMinor > 0L }
+                .sortedByDescending { it.dateEpochDay }.take(200)
+        }
         QuickEntrySheet(
+            recentExpenses = recentExpenses,
+            onRefund = viewModel::refundExpense,
             request = req,
             accounts = uiState.accounts,
             categories = uiState.activeCategories,

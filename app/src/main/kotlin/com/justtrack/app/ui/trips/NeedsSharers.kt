@@ -77,6 +77,7 @@ internal fun NeedsSharersLine(
                                 )
                             }
                             Spacer(Modifier.width(8.dp))
+                            com.justtrack.app.ui.components.ViaBadge(tx.via)
                             Text(
                                 MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),

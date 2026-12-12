@@ -342,6 +342,7 @@ fun HomeScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
+                                com.justtrack.app.ui.components.ViaBadge(tx.via)
                                 Text(
                                     text = MoneyFormat.format(tx.mySpendMinor, tx.currency, masked = privacyBlur),
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
@@ -1620,6 +1621,7 @@ private fun PieCategoryDroplistCard(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
+                            com.justtrack.app.ui.components.ViaBadge(tx.via)
                             Text(
                                 text = MoneyFormat.format(tx.mySpendMinor, tx.currency, masked = privacyBlur),
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
@@ -1810,6 +1812,7 @@ private fun HomeCategoryBarsView(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f),
                                         )
+                                        com.justtrack.app.ui.components.ViaBadge(tx.via)
                                         Text(
                                             text = MoneyFormat.format(tx.mySpendMinor, tx.currency, masked = privacyBlur),
                                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
@@ -1981,6 +1984,7 @@ private fun HomeMinimalCardsView(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    com.justtrack.app.ui.components.ViaBadge(tx.via)
                     Text(
                         text = MoneyFormat.format(tx.mySpendMinor, tx.currency, masked = privacyBlur),
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
@@ -2105,6 +2109,7 @@ private fun HomePiePlusRecentView(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                        com.justtrack.app.ui.components.ViaBadge(tx.via)
                         Text(
                             text = MoneyFormat.format(tx.mySpendMinor, tx.currency, masked = privacyBlur),
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
@@ -2237,6 +2242,7 @@ private fun HomeDailyTimelineView(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
+                            com.justtrack.app.ui.components.ViaBadge(tx.via)
                             Text(
                                 text = MoneyFormat.format(tx.mySpendMinor, tx.currency, masked = privacyBlur),
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),

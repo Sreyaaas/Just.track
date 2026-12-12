@@ -398,9 +398,11 @@ fun TransactionsLedgerList(
                                     ) {
                                         if (matchingCategory != null) {
                                             Row(
-                                                horizontalArrangement = Arrangement.End,
+                                                verticalAlignment = Alignment.CenterVertically,
                                                 modifier = Modifier.fillMaxWidth(),
                                             ) {
+                                                // What went through each app (Swiggy, Zomato...), beside the trend link.
+                                                com.justtrack.app.ui.components.ViaPills(group.transactions, currency, privacyBlur, Modifier.weight(1f))
                                                 TextButton(
                                                     onClick = { onOpenCategoryInsights(matchingCategory) },
                                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
@@ -439,6 +441,10 @@ fun TransactionsLedgerList(
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     )
                                                 }
+                                                com.justtrack.app.ui.components.SpendVia.of(tx.via)?.let { via ->
+                                                    com.justtrack.app.ui.components.ViaMark(via, 20.dp)
+                                                    Spacer(Modifier.width(6.dp))
+                                                }
                                                 Text(
                                                     text = MoneyFormat.format(tx.mySpendMinor, tx.currency, masked = privacyBlur),
                                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
@@ -461,9 +467,11 @@ fun TransactionsLedgerList(
                                 ) {
                                     if (matchingCategory != null) {
                                         Row(
-                                            horizontalArrangement = Arrangement.End,
+                                            verticalAlignment = Alignment.CenterVertically,
                                             modifier = Modifier.fillMaxWidth(),
                                         ) {
+                                            // What went through each app (Swiggy, Zomato...), beside the trend link.
+                                            com.justtrack.app.ui.components.ViaPills(group.transactions, currency, privacyBlur, Modifier.weight(1f))
                                             TextButton(
                                                 onClick = { onOpenCategoryInsights(matchingCategory) },
                                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
@@ -501,6 +509,10 @@ fun TransactionsLedgerList(
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
+                                            }
+                                            com.justtrack.app.ui.components.SpendVia.of(tx.via)?.let { via ->
+                                                com.justtrack.app.ui.components.ViaMark(via, 20.dp)
+                                                Spacer(Modifier.width(6.dp))
                                             }
                                             Text(
                                                 text = MoneyFormat.format(tx.mySpendMinor, tx.currency, masked = privacyBlur),

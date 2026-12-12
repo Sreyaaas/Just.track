@@ -175,6 +175,27 @@ fun TripDetailScreen(
     val haptics = rememberJustTrackHaptics()
     val context = LocalContext.current
 
+    // Tapping an entry opens its card (split, who still owes); Edit is a tap away from there.
+    val editEntry = onEditTransaction
+    var cardTxId by remember(trip.tripName) { mutableStateOf<Long?>(null) }
+    @Suppress("NAME_SHADOWING")
+    val onEditTransaction: (TransactionDetailRow) -> Unit = { cardTxId = it.id }
+    cardTxId?.let { id ->
+        val tx = allTransactions.firstOrNull { it.id == id }
+        if (tx == null) {
+            cardTxId = null
+        } else {
+            TripEntryCard(
+                tx = tx,
+                masked = privacyBlur,
+                onDismiss = { cardTxId = null },
+                onEdit = { cardTxId = null; editEntry(tx) },
+                onSettle = { member, owed -> haptics.confirm(); onSettleMember(trip.tripName, member, owed, tx.currency, tx.id) },
+                onUndo = { member -> haptics.tick(); onUndoMemberExpense(trip.tripName, member, tx.id) },
+            )
+        }
+    }
+
     var selectedTab by remember(trip.tripName, initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
     var selectedCategoryFilter by remember(trip.tripName, initialCategory) { mutableStateOf(initialCategory) }
     var selectedMemberFilter by remember(trip.tripName) { mutableStateOf<String?>(null) }
@@ -1348,6 +1369,7 @@ private fun TripExpensesTab(
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                         }
+                                        com.justtrack.app.ui.components.ViaBadge(tx.via)
                                         Text(
                                             text = if (tx.type == TransactionType.INCOME) {
                                                 "+${MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur)}"
@@ -1440,6 +1462,7 @@ private fun TripExpensesTab(
                             }
                         }
                         Spacer(Modifier.width(8.dp))
+                        com.justtrack.app.ui.components.ViaBadge(tx.via)
                         Text(
                             text = if (isSettlement) {
                                 "+${MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur)}"
@@ -1948,6 +1971,7 @@ internal fun TripCategoryBreakdownItem(
                                     )
                                 }
                                 Spacer(Modifier.width(8.dp))
+                                com.justtrack.app.ui.components.ViaBadge(tx.via)
                                 Text(
                                     text = MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur),
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
@@ -2053,6 +2077,7 @@ private fun TripTimelineRow(
                 )
             }
             Spacer(Modifier.width(8.dp))
+            com.justtrack.app.ui.components.ViaBadge(tx.via)
             Text(
                 text = if (isSettlement) {
                     "+${MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur)}"

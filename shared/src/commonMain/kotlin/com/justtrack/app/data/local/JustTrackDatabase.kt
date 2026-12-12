@@ -28,7 +28,7 @@ import androidx.room.TypeConverters
         SideJobEntity::class,
         TripPaymentEntity::class,
     ],
-    version = 23,
+    version = 24,
     exportSchema = false,
 )
 @TypeConverters(RoomConverters::class)
