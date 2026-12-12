@@ -39,6 +39,7 @@ data class TransactionDetailRow(
     val cardId: Long? = null,
     val jobId: Long? = null,
     val via: String? = null,
+    val paybackAccountId: Long? = null,
 )
 
 data class AccountBalanceRow(
@@ -206,7 +207,8 @@ interface TransactionDao {
             t.tripSettledShares AS tripSettledShares,
             t.cardId AS cardId,
             t.jobId AS jobId,
-            t.via AS via
+            t.via AS via,
+            t.paybackAccountId AS paybackAccountId
         FROM transactions t
         INNER JOIN accounts a ON t.accountId = a.id
         LEFT JOIN categories c ON t.categoryId = c.id
@@ -250,7 +252,8 @@ interface TransactionDao {
             t.tripSettledShares AS tripSettledShares,
             t.cardId AS cardId,
             t.jobId AS jobId,
-            t.via AS via
+            t.via AS via,
+            t.paybackAccountId AS paybackAccountId
         FROM transactions t
         INNER JOIN accounts a ON t.accountId = a.id
         LEFT JOIN categories c ON t.categoryId = c.id

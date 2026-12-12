@@ -197,6 +197,12 @@ fun QuickEntrySheet(
     friendsYouOwe: Map<String, Long> = emptyMap(),
     /** Paying a friend back from [accountId]: clears what you owe, not spend. */
     onPayFriendBack: (person: String, amountMinor: Long, accountId: Long, note: String) -> Unit = { _, _, _, _ -> },
+    /** Open Settle up for a friend. */
+    onSettleWith: (person: String) -> Unit = {},
+    hintsEnabled: Boolean = true,
+    /** Hint kinds closed often enough to stop showing. */
+    mutedHints: Set<String> = emptySet(),
+    onCloseHint: (kind: String) -> Unit = {},
     onDismiss: () -> Unit,
     onSave: (
         existingId: Long?,
@@ -1724,49 +1730,70 @@ fun QuickEntrySheet(
 
                 // Someone else paying means it wasn't your card.
                 val someoneElsePaid = (tripTag != null && tripSplitEnabled && tripPaidBy != null) || (tripTag == null && friendSplitOn && splitPaidBy != null)
-                // Money from a friend who owes you is a payback, not income: settling it avoids counting it twice.
-                val payingBack = if (txType != TransactionType.INCOME || editing != null) null else
-                    friendSuggestions.firstOrNull { name -> name.length >= 2 && Regex("\\b${Regex.escape(name.lowercase())}\\b").containsMatchIn(description.lowercase()) }
-                AnimatedVisibility(visible = payingBack != null) {
-                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            "Is this ${payingBack ?: ""} paying you back? Settle it in Settle up instead. Adding it here counts it twice: as income, and off your spend.",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        )
-                    }
+                // Hints, one at a time: a friend you owe > a friend paying back > a refund > a transfer.
+                // Only on new entries, only on clear words or a friend's name. Closing one three times mutes that kind.
+                val noteLc = description.lowercase()
+                fun names(of: Collection<String>) = of.firstOrNull { name -> name.length >= 2 && Regex("\\b${Regex.escape(name.lowercase())}\\b").containsMatchIn(noteLc) }
+                val fresh = editing == null && com.justtrack.app.Experiments.ON
+                val owedTo = if (fresh && txType == TransactionType.EXPENSE) names(friendsYouOwe.keys) else null
+                val payingBack = if (fresh && txType == TransactionType.INCOME) names(friendSuggestions) else null
+                val looksRefund = fresh && txType == TransactionType.INCOME &&
+                    Regex("\\b(refund\\w*|cancel\\w*|return\\w*|reversal|reversed|chargeback)\\b").containsMatchIn(noteLc)
+                val looksTransfer = fresh && txType != TransactionType.TRANSFER && accounts.size > 1 &&
+                    Regex("\\b(atm|withdraw\\w*|cash out|self transfer|own account|top ?up|add(ed)? money|wallet|credit card bill|cc bill|card bill|card payment|paid (my )?card)\\b").containsMatchIn(noteLc)
+                var closedHere by remember(request.requestNonce) { mutableStateOf(setOf<String>()) }
+                fun allowed(kind: String) = kind !in closedHere && hintsEnabled && kind !in mutedHints
+                val hint = when {
+                    owedTo != null && allowed("owe") -> "owe"
+                    payingBack != null && allowed("payback") -> "payback"
+                    // A refund from the tracker always offers its way.
+                    looksRefund && (request.sourceRefund != null || allowed("refund")) && "refund" !in closedHere -> "refund"
+                    looksTransfer && allowed("transfer") -> "transfer"
+                    else -> null
                 }
-
-                // Paying back a friend you owe isn't new spend: their bill already counted your share.
-                val owedTo = if (txType != TransactionType.EXPENSE || editing != null) null else
-                    friendsYouOwe.keys.firstOrNull { name -> name.length >= 2 && Regex("\\b${Regex.escape(name.lowercase())}\\b").containsMatchIn(description.lowercase()) }
-                AnimatedVisibility(visible = owedTo != null) {
-                    val who = owedTo ?: ""
-                    EntryHint(
-                        "You owe $who ${MoneyFormat.format(friendsYouOwe[who] ?: 0L, defaultCurrency)}. Paying them back isn't new spend.",
-                        action = "Pay back",
-                    ) {
-                        val amt = evaluatedMinor ?: 0L
-                        val acc = selectedAccount?.accountId
-                        if (amt > 0L && acc != null) {
-                            haptics.confirm()
-                            onPayFriendBack(who, amt, acc, description)
+                var pickRefund by remember { mutableStateOf(false) }
+                AnimatedVisibility(visible = hint != null) {
+                    val close = { kind: String -> { closedHere = closedHere + kind; onCloseHint(kind) } }
+                    when (hint) {
+                        "owe" -> {
+                            val who = owedTo ?: ""
+                            EntryHint(
+                                "You owe $who ${MoneyFormat.format(friendsYouOwe[who] ?: 0L, defaultCurrency)}. Paying them back isn't new spend.",
+                                action = "Pay back",
+                                onClose = close("owe"),
+                            ) {
+                                val amt = evaluatedMinor ?: 0L
+                                val acc = selectedAccount?.accountId
+                                if (amt > 0L && acc != null) {
+                                    haptics.confirm()
+                                    onPayFriendBack(who, amt, acc, description)
+                                    onDismiss()
+                                }
+                            }
+                        }
+                        "payback" -> EntryHint(
+                            "Is ${payingBack ?: ""} paying you back? Here it counts twice.",
+                            action = "Settle instead",
+                            onClose = close("payback"),
+                        ) {
+                            onSettleWith(payingBack ?: "")
                             onDismiss()
                         }
+                        "refund" -> EntryHint(
+                            "A refund lowers what you spent. Here it counts as income.",
+                            action = "Take it off an expense",
+                            onClose = close("refund"),
+                        ) { pickRefund = true }
+                        "transfer" -> EntryHint(
+                            "Moving your own money is a transfer, not ${if (txType == TransactionType.INCOME) "income" else "spending"}.",
+                            action = "Make it a transfer",
+                            onClose = close("transfer"),
+                        ) {
+                            haptics.tick()
+                            txType = TransactionType.TRANSFER
+                        }
+                        else -> Unit
                     }
-                }
-
-                // A refund is money back on something you bought: it lowers that spend, it isn't income.
-                val noteLc = description.lowercase()
-                val looksRefund = txType == TransactionType.INCOME && editing == null && payingBack == null &&
-                    Regex("\\b(refund\\w*|cancel\\w*|return\\w*|reversal|reversed|chargeback)\\b").containsMatchIn(noteLc)
-                var pickRefund by remember { mutableStateOf(false) }
-                AnimatedVisibility(visible = looksRefund) {
-                    EntryHint(
-                        "A refund lowers what you spent. Added here it counts as income instead.",
-                        action = "Take it off an expense",
-                    ) { pickRefund = true }
                 }
                 if (pickRefund) {
                     RefundPicker(
@@ -1780,18 +1807,6 @@ fun QuickEntrySheet(
                         },
                         onDismiss = { pickRefund = false },
                     )
-                }
-                // Moving your own money isn't spending or earning.
-                val looksTransfer = txType != TransactionType.TRANSFER && editing == null && accounts.size > 1 &&
-                    Regex("\\b(atm|withdraw\\w*|cash out|self transfer|own account|top ?up|add(ed)? money|wallet|credit card bill|cc bill|card bill|card payment|paid (my )?card)\\b").containsMatchIn(noteLc)
-                AnimatedVisibility(visible = looksTransfer) {
-                    EntryHint(
-                        "Moving money between your own accounts is a transfer. As ${if (txType == TransactionType.INCOME) "income" else "an expense"} it's counted wrongly.",
-                        action = "Make it a transfer",
-                    ) {
-                        haptics.tick()
-                        txType = TransactionType.TRANSFER
-                    }
                 }
 
                 val showCard = cardOnOffer != null && !someoneElsePaid
@@ -2448,11 +2463,14 @@ private fun AccountChoice(account: AccountBalanceRow) {
 }
 
 @Composable
-private fun EntryHint(text: String, action: String, onAction: () -> Unit) {
+private fun EntryHint(text: String, action: String, onClose: () -> Unit, onAction: () -> Unit) {
     Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp, top = 2.dp, bottom = 2.dp)) {
             Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.weight(1f))
             TextButton(onClick = onAction) { Text(action) }
+            IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Rounded.Close, contentDescription = "Close hint", tint = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.size(16.dp))
+            }
         }
     }
 }

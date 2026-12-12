@@ -376,8 +376,9 @@ class Tracker(
         undoBook.remove(entryId)
         return when (entry.kind) {
             UndoKind.FRIEND_SETTLEMENT, UndoKind.TRIP_SETTLEMENT -> {
+                val unmade = repository.deleteCreated(entry.createdTxIds)
                 val restored = repository.undoSettlement(entry.txBefore, entry.txAfter)
-                if (restored > 0) "Undid settlement with ${entry.personName ?: entry.title}" else "Nothing to undo: those entries were changed since"
+                if (restored > 0 || unmade) "Undid settlement with ${entry.personName ?: entry.title}" else "Nothing to undo: those entries were changed since"
             }
             UndoKind.BILL_PAYMENT, UndoKind.BILL_SKIP -> {
                 val before = entry.billBefore
@@ -385,8 +386,10 @@ class Tracker(
                 val ok = before != null && after != null && repository.undoRecurringBillAdvance(before, after, entry.loggedTransactionId)
                 if (ok) "Undid ${entry.title}" else "Nothing to undo"
             }
-            UndoKind.REFUND ->
-                if (entry.refundId?.let { repository.undoRefund(it, entry.loggedTransactionId) } == true) "Undid ${entry.title}" else "Nothing to undo"
+            UndoKind.REFUND -> {
+                val expense = repository.undoSettlement(entry.txBefore, entry.txAfter) > 0
+                if (entry.refundId?.let { repository.undoRefund(it, entry.loggedTransactionId) } == true || expense) "Undid ${entry.title}" else "Nothing to undo"
+            }
         }
     }
 

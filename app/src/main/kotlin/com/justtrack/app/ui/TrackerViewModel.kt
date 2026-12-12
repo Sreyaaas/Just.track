@@ -1090,6 +1090,11 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     private val _openSettleRequest = MutableStateFlow<SettleRequest?>(null)
     val openSettleRequest: StateFlow<SettleRequest?> = _openSettleRequest.asStateFlow()
 
+    /** Opens Settle up at [name]. */
+    fun openSettleFor(name: String) {
+        _openSettleRequest.value = SettleRequest(name = name.ifBlank { null }, askNow = false)
+    }
+
     fun clearOpenSettleRequest() {
         _openSettleRequest.value = null
     }
@@ -1215,6 +1220,12 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             )
             val card = cardId?.takeIf { type == TransactionType.EXPENSE }
             repository.db.cardDao().payWith(savedId, card)
+            // The first split on a credit card turns on its friends' shares.
+            val onCredit = uiState.value.accounts.any { it.accountId == accountId && it.cardId != null }
+            if (com.justtrack.app.Experiments.ON && onCredit && type == TransactionType.EXPENSE && !tripSplitWith.isNullOrBlank() && tripPaidBy.isNullOrBlank() && !prefs.cardSharesDecided) {
+                prefs.setShowCardShares(true)
+                _statusMessage.value = "Turned on 'Friends' shares' for your cards. You can turn it off in Settings."
+            }
             if (type == TransactionType.EXPENSE) repository.db.transactionDao().setVia(savedId, via)
             repository.db.sideJobDao().linkTo(savedId, jobId.takeIf { type != TransactionType.TRANSFER })
             _entryRequest.value = null
@@ -1719,6 +1730,13 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     fun setShowMonthStrip(enabled: Boolean) = prefs.setShowMonthStrip(enabled)
 
     fun setViaShown(id: String, shown: Boolean) = prefs.setViaShown(id, shown)
+    fun setShowCardShares(on: Boolean) = prefs.setShowCardShares(on)
+    fun setEntryHints(on: Boolean) = prefs.setEntryHints(on)
+    fun closeHint(kind: String) = prefs.closeHint(kind)
+    fun resetHints() {
+        prefs.resetHints()
+        _statusMessage.value = "Hints will show again"
+    }
 
     fun setShowBudgetRings(enabled: Boolean) = prefs.setShowBudgetRings(enabled)
 
@@ -2106,24 +2124,61 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /**
-     * Sends what [person] paid back on [settled] to the account it last came into for them, then
-     * asks where it came in, when there's more than one place it could be.
+     * Puts what [person] paid back on [settled] into an account. With one ordinary account there's
+     * nothing to ask. Otherwise it asks the first time for each friend, then uses that account and
+     * says so, with a way to change it.
      */
     private suspend fun askWherePaybackCame(person: String, amountMinor: Long, currency: String, settled: List<com.justtrack.app.data.local.TransactionEntity>) {
-        if (settled.isEmpty() || amountMinor <= 0L) return
+        if (!com.justtrack.app.Experiments.ON || settled.isEmpty() || amountMinor <= 0L) return
         val accounts = uiState.value.accounts
         val ordinary = accounts.filter { it.cardId == null }
         val card = settled.firstNotNullOfOrNull { tx -> accounts.firstOrNull { it.accountId == tx.accountId && it.cardId != null }?.accountId }
         val ids = settled.map { it.id }
-        val remembered = prefs.paybackAccountFor(person)?.takeIf { id -> ordinary.any { it.accountId == id } }
-        if (remembered != null) repository.db.transactionDao().setPaybackAccount(ids, remembered)
-        val current = remembered ?: settled.first().paybackAccountId
-            ?: settled.first().accountId.takeIf { card == null }
-            ?: ordinary.firstOrNull()?.accountId
-        if (ordinary.size > 1 || card != null) {
-            _paybackPrompt.value = PaybackPrompt(person, amountMinor, currency, ids, current, card)
+        val dao = repository.db.transactionDao()
+        if (ordinary.size <= 1) {
+            ordinary.firstOrNull()?.let { dao.setPaybackAccount(ids, it.accountId) }
+            repository.notifyChanged()
+            return
         }
+        val remembered = prefs.paybackAccountFor(person)?.takeIf { id -> ordinary.any { it.accountId == id } }
+        if (remembered == null) {
+            val current = settled.first().paybackAccountId ?: settled.first().accountId.takeIf { card == null } ?: ordinary.first().accountId
+            _paybackPrompt.value = PaybackPrompt(person, amountMinor, currency, ids, current, card)
+            return
+        }
+        dao.setPaybackAccount(ids, remembered)
         repository.notifyChanged()
+        _paybackChangeable.value = PaybackPrompt(person, amountMinor, currency, ids, remembered, card)
+        val name = ordinary.first { it.accountId == remembered }.name
+        _statusMessage.value = "${MoneyFormat.formatCompact(amountMinor, currency)} from $person → $name"
+    }
+
+    /** The last payback put in a remembered account, while its "Change" can still be tapped. */
+    private val _paybackChangeable = MutableStateFlow<PaybackPrompt?>(null)
+    val paybackChangeable: StateFlow<PaybackPrompt?> = _paybackChangeable
+
+    fun changeLastPayback() {
+        _paybackPrompt.value = _paybackChangeable.value
+        _paybackChangeable.value = null
+    }
+
+    fun forgetPaybackChange() {
+        _paybackChangeable.value = null
+    }
+
+    /** Where friends' paybacks on one expense came in, from a card's sheet. */
+    fun changePaybackFor(row: com.justtrack.app.data.local.TransactionDetailRow) {
+        if (row.tripSettledMinor <= 0L) return
+        val card = uiState.value.accounts.firstOrNull { it.accountId == row.accountId && it.cardId != null }?.accountId
+        val who = row.tripSplitWith?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+        _paybackPrompt.value = PaybackPrompt(
+            person = who.joinToString(", ").ifEmpty { "friends" },
+            amountMinor = row.tripSettledMinor,
+            currency = row.currency,
+            transactionIds = listOf(row.id),
+            currentAccountId = row.paybackAccountId ?: uiState.value.accounts.firstOrNull { it.cardId == null }?.accountId,
+            cardAccountId = card,
+        )
     }
 
     /** The answer to [paybackPrompt]: [accountId] is where it came in (the card: they paid the card). */
@@ -2133,17 +2188,34 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.db.transactionDao().setPaybackAccount(prompt.transactionIds, accountId)
             repository.notifyChanged()
-            if (accountId != prompt.cardAccountId) prefs.rememberPaybackAccount(prompt.person, accountId)
+            if (accountId != prompt.cardAccountId && !prompt.person.contains(",")) prefs.rememberPaybackAccount(prompt.person, accountId)
             val name = uiState.value.accounts.firstOrNull { it.accountId == accountId }?.name ?: "it"
             _statusMessage.value = if (accountId == prompt.cardAccountId) "${prompt.person} paid your card" else "Added to $name"
         }
     }
 
-    /** Money back on an expense: it comes off that expense, so spend and the account both go back. */
-    fun refundExpense(expenseId: Long, amountMinor: Long) {
+    /**
+     * Money back on an expense: it comes off that expense, so spend and the account both go back.
+     * [fromTracker] is the waited-for refund it settles, if any.
+     */
+    fun refundExpense(expenseId: Long, amountMinor: Long, fromTracker: RefundEntity? = null) {
         viewModelScope.launch {
-            val back = repository.refundExpense(expenseId, amountMinor) ?: return@launch
-            _statusMessage.value = "Refunded ${MoneyFormat.formatCompact(back.first, back.second)}"
+            val change = repository.refundExpense(expenseId, amountMinor) ?: return@launch
+            if (fromTracker != null) repository.markRefundReceived(fromTracker.id, LocalDate.now().toEpochDay())
+            undoJournal.add(
+                UndoEntry(
+                    id = undoJournal.newId(),
+                    kind = UndoKind.REFUND,
+                    createdAtMillis = System.currentTimeMillis(),
+                    title = "Refund: " + (fromTracker?.title ?: "expense"),
+                    amountMinor = change.appliedMinor,
+                    currency = change.currency,
+                    refundId = fromTracker?.id,
+                    txBefore = change.before,
+                    txAfter = change.after,
+                ),
+            )
+            _statusMessage.value = "Refunded ${MoneyFormat.formatCompact(change.appliedMinor, change.currency)}"
         }
     }
 
@@ -2153,8 +2225,22 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         if (name.isEmpty() || amountMinor <= 0L) return
         viewModelScope.launch {
             val acc = accountId ?: selectedAccountIdFlow.value ?: uiState.value.accounts.firstOrNull { it.cardId == null }?.accountId ?: 1L
-            val cleared = repository.payFriendBack(name, amountMinor, acc, LocalDate.now().toEpochDay(), note.ifBlank { "Paid back $name" })
-            _statusMessage.value = if (cleared > 0L) "Paid back ${MoneyFormat.formatCompact(cleared, currency)} to $name" else "Recorded $name owes you"
+            val change = repository.payFriendBack(name, amountMinor, acc, LocalDate.now().toEpochDay(), note.ifBlank { "Paid back $name" })
+            val entry = UndoEntry(
+                id = undoJournal.newId(),
+                kind = UndoKind.FRIEND_SETTLEMENT,
+                createdAtMillis = System.currentTimeMillis(),
+                title = "Paid back $name",
+                amountMinor = amountMinor,
+                currency = currency,
+                personName = name,
+                txBefore = change.before,
+                txAfter = change.after,
+                createdTxIds = change.createdIds,
+            )
+            undoJournal.add(entry)
+            _lastSettlementUndoState.value = entry.id
+            _statusMessage.value = if (change.appliedMinor > 0L) "Paid back ${MoneyFormat.formatCompact(change.appliedMinor, currency)} to $name" else "Recorded $name owes you"
         }
     }
 

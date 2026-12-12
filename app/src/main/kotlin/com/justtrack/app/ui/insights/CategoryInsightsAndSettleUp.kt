@@ -521,7 +521,7 @@ fun SettleUpScreen(
                     onClick = {
                         if (receiving) {
                             onSettlePersonExpense(target.personName, minor, currency, null)
-                        } else if (target.netOwedToYouMinor < 0L) {
+                        } else if (com.justtrack.app.Experiments.ON && target.netOwedToYouMinor < 0L) {
                             onPayFriendBack(target.personName, minor, currency, noteDraft)
                         } else {
                             onRecordFriendEntry(target.personName, minor, currency, true, false, noteDraft)

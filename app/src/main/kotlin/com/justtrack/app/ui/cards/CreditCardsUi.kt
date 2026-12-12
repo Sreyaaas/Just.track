@@ -70,6 +70,10 @@ data class CreditActions(
     val onDelete: (CardEntity) -> Unit = {},
     val onAddExpense: (CardEntity) -> Unit = {},
     val onOpenEntry: (TransactionDetailRow) -> Unit = {},
+    /** Friends' shares on each card, a setting. */
+    val showShares: Boolean = false,
+    /** Change where friends' paybacks on an expense came in. */
+    val onChangePayback: (TransactionDetailRow) -> Unit = {},
 )
 
 @Composable
@@ -182,6 +186,10 @@ internal fun CreditSheet(
         Face(held, standing)
         SecretsPanel(card)
         Details(card, standing)
+        card.accountId?.takeIf { actions.showShares && com.justtrack.app.Experiments.ON }?.let { acc ->
+            val payoff = remember(transactions, acc) { com.justtrack.app.domain.CardPayoff.of(acc, transactions) }
+            if (payoff.bills.isNotEmpty()) FriendsShares(payoff, standing.owedMinor, card.currency, masked, actions.onChangePayback) { actions.onOpenEntry(it) }
+        }
         remember(card, transactions) { CardReminders.fee(card, transactions, todayLocal()) }?.let { fee ->
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 FieldLabel("Yearly fee")
@@ -333,5 +341,82 @@ private fun UsedRing(used: Float, modifier: Modifier = Modifier) {
             Text(percent, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
             Text("used", style = MaterialTheme.typography.labelSmall)
         }
+    }
+}
+
+/** Split bills on the card since you last paid it: who has paid back and who hasn't. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FriendsShares(
+    payoff: com.justtrack.app.domain.CardPayoff.Summary,
+    owedMinor: Long,
+    currency: String,
+    masked: Boolean,
+    onChangePayback: (TransactionDetailRow) -> Unit,
+    onOpen: (TransactionDetailRow) -> Unit,
+) {
+    val colors = LocalTrackerColors.current
+    fun money(minor: Long) = MoneyFormat.format(minor, currency, masked = masked)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        FieldLabel(payoff.sinceEpochDay?.let { "Friends' shares since you last paid (${dayText(it)})" } ?: "Friends' shares")
+        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SumLine("Owed on the card", money(owedMinor), bold = true)
+                SumLine("✓ Friends paid back, in your bank", money(payoff.backInBankMinor), color = colors.income)
+                SumLine("⏳ Still to come from friends", money(payoff.waitingMinor), color = if (payoff.waitingMinor > 0L) colors.expense else null)
+                SumLine("➜ Your own part", money(payoff.yoursMinor(owedMinor)), bold = true)
+            }
+        }
+        payoff.bills.forEach { bill ->
+            Column(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth().clickable { onOpen(bill.row) }.padding(vertical = 4.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(bill.row.description.ifBlank { bill.row.categoryName ?: "Entry" }, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(dayText(bill.row.dateEpochDay), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(money(bill.totalMinor), style = MaterialTheme.typography.bodyMedium)
+                }
+                if (bill.shares.any { it.paidMinor > 0L }) {
+                    Text(
+                        if (bill.shares.first().toCard) "Paid back to the card · Change" else "Paid back to your bank · Change",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable { onChangePayback(bill.row) },
+                    )
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    bill.shares.forEach { share ->
+                        val done = share.leftMinor <= 0L
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (done) colors.income.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            Text(
+                                when {
+                                    done && share.toCard -> "✓ ${share.person} ${money(share.shareMinor)} · to card"
+                                    done -> "✓ ${share.person} ${money(share.shareMinor)}"
+                                    share.paidMinor > 0L -> "${share.person} ${money(share.paidMinor)} of ${money(share.shareMinor)}"
+                                    else -> "⏳ ${share.person} ${money(share.shareMinor)}"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (done) colors.income else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SumLine(label: String, value: String, bold: Boolean = false, color: androidx.compose.ui.graphics.Color? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium), color = color ?: MaterialTheme.colorScheme.onSurface)
     }
 }
