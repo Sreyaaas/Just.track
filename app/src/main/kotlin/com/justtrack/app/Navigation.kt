@@ -464,6 +464,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             onToggleWeekStartsSunday = viewModel::setWeekStartsOnSunday,
                             onToggleKeypadCalculator = viewModel::setKeypadCalculatorLayout,
                             onToggleShowMonthStrip = viewModel::setShowMonthStrip,
+                            onSetViaShown = viewModel::setViaShown,
                             onToggleShowBudgetRings = viewModel::setShowBudgetRings,
                         )
                         }
@@ -798,7 +799,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
             onUnpinItemPreset = viewModel::unpinItemPreset,
             onSuggestCategoryForNote = viewModel::suggestCategoryForNote,
             onDismiss = viewModel::dismissQuickEntry,
-            onSave = { existingId, accountId, categoryId, type, transferAccountId, amountMinor, currency, dateEpochDay, description, tripTag, excludeFromBudget, tripSplitWith, tripOwedMinor, tripSplitShares, tripPaidBy, cardId ->
+            onSave = { existingId, accountId, categoryId, type, transferAccountId, amountMinor, currency, dateEpochDay, description, tripTag, excludeFromBudget, tripSplitWith, tripOwedMinor, tripSplitShares, tripPaidBy, cardId, via ->
                 viewModel.saveTransaction(
                     existingId = existingId,
                     accountId = accountId,
@@ -816,8 +817,11 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                     tripSplitShares = tripSplitShares,
                     tripPaidBy = tripPaidBy,
                     cardId = cardId,
+                    via = via,
                 )
             },
+            onLastViaFor = { categoryId -> viewModel.lastViaFor(categoryId) },
+            hiddenVia = uiState.preferences.hiddenVia,
             onDelete = viewModel::deleteTransaction,
             friendSuggestions = settleUpPeople.map { it.personName },
             cards = if (!uiState.preferences.shows(Feature.CARDS)) CardsForExpense() else CardsForExpense(

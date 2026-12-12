@@ -95,6 +95,8 @@ data class TransactionEntity(
     val jobId: Long? = null,
     /** The bill or subscription this paid, so the bill can show its payments. */
     val billId: Long? = null,
+    /** The app or way it went through, like "swiggy" or "rapido" (see SpendVia). */
+    val via: String? = null,
 )
 
 enum class InvestmentKind(val label: String) {

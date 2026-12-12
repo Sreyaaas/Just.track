@@ -237,6 +237,7 @@ fun SettingsAndImportScreen(
     onToggleWeekStartsSunday: (Boolean) -> Unit = {},
     onToggleKeypadCalculator: (Boolean) -> Unit = {},
     onToggleShowMonthStrip: (Boolean) -> Unit = {},
+    onSetViaShown: (String, Boolean) -> Unit = { _, _ -> },
     onToggleShowBudgetRings: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -710,6 +711,7 @@ fun SettingsAndImportScreen(
                     onToggleWeekStartsSunday = onToggleWeekStartsSunday,
                     onToggleKeypadCalculator = onToggleKeypadCalculator,
                     onToggleShowMonthStrip = onToggleShowMonthStrip,
+                    onSetViaShown = onSetViaShown,
                     onToggleShowBudgetRings = onToggleShowBudgetRings,
                     onReportBug = reportBug,
                     onSelectAppearanceMode = onSelectAppearanceMode,
@@ -1148,6 +1150,7 @@ private fun SettingsPageContent(
     onToggleWeekStartsSunday: (Boolean) -> Unit,
     onToggleKeypadCalculator: (Boolean) -> Unit,
     onToggleShowMonthStrip: (Boolean) -> Unit,
+    onSetViaShown: (String, Boolean) -> Unit,
     onToggleShowBudgetRings: (Boolean) -> Unit,
     onReportBug: () -> Unit,
     onSelectAppearanceMode: (ThemeAppearanceMode) -> Unit,
@@ -1349,6 +1352,26 @@ private fun SettingsPageContent(
                         checked = prefs.showBottomCategoryStrip,
                         onCheckedChange = onToggleShowBottomStrip,
                     )
+                }
+                SettingsGroup("Apps on expenses") {
+                    Text(
+                        "Tick the apps you use. They show as chips when you add food, rides, trips, groceries, shopping or gadgets.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    com.justtrack.app.ui.components.ViaGroup.entries.forEach { group ->
+                        FieldLabel(group.label)
+                        androidx.compose.foundation.layout.FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            com.justtrack.app.ui.components.SpendVia.options(group).forEach { via ->
+                                val id = "${group.name}:${via.key}"
+                                val shown = id !in prefs.hiddenVia
+                                com.justtrack.app.ui.components.ViaCheckChip(via, shown) { onSetViaShown(id, !shown) }
+                            }
+                        }
+                    }
                 }
                 SettingsGroup("Month summary") {
                     SettingSwitchRow(

@@ -856,6 +856,7 @@ class TrackerRepository(
             cardId = existingRow?.cardId,
             jobId = existingRow?.jobId,
             billId = existingRow?.billId,
+            via = existingRow?.via,
         )
         val savedId: Long
         if (existingId != null && existingId > 0L) {
@@ -1265,6 +1266,7 @@ class TrackerRepository(
                     cardId = dto.cardId,
                     jobId = dto.jobId,
                     billId = dto.billId,
+                    via = dto.via,
                 )
             }
             transactionDao.insertAll(txEntities)

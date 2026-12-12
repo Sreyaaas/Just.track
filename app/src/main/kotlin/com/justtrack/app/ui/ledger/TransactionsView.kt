@@ -666,6 +666,11 @@ fun TransactionRowCard(
                 }
             }
             Spacer(Modifier.width(8.dp))
+            // The app it went through (Swiggy, Rapido...), beside what it cost.
+            com.justtrack.app.ui.components.SpendVia.of(tx.via)?.let { via ->
+                com.justtrack.app.ui.components.ViaMark(via, 20.dp)
+                Spacer(Modifier.width(6.dp))
+            }
             Text(
                 text = formattedAmount,
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),

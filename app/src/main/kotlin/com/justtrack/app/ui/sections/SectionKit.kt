@@ -258,11 +258,13 @@ internal fun Field(
     hint: String? = null,
     capitals: KeyboardCapitalization = KeyboardCapitalization.Sentences,
     singleLine: Boolean = true,
+    leading: (@Composable () -> Unit)? = null,
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
         label = { Text(label) },
+        leadingIcon = leading,
         placeholder = placeholder?.let { { Text(it) } },
         supportingText = hint?.let { { Text(it) } },
         keyboardOptions = if (number) KeyboardOptions(keyboardType = KeyboardType.Decimal) else KeyboardOptions(capitalization = capitals),

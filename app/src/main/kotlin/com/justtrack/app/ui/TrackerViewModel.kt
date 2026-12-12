@@ -1174,6 +1174,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         tripSplitShares: String? = null,
         tripPaidBy: String? = null,
         cardId: Long? = null,
+        via: String? = null,
     ) {
         AppLog.i("Do", "Saved an entry")
         val jobId = _entryRequest.value?.jobId
@@ -1199,6 +1200,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             )
             val card = cardId?.takeIf { type == TransactionType.EXPENSE }
             repository.db.cardDao().payWith(savedId, card)
+            if (type == TransactionType.EXPENSE) repository.db.transactionDao().setVia(savedId, via)
             repository.db.sideJobDao().linkTo(savedId, jobId.takeIf { type != TransactionType.TRANSFER })
             _entryRequest.value = null
             if (paidBill != null) {
@@ -1701,11 +1703,15 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     fun setShowMonthStrip(enabled: Boolean) = prefs.setShowMonthStrip(enabled)
 
+    fun setViaShown(id: String, shown: Boolean) = prefs.setViaShown(id, shown)
+
     fun setShowBudgetRings(enabled: Boolean) = prefs.setShowBudgetRings(enabled)
 
     fun setCategoryBudget(categoryId: Long, amountMinor: Long) {
         prefs.setCategoryBudget(categoryId, amountMinor)
     }
+
+    suspend fun lastViaFor(categoryId: Long): String? = repository.db.transactionDao().lastViaFor(categoryId)
 
     fun startBillPayment(bill: RecurringBillEntity) {
         _entryRequest.value = EntrySheetRequest(

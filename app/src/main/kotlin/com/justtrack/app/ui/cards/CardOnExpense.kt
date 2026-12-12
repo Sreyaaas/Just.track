@@ -4,6 +4,17 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,7 +66,10 @@ data class CardsForExpense(
     val onTopUp: (CardEntity, Long) -> Unit = { _, _ -> },
 )
 
-/** "Deduct from metro card", with what's on it and what will be left. */
+/**
+ * "Pay with the metro card", as a small card-shaped chip: its picture, what's on it, and a tick
+ * when it's used. Topping up is in its little + menu.
+ */
 @Composable
 internal fun DeductFromCard(
     held: Cards.WithBalance,
@@ -68,64 +82,69 @@ internal fun DeductFromCard(
 ) {
     val card = held.card
     val masked = LocalPrivacyBlur.current
-    var toppingUp by remember(card.id) { mutableStateOf(false) }
+    var topUpMenu by remember(card.id) { mutableStateOf(false) }
     var other by remember(card.id) { mutableStateOf(false) }
     val before = held.balanceMinor + alreadyTakenMinor
     val after = before - amountMinor
     val short = ticked && after < 0L
     fun money(minor: Long) = MoneyFormat.format(minor, card.currency, masked = masked)
+    val colors = LocalTrackerColors.current
 
-    if (other) TopUpDialog(card, { other = false }) { onTopUp(it); other = false; toppingUp = false }
+    if (other) TopUpDialog(card, { other = false }) { onTopUp(it); other = false }
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = if (ticked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = if (ticked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(if (ticked) 1.5.dp else 1.dp, if (ticked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Column(modifier = Modifier.padding(end = 4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .toggleable(value = ticked, role = Role.Checkbox, onValueChange = onTick)
-                        .padding(vertical = 10.dp),
-                ) {
-                    Checkbox(checked = ticked, onCheckedChange = null, modifier = Modifier.padding(horizontal = 12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "Deduct from ${card.name}",
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            TinyCard(card)
-                        }
-                        Text(
-                            when {
-                                short -> "${money(before)} on it, ${money(-after)} short"
-                                ticked && amountMinor > 0L -> "${money(before)} on it, ${money(after)} after this"
-                                else -> "${money(before)} on it"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (short || held.isLow) LocalTrackerColors.current.expense else MaterialTheme.colorScheme.onSurfaceVariant,
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .toggleable(value = ticked, role = Role.Checkbox, onValueChange = onTick)
+                    .padding(start = 6.dp, top = 5.dp, bottom = 5.dp, end = 2.dp),
+            ) {
+                Box {
+                    TinyCard(card)
+                    if (ticked) {
+                        Icon(
+                            Icons.Rounded.CheckCircle,
+                            contentDescription = "Paying with ${card.name}",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-5).dp).size(13.dp)
+                                .background(MaterialTheme.colorScheme.surface, CircleShape),
                         )
                     }
                 }
-                TextButton(onClick = { toppingUp = !toppingUp }) { Text("Top up") }
+                Column {
+                    Text(
+                        card.name,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 110.dp),
+                    )
+                    Text(
+                        when {
+                            short -> "${money(-after)} short"
+                            ticked && amountMinor > 0L -> "${money(after)} left"
+                            else -> money(before)
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (short || held.isLow) colors.expense else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-            AnimatedVisibility(visible = toppingUp) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, bottom = 4.dp),
-                ) {
+            Box {
+                IconButton(onClick = { topUpMenu = true }, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Top up ${card.name}", modifier = Modifier.size(16.dp))
+                }
+                DropdownMenu(expanded = topUpMenu, onDismissRequest = { topUpMenu = false }) {
                     TOP_UPS.forEach { amount ->
-                        AssistChip(onClick = { onTopUp(amount); toppingUp = false }, label = { Text("+${MoneyFormat.format(amount, card.currency)}") })
+                        DropdownMenuItem(text = { Text("Top up +${MoneyFormat.format(amount, card.currency)}") }, onClick = { onTopUp(amount); topUpMenu = false })
                     }
-                    AssistChip(onClick = { other = true }, label = { Text("Other") })
+                    DropdownMenuItem(text = { Text("Other amount") }, onClick = { other = true; topUpMenu = false })
                 }
             }
         }
