@@ -515,6 +515,22 @@ interface RecurringBillDao {
 
     @Query("DELETE FROM recurring_bills")
     suspend fun deleteAll()
+
+    @Query("UPDATE transactions SET billId = :billId WHERE id = :transactionId")
+    suspend fun linkPayment(transactionId: Long, billId: Long?)
+
+    /** Every expense logged as a bill's payment, newest first. */
+    @Query("SELECT * FROM transactions WHERE billId IS NOT NULL ORDER BY dateEpochDay DESC, id DESC")
+    fun observePayments(): Flow<List<TransactionEntity>>
+
+    @Query("SELECT * FROM transactions WHERE billId = :billId ORDER BY dateEpochDay DESC, id DESC")
+    suspend fun paymentsOf(billId: Long): List<TransactionEntity>
+
+    @Query("DELETE FROM transactions WHERE billId = :billId")
+    suspend fun deletePayments(billId: Long)
+
+    @Query("UPDATE transactions SET billId = NULL WHERE billId = :billId")
+    suspend fun forgetPayments(billId: Long)
 }
 
 @Dao

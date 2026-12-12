@@ -97,6 +97,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.justtrack.app.ui.components.sheetScroll
 import com.justtrack.app.data.local.BillingCycle
+import com.justtrack.app.data.local.TransactionEntity
+import com.justtrack.app.data.local.UndoKind
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material3.Checkbox
 import com.justtrack.app.data.local.CategoryEntity
 import com.justtrack.app.data.local.CategoryIconCatalog
 import com.justtrack.app.data.local.CategoryType
@@ -128,8 +132,24 @@ private enum class DueGroup(val title: String) {
     TRIALS("Free trials"),
     THIS_WEEK("Due this week"),
     THIS_MONTH("Later this month"),
+    PAID("Paid"),
     UPCOMING("Upcoming"),
     PAUSED("Paused"),
+}
+
+/** Whether the bill was paid for the cycle it's in now (and isn't due yet). */
+internal fun isPaidThisCycle(bill: RecurringBillEntity, todayEpoch: Long): Boolean {
+    val paid = bill.lastPaidEpochDay ?: return false
+    if (bill.nextDueEpochDay <= todayEpoch) return false
+    val cycleStart = BillingCycleHelper.previousDueDate(bill.nextDueEpochDay, bill.billingCycle, BillingCycleHelper.anchorDayFor(bill))
+    return paid >= cycleStart
+}
+
+internal fun paidLabel(cycle: BillingCycle): String = when (cycle) {
+    BillingCycle.WEEKLY -> "Paid this week"
+    BillingCycle.MONTHLY -> "Paid this month"
+    BillingCycle.QUARTERLY -> "Paid this quarter"
+    BillingCycle.YEARLY -> "Paid this year"
 }
 
 private fun dueGroupOf(bill: RecurringBillEntity, today: LocalDate): DueGroup {
@@ -140,6 +160,7 @@ private fun dueGroupOf(bill: RecurringBillEntity, today: LocalDate): DueGroup {
     return when {
         days < 0L -> DueGroup.OVERDUE
         days <= 7L -> DueGroup.THIS_WEEK
+        isPaidThisCycle(bill, today.toEpochDay()) -> DueGroup.PAID
         due.year == today.year && due.month == today.month -> DueGroup.THIS_MONTH
         else -> DueGroup.UPCOMING
     }
@@ -161,8 +182,8 @@ fun SubscriptionsScreen(
     currency: String,
     defaultAccountId: Long,
     onBack: () -> Unit,
-    onSaveBill: (RecurringBillEntity) -> Unit,
-    onDeleteBill: (Long) -> Unit,
+    onSaveBill: (RecurringBillEntity, Long?) -> Unit,
+    onDeleteBill: (Long, Boolean) -> Unit,
     onMarkPaid: (RecurringBillEntity) -> Unit,
     onSkipCycle: (RecurringBillEntity) -> Unit = {},
     onSetActive: (RecurringBillEntity, Boolean) -> Unit = { _, _ -> },
@@ -175,6 +196,7 @@ fun SubscriptionsScreen(
     onRefundCameDontLog: (RefundEntity) -> Unit = {},
     recentActions: List<UndoEntry> = emptyList(),
     onUndo: (Long) -> Unit = {},
+    payments: List<TransactionEntity> = emptyList(),
 ) {
     val trackerColors = LocalTrackerColors.current
     val privacyBlur = LocalPrivacyBlur.current
@@ -182,10 +204,12 @@ fun SubscriptionsScreen(
     var editingBill by remember { mutableStateOf<RecurringBillEntity?>(null) }
     var showEditor by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf<RecurringBillEntity?>(null) }
+    var detailsBill by remember { mutableStateOf<RecurringBillEntity?>(null) }
     var showPaused by remember { mutableStateOf(false) }
     var showReceived by remember { mutableStateOf(false) }
     var newTrial by remember { mutableStateOf(false) }
     var addMenu by remember { mutableStateOf(false) }
+    var topMenu by remember { mutableStateOf(false) }
     var editingRefund by remember { mutableStateOf<RefundEntity?>(null) }
     var showRefundEditor by remember { mutableStateOf(false) }
 
@@ -199,6 +223,7 @@ fun SubscriptionsScreen(
     val (waitingRefunds, receivedRefunds) = remember(refunds) { refunds.partition { it.receivedEpochDay == null } }
     val showRefunds = filterTab == BillFilterTab.ALL || filterTab == BillFilterTab.REFUNDS
     val categoryById = remember(categories) { categories.associateBy { it.id } }
+    val paymentsByBill = remember(payments) { payments.groupBy { it.billId } }
 
     val filteredBills = remember(bills, filterTab) {
         when (filterTab) {
@@ -234,8 +259,8 @@ fun SubscriptionsScreen(
             currency = currency,
             defaultAccountId = defaultAccountId,
             onDismiss = { showEditor = false },
-            onSave = { bill ->
-                onSaveBill(bill)
+            onSave = { bill, paidOn ->
+                onSaveBill(bill, paidOn)
                 showEditor = false
             },
             onDelete = { bill ->
@@ -256,14 +281,62 @@ fun SubscriptionsScreen(
         )
     }
 
+    detailsBill?.let { shown ->
+        // Follow the live bill, so paying from the sheet updates it.
+        val bill = bills.firstOrNull { it.id == shown.id }
+        if (bill == null) {
+            detailsBill = null
+        } else {
+            BillDetailsSheet(
+                bill = bill,
+                category = bill.categoryId?.let { categoryById[it] },
+                payments = paymentsByBill[bill.id].orEmpty(),
+                todayEpoch = todayEpoch,
+                masked = privacyBlur,
+                onDismiss = { detailsBill = null },
+                onPay = { detailsBill = null; onMarkPaid(bill) },
+                onSkip = { onSkipCycle(bill) },
+                onEdit = { detailsBill = null; openEditor(bill) },
+                onToggleActive = { onSetActive(bill, !bill.isActive) },
+                onDelete = { detailsBill = null; confirmDelete = bill },
+            )
+        }
+    }
+
     confirmDelete?.let { bill ->
+        val paidCount = paymentsByBill[bill.id].orEmpty().size
+        var removePayments by remember(bill.id) { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
             title = { Text("Delete ${bill.name}?") },
-            text = { Text("Past payments stay in your history. Only the reminder and schedule are removed.") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (paidCount == 0) {
+                            "Only the reminder and schedule are removed."
+                        } else if (removePayments) {
+                            "The bill and its logged payments are removed from your expenses."
+                        } else {
+                            "Its payments stay in your expenses. Only the reminder and schedule are removed."
+                        },
+                    )
+                    if (paidCount > 0) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { removePayments = !removePayments },
+                        ) {
+                            Checkbox(checked = removePayments, onCheckedChange = { removePayments = it })
+                            Text(if (paidCount == 1) "Also delete its 1 payment" else "Also delete its $paidCount payments")
+                        }
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
-                    onDeleteBill(bill.id)
+                    onDeleteBill(bill.id, removePayments)
                     confirmDelete = null
                 }) { Text("Delete", color = trackerColors.expense) }
             },
@@ -278,6 +351,32 @@ fun SubscriptionsScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    Box {
+                        IconButton(onClick = { topMenu = true }) {
+                            Icon(Icons.Rounded.MoreVert, contentDescription = "More")
+                        }
+                        DropdownMenu(expanded = topMenu, onDismissRequest = { topMenu = false }) {
+                            if (recentActions.isEmpty()) {
+                                DropdownMenuItem(text = { Text("Nothing to undo") }, enabled = false, onClick = {})
+                            } else {
+                                Text(
+                                    "Undo · last 24 hours",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                )
+                                recentActions.forEach { action ->
+                                    DropdownMenuItem(
+                                        text = { Text(undoLabel(action), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = null) },
+                                        onClick = { topMenu = false; onUndo(action.id) },
+                                    )
+                                }
+                            }
+                        }
                     }
                 },
             )
@@ -404,10 +503,12 @@ fun SubscriptionsScreen(
                         }
                         BillRow(
                             bill = bill,
+                            paid = isPaidThisCycle(bill, todayEpoch),
                             category = bill.categoryId?.let { categoryById[it] },
                             todayEpoch = todayEpoch,
                             masked = privacyBlur,
                             onOpen = { openEditor(bill) },
+                            onDetails = { detailsBill = bill },
                             onPay = { onMarkPaid(bill) },
                             onSkip = { onSkipCycle(bill) },
                             onToggleActive = { onSetActive(bill, !bill.isActive) },
@@ -447,16 +548,6 @@ fun SubscriptionsScreen(
                 }
             }
 
-            if (recentActions.isNotEmpty()) {
-                item(key = "recent") {
-                    RecentUndoStrip(
-                        title = "Last 24 hours",
-                        entries = recentActions,
-                        onUndo = onUndo,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
-            }
         }
     }
 }
@@ -570,10 +661,12 @@ private fun EmptyState(onAdd: () -> Unit, hasAny: Boolean) {
 @Composable
 private fun BillRow(
     bill: RecurringBillEntity,
+    paid: Boolean,
     category: CategoryEntity?,
     todayEpoch: Long,
     masked: Boolean,
     onOpen: () -> Unit,
+    onDetails: () -> Unit,
     onPay: () -> Unit,
     onSkip: () -> Unit,
     onToggleActive: () -> Unit,
@@ -624,7 +717,7 @@ private fun BillRow(
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = if (overdue) trackerColors.expenseContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surfaceContainerLow,
-            onClick = onOpen,
+            onClick = onDetails,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp)) {
@@ -652,7 +745,11 @@ private fun BillRow(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = if (bill.isActive) {
+                            text = if (bill.isActive && paid) {
+                                val date = LocalDate.ofEpochDay(bill.nextDueEpochDay)
+                                    .format(DateTimeFormatter.ofPattern(if (daysLeft > 60L) "d MMM yyyy" else "d MMM"))
+                                "${paidLabel(bill.billingCycle)} ✓ · renews $date"
+                            } else if (bill.isActive) {
                                 val date = LocalDate.ofEpochDay(bill.nextDueEpochDay).format(DateTimeFormatter.ofPattern("d MMM"))
                                 "${countdownLabel(daysLeft)} · $date · ${bill.billingCycle.label}"
                             } else {
@@ -664,6 +761,7 @@ private fun BillRow(
                             color = when {
                                 overdue -> trackerColors.expense
                                 dueSoon -> MaterialTheme.colorScheme.primary
+                                paid && bill.isActive -> trackerColors.income
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                             },
                             maxLines = 1,
@@ -764,7 +862,7 @@ private fun RecurringBillEditorSheet(
     currency: String,
     defaultAccountId: Long,
     onDismiss: () -> Unit,
-    onSave: (RecurringBillEntity) -> Unit,
+    onSave: (RecurringBillEntity, Long?) -> Unit,
     onDelete: (RecurringBillEntity) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -778,6 +876,9 @@ private fun RecurringBillEditorSheet(
         mutableLongStateOf(initial?.nextDueEpochDay ?: LocalDate.now().let { if (startAsTrial) it.plusDays(7) else it.plusMonths(1) }.toEpochDay())
     }
     var trial by remember { mutableStateOf(initial?.isTrial ?: startAsTrial) }
+    // Only asked when adding: was this cycle already paid? Then the date is the day it was paid.
+    var alreadyPaid by remember { mutableStateOf(false) }
+    val askPaid = initial == null && !trial
     var selectedCategoryId by remember {
         mutableStateOf(
             initial?.categoryId
@@ -868,6 +969,24 @@ private fun RecurringBillEditorSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
 
+            if (askPaid) {
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    listOf(false to "Not paid yet", true to "Already paid").forEachIndexed { index, (value, label) ->
+                        SegmentedButton(
+                            selected = alreadyPaid == value,
+                            onClick = {
+                                if (alreadyPaid != value) {
+                                    alreadyPaid = value
+                                    val today = LocalDate.now().toEpochDay()
+                                    nextDueEpoch = if (value) today else BillingCycleHelper.advanceDueDate(today, cycle)
+                                }
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(index, 2),
+                        ) { Text(label) }
+                    }
+                }
+            }
+
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = amountDraft,
@@ -886,6 +1005,19 @@ private fun RecurringBillEditorSheet(
                     Spacer(Modifier.width(6.dp))
                     Text(LocalDate.ofEpochDay(nextDueEpoch).format(DateTimeFormatter.ofPattern("d MMM yyyy")))
                 }
+            }
+            if (!trial) {
+                val fmt = DateTimeFormatter.ofPattern("d MMM yyyy")
+                Text(
+                    text = if (askPaid && alreadyPaid) {
+                        val next = BillingCycleHelper.advanceDueDate(nextDueEpoch, cycle, BillingCycleHelper.anchorForNewDueDate(cycle, nextDueEpoch))
+                        "Paid on ${LocalDate.ofEpochDay(nextDueEpoch).format(fmt)} · logged as an expense · next renewal ${LocalDate.ofEpochDay(next).format(fmt)}"
+                    } else {
+                        "Next due ${LocalDate.ofEpochDay(nextDueEpoch).format(fmt)}"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (askPaid && alreadyPaid) LocalTrackerColors.current.income else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             if (trial) {
@@ -977,6 +1109,7 @@ private fun RecurringBillEditorSheet(
             Button(
                 enabled = canSave,
                 onClick = {
+                    val paidOn = nextDueEpoch.takeIf { askPaid && alreadyPaid }
                     onSave(
                         RecurringBillEntity(
                             id = initial?.id ?: 0L,
@@ -1001,13 +1134,14 @@ private fun RecurringBillEditorSheet(
                                 BillingCycleHelper.anchorForNewDueDate(cycle, nextDueEpoch)
                             },
                         ),
+                        paidOn,
                     )
                 },
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp),
-            ) { Text("Save") }
+            ) { Text(if (askPaid && alreadyPaid) "Save and log payment" else "Save") }
 
             if (initial != null) {
                 TextButton(
@@ -1026,4 +1160,142 @@ private fun RecurringBillEditorSheet(
 @Composable
 private fun SectionLabel(text: String) {
     Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BillDetailsSheet(
+    bill: RecurringBillEntity,
+    category: CategoryEntity?,
+    payments: List<TransactionEntity>,
+    todayEpoch: Long,
+    masked: Boolean,
+    onDismiss: () -> Unit,
+    onPay: () -> Unit,
+    onSkip: () -> Unit,
+    onEdit: () -> Unit,
+    onToggleActive: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val trackerColors = LocalTrackerColors.current
+    val accent = category?.let { Color(it.colorHex) } ?: MaterialTheme.colorScheme.primary
+    val fmt = DateTimeFormatter.ofPattern("d MMM yyyy")
+    val daysLeft = bill.nextDueEpochDay - todayEpoch
+    val paid = isPaidThisCycle(bill, todayEpoch)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .sheetScroll()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 16.dp)
+                .navigationBarsPadding(),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(48.dp).clip(CircleShape).background(accent.copy(alpha = 0.18f)),
+                ) {
+                    Icon(CategoryIconCatalog.iconFor(category?.iconKey), contentDescription = null, tint = accent, modifier = Modifier.size(24.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(bill.name, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        listOfNotNull(
+                            if (bill.kind == RecurringBillKind.SUBSCRIPTION) "Subscription" else "Bill",
+                            bill.billingCycle.label,
+                            category?.name,
+                        ).joinToString(" · "),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(MoneyFormat.format(bill.amountMinor, bill.currency, masked = masked), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+            }
+
+            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = when {
+                            !bill.isActive -> "Paused"
+                            paid -> "${paidLabel(bill.billingCycle)} ✓"
+                            else -> countdownLabel(daysLeft)
+                        },
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = when {
+                            !bill.isActive -> MaterialTheme.colorScheme.onSurfaceVariant
+                            paid -> trackerColors.income
+                            daysLeft < 0L -> trackerColors.expense
+                            else -> MaterialTheme.colorScheme.onSurface
+                        },
+                    )
+                    Text(
+                        "${if (paid) "Renews" else "Due"} ${LocalDate.ofEpochDay(bill.nextDueEpochDay).format(fmt)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    bill.lastPaidEpochDay?.let {
+                        Text("Last paid ${LocalDate.ofEpochDay(it).format(fmt)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (bill.notes.isNotBlank()) {
+                        Text(bill.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+
+            if (bill.isActive) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = onPay, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
+                        Text(if (paid) "Pay next early" else "Pay now")
+                    }
+                    OutlinedButton(onClick = onSkip, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) { Text("Skip cycle") }
+                }
+            }
+
+            SectionLabel(
+                if (payments.isEmpty()) {
+                    "Payments"
+                } else {
+                    "Payments · ${payments.size} · ${MoneyFormat.format(payments.sumOf { it.amountMinor }, payments.first().currency, masked = masked)}"
+                },
+            )
+            if (payments.isEmpty()) {
+                Text("No payments logged yet", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    payments.take(12).forEach { p ->
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Text(LocalDate.ofEpochDay(p.dateEpochDay).format(fmt), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            Text(MoneyFormat.format(p.amountMinor, p.currency, masked = masked), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    if (payments.size > 12) {
+                        Text("and ${payments.size - 12} earlier", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = onEdit) {
+                    Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Edit")
+                }
+                TextButton(onClick = onToggleActive) { Text(if (bill.isActive) "Pause" else "Resume") }
+                TextButton(onClick = onDelete) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp), tint = trackerColors.expense)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Delete", color = trackerColors.expense)
+                }
+            }
+        }
+    }
+}
+
+private fun undoLabel(entry: UndoEntry): String = when (entry.kind) {
+    UndoKind.BILL_PAYMENT -> "Paid ${entry.title}"
+    UndoKind.BILL_SKIP -> "Skipped ${entry.title}"
+    UndoKind.REFUND -> "Refund for ${entry.title}"
+    else -> entry.title
 }

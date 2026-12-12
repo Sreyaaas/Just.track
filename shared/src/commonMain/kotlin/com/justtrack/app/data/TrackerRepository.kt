@@ -540,8 +540,54 @@ class TrackerRepository(
     suspend fun upsertRecurringBill(bill: RecurringBillEntity): Long =
         recurringBillDao.upsert(bill)
 
-    suspend fun deleteRecurringBill(id: Long) {
-        recurringBillDao.deleteById(id)
+    /** Deletes a bill. Its logged payments go too when [removePayments], or else stay as plain expenses. */
+    suspend fun deleteRecurringBill(id: Long, removePayments: Boolean = false) {
+        db.inTransaction {
+            if (removePayments) recurringBillDao.deletePayments(id) else recurringBillDao.forgetPayments(id)
+            recurringBillDao.deleteById(id)
+        }
+        notifyChanged()
+    }
+
+    fun observeBillPayments(): Flow<List<TransactionEntity>> = recurringBillDao.observePayments()
+
+    suspend fun linkBillPayment(transactionId: Long, billId: Long?) = recurringBillDao.linkPayment(transactionId, billId)
+
+    /**
+     * Adds a bill already paid on [paidOnEpochDay]: logs that payment as an expense linked to it and
+     * sets the bill due one cycle later. Returns the bill's id.
+     */
+    suspend fun addPaidRecurringBill(bill: RecurringBillEntity, paidOnEpochDay: Long): Long {
+        val anchor = BillingCycleHelper.anchorForNewDueDate(bill.billingCycle, paidOnEpochDay)
+        val nextDue = BillingCycleHelper.advanceDueDate(paidOnEpochDay, bill.billingCycle, anchor)
+        val billId = recurringBillDao.upsert(
+            bill.copy(nextDueEpochDay = nextDue, anchorDayOfMonth = anchor, lastPaidEpochDay = paidOnEpochDay, isTrial = false),
+        )
+        val txId = saveTransaction(
+            existingId = null, accountId = bill.accountId, categoryId = bill.categoryId, type = TransactionType.EXPENSE,
+            transferAccountId = null, amountMinor = bill.amountMinor, currency = bill.currency,
+            dateEpochDay = paidOnEpochDay, description = bill.name,
+        )
+        recurringBillDao.linkPayment(txId, billId)
+        notifyChanged()
+        return billId
+    }
+
+    /**
+     * After a bill's payment is deleted: if it was the latest one, the bill goes back to unpaid for
+     * that cycle, due again where it was before the payment moved it on.
+     */
+    private suspend fun unpayBill(payment: TransactionEntity) {
+        val billId = payment.billId ?: return
+        val bill = recurringBillDao.findById(billId) ?: return
+        if (bill.lastPaidEpochDay != payment.dateEpochDay) return
+        val earlier = recurringBillDao.paymentsOf(billId).firstOrNull { it.id != payment.id }
+        recurringBillDao.upsert(
+            bill.copy(
+                nextDueEpochDay = BillingCycleHelper.previousDueDate(bill.nextDueEpochDay, bill.billingCycle, BillingCycleHelper.anchorDayFor(bill)),
+                lastPaidEpochDay = earlier?.dateEpochDay,
+            ),
+        )
     }
 
     /**
@@ -809,6 +855,7 @@ class TrackerRepository(
             tripSettledShares = effectiveSettledShares,
             cardId = existingRow?.cardId,
             jobId = existingRow?.jobId,
+            billId = existingRow?.billId,
         )
         val savedId: Long
         if (existingId != null && existingId > 0L) {
@@ -849,6 +896,7 @@ class TrackerRepository(
     suspend fun deleteTransaction(id: Long) {
         val row = transactionDao.findById(id)
         transactionDao.deleteById(id)
+        if (row != null) unpayBill(row)
         val trip = row?.tripTag
         if (trip != null) {
             val now = nowMillis()
@@ -1216,6 +1264,7 @@ class TrackerRepository(
                     tripSettledShares = dto.tripSettledShares,
                     cardId = dto.cardId,
                     jobId = dto.jobId,
+                    billId = dto.billId,
                 )
             }
             transactionDao.insertAll(txEntities)

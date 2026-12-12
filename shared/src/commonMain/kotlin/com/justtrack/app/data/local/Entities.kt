@@ -93,6 +93,8 @@ data class TransactionEntity(
     val cardId: Long? = null,
     /** The side job it was paid for, or that it was a cost of. */
     val jobId: Long? = null,
+    /** The bill or subscription this paid, so the bill can show its payments. */
+    val billId: Long? = null,
 )
 
 enum class InvestmentKind(val label: String) {

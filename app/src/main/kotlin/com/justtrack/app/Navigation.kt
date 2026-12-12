@@ -97,6 +97,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val settleUpPeople by viewModel.settleUpPeople.collectAsStateWithLifecycle()
     val savedItemPresets by viewModel.savedItemPresets.collectAsStateWithLifecycle()
     val recurringBills by viewModel.recurringBills.collectAsStateWithLifecycle()
+    val billPayments by viewModel.billPayments.collectAsStateWithLifecycle()
     val refunds by viewModel.refunds.collectAsStateWithLifecycle()
     val cards by sections.cards.collectAsStateWithLifecycle()
     val cardMoves by sections.cardMoves.collectAsStateWithLifecycle()
@@ -518,6 +519,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             onRefundCameDontLog = viewModel::refundCameWithoutLogging,
                             recentActions = recentUndoables.filter { it.kind == UndoKind.BILL_PAYMENT || it.kind == UndoKind.BILL_SKIP || it.kind == UndoKind.REFUND },
                             onUndo = viewModel::undoAction,
+                            payments = billPayments,
                         )
                         }
                     }
