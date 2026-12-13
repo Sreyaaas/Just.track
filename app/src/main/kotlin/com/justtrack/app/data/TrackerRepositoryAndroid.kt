@@ -35,7 +35,7 @@ fun TrackerRepository(context: Context): TrackerRepository =
             }
         },
         onRestored = { ChatReminders.rearmAll(context) },
-        noteModel = com.justtrack.app.Experiments.ON,
+        noteModel = true,
     )
 
 data class CsvImportSummary(

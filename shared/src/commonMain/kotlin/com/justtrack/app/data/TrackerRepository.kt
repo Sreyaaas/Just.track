@@ -74,7 +74,7 @@ class TrackerRepository(
     private val tripExtrasStorage: TripExtrasStorage = TripExtrasStorage.InMemory(),
     /** Runs after a backup has replaced everything, to set its reminders again. */
     private val onRestored: suspend () -> Unit = {},
-    /** Guess categories with the built-in note model (personal build only for now). */
+    /** Guess categories with the built-in note model. */
     private val noteModel: Boolean = false,
 ) {
     private val accountDao = db.accountDao()
