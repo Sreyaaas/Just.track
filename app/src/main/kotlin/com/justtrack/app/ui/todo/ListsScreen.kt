@@ -109,6 +109,7 @@ import com.justtrack.app.ui.theme.rememberJustTrackHaptics
 import com.justtrack.app.ui.wishlist.ShopBadge
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import com.justtrack.app.domain.ListParser
 import kotlinx.coroutines.launch
 
 class ListActions(
@@ -314,6 +315,14 @@ private fun ListPage(
     var menu by remember { mutableStateOf(false) }
     var showDone by rememberSaveable { mutableStateOf(true) }
     var openItem by remember { mutableStateOf<TodoItemEntity?>(null) }
+    var found by remember { mutableStateOf<List<String>?>(null) }
+    found?.let { parsed ->
+        FoundSheet(parsed, accent, onDismiss = { found = null }) { picked ->
+            haptics.click()
+            actions.addItems(list.id, picked.joinToString("\n"))
+            found = null
+        }
+    }
     val todo = items.filter { !it.isDone }
     val done = items.filter { it.isDone }.sortedByDescending { it.doneAtMillis ?: 0L }
     val progress by animateFloatAsState(if (items.isEmpty()) 0f else done.size / items.size.toFloat(), tween(600), label = "progress")
@@ -356,8 +365,18 @@ private fun ListPage(
         },
         bottomBar = {
             AddBar(accent) { text ->
-                haptics.tick()
-                actions.addItems(list.id, text)
+                val parsed = ListParser.parse(text)
+                when {
+                    parsed.size > 1 -> found = parsed
+                    parsed.size == 1 -> {
+                        haptics.tick()
+                        actions.addItems(list.id, parsed.first())
+                    }
+                    text.isNotBlank() -> {
+                        haptics.tick()
+                        actions.addItems(list.id, text.trim())
+                    }
+                }
             }
         },
     ) { padding ->
@@ -582,5 +601,51 @@ private fun ItemSheet(item: TodoItemEntity, onDismiss: () -> Unit, onSave: (Todo
                 }
             }
         }
+    }
+}
+
+/** What was found in a paste: tap one to leave it out, then add the rest. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FoundSheet(found: List<String>, accent: Color, onDismiss: () -> Unit, onAdd: (List<String>) -> Unit) {
+    var off by remember(found) { mutableStateOf(emptySet<String>()) }
+    val picked = found.filter { it !in off }
+    EditorSheet(title = "Found ${found.size} things", onDismiss = onDismiss) {
+        Text(
+            "Tap any to leave it out.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            found.forEach { thing ->
+                val on = thing !in off
+                Surface(
+                    onClick = { off = if (on) off + thing else off - thing },
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (on) accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, if (on) accent else MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        if (on) {
+                            Icon(Icons.Rounded.Check, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(
+                            if (thing.startsWith("http")) linkTitle(thing) else thing,
+                            style = MaterialTheme.typography.bodyLarge,
+                            textDecoration = if (on) null else TextDecoration.LineThrough,
+                            color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+        androidx.compose.material3.Button(
+            enabled = picked.isNotEmpty(),
+            onClick = { onAdd(picked) },
+            shape = RoundedCornerShape(14.dp),
+            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
+            modifier = Modifier.fillMaxWidth().height(50.dp),
+        ) { Text(if (picked.isEmpty()) "Nothing picked" else "Add ${picked.size}") }
     }
 }
