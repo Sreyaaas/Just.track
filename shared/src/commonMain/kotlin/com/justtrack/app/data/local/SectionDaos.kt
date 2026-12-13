@@ -159,3 +159,45 @@ interface SideJobDao {
     @Query("UPDATE transactions SET jobId = NULL WHERE jobId = :jobId")
     suspend fun forgetJob(jobId: Long)
 }
+
+@Dao
+interface TodoDao {
+    @Query("SELECT * FROM todo_lists ORDER BY sortOrder ASC, id ASC")
+    fun observeLists(): Flow<List<TodoListEntity>>
+
+    @Query("SELECT * FROM todo_items ORDER BY isDone ASC, sortOrder ASC, id ASC")
+    fun observeItems(): Flow<List<TodoItemEntity>>
+
+    @Query("SELECT * FROM todo_lists ORDER BY id ASC")
+    suspend fun getLists(): List<TodoListEntity>
+
+    @Query("SELECT * FROM todo_items ORDER BY id ASC")
+    suspend fun getItems(): List<TodoItemEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertList(list: TodoListEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertItem(item: TodoItemEntity): Long
+
+    @Query("UPDATE todo_items SET isDone = :done, doneAtMillis = :atMillis WHERE id = :id")
+    suspend fun setDone(id: Long, done: Boolean, atMillis: Long?)
+
+    @Query("DELETE FROM todo_items WHERE id = :id")
+    suspend fun deleteItem(id: Long)
+
+    @Query("DELETE FROM todo_items WHERE listId = :listId AND isDone = 1")
+    suspend fun clearDone(listId: Long)
+
+    @Query("DELETE FROM todo_items WHERE listId = :listId")
+    suspend fun deleteItemsOf(listId: Long)
+
+    @Query("DELETE FROM todo_lists WHERE id = :id")
+    suspend fun deleteList(id: Long)
+
+    @Query("DELETE FROM todo_lists")
+    suspend fun deleteAllLists()
+
+    @Query("DELETE FROM todo_items")
+    suspend fun deleteAllItems()
+}

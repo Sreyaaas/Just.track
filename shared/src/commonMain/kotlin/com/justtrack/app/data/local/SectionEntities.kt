@@ -180,3 +180,29 @@ data class SideJobEntity(
     val notes: String = "",
     val createdAtMillis: Long = nowMillis(),
 )
+
+/** A to-do list: "Goa trip", "Room & laptop". */
+@Serializable
+@Entity(tableName = "todo_lists")
+data class TodoListEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val emoji: String = "",
+    val sortOrder: Int = 0,
+    val createdAtMillis: Long = nowMillis(),
+)
+
+/** One line on a list, with an optional note and link ("which shoes"). */
+@Serializable
+@Entity(tableName = "todo_items", indices = [Index("listId")])
+data class TodoItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val listId: Long,
+    val text: String,
+    val note: String = "",
+    val url: String = "",
+    val isDone: Boolean = false,
+    val doneAtMillis: Long? = null,
+    val sortOrder: Int = 0,
+    val createdAtMillis: Long = nowMillis(),
+)
