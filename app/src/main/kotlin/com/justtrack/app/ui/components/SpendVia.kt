@@ -158,6 +158,16 @@ object SpendVia {
         ViaGroup.TECH -> tech
     }
 
+    /** Ways that aren't an app: shown when "online" is off. */
+    val OFFLINE = setOf("store", "auto", "bus", "metro", "dinein")
+
+    fun onlineLabel(group: ViaGroup): String = when (group) {
+        ViaGroup.FOOD, ViaGroup.GROCERIES -> "Ordered online"
+        ViaGroup.TRANSPORT -> "Booked on an app"
+        ViaGroup.TRAVEL -> "Booked online"
+        ViaGroup.SHOPPING, ViaGroup.TECH -> "Bought online"
+    }
+
     fun of(key: String?): Via? = if (!com.justtrack.app.Experiments.ON) null else key?.let { all[it] }
 
     /** The option a note names, like "rapido to office". */

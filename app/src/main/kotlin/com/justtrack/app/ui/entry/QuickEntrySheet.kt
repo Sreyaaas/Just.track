@@ -703,13 +703,11 @@ fun QuickEntrySheet(
     var viaPicked by remember(request.requestNonce) { mutableStateOf(editing != null) }
     LaunchedEffect(viaGroup, selectedCategoryId, description) {
         if (viaGroup == null || viaPicked) return@LaunchedEffect
-        val guess = SpendVia.guess(viaGroup, description)?.key
-            // Food isn't always ordered in, so it isn't picked from last time.
-            ?: selectedCategoryId?.takeIf { viaGroup != ViaGroup.FOOD }?.let { onLastViaFor(it) }?.takeIf { key -> SpendVia.options(viaGroup).any { it.key == key } }
-        via = guess
+        // Only the note picks one: online or not is asked each time, never taken from last time.
+        via = SpendVia.guess(viaGroup, description)?.key
     }
-    var foodOnlineTapped by remember(request.requestNonce) { mutableStateOf<Boolean?>(null) }
-    val foodOnline = foodOnlineTapped ?: (via != null && via != "dinein")
+    var onlineTapped by remember(request.requestNonce) { mutableStateOf<Boolean?>(null) }
+    val online = onlineTapped ?: (via != null && via !in SpendVia.OFFLINE)
     fun viaToSave(): String? = via?.takeIf { key -> viaGroup != null && SpendVia.options(viaGroup).any { it.key == key } }
 
     fun payWithCardId(): Long? = if (cardOnOffer != null) cardOnOffer.card.id.takeIf { paysWithCard } else editing?.cardId
@@ -1809,20 +1807,20 @@ fun QuickEntrySheet(
                                 onTopUp = { cards.onTopUp(cardOnOffer.card, it) },
                             )
                         }
-                        // Food: an "Ordered online" chip first; the apps show once it's on.
-                        if (viaGroup == ViaGroup.FOOD) {
-                            ViaToggle("Ordered online", on = foodOnline) {
+                        // Every group asks "online?" first; the apps show once it's on, the
+                        // offline ways (store, auto, bus, metro) while it's off.
+                        val metroRide = viaGroup == ViaGroup.TRANSPORT && showCard && paysWithCard
+                        if (viaGroup != null && !metroRide) {
+                            ViaToggle(SpendVia.onlineLabel(viaGroup), on = online) {
                                 haptics.tick()
                                 focusManager.clearFocus()
                                 viaPicked = true
-                                foodOnlineTapped = !foodOnline
-                                if (foodOnline) via = null
+                                via = null
+                                onlineTapped = !online
                             }
                         }
-                        viaGroup?.takeIf { it != ViaGroup.FOOD || foodOnline }?.let { group ->
-                            // A metro ride (by card or not) isn't a cab: only Metro stays.
-                            val metroRide = group == ViaGroup.TRANSPORT && (via == "metro" || (showCard && paysWithCard))
-                            SpendVia.options(group).filter { (!metroRide || it.key == "metro") && "${group.name}:${it.key}" !in hiddenVia }.forEach { option ->
+                        viaGroup?.let { group ->
+                            SpendVia.options(group).filter { (if (metroRide) it.key == "metro" else (it.key in SpendVia.OFFLINE) != online) && "${group.name}:${it.key}" !in hiddenVia }.forEach { option ->
                                 ViaChip(option, selected = via == option.key) {
                                     haptics.tick()
                                     focusManager.clearFocus()
