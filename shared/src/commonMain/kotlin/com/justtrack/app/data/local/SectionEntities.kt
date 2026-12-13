@@ -190,6 +190,10 @@ data class TodoListEntity(
     val emoji: String = "",
     val sortOrder: Int = 0,
     val createdAtMillis: Long = nowMillis(),
+    /** Shown on Home. */
+    @ColumnInfo(defaultValue = "0") val isPinned: Boolean = false,
+    /** Finished with: kept, out of the way. */
+    @ColumnInfo(defaultValue = "0") val isArchived: Boolean = false,
 )
 
 /** One line on a list, with an optional note and link ("which shoes"). */
@@ -205,4 +209,12 @@ data class TodoItemEntity(
     val doneAtMillis: Long? = null,
     val sortOrder: Int = 0,
     val createdAtMillis: Long = nowMillis(),
+    /** Roughly what it costs, for things to buy. */
+    val priceMinor: Long? = null,
+    /** Unticks itself each morning: a habit. */
+    @ColumnInfo(defaultValue = "0") val repeatDaily: Boolean = false,
+    /** Days in a row it was done, for a habit. */
+    @ColumnInfo(defaultValue = "0") val streak: Int = 0,
+    /** The expense logged when it was bought. */
+    val expenseTxId: Long? = null,
 )
