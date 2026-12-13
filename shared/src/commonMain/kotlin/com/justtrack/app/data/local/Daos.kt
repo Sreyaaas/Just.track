@@ -42,6 +42,8 @@ data class TransactionDetailRow(
     val paybackAccountId: Long? = null,
 )
 
+data class NoteCategoryCount(val note: String, val categoryId: Long, val n: Int)
+
 data class AccountBalanceRow(
     val accountId: Long,
     val name: String,
@@ -350,6 +352,17 @@ interface TransactionDao {
         """,
     )
     suspend fun findBestCategoryIdForNote(type: TransactionType, keyword: String): Long?
+
+    /** Each note and the category it was filed in, with how often: what the note guesser learns from. */
+    @Query(
+        """
+        SELECT LOWER(TRIM(description)) AS note, categoryId AS categoryId, COUNT(*) AS n
+        FROM transactions
+        WHERE type = :type AND categoryId IS NOT NULL AND description IS NOT NULL AND TRIM(description) != ''
+        GROUP BY LOWER(TRIM(description)), categoryId
+        """,
+    )
+    suspend fun noteCategoryCounts(type: TransactionType): List<NoteCategoryCount>
 
     @Query(
         """
