@@ -5,7 +5,7 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
 /** Upgrades used by both the Android and the iPhone app. Older, Android-only ones are in JustTrackDatabaseBuilder. */
-val SHARED_MIGRATIONS: Array<Migration> get() = arrayOf(MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25)
+val SHARED_MIGRATIONS: Array<Migration> get() = arrayOf(MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26)
 
 /** Free trials and refunds. Adds a column and a table. */
 internal val MIGRATION_14_15 = object : Migration(14, 15) {
@@ -261,5 +261,17 @@ internal val MIGRATION_24_25 = object : Migration(24, 25) {
             """.trimIndent(),
         )
         connection.execSQL("CREATE INDEX IF NOT EXISTS `index_todo_items_listId` ON `todo_items` (`listId`)")
+    }
+}
+
+/** Lists: pin, archive, prices and daily repeats. Adds columns. */
+internal val MIGRATION_25_26 = object : Migration(25, 26) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `todo_lists` ADD COLUMN `isPinned` INTEGER NOT NULL DEFAULT 0")
+        connection.execSQL("ALTER TABLE `todo_lists` ADD COLUMN `isArchived` INTEGER NOT NULL DEFAULT 0")
+        connection.execSQL("ALTER TABLE `todo_items` ADD COLUMN `priceMinor` INTEGER")
+        connection.execSQL("ALTER TABLE `todo_items` ADD COLUMN `repeatDaily` INTEGER NOT NULL DEFAULT 0")
+        connection.execSQL("ALTER TABLE `todo_items` ADD COLUMN `streak` INTEGER NOT NULL DEFAULT 0")
+        connection.execSQL("ALTER TABLE `todo_items` ADD COLUMN `expenseTxId` INTEGER")
     }
 }

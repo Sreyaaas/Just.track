@@ -183,6 +183,9 @@ interface TodoDao {
     @Query("UPDATE todo_items SET isDone = :done, doneAtMillis = :atMillis WHERE id = :id")
     suspend fun setDone(id: Long, done: Boolean, atMillis: Long?)
 
+    @Query("UPDATE todo_items SET streak = MAX(0, streak + :by) WHERE id = :id")
+    suspend fun addToStreak(id: Long, by: Int)
+
     @Query("DELETE FROM todo_items WHERE id = :id")
     suspend fun deleteItem(id: Long)
 
@@ -200,4 +203,19 @@ interface TodoDao {
 
     @Query("DELETE FROM todo_items")
     suspend fun deleteAllItems()
+
+    /**
+     * Run once, the first time the app opens on a new day: habits untick. Done yesterday keeps the streak;
+     * not done since then starts it again. Ticked today stays as it is.
+     */
+    @Query(
+        """
+        UPDATE todo_items SET
+            streak = CASE WHEN isDone = 1 AND doneAtMillis >= :yesterdayStartMillis THEN streak ELSE 0 END,
+            isDone = 0,
+            doneAtMillis = NULL
+        WHERE repeatDaily = 1 AND (isDone = 0 OR doneAtMillis < :todayStartMillis)
+        """,
+    )
+    suspend fun resetHabits(todayStartMillis: Long, yesterdayStartMillis: Long)
 }
