@@ -96,9 +96,12 @@ class LinkedEntriesTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             tapIcon("Add Expense")
             type("Metro", "45")
-            compose.onAllNodes(hasText("Deduct from Metro card", substring = true)).onFirst().performClick()
-            settle()
-            waitFor("₹455 after this")
+            // A note that says metro ticks the metro card already; tick it if not.
+            if (compose.onAllNodes(hasText("₹455 left", substring = true)).fetchSemanticsNodes().isEmpty()) {
+                compose.onAllNodes(hasText("Metro card", substring = true) and androidx.compose.ui.test.isToggleable()).onFirst().performClick()
+                settle()
+            }
+            waitFor("₹455 left")
             saveWith("Transport")
             compose.waitUntil(10_000) { runBlocking { repository.cardBalance(card) } == 45_500L }
             runBlocking {
