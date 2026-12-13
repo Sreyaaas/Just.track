@@ -6,6 +6,8 @@ import com.justtrack.app.data.local.CardMoveEntity
 import com.justtrack.app.data.local.CouponEntity
 import com.justtrack.app.data.local.PlaceEntity
 import com.justtrack.app.data.local.PlaceVisitEntity
+import com.justtrack.app.data.local.TodoItemEntity
+import com.justtrack.app.data.local.TodoListEntity
 import com.justtrack.app.data.local.WatchItemEntity
 import com.justtrack.app.data.local.SideJobEntity
 import com.justtrack.app.data.local.BillingCycle
@@ -214,6 +216,8 @@ data class JustTrackBackupPayload(
     val sideJobs: List<SideJobEntity>? = null,
     val tripPayments: List<TripPaymentEntity>? = null,
     val tripExtras: TripExtras? = null,
+    val todoLists: List<TodoListEntity>? = null,
+    val todoItems: List<TodoItemEntity>? = null,
 )
 
 object JsonBackupManager {
@@ -244,6 +248,8 @@ object JsonBackupManager {
         sideJobs: List<SideJobEntity> = emptyList(),
         tripPayments: List<TripPaymentEntity> = emptyList(),
         tripExtras: TripExtras? = null,
+        todoLists: List<TodoListEntity> = emptyList(),
+        todoItems: List<TodoItemEntity> = emptyList(),
     ): String {
         val payload = JustTrackBackupPayload(
             accounts = accounts.map {
@@ -405,6 +411,8 @@ object JsonBackupManager {
             sideJobs = sideJobs,
             tripPayments = tripPayments,
             tripExtras = tripExtras,
+            todoLists = todoLists,
+            todoItems = todoItems,
         )
         return json.encodeToString(payload)
     }

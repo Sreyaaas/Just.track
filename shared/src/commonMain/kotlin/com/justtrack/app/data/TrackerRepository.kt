@@ -1293,6 +1293,8 @@ class TrackerRepository(
             sideJobs = sideJobDao.getAll(),
             tripPayments = tripPaymentDao.getAll(),
             tripExtras = tripExtrasStorage.load(),
+            todoLists = db.todoDao().getLists(),
+            todoItems = db.todoDao().getItems(),
         )
     }
 
@@ -1488,6 +1490,12 @@ class TrackerRepository(
                 places.forEach { placeDao.upsert(it) }
                 placeDao.deleteAllVisits()
                 payload.placeVisits.orEmpty().forEach { placeDao.addVisit(it) }
+            }
+            payload.todoLists?.let { lists ->
+                db.todoDao().deleteAllLists()
+                db.todoDao().deleteAllItems()
+                lists.forEach { db.todoDao().upsertList(it) }
+                payload.todoItems.orEmpty().forEach { db.todoDao().upsertItem(it) }
             }
             payload.watchlist?.let { items ->
                 watchDao.deleteAll()
