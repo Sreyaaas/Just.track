@@ -31,6 +31,7 @@ import com.justtrack.app.data.local.WishlistItemEntity
 import com.justtrack.app.data.local.inTransaction
 import com.justtrack.app.data.local.nowMillis
 import com.justtrack.app.data.transfer.JsonBackupManager
+import com.justtrack.app.domain.NoteKinds
 import com.justtrack.app.domain.BillingCycleHelper
 import com.justtrack.app.domain.ImportItem
 import com.justtrack.app.domain.ImportStatus
@@ -73,6 +74,8 @@ class TrackerRepository(
     private val tripExtrasStorage: TripExtrasStorage = TripExtrasStorage.InMemory(),
     /** Runs after a backup has replaced everything, to set its reminders again. */
     private val onRestored: suspend () -> Unit = {},
+    /** Guess categories with the built-in note model (personal build only for now). */
+    private val noteModel: Boolean = false,
 ) {
     private val accountDao = db.accountDao()
     private val categoryDao = db.categoryDao()
@@ -724,6 +727,9 @@ class TrackerRepository(
         // 1. Check user's own historical transactions first
         transactionDao.findBestCategoryIdForNote(type, cleaned)?.let { return it }
 
+        // 2. The built-in model, mapped onto this user's categories.
+        if (noteModel && type == TransactionType.EXPENSE) noteModelCategory(cleaned)?.let { return it }
+
         // Check longest token if multi-word note
         val tokens = cleaned.split(Regex("\\s+")).filter { it.length >= 3 }.sortedByDescending { it.length }
         for (token in tokens) {
@@ -792,6 +798,19 @@ class TrackerRepository(
             categories.firstOrNull { it.name.equals(matchedName, ignoreCase = true) }?.let { return it.id }
         }
         return categories.firstOrNull { cleaned.contains(it.name.lowercase()) }?.id
+    }
+
+    private var learnedKinds: Map<String, Long>? = null
+    private var learnedAt: kotlin.time.TimeMark? = null
+
+    private suspend fun noteModelCategory(note: String): Long? {
+        val guess = NoteKinds.guess(note)?.takeIf { it.confidence >= NoteKinds.SURE } ?: return null
+        val fresh = learnedAt?.let { it.elapsedNow().inWholeSeconds < 60 } == true
+        val learned = learnedKinds?.takeIf { fresh } ?: NoteKinds.learn(
+            transactionDao.noteCategoryCounts(TransactionType.EXPENSE).map { Triple(it.note, it.categoryId, it.n) },
+        ).also { learnedKinds = it; learnedAt = kotlin.time.TimeSource.Monotonic.markNow() }
+        val categories = categoryDao.getAll().filter { it.type == CategoryType.EXPENSE && !it.isArchived }
+        return NoteKinds.categoryFor(guess.kind, learned, categories.map { it.id to it.name })
     }
 
     suspend fun getCategoryHistorySince(categoryId: Long, sinceEpochDay: Long): List<TransactionEntity> =
