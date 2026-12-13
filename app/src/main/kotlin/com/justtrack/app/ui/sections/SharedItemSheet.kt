@@ -18,7 +18,7 @@ import com.justtrack.app.ui.watchlist.WatchEditor
 data class SharedItem(val text: String, val subject: String?, val to: Feature)
 
 /** The sections something shared can be saved to, in the order they're offered. */
-internal val SHARE_TO = listOf(Feature.PLACES, Feature.WATCHLIST, Feature.WISHLIST)
+internal val SHARE_TO = listOf(Feature.LISTS, Feature.PLACES, Feature.WATCHLIST, Feature.WISHLIST)
 
 /** Picks where something shared goes. Hidden when there's nowhere else. */
 @Composable
@@ -41,6 +41,9 @@ internal fun SharedItemSheet(
     onDismiss: () -> Unit,
     onSavePlace: (PlaceEntity) -> Unit,
     onSaveTitle: (WatchItemEntity) -> Unit,
+    lists: List<com.justtrack.app.data.local.TodoListEntity> = emptyList(),
+    /** To a list by id, or to a new one by name. */
+    onAddToList: (Long?, String, List<String>) -> Unit = { _, _, _ -> },
 ) = key(item) {
     val thing = SharedLinks.read(item.text, item.subject)
     val header: @Composable () -> Unit = { SaveTo(item.to, options, onMove) }
@@ -61,6 +64,13 @@ internal fun SharedItemSheet(
             services = subscriptions,
             onDismiss = onDismiss,
             onSave = onSaveTitle,
+            header = header,
+        )
+        Feature.LISTS -> com.justtrack.app.ui.todo.ShareToListSheet(
+            text = listOfNotNull(item.subject?.takeIf { s -> !item.text.contains(s) }, item.text).joinToString("\n"),
+            lists = lists,
+            onDismiss = onDismiss,
+            onAdd = onAddToList,
             header = header,
         )
         else -> Unit

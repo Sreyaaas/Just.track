@@ -215,6 +215,7 @@ fun HomeScreen(
     dueSubscriptionsCount: Int = 0,
     onOpenSettings: () -> Unit,
     onTogglePrivacyBlur: (Boolean) -> Unit,
+    pinnedLists: List<com.justtrack.app.ui.todo.PinnedList> = emptyList(),
 ) {
     val trackerColors = LocalTrackerColors.current
     val animationsEnabled = LocalAnimationsEnabled.current
@@ -989,6 +990,7 @@ fun HomeScreen(
                         currency = activeCurrency,
                         onClick = { showMonthInsights = true },
                     )
+                    com.justtrack.app.ui.todo.PinnedListsStrip(pinnedLists) { onOpenSection(Feature.LISTS) }
                 }
             },
             bottomBar = {

@@ -117,6 +117,22 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
 
     fun deleteJob(job: SideJobEntity) = act("Job removed") { repository.deleteSideJob(job.id) }
 
+    init {
+        // The first time the app opens on a new day, habits untick.
+        val prefs = application.getSharedPreferences("just_track_lists", android.content.Context.MODE_PRIVATE)
+        val day = java.time.LocalDate.now()
+        if (prefs.getLong("habits_reset_day", 0L) < day.toEpochDay()) {
+            act {
+                val zone = java.time.ZoneId.systemDefault()
+                db.todoDao().resetHabits(
+                    todayStartMillis = day.atStartOfDay(zone).toInstant().toEpochMilli(),
+                    yesterdayStartMillis = day.minusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(),
+                )
+                prefs.edit().putLong("habits_reset_day", day.toEpochDay()).apply()
+            }
+        }
+    }
+
     val todoLists: StateFlow<List<TodoListEntity>> = db.todoDao().observeLists().held()
     val todoItems: StateFlow<List<TodoItemEntity>> = db.todoDao().observeItems().held()
 
@@ -138,11 +154,14 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
         text.lines().map { it.trim().removePrefix("- ").removePrefix("• ").trim() }.filter { it.isNotEmpty() }.forEach { line ->
             val link = Regex("""https?://\S+""").find(line)?.value
             val words = link?.let { line.replace(it, "").trim() }.orEmpty()
+            val named = if (link == null) line else words.ifEmpty { linkTitle(link) }
+            val (text, price) = splitPrice(named)
             db.todoDao().upsertItem(
                 TodoItemEntity(
                     listId = listId,
-                    text = if (link == null) line else words.ifEmpty { linkTitle(link) },
+                    text = text,
                     url = link.orEmpty(),
+                    priceMinor = price,
                     sortOrder = ++order,
                 ),
             )
@@ -151,7 +170,31 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
 
     fun saveItem(item: TodoItemEntity) = act { db.todoDao().upsertItem(item) }
 
-    fun setDone(item: TodoItemEntity, done: Boolean) = act { db.todoDao().setDone(item.id, done, if (done) System.currentTimeMillis() else null) }
+    fun setDone(item: TodoItemEntity, done: Boolean) = act {
+        db.todoDao().setDone(item.id, done, if (done) System.currentTimeMillis() else null)
+        if (item.repeatDaily && done != item.isDone) db.todoDao().addToStreak(item.id, if (done) 1 else -1)
+    }
+
+    /** Things shared from another app, to a list or a new one. */
+    fun addToListOrNew(listId: Long?, newName: String, things: List<String>) = act {
+        val id = listId ?: db.todoDao().upsertList(
+            TodoListEntity(name = newName.ifBlank { "New list" }, emoji = "📝", sortOrder = (todoLists.value.maxOfOrNull { it.sortOrder } ?: 0) + 1),
+        )
+        addItems(id, things.joinToString("\n"))
+        val name = if (listId == null) newName.ifBlank { "New list" } else todoLists.value.firstOrNull { it.id == listId }?.name.orEmpty()
+        message.value = "Added ${things.size} to $name"
+    }
+
+    /** A copy with everything unticked: a packing list for the next trip. */
+    fun duplicateList(list: TodoListEntity, onMade: (Long) -> Unit) = act("Copied ${list.name}") {
+        val id = db.todoDao().upsertList(
+            list.copy(id = 0L, name = "${list.name} (copy)", isPinned = false, isArchived = false, sortOrder = (todoLists.value.maxOfOrNull { it.sortOrder } ?: 0) + 1, createdAtMillis = System.currentTimeMillis()),
+        )
+        todoItems.value.filter { it.listId == list.id }.forEach {
+            db.todoDao().upsertItem(it.copy(id = 0L, listId = id, isDone = false, doneAtMillis = null, streak = 0, expenseTxId = null))
+        }
+        onMade(id)
+    }
 
     fun deleteItem(item: TodoItemEntity) = act { db.todoDao().deleteItem(item.id) }
 
@@ -165,3 +208,19 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
 /** "amazon.in" for a link, as a stand-in name. */
 internal fun linkTitle(url: String): String =
     runCatching { java.net.URI(url).host.removePrefix("www.").removePrefix("m.") }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Link"
+
+/**
+ * "shoes 2500", "jacket ₹3,999", "mx master 9k": the text and the price in minor units. A number counts as
+ * a price only after the words, and only with ₹/rs, a k, or when it's 100 or more ("2 towels" stays as it is).
+ */
+internal fun splitPrice(text: String): Pair<String, Long?> {
+    val m = Regex("""^(.*?\S)\s*[-–:@]?\s*(?:(₹|rs\.?|inr)\s*)?(\d[\d,]*(?:\.\d{1,2})?)\s*(k)?\s*(?:/-|rs|rupees)?$""", RegexOption.IGNORE_CASE).find(text.trim())
+        ?: return text to null
+    val words = m.groupValues[1].trim()
+    if (words.none { it.isLetter() }) return text to null
+    val number = m.groupValues[3].replace(",", "").toDoubleOrNull() ?: return text to null
+    val marked = m.groupValues[2].isNotEmpty() || m.groupValues[4].isNotEmpty()
+    val rupees = if (m.groupValues[4].isNotEmpty()) number * 1000 else number
+    if (!marked && rupees < 100) return text to null
+    return words to Math.round(rupees * 100)
+}

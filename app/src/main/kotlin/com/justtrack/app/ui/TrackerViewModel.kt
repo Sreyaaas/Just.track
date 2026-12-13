@@ -889,10 +889,12 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             }
             if (sharedText.isNotBlank() || !sharedSubject.isNullOrBlank()) {
                 val picked = ShareTargets.sectionOf(intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID))
+                // A message with several things and no link is a list.
+                val looksLikeList = !sharedText.contains("http") && com.justtrack.app.domain.ListParser.parse(sharedText).size > 1
                 val fits = when (SharedLinks.sectionFor(sharedText)) {
                     SharedLinks.Goes.PLACES -> Feature.PLACES
                     SharedLinks.Goes.WATCHLIST -> Feature.WATCHLIST
-                    null -> Feature.WISHLIST
+                    null -> if (looksLikeList) Feature.LISTS else Feature.WISHLIST
                 }
                 val to = picked ?: fits.takeIf { prefs.state.value.shows(it) } ?: Feature.WISHLIST
                 sharedItem = SharedItem(sharedText, sharedSubject, to)

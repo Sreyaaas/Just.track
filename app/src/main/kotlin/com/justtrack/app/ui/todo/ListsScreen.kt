@@ -17,10 +17,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -127,7 +130,12 @@ class ListActions(
     val deleteItem: (TodoItemEntity) -> Unit,
     val restoreItem: (TodoItemEntity) -> Unit,
     val clearDone: (Long) -> Unit,
+    val duplicateList: (TodoListEntity, (Long) -> Unit) -> Unit,
+    /** Opens a new expense for something bought off a list. */
+    val logExpense: (TodoItemEntity) -> Unit,
 )
+
+internal fun rupees(minor: Long) = com.justtrack.app.domain.MoneyFormat.format(minor, "INR")
 
 /** Each list gets its own colour, by its id. */
 private val accents = listOf(
@@ -148,7 +156,10 @@ fun ListsScreen(
 ) {
     var openId by rememberSaveable { mutableStateOf<Long?>(null) }
     var editing by remember { mutableStateOf<TodoListEntity?>(null) }
+    var showArchived by rememberSaveable { mutableStateOf(false) }
     val open = lists.firstOrNull { it.id == openId }
+    val archived = lists.filter { it.isArchived }
+    val shown = lists.filter { !it.isArchived }.sortedByDescending { it.isPinned }
 
     editing?.let { list ->
         ListSheet(
@@ -171,9 +182,10 @@ fun ListsScreen(
         ListPage(
             list = open,
             items = items.filter { it.listId == open.id },
-            otherLists = lists.filter { it.id != open.id },
+            otherLists = lists.filter { it.id != open.id && !it.isArchived },
             onBack = { openId = null },
             onEdit = { editing = open },
+            onDuplicate = { actions.duplicateList(open) { id -> openId = id } },
             actions = actions,
         )
         return
@@ -186,7 +198,7 @@ fun ListsScreen(
                 title = {
                     Column {
                         Text("Lists", fontWeight = FontWeight.Bold)
-                        if (lists.isNotEmpty()) {
+                        if (shown.isNotEmpty()) {
                             Text(
                                 if (open0 == 0) "Nothing left to do" else "$open0 thing${if (open0 == 1) "" else "s"} left across ${lists.size} list${if (lists.size == 1) "" else "s"}",
                                 style = MaterialTheme.typography.labelMedium,
@@ -221,11 +233,25 @@ fun ListsScreen(
                     }
                 }
             }
-            items(lists, key = { it.id }) { list ->
+            items(shown, key = { it.id }) { list ->
                 ListCard(list, items.filter { it.listId == list.id }) { openId = list.id }
             }
             item(key = "new") {
                 NewListCard { editing = TodoListEntity(name = "") }
+            }
+            if (archived.isNotEmpty()) {
+                item(key = "archived-head", span = { GridItemSpan(maxLineSpan) }) {
+                    TextButton(onClick = { showArchived = !showArchived }) {
+                        Text(if (showArchived) "Hide archived" else "Archived · ${archived.size}")
+                    }
+                }
+                if (showArchived) {
+                    items(archived, key = { it.id }) { list ->
+                        Box(Modifier.graphicsLayer { alpha = 0.6f }) {
+                            ListCard(list, items.filter { it.listId == list.id }) { openId = list.id }
+                        }
+                    }
+                }
             }
         }
     }
@@ -249,7 +275,9 @@ private fun ListCard(list: TodoListEntity, items: List<TodoItemEntity>, onOpen: 
         ) {
             Column(Modifier.padding(16.dp).fillMaxSize()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(list.emoji.ifEmpty { "✨" }, fontSize = 28.sp, modifier = Modifier.weight(1f))
+                    Text(list.emoji.ifEmpty { "✨" }, fontSize = 28.sp)
+                    if (list.isPinned) Text("  📌", fontSize = 13.sp)
+                    Spacer(Modifier.weight(1f))
                     Box(contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(
                             progress = { progress },
@@ -314,6 +342,7 @@ private fun ListPage(
     otherLists: List<TodoListEntity>,
     onBack: () -> Unit,
     onEdit: () -> Unit,
+    onDuplicate: () -> Unit,
     actions: ListActions,
 ) {
     val accent = accentOf(list)
@@ -352,6 +381,16 @@ private fun ListPage(
             kotlinx.coroutines.delay(400)
             settling.remove(item.id)
         }
+        // Something bought: offer to put it in the money side, once, quietly.
+        if (toDone && !item.repeatDaily && item.expenseTxId == null && (item.priceMinor != null || item.url.isNotBlank())) {
+            scope.launch {
+                snackbar.currentSnackbarData?.dismiss()
+                val label = item.priceMinor?.let { "Log ${rupees(it)}" } ?: "Log it"
+                if (snackbar.showSnackbar("Bought ${item.text}?", actionLabel = label, duration = androidx.compose.material3.SnackbarDuration.Short) == SnackbarResult.ActionPerformed) {
+                    actions.logExpense(item)
+                }
+            }
+        }
     }
 
     found?.let { parsed ->
@@ -368,6 +407,8 @@ private fun ListPage(
     val startOfDay = remember { java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() }
     val doneToday = items.count { it.isDone && (it.doneAtMillis ?: 0L) >= startOfDay }
     val links = items.count { it.url.isNotBlank() && !it.isDone }
+    val toBuyMinor = items.filter { !it.isDone }.sumOf { it.priceMinor ?: 0L }
+    val bestStreak = items.filter { it.repeatDaily }.maxOfOrNull { it.streak } ?: 0
 
     openItem?.let { item ->
         ItemSheet(
@@ -399,6 +440,16 @@ private fun ListPage(
                                 DropdownMenuItem(text = { Text("Rename or change emoji") }, onClick = { menu = false; onEdit() })
                                 if (done.isNotEmpty()) DropdownMenuItem(text = { Text("Clear ${done.size} done") }, onClick = { menu = false; actions.clearDone(list.id) })
                                 if (todo.isNotEmpty()) DropdownMenuItem(text = { Text("Tick everything") }, onClick = { menu = false; todo.forEach { toggle(it) } })
+                                DropdownMenuItem(text = { Text(if (list.isPinned) "Unpin from Home" else "Pin to Home") }, onClick = { menu = false; actions.saveList(list.copy(isPinned = !list.isPinned)) {} })
+                                DropdownMenuItem(text = { Text("Duplicate (reuse as a template)") }, onClick = { menu = false; onDuplicate() })
+                                DropdownMenuItem(
+                                    text = { Text(if (list.isArchived) "Bring back from archive" else "Archive") },
+                                    onClick = {
+                                        menu = false
+                                        actions.saveList(list.copy(isArchived = !list.isArchived, isPinned = false)) {}
+                                        if (!list.isArchived) onBack()
+                                    },
+                                )
                             }
                         }
                     },
@@ -432,7 +483,7 @@ private fun ListPage(
                     .padding(padding),
             ) {
                 item(key = "head") {
-                    ListHeader(list, accent, progress, doneCount, items.size, doneToday, links, onEdit)
+                    ListHeader(list, accent, progress, doneCount, items.size, doneToday, links, toBuyMinor, bestStreak, onEdit)
                 }
                 if (items.isEmpty()) {
                     item(key = "empty") {
@@ -504,7 +555,7 @@ private fun ListPage(
 }
 
 @Composable
-private fun ListHeader(list: TodoListEntity, accent: Color, progress: Float, done: Int, total: Int, doneToday: Int, links: Int, onEdit: () -> Unit) {
+private fun ListHeader(list: TodoListEntity, accent: Color, progress: Float, done: Int, total: Int, doneToday: Int, links: Int, toBuyMinor: Long, bestStreak: Int, onEdit: () -> Unit) {
     Column(Modifier.padding(bottom = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -545,10 +596,12 @@ private fun ListHeader(list: TodoListEntity, accent: Color, progress: Float, don
                     .background(Brush.horizontalGradient(listOf(accent.copy(alpha = 0.7f), accent))),
             )
         }
-        if (doneToday > 0 || links > 0) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 12.dp)) {
+        if (doneToday > 0 || links > 0 || toBuyMinor > 0 || bestStreak > 1) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState())) {
+                if (toBuyMinor > 0) StatPill("🛍️ ${rupees(toBuyMinor)} still to buy", accent)
+                if (bestStreak > 1) StatPill("🔥 $bestStreak-day streak", accent)
                 if (doneToday > 0) StatPill("✓ $doneToday done today", accent)
-                if (links > 0) StatPill("🔗 $links to buy online", accent)
+                if (links > 0) StatPill("🔗 $links with links", accent)
             }
         }
     }
@@ -675,9 +728,22 @@ private fun ItemRow(item: TodoItemEntity, shownDone: Boolean, accent: Color, onO
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (item.note.isNotBlank()) {
-                    Text(item.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val sub = listOfNotNull(
+                    if (item.repeatDaily) (if (item.streak > 0) "🔥 ${item.streak} day${if (item.streak == 1) "" else "s"}" else "↻ Every day") else null,
+                    item.note.takeIf { it.isNotBlank() },
+                ).joinToString(" · ")
+                if (sub.isNotEmpty()) {
+                    Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+            }
+            item.priceMinor?.let {
+                Text(
+                    rupees(it),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = accent,
+                    modifier = Modifier.padding(horizontal = 6.dp).graphicsLayer { alpha = fade },
+                )
             }
             if (item.url.isNotBlank()) {
                 Box(Modifier.clip(RoundedCornerShape(10.dp)).clickable { runCatching { uri.openUri(item.url) } }.padding(4.dp).graphicsLayer { alpha = fade }) {
@@ -809,14 +875,21 @@ private fun ItemSheet(item: TodoItemEntity, accent: Color, onDismiss: () -> Unit
     var text by remember { mutableStateOf(item.text) }
     var note by remember { mutableStateOf(item.note) }
     var url by remember { mutableStateOf(item.url) }
+    var price by remember { mutableStateOf(item.priceMinor?.let { if (it % 100 == 0L) "${it / 100}" else "${it / 100.0}" }.orEmpty()) }
+    var daily by remember { mutableStateOf(item.repeatDaily) }
+    fun edited() = item.copy(
+        text = text.trim(), note = note.trim(), url = url.trim(),
+        priceMinor = price.replace(",", "").toDoubleOrNull()?.takeIf { it > 0 }?.let { Math.round(it * 100) },
+        repeatDaily = daily,
+    )
     val clipboard = LocalClipboardManager.current
     val uri = LocalUriHandler.current
     EditorSheet(
         title = "Details",
         // Closing it keeps what was typed.
-        onDismiss = { if (text.isNotBlank()) onSave(item.copy(text = text.trim(), note = note.trim(), url = url.trim())) else onDismiss() },
+        onDismiss = { if (text.isNotBlank()) onSave(edited()) else onDismiss() },
         canSave = text.isNotBlank(),
-        onSave = { onSave(item.copy(text = text.trim(), note = note.trim(), url = url.trim())) },
+        onSave = { onSave(edited()) },
         onDelete = onDelete,
     ) {
         Field(text, { text = it }, "What")
@@ -834,6 +907,13 @@ private fun ItemSheet(item: TodoItemEntity, accent: Color, onDismiss: () -> Unit
                 if (url.isBlank()) Icon(Icons.Rounded.Link, contentDescription = null) else ShopBadge(storeName = "", url = url, size = 24.dp)
             },
         )
+        Field(
+            price, { price = it.filter { c -> c.isDigit() || c == '.' || c == ',' } }, "Price (optional)",
+            placeholder = "Roughly what it costs",
+            number = true,
+            leading = { Text("₹", style = MaterialTheme.typography.titleMedium) },
+        )
+        com.justtrack.app.ui.sections.OnOff("Repeat every day (a habit)", daily) { daily = it }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (url.isBlank()) {
                 OutlinedButton(onClick = { clipboard.getText()?.text?.trim()?.let { url = it } }, shape = RoundedCornerShape(12.dp)) {
@@ -895,5 +975,111 @@ private fun FoundSheet(found: List<String>, accent: Color, onDismiss: () -> Unit
             colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
             modifier = Modifier.fillMaxWidth().height(50.dp),
         ) { Text(if (picked.isEmpty()) "Nothing picked" else "Add ${picked.size}") }
+    }
+}
+
+/** Something shared from another app (a WhatsApp message, a link): which things, and to which list. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ShareToListSheet(
+    text: String,
+    lists: List<TodoListEntity>,
+    onDismiss: () -> Unit,
+    onAdd: (Long?, String, List<String>) -> Unit,
+    header: @Composable () -> Unit,
+) {
+    val found = remember(text) { ListParser.parse(text).ifEmpty { listOf(text.trim()).filter { it.isNotEmpty() } } }
+    var off by remember(text) { mutableStateOf(emptySet<String>()) }
+    // The list used last comes first; else a new one.
+    var target by remember { mutableStateOf(lists.firstOrNull { it.isPinned }?.id ?: lists.lastOrNull()?.id) }
+    var newName by remember { mutableStateOf("") }
+    val picked = found.filter { it !in off }
+    val accent = lists.firstOrNull { it.id == target }?.let(::accentOf) ?: accents.first()
+    EditorSheet(title = if (found.size == 1) "Add to a list" else "Found ${found.size} things", onDismiss = onDismiss) {
+        header()
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            found.forEach { thing ->
+                val on = thing !in off
+                Surface(
+                    onClick = { off = if (on) off + thing else off - thing },
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (on) accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, if (on) accent else MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Text(
+                        if (thing.startsWith("http")) linkTitle(thing) else thing,
+                        textDecoration = if (on) null else TextDecoration.LineThrough,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
+        FieldLabel("To")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            lists.forEach { l ->
+                FilterChip(selected = target == l.id, onClick = { target = l.id }, label = { Text("${l.emoji.ifEmpty { "✨" }} ${l.name}") })
+            }
+            FilterChip(selected = target == null, onClick = { target = null }, label = { Text("＋ New list") })
+        }
+        if (target == null) Field(newName, { newName = it }, "New list's name", placeholder = "Goa trip, Groceries…")
+        androidx.compose.material3.Button(
+            enabled = picked.isNotEmpty() && (target != null || newName.isNotBlank()),
+            onClick = { onAdd(target, newName.trim(), picked) },
+            shape = RoundedCornerShape(14.dp),
+            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
+            modifier = Modifier.fillMaxWidth().height(50.dp),
+        ) { Text("Add ${picked.size}") }
+    }
+}
+
+/** A list pinned to Home. */
+class PinnedList(val list: TodoListEntity, val done: Int, val total: Int, val next: String?) {
+    companion object {
+        fun of(lists: List<TodoListEntity>, items: List<TodoItemEntity>): List<PinnedList> =
+            lists.filter { it.isPinned && !it.isArchived }.map { l ->
+                val mine = items.filter { it.listId == l.id }
+                PinnedList(l, mine.count { it.isDone }, mine.size, mine.firstOrNull { !it.isDone }?.text)
+            }
+    }
+}
+
+/** Pinned lists, as small cards under the month on Home. */
+@Composable
+fun PinnedListsStrip(pinned: List<PinnedList>, onOpen: () -> Unit) {
+    if (pinned.isEmpty()) return
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
+    ) {
+        pinned.forEach { p ->
+            val accent = accentOf(p.list)
+            Surface(onClick = onOpen, shape = RoundedCornerShape(16.dp), color = accent.copy(alpha = 0.14f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(
+                            progress = { if (p.total == 0) 0f else p.done / p.total.toFloat() },
+                            color = accent,
+                            trackColor = accent.copy(alpha = 0.2f),
+                            strokeWidth = 3.dp,
+                            strokeCap = StrokeCap.Round,
+                            modifier = Modifier.size(30.dp),
+                        )
+                        Text(p.list.emoji.ifEmpty { "✨" }, fontSize = 13.sp)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text(p.list.name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(
+                            if (p.total > 0 && p.done == p.total) "All done 🎉" else p.next?.let { "Next: $it" } ?: "${p.done}/${p.total}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 160.dp),
+                        )
+                    }
+                }
+            }
+        }
     }
 }

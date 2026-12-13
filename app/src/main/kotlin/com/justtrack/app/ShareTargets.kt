@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.LiveTv
@@ -24,6 +25,7 @@ const val CHAT_SHARE_SHORTCUT = "chat_share"
 const val WISHLIST_SHARE_SHORTCUT = "wishlist_share"
 const val PLACES_SHARE_SHORTCUT = "places_share"
 const val WATCHLIST_SHARE_SHORTCUT = "watchlist_share"
+const val LISTS_SHARE_SHORTCUT = "lists_share"
 
 /** For payment screenshots. Android offers it only when a picture is shared. */
 const val EXPENSE_SHARE_SHORTCUT = "expense_share"
@@ -35,6 +37,7 @@ object ShareTargets {
         WISHLIST_SHARE_SHORTCUT -> Feature.WISHLIST
         PLACES_SHARE_SHORTCUT -> Feature.PLACES
         WATCHLIST_SHARE_SHORTCUT -> Feature.WATCHLIST
+        LISTS_SHARE_SHORTCUT -> Feature.LISTS
         else -> null
     }
 
@@ -51,7 +54,8 @@ object ShareTargets {
                 target(context, WISHLIST_SHARE_SHORTCUT, "Wishlist", "Add to wishlist", "wishlist", "WISHLIST", Icons.Rounded.ShoppingBag, 1).takeIf { prefs.shows(Feature.WISHLIST) },
                 target(context, PLACES_SHARE_SHORTCUT, "Places", "Save this place", "open?page=PLACES", "PLACES", Icons.Rounded.Place, 2).takeIf { prefs.shows(Feature.PLACES) },
                 target(context, WATCHLIST_SHARE_SHORTCUT, "Watchlist", "Add to watchlist", "open?page=WATCHLIST", "WATCHLIST", Icons.Rounded.LiveTv, 3).takeIf { prefs.shows(Feature.WATCHLIST) },
-                target(context, EXPENSE_SHARE_SHORTCUT, "New expense", "Add an expense", "entry?type=EXPENSE", "EXPENSE", Icons.Rounded.ReceiptLong, 4),
+                target(context, LISTS_SHARE_SHORTCUT, "Lists", "Add to a list", "open?page=LISTS", "LISTS", Icons.Rounded.Checklist, 4).takeIf { prefs.shows(Feature.LISTS) },
+                target(context, EXPENSE_SHARE_SHORTCUT, "New expense", "Add an expense", "entry?type=EXPENSE", "EXPENSE", Icons.Rounded.ReceiptLong, 5),
             ),
         )
     }

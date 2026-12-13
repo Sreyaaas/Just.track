@@ -396,6 +396,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                     backStack.add(Settings)
                                 }
                             },
+                            pinnedLists = remember(todoLists, todoItems) { com.justtrack.app.ui.todo.PinnedList.of(todoLists, todoItems) },
                         )
                     }
                     entry<Settings> {
@@ -649,6 +650,8 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                     deleteItem = sections::deleteItem,
                                     restoreItem = sections::restoreItem,
                                     clearDone = sections::clearDone,
+                                    duplicateList = sections::duplicateList,
+                                    logExpense = { viewModel.openQuickEntry(initialDescription = it.text, initialAmountMinor = it.priceMinor) },
                                 ),
                             )
                         }
@@ -903,6 +906,11 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
             },
             onSaveTitle = {
                 sections.saveTitle(it)
+                viewModel.clearPendingShare()
+            },
+            lists = todoLists.filter { !it.isArchived },
+            onAddToList = { listId, newName, things ->
+                sections.addToListOrNew(listId, newName, things)
                 viewModel.clearPendingShare()
             },
         )
