@@ -1,0 +1,586 @@
+package com.justtrack.app.ui.todo
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.justtrack.app.data.local.TodoItemEntity
+import com.justtrack.app.data.local.TodoListEntity
+import com.justtrack.app.ui.sections.EditorSheet
+import com.justtrack.app.ui.sections.Field
+import com.justtrack.app.ui.sections.FieldLabel
+import com.justtrack.app.ui.sections.linkTitle
+import com.justtrack.app.ui.theme.rememberJustTrackHaptics
+import com.justtrack.app.ui.wishlist.ShopBadge
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import kotlinx.coroutines.launch
+
+class ListActions(
+    val saveList: (TodoListEntity, (Long) -> Unit) -> Unit,
+    val deleteList: (TodoListEntity) -> Unit,
+    val addItems: (Long, String) -> Unit,
+    val saveItem: (TodoItemEntity) -> Unit,
+    val setDone: (TodoItemEntity, Boolean) -> Unit,
+    val deleteItem: (TodoItemEntity) -> Unit,
+    val restoreItem: (TodoItemEntity) -> Unit,
+    val clearDone: (Long) -> Unit,
+)
+
+/** Each list gets its own colour, by its id. */
+private val accents = listOf(
+    Color(0xFF7C5CFF), Color(0xFF00B894), Color(0xFFFF7A59), Color(0xFF2D9CDB),
+    Color(0xFFE84393), Color(0xFFF2A900), Color(0xFF00A8A8), Color(0xFF6C7A89),
+)
+private fun accentOf(list: TodoListEntity) = accents[(list.id % accents.size).toInt()]
+
+private val emojis = listOf("✈️", "🛒", "🧹", "💻", "👟", "🏋️", "📚", "🎁", "🏠", "🌱", "💡", "✨")
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ListsScreen(
+    lists: List<TodoListEntity>,
+    items: List<TodoItemEntity>,
+    onBack: () -> Unit,
+    actions: ListActions,
+) {
+    var openId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var editing by remember { mutableStateOf<TodoListEntity?>(null) }
+    val open = lists.firstOrNull { it.id == openId }
+
+    editing?.let { list ->
+        ListSheet(
+            list = list,
+            onDismiss = { editing = null },
+            onSave = {
+                actions.saveList(it) { id -> openId = id }
+                editing = null
+            },
+            onDelete = if (list.id == 0L) null else ({
+                actions.deleteList(list)
+                editing = null
+                openId = null
+            }),
+        )
+    }
+
+    if (open != null) {
+        BackHandler { openId = null }
+        ListPage(
+            list = open,
+            items = items.filter { it.listId == open.id },
+            onBack = { openId = null },
+            onEdit = { editing = open },
+            actions = actions,
+        )
+        return
+    }
+
+    val open0 = items.count { !it.isDone }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text("Lists", fontWeight = FontWeight.Bold)
+                        if (lists.isNotEmpty()) {
+                            Text(
+                                if (open0 == 0) "Nothing left to do" else "$open0 thing${if (open0 == 1) "" else "s"} left across ${lists.size} list${if (lists.size == 1) "" else "s"}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") } },
+            )
+        },
+    ) { padding ->
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(160.dp),
+            contentPadding = PaddingValues(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize().padding(padding),
+        ) {
+            if (lists.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp)) {
+                        Text("📝", fontSize = 48.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Text("Your lists live here", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "A trip to pack for, a room to clean, things to buy. One list per thought.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp, start = 16.dp, end = 16.dp),
+                        )
+                    }
+                }
+            }
+            items(lists, key = { it.id }) { list ->
+                ListCard(list, items.filter { it.listId == list.id }) { openId = list.id }
+            }
+            item(key = "new") {
+                NewListCard { editing = TodoListEntity(name = "") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ListCard(list: TodoListEntity, items: List<TodoItemEntity>, onOpen: () -> Unit) {
+    val accent = accentOf(list)
+    val done = items.count { it.isDone }
+    val total = items.size
+    val progress by animateFloatAsState(if (total == 0) 0f else done / total.toFloat(), tween(600), label = "progress")
+    val left = items.filter { !it.isDone }.take(3)
+    Surface(
+        onClick = onOpen,
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth().aspectRatio(0.92f),
+    ) {
+        Box(
+            Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.28f), accent.copy(alpha = 0.06f)))),
+        ) {
+            Column(Modifier.padding(16.dp).fillMaxSize()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(list.emoji.ifEmpty { "✨" }, fontSize = 28.sp, modifier = Modifier.weight(1f))
+                    Box(contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(
+                            progress = { progress },
+                            color = accent,
+                            trackColor = accent.copy(alpha = 0.18f),
+                            strokeWidth = 4.dp,
+                            strokeCap = StrokeCap.Round,
+                            modifier = Modifier.size(38.dp),
+                        )
+                        if (total > 0 && done == total) {
+                            Icon(Icons.Rounded.Check, contentDescription = "All done", tint = accent, modifier = Modifier.size(18.dp))
+                        } else {
+                            Text("$done/$total", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(list.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(6.dp))
+                if (total > 0 && left.isEmpty()) {
+                    Text("All done 🎉", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                left.forEach {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 1.dp)) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(accent))
+                        Spacer(Modifier.width(6.dp))
+                        Text(it.text, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (total == 0) Text("Empty for now", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun NewListCard(onClick: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(0.92f)
+            .clip(RoundedCornerShape(24.dp))
+            .border(BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant), RoundedCornerShape(24.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer)) {
+                Icon(Icons.Rounded.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("New list", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ListPage(
+    list: TodoListEntity,
+    items: List<TodoItemEntity>,
+    onBack: () -> Unit,
+    onEdit: () -> Unit,
+    actions: ListActions,
+) {
+    val accent = accentOf(list)
+    val haptics = rememberJustTrackHaptics()
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var menu by remember { mutableStateOf(false) }
+    var showDone by rememberSaveable { mutableStateOf(true) }
+    var openItem by remember { mutableStateOf<TodoItemEntity?>(null) }
+    val todo = items.filter { !it.isDone }
+    val done = items.filter { it.isDone }.sortedByDescending { it.doneAtMillis ?: 0L }
+    val progress by animateFloatAsState(if (items.isEmpty()) 0f else done.size / items.size.toFloat(), tween(600), label = "progress")
+
+    openItem?.let { item ->
+        ItemSheet(
+            item = item,
+            onDismiss = { openItem = null },
+            onSave = {
+                actions.saveItem(it)
+                openItem = null
+            },
+            onDelete = {
+                actions.deleteItem(item)
+                openItem = null
+                scope.launch {
+                    if (snackbar.showSnackbar("Deleted ${item.text}", actionLabel = "Undo") == SnackbarResult.ActionPerformed) actions.restoreItem(item)
+                }
+            },
+        )
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = {
+            TopAppBar(
+                title = {},
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") } },
+                actions = {
+                    Box {
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = "More") }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(text = { Text("Rename or change emoji") }, onClick = { menu = false; onEdit() })
+                            if (done.isNotEmpty()) DropdownMenuItem(text = { Text("Clear ${done.size} done") }, onClick = { menu = false; actions.clearDone(list.id) })
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+            )
+        },
+        bottomBar = {
+            AddBar(accent) { text ->
+                haptics.tick()
+                actions.addItems(list.id, text)
+            }
+        },
+    ) { padding ->
+        LazyColumn(
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(0f to accent.copy(alpha = 0.16f), 0.35f to Color.Transparent))
+                .padding(padding),
+        ) {
+            item(key = "head") {
+                Column(Modifier.padding(bottom = 8.dp)) {
+                    Text(list.emoji.ifEmpty { "✨" }, fontSize = 44.sp)
+                    Text(list.name, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(10.dp))
+                    Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(accent.copy(alpha = 0.18f))) {
+                        Box(Modifier.fillMaxWidth(progress).height(10.dp).clip(CircleShape).background(accent))
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        when {
+                            items.isEmpty() -> "Add your first thing below"
+                            todo.isEmpty() -> "All ${items.size} done. Nice. 🎉"
+                            else -> "${done.size} of ${items.size} done · ${todo.size} to go"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            items(todo, key = { it.id }) { item ->
+                ItemRow(item, accent, modifier = Modifier.animateItem(), onOpen = { openItem = item }) {
+                    haptics.click()
+                    actions.setDone(item, true)
+                }
+            }
+            if (done.isNotEmpty()) {
+                item(key = "done-head") {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.animateItem().fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { showDone = !showDone }.padding(vertical = 8.dp),
+                    ) {
+                        Text("Done · ${done.size}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { actions.clearDone(list.id) }) { Text("Clear") }
+                        Icon(if (showDone) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = if (showDone) "Hide done" else "Show done")
+                    }
+                }
+                if (showDone) {
+                    items(done, key = { it.id }) { item ->
+                        ItemRow(item, accent, modifier = Modifier.animateItem(), onOpen = { openItem = item }) {
+                            haptics.tick()
+                            actions.setDone(item, false)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ItemRow(item: TodoItemEntity, accent: Color, modifier: Modifier = Modifier, onOpen: () -> Unit, onToggle: () -> Unit) {
+    val uri = LocalUriHandler.current
+    val fill by animateColorAsState(if (item.isDone) accent else Color.Transparent, label = "fill")
+    val pop by animateFloatAsState(if (item.isDone) 1f else 0.6f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium), label = "pop")
+    Surface(
+        onClick = onOpen,
+        shape = RoundedCornerShape(18.dp),
+        color = if (item.isDone) MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.6f) else MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 6.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onToggle),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(24.dp).clip(CircleShape).background(fill).border(2.dp, accent, CircleShape),
+                ) {
+                    if (item.isDone) Icon(Icons.Rounded.Check, contentDescription = "Done", tint = Color.White, modifier = Modifier.size(16.dp).scale(pop))
+                }
+            }
+            Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                Text(
+                    item.text,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (item.isDone) FontWeight.Normal else FontWeight.Medium,
+                    textDecoration = if (item.isDone) TextDecoration.LineThrough else null,
+                    color = if (item.isDone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                )
+                if (item.note.isNotBlank() && !item.isDone) {
+                    Text(item.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (item.url.isNotBlank()) {
+                Box(Modifier.clip(RoundedCornerShape(10.dp)).clickable { runCatching { uri.openUri(item.url) } }.padding(4.dp)) {
+                    ShopBadge(storeName = "", url = item.url, size = 30.dp)
+                }
+            }
+        }
+    }
+}
+
+/** Always at the bottom: type, press enter, type the next one. Pasting several lines adds them all. */
+@Composable
+private fun AddBar(accent: Color, onAdd: (String) -> Unit) {
+    var text by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    fun add() {
+        if (text.isNotBlank()) onAdd(text)
+        text = ""
+    }
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            TextField(
+                value = text,
+                onValueChange = { new ->
+                    // A paste with several lines adds them at once.
+                    if (new.contains('\n') && new.lines().count { it.isNotBlank() } > 1) {
+                        onAdd(new)
+                        text = ""
+                    } else {
+                        text = new.replace("\n", "")
+                    }
+                },
+                placeholder = { Text("Add a thing…") },
+                singleLine = false,
+                maxLines = 3,
+                shape = RoundedCornerShape(24.dp),
+                colors = TextFieldDefaults.colors(
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                ),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { add() }),
+                modifier = Modifier.weight(1f).focusRequester(focus),
+            )
+            Spacer(Modifier.width(8.dp))
+            AnimatedVisibility(text.isNotBlank(), enter = fadeIn(), exit = fadeOut()) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(48.dp).clip(CircleShape).background(accent).clickable { add() },
+                ) {
+                    Icon(Icons.Rounded.ArrowUpward, contentDescription = "Add", tint = Color.White)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ListSheet(list: TodoListEntity, onDismiss: () -> Unit, onSave: (TodoListEntity) -> Unit, onDelete: (() -> Unit)?) {
+    var name by remember { mutableStateOf(list.name) }
+    var emoji by remember { mutableStateOf(list.emoji.ifEmpty { "✨" }) }
+    EditorSheet(
+        title = if (list.id == 0L) "New list" else "Edit list",
+        onDismiss = onDismiss,
+        canSave = name.isNotBlank(),
+        onSave = { onSave(list.copy(name = name.trim(), emoji = emoji)) },
+        deleteNote = "The list and everything on it goes.",
+        onDelete = onDelete,
+    ) {
+        Field(name, { name = it }, "Name", placeholder = "Goa trip, Room & laptop…")
+        FieldLabel("Emoji")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            emojis.forEach { e ->
+                FilterChip(selected = e == emoji, onClick = { emoji = e }, label = { Text(e, fontSize = 20.sp) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun ItemSheet(item: TodoItemEntity, onDismiss: () -> Unit, onSave: (TodoItemEntity) -> Unit, onDelete: () -> Unit) {
+    var text by remember { mutableStateOf(item.text) }
+    var note by remember { mutableStateOf(item.note) }
+    var url by remember { mutableStateOf(item.url) }
+    val clipboard = LocalClipboardManager.current
+    val uri = LocalUriHandler.current
+    EditorSheet(
+        title = "Details",
+        onDismiss = onDismiss,
+        canSave = text.isNotBlank(),
+        onSave = { onSave(item.copy(text = text.trim(), note = note.trim(), url = url.trim())) },
+        onDelete = onDelete,
+    ) {
+        Field(text, { text = it }, "What")
+        Field(
+            note, { note = it }, "Note",
+            placeholder = "Which one, size, colour…",
+            singleLine = false,
+            leading = { Icon(Icons.AutoMirrored.Rounded.Notes, contentDescription = null) },
+        )
+        Field(
+            url, { url = it }, "Link",
+            placeholder = "Paste an Amazon, Myntra… link",
+            capitals = KeyboardCapitalization.None,
+            leading = {
+                if (url.isBlank()) Icon(Icons.Rounded.Link, contentDescription = null) else ShopBadge(storeName = "", url = url, size = 24.dp)
+            },
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (url.isBlank()) {
+                OutlinedButton(onClick = { clipboard.getText()?.text?.trim()?.let { url = it } }, shape = RoundedCornerShape(12.dp)) {
+                    Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Paste link")
+                }
+            } else {
+                OutlinedButton(onClick = { runCatching { uri.openUri(url.trim()) } }, shape = RoundedCornerShape(12.dp)) {
+                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Open ${linkTitle(url.trim())}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}

@@ -11,6 +11,7 @@ enum class Feature(val title: String, val about: String, val startsOff: Boolean 
     BILLS("Bills & subscriptions", "What's due, free trials and refunds to come"),
     CARDS("Cards & coupons", "Credit cards, metro card and FASTag balances, and coupons"),
     SIDE_INCOME("Side income", "Freelance and other paid work, who still owes you, and what it made"),
+    LISTS("Lists", "Trip shopping, chores, things to do: tick them off"),
     WISHLIST("Wishlist", "Things you want, and how to afford them"),
     INVESTMENTS("Investments", "What you've put in and what it's worth"),
     CHATS("Saved chats", "AI chats to come back to"),

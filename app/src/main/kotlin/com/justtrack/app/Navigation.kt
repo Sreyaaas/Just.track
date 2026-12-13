@@ -79,6 +79,7 @@ private fun pageOf(feature: Feature): androidx.navigation3.runtime.NavKey = when
     Feature.INVESTMENTS -> Investments
     Feature.CHATS -> SavedChats
     Feature.PLACES -> PlacesPage
+    Feature.LISTS -> ListsPage
     Feature.SIDE_INCOME -> SideIncome
     Feature.WATCHLIST -> WatchlistPage
 }
@@ -115,6 +116,8 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val cardMoves by sections.cardMoves.collectAsStateWithLifecycle()
     val coupons by sections.coupons.collectAsStateWithLifecycle()
     val places by sections.places.collectAsStateWithLifecycle()
+    val todoLists by sections.todoLists.collectAsStateWithLifecycle()
+    val todoItems by sections.todoItems.collectAsStateWithLifecycle()
     val placeVisits by sections.placeVisits.collectAsStateWithLifecycle()
     val watchlist by sections.watchlist.collectAsStateWithLifecycle()
     val sideJobs by sections.sideJobs.collectAsStateWithLifecycle()
@@ -425,6 +428,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 Feature.BILLS to recurringBills.size + refunds.size,
                                 Feature.CARDS to cards.size + coupons.size,
                                 Feature.PLACES to places.size,
+                                Feature.LISTS to todoItems.count { !it.isDone },
                                 Feature.SIDE_INCOME to sideJobs.size,
                                 Feature.WATCHLIST to watchlist.size,
                                 Feature.WISHLIST to wishlistItems.size,
@@ -626,6 +630,25 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                     },
                                     logCost = { job -> viewModel.openQuickEntry(jobId = job.job.id) },
                                     openEntry = { viewModel.openQuickEntry(editing = it) },
+                                ),
+                            )
+                        }
+                    }
+                    entry<ListsPage> {
+                        ReadableWidthPage {
+                            com.justtrack.app.ui.todo.ListsScreen(
+                                lists = todoLists,
+                                items = todoItems,
+                                onBack = { backStack.removeLastOrNull() },
+                                actions = com.justtrack.app.ui.todo.ListActions(
+                                    saveList = sections::saveList,
+                                    deleteList = sections::deleteList,
+                                    addItems = sections::addItems,
+                                    saveItem = sections::saveItem,
+                                    setDone = sections::setDone,
+                                    deleteItem = sections::deleteItem,
+                                    restoreItem = sections::restoreItem,
+                                    clearDone = sections::clearDone,
                                 ),
                             )
                         }

@@ -20,6 +20,8 @@ import com.justtrack.app.data.local.CouponEntity
 import com.justtrack.app.data.local.PlaceEntity
 import com.justtrack.app.data.local.PlaceVisitEntity
 import com.justtrack.app.data.local.SideJobEntity
+import com.justtrack.app.data.local.TodoItemEntity
+import com.justtrack.app.data.local.TodoListEntity
 import com.justtrack.app.data.local.WatchItemEntity
 import com.justtrack.app.data.setCardBalance
 import com.justtrack.app.data.topUpCard
@@ -115,5 +117,51 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
 
     fun deleteJob(job: SideJobEntity) = act("Job removed") { repository.deleteSideJob(job.id) }
 
+    val todoLists: StateFlow<List<TodoListEntity>> = db.todoDao().observeLists().held()
+    val todoItems: StateFlow<List<TodoItemEntity>> = db.todoDao().observeItems().held()
+
+    /** Saves a list; for a new one, [onMade] gets its id. */
+    fun saveList(list: TodoListEntity, onMade: (Long) -> Unit = {}) = act {
+        val order = if (list.id == 0L) (todoLists.value.maxOfOrNull { it.sortOrder } ?: 0) + 1 else list.sortOrder
+        val id = db.todoDao().upsertList(list.copy(sortOrder = order))
+        if (list.id == 0L) onMade(id)
+    }
+
+    fun deleteList(list: TodoListEntity) = act("${list.name} deleted") {
+        db.todoDao().deleteItemsOf(list.id)
+        db.todoDao().deleteList(list.id)
+    }
+
+    /** Each line becomes an item; a line that's only a link keeps it as the link. */
+    fun addItems(listId: Long, text: String) = act {
+        var order = todoItems.value.filter { it.listId == listId }.maxOfOrNull { it.sortOrder } ?: 0
+        text.lines().map { it.trim().removePrefix("- ").removePrefix("• ").trim() }.filter { it.isNotEmpty() }.forEach { line ->
+            val link = Regex("""https?://\S+""").find(line)?.value
+            val words = link?.let { line.replace(it, "").trim() }.orEmpty()
+            db.todoDao().upsertItem(
+                TodoItemEntity(
+                    listId = listId,
+                    text = if (link == null) line else words.ifEmpty { linkTitle(link) },
+                    url = link.orEmpty(),
+                    sortOrder = ++order,
+                ),
+            )
+        }
+    }
+
+    fun saveItem(item: TodoItemEntity) = act { db.todoDao().upsertItem(item) }
+
+    fun setDone(item: TodoItemEntity, done: Boolean) = act { db.todoDao().setDone(item.id, done, if (done) System.currentTimeMillis() else null) }
+
+    fun deleteItem(item: TodoItemEntity) = act { db.todoDao().deleteItem(item.id) }
+
+    fun restoreItem(item: TodoItemEntity) = act { db.todoDao().upsertItem(item) }
+
+    fun clearDone(listId: Long) = act("Cleared") { db.todoDao().clearDone(listId) }
+
     fun deleteCoupon(coupon: CouponEntity) = act("${coupon.title} removed") { db.cardDao().deleteCoupon(coupon.id) }
 }
+
+/** "amazon.in" for a link, as a stand-in name. */
+internal fun linkTitle(url: String): String =
+    runCatching { java.net.URI(url).host.removePrefix("www.").removePrefix("m.") }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Link"
