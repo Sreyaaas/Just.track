@@ -138,6 +138,7 @@ private val brands: List<Pair<List<String>, BrandLogo>> = listOf(
     listOf("jio") to glyph(R.drawable.logo_jio, 0xFF0A2885),
     listOf("paytm") to glyph(R.drawable.logo_paytm, 0xFF20336B),
     listOf("phonepe") to glyph(R.drawable.logo_phonepe, 0xFF5F259F),
+    listOf("zerodha") to glyph(R.drawable.logo_zerodha, 0xFF387ED1),
     listOf("razorpay") to glyph(R.drawable.logo_razorpay, 0xFF0C2451),
     listOf("apple") to glyph(R.drawable.logo_apple, 0xFF000000),
 )

@@ -479,6 +479,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             onDelete = viewModel::deleteInvestment,
                             onSettleIpo = viewModel::settleIpo,
                             onReopenIpo = viewModel::reopenIpo,
+                            onWithdraw = { platform, amount, account -> viewModel.withdrawFromPlatform(platform, amount, account, uiState.preferences.defaultCurrency) },
                         )
                         }
                     }

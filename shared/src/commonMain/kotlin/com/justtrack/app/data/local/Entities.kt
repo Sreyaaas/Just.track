@@ -135,6 +135,8 @@ data class InvestmentEntity(
     val sipAccountId: Long? = null,
     /** The last day a SIP instalment was put in, so none is added twice. */
     val sipLastEpochDay: Long? = null,
+    /** The app it's held in, like "Kite" or "Groww"; null when not said. */
+    val platform: String? = null,
 )
 
 /** An IPO application: money blocked, then allotted or refunded. */

@@ -52,4 +52,17 @@ class SipTest {
         val after = repository.observeAccountBalances().first().first { it.accountId == bank.accountId }
         assertEquals(bank.currentBalanceMinor - 2_000_000L, after.currentBalanceMinor)
     }
+
+    @Test
+    fun `a withdrawal from Kite lands in the bank and is kept under Kite`() = runBlocking {
+        repository.ensureSeeded()
+        val bank = repository.observeAccountBalances().first().first { it.cardId == null }
+        repository.withdrawFromPlatform("Kite", 2_500_000, bank.accountId)
+        repository.withdrawFromPlatform("Kite", 500_000, bank.accountId)
+        val after = repository.observeAccountBalances().first().first { it.accountId == bank.accountId }
+        assertEquals(bank.currentBalanceMinor + 3_000_000L, after.currentBalanceMinor)
+        val kite = db.investmentDao().getAll().single { it.name == "Kite" }
+        assertEquals(-3_000_000L, kite.investedMinor)
+        assertEquals(2, db.investmentDao().getMoves().count { it.investmentId == kite.id })
+    }
 }

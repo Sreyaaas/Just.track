@@ -27,6 +27,7 @@ import com.justtrack.app.data.startInvestment
 import com.justtrack.app.data.undoInvestmentMove
 import com.justtrack.app.data.settleIpo
 import com.justtrack.app.data.applyDueSips
+import com.justtrack.app.data.withdrawFromPlatform
 import com.justtrack.app.data.reopenIpo
 import com.justtrack.app.data.local.SettledTxState
 import com.justtrack.app.data.local.UndoEntry
@@ -1323,6 +1324,13 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.settleIpo(item.id, allottedMinor, worthMinor)
             _statusMessage.value = if (allottedMinor > 0L) "${item.name} allotted. Anything left over is back in your account" else "${item.name}: the blocked money is back in your account"
+        }
+    }
+
+    fun withdrawFromPlatform(platform: String, amountMinor: Long, accountId: Long?, currency: String) {
+        viewModelScope.launch {
+            repository.withdrawFromPlatform(platform, amountMinor, accountId, currency)
+            _statusMessage.value = "Withdrawal from $platform saved"
         }
     }
 
