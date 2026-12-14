@@ -116,6 +116,16 @@ class SectionsTest {
     }
 
     @Test
+    fun `recommending a title says what you thought and keeps the link`() {
+        val film = WatchItemEntity(title = " Past  Lives ", kind = WatchKind.MOVIE, status = WatchStatus.FINISHED, rating = 5, whereTo = "Netflix", url = "https://www.netflix.com/title/81")
+        assertEquals("Watch Past Lives (Netflix), 5★ from me.\nhttps://www.netflix.com/title/81", Watchlist.recommendText(film))
+        assertEquals("Watch Past Lives. I finished it, worth it.", Watchlist.recommendText(film.copy(rating = 0, whereTo = "", url = "")))
+        val show = WatchItemEntity(title = "Severance", kind = WatchKind.SERIES, status = WatchStatus.STARTED, season = 2, episode = 4)
+        assertEquals("I'm watching Severance, on S2 E4. You should start it.", Watchlist.recommendText(show))
+        assertEquals("Read Dune, 4★ from me.", Watchlist.recommendText(WatchItemEntity(title = "Dune", kind = WatchKind.BOOK, status = WatchStatus.FINISHED, rating = 4)))
+    }
+
+    @Test
     fun `the same title twice is caught, whatever the spelling of spaces and case`() {
         val dune = com.justtrack.app.data.local.WatchItemEntity(id = 4, title = "Dune: Part Two", kind = com.justtrack.app.data.local.WatchKind.MOVIE)
         val list = listOf(dune)

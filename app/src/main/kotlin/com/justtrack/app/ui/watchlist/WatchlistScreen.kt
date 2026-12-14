@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
 import androidx.compose.ui.Alignment
@@ -189,7 +190,7 @@ fun WatchlistScreen(
             if (item.kind == WatchKind.SERIES) SmallButton("+1 episode") { onSave(Watchlist.nextEpisode(item, today())) }
             SmallButton("Finished", filled = item.kind != WatchKind.SERIES) { finishing = item }
         })
-        WatchStatus.FINISHED -> null
+        WatchStatus.FINISHED -> ({ SmallButton("Recommend") { recommend(context, item) } })
     }
 
     SectionPage("Watchlist", onBack, "Add title", { adding = true }, snackbar = snackbar) {
@@ -381,6 +382,14 @@ fun WatchlistScreen(
     }
 }
 
+/** Opens the share sheet with a ready-made recommendation; WhatsApp and the rest pick it up from there. */
+internal fun recommend(context: android.content.Context, item: WatchItemEntity) {
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+        .setType("text/plain")
+        .putExtra(android.content.Intent.EXTRA_TEXT, Watchlist.recommendText(item))
+    runCatching { context.startActivity(android.content.Intent.createChooser(send, "Recommend ${item.title.trim()}")) }
+}
+
 /** Two colours from the title, so every poster looks its own and the same title always looks the same. */
 private val posterPalettes = listOf(
     0xFF3A1C71 to 0xFFD76D77, 0xFF0F2027 to 0xFF2C5364, 0xFF42275A to 0xFF734B6D, 0xFF141E30 to 0xFF243B55,
@@ -529,7 +538,14 @@ private fun PosterCard(item: WatchItemEntity, showFriend: Boolean, modifier: Mod
                 when (item.status) {
                     WatchStatus.WAITING -> FilledTonalButton(onClick = onStart, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 4.dp)) { Text("Start") }
                     WatchStatus.STARTED -> FilledTonalButton(onClick = onFinish, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 4.dp)) { Text("Finished") }
-                    WatchStatus.FINISHED -> Unit
+                    WatchStatus.FINISHED -> {
+                        val ctx = LocalContext.current
+                        FilledTonalButton(onClick = { recommend(ctx, item) }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 4.dp)) {
+                            Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Recommend")
+                        }
+                    }
                 }
             }
         }
@@ -607,7 +623,10 @@ private fun SeriesCard(
                             SmallButton("+1 episode", onClick = onNext)
                             SmallButton("Finished", filled = false, onClick = onFinish)
                         }
-                        WatchStatus.FINISHED -> Unit
+                        WatchStatus.FINISHED -> {
+                            val ctx = LocalContext.current
+                            SmallButton("Recommend") { recommend(ctx, item) }
+                        }
                     }
                 }
             }
@@ -1102,8 +1121,14 @@ internal fun WatchEditor(
         Field(where, { where = it }, "Or type it", capitals = KeyboardCapitalization.Words, placeholder = if (kind == WatchKind.BOOK) "Kindle" else if (kind == WatchKind.GAME) "Steam" else "Netflix",
             leading = brandLogoFor(where)?.let { logo -> { BrandLogoImage(logo, 24.dp) } })
         Field(notes, { notes = it }, "Note", singleLine = false)
-        if (start.url.isNotBlank()) {
-            FlowRow { SmallButton("Open link", filled = false) { openLink(context, start.url) } }
+        if (start.url.isNotBlank() || start.id != 0L) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (start.id != 0L) SmallButton("Recommend to a friend") {
+                    recommend(context, start.copy(title = title, whereTo = where, rating = rating, status = status,
+                        season = season.trim().toIntOrNull() ?: start.season, episode = episode.trim().toIntOrNull() ?: start.episode))
+                }
+                if (start.url.isNotBlank()) SmallButton("Open link", filled = false) { openLink(context, start.url) }
+            }
         }
     }
 }
