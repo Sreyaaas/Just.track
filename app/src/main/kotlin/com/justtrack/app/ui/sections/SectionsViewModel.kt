@@ -115,6 +115,72 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
 
     fun saveTitle(item: WatchItemEntity) = act(if (item.id == 0L) "Added to your watchlist" else null) { db.watchDao().upsert(item) }
 
+    val accounts: StateFlow<List<com.justtrack.app.data.local.AccountEntity>> = repository.observeAccounts().held()
+
+    private val outingLinks = MutableStateFlow(com.justtrack.app.data.local.OutingLinks.all(application))
+
+    /** Cinema outings per title (keyed as posters are), newest first. Deleted entries just drop out. */
+    val outings: StateFlow<Map<Long, List<com.justtrack.app.data.local.TransactionDetailRow>>> =
+        combine(repository.observeAllTransactions(null), outingLinks) { rows, links ->
+            val byId = rows.associateBy { it.id }
+            links.mapValues { (_, ids) -> ids.mapNotNull(byId::get).sortedByDescending { it.dateEpochDay } }.filterValues { it.isNotEmpty() }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** Everyone you've split with, for picking who came. */
+    val friendNames: StateFlow<List<String>> = repository.observeAllTransactions(null)
+        .let { flow -> combine(flow, db.watchDao().observeAll()) { rows, titles ->
+            (com.justtrack.app.domain.SettleUp.people(rows).map { it.personName } + titles.map { it.recommendedBy.trim() })
+                .filter { it.isNotBlank() }.distinctBy { it.lowercase() }
+        } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /**
+     * Records a cinema outing as one expense you paid, split with the friends who came, so their shares are in
+     * Settle up. Marks the title watched if asked.
+     */
+    fun recordOuting(
+        item: WatchItemEntity,
+        plan: com.justtrack.app.domain.MovieOuting.Plan,
+        platform: com.justtrack.app.domain.MovieOuting.Platform?,
+        theatre: String,
+        seats: Int,
+        dayEpoch: Long,
+        accountId: Long?,
+        markWatched: Boolean,
+        rating: Int,
+    ) {
+        val split = com.justtrack.app.domain.MovieOuting.split(plan)
+        if (plan.totalMinor <= 0L) return
+        act(
+            if (split.shares.isEmpty()) "Saved, all on you"
+            else "Split ${MoneyFormat.formatCompact(plan.totalMinor, "INR")} · ${split.shares.size} in Settle up",
+        ) {
+            val accounts = db.accountDao().getAll()
+            val account = accounts.firstOrNull { it.id == accountId } ?: accounts.firstOrNull()
+            val categories = db.categoryDao().getAll().filter { it.type == com.justtrack.app.data.local.CategoryType.EXPENSE }
+            val category = listOf("Movies", "Entertainment", "Fun", "Leisure", "Friends")
+                .firstNotNullOfOrNull { name -> categories.firstOrNull { it.name.equals(name, ignoreCase = true) } }
+            val where = listOfNotNull(theatre.trim().ifBlank { null }, platform?.takeIf { it != com.justtrack.app.domain.MovieOuting.Platform.COUNTER }?.let { "via ${it.label}" }).joinToString(" ")
+            val id = repository.saveTransaction(
+                accountId = account?.id ?: 1L,
+                categoryId = category?.id,
+                type = com.justtrack.app.data.local.TransactionType.EXPENSE,
+                amountMinor = plan.totalMinor,
+                currency = account?.currency ?: "INR",
+                dateEpochDay = dayEpoch,
+                description = com.justtrack.app.domain.MovieOuting.note(item.title, where, seats),
+                tripSplitWith = split.shares.keys.joinToString(",").ifEmpty { null },
+                tripOwedMinor = split.owedMinor,
+                tripSplitShares = split.shares.takeIf { it.isNotEmpty() }?.let { com.justtrack.app.domain.TripSplitCodec.encodeShares(it) },
+            )
+            com.justtrack.app.data.local.OutingLinks.add(getApplication(), item.createdAtMillis, id)
+            outingLinks.value = com.justtrack.app.data.local.OutingLinks.all(getApplication())
+            if (markWatched && item.status != com.justtrack.app.data.local.WatchStatus.FINISHED) {
+                db.watchDao().upsert(com.justtrack.app.domain.Watchlist.finish(item, rating, dayEpoch))
+            }
+        }
+    }
+
     fun deleteTitle(item: WatchItemEntity) = act(null) { db.watchDao().deleteById(item.id) }
 
     val sideJobs: StateFlow<List<SideJobEntity>> = db.sideJobDao().observeAll().held()

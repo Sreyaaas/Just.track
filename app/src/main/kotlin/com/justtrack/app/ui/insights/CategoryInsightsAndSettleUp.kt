@@ -1139,8 +1139,20 @@ fun SettleUpScreen(
                                 ) {
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                                     Spacer(Modifier.height(6.dp))
+                                    var lastMonth: java.time.YearMonth? = null
                                     person.recentEntries.forEach { tx ->
                                         val d = LocalDate.ofEpochDay(tx.dateEpochDay)
+                                        // Entries under a heading per month, so older ones are easy to tell apart.
+                                        val month = java.time.YearMonth.from(d)
+                                        if (month != lastMonth) {
+                                            lastMonth = month
+                                            Text(
+                                                month.format(java.time.format.DateTimeFormatter.ofPattern(if (month.year == LocalDate.now().year) "MMMM" else "MMMM yyyy")).uppercase(),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp),
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                                            )
+                                        }
                                         val isLegacyBack = tx.type == TransactionType.INCOME
                                         val remainingShare = TripSettlementEngine.remainingMemberShares(
                                             type = tx.type,

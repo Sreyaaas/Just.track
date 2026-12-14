@@ -121,6 +121,9 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val todoItems by sections.todoItems.collectAsStateWithLifecycle()
     val placeVisits by sections.placeVisits.collectAsStateWithLifecycle()
     val watchlist by sections.watchlist.collectAsStateWithLifecycle()
+    val watchOutings by sections.outings.collectAsStateWithLifecycle()
+    val watchFriends by sections.friendNames.collectAsStateWithLifecycle()
+    val sectionAccounts by sections.accounts.collectAsStateWithLifecycle()
     val sideJobs by sections.sideJobs.collectAsStateWithLifecycle()
     val pendingShare by viewModel.pendingShare.collectAsStateWithLifecycle()
     val sectionMessage by sections.message.collectAsStateWithLifecycle()
@@ -618,6 +621,10 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 onSave = sections::saveTitle,
                                 onDelete = sections::deleteTitle,
                                 onOpenBills = { backStack.add(Subscriptions) },
+                                outings = watchOutings,
+                                friendNames = watchFriends,
+                                accounts = sectionAccounts,
+                                onRecordOuting = { title, d -> sections.recordOuting(title, d.plan, d.platform, d.theatre, d.seats, d.dayEpoch, d.accountId, d.markWatched, d.rating) },
                             )
                         }
                     }

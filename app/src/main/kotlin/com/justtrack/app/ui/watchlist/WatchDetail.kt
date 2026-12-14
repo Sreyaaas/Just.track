@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
@@ -233,6 +234,8 @@ internal fun WatchDetail(
     onDelete: () -> Unit,
     onSave: (WatchItemEntity) -> Unit,
     onFinish: () -> Unit,
+    outings: List<com.justtrack.app.data.local.TransactionDetailRow> = emptyList(),
+    onWatchedWith: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
@@ -258,6 +261,7 @@ internal fun WatchDetail(
                             IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = "More") }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 DropdownMenuItem(text = { Text("Edit") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { menu = false; onEdit() })
+                                if (onWatchedWith != null) DropdownMenuItem(text = { Text("Watched with… (split)") }, leadingIcon = { Icon(Icons.Rounded.Groups, null) }, onClick = { menu = false; onWatchedWith() })
                                 DropdownMenuItem(text = { Text("Recommend") }, leadingIcon = { Icon(Icons.Rounded.Share, null) }, onClick = { menu = false; recommend(context, item) })
                                 if (item.url.isNotBlank()) DropdownMenuItem(text = { Text("Open link") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) }, onClick = { menu = false; openLink(context, item.url) })
                                 DropdownMenuItem(
@@ -319,6 +323,30 @@ internal fun WatchDetail(
                 }
                 if (item.status != WatchStatus.FINISHED) {
                     OutlinedButton(onClick = { recommend(context, item) }) { Icon(Icons.Rounded.Share, contentDescription = "Recommend", modifier = Modifier.size(18.dp)) }
+                }
+            }
+            if (onWatchedWith != null && (item.kind == WatchKind.MOVIE || outings.isNotEmpty())) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (outings.isEmpty()) "At the cinema" else "Cinema trips · ${outings.size}",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = onWatchedWith) {
+                            Icon(Icons.Rounded.Groups, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Watched with…")
+                        }
+                    }
+                    if (outings.isEmpty()) {
+                        Text(
+                            "Went with friends? Split the tickets, snacks and fees from District, BookMyShow or PVR. Their shares go to Settle up.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    outings.forEach { OutingRow(it) }
                 }
             }
             Spacer(Modifier.height(4.dp))

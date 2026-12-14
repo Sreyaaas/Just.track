@@ -137,6 +137,10 @@ fun WatchlistScreen(
     onSave: (WatchItemEntity) -> Unit,
     onDelete: (WatchItemEntity) -> Unit,
     onOpenBills: () -> Unit,
+    outings: Map<Long, List<com.justtrack.app.data.local.TransactionDetailRow>> = emptyMap(),
+    friendNames: List<String> = emptyList(),
+    accounts: List<com.justtrack.app.data.local.AccountEntity> = emptyList(),
+    onRecordOuting: ((WatchItemEntity, OutingDraft) -> Unit)? = null,
 ) {
     var tab by rememberSaveable { mutableStateOf(WatchStatus.WAITING) }
     var filterKind by rememberSaveable { mutableStateOf<WatchKind?>(null) }
@@ -147,6 +151,7 @@ fun WatchlistScreen(
     var openId by rememberSaveable { mutableStateOf<Long?>(null) }
     var editId by rememberSaveable { mutableStateOf<Long?>(null) }
     var friendOpen by rememberSaveable { mutableStateOf<String?>(null) }
+    var partyFor by rememberSaveable { mutableStateOf<Long?>(null) }
     var finishing by remember { mutableStateOf<WatchItemEntity?>(null) }
     var pickSeed by rememberSaveable { mutableIntStateOf(0) }
     val context = LocalContext.current
@@ -349,6 +354,24 @@ fun WatchlistScreen(
             onDelete = { delete(opened); openId = null },
             onSave = onSave,
             onFinish = { finishing = opened },
+            outings = outings[Posters.key(opened)].orEmpty(),
+            onWatchedWith = onRecordOuting?.let { { partyFor = opened.id } },
+        )
+    }
+    val party = items.firstOrNull { it.id == partyFor }
+    if (party != null && onRecordOuting != null) {
+        val theatres = remember(outings) {
+            outings.values.flatten().mapNotNull { row ->
+                row.description.removePrefix("🎬 ").split(" · ").getOrNull(1)?.substringBefore(" via ")?.trim()?.takeIf { it.isNotEmpty() && !it.endsWith("seats") }
+            }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
+        }
+        WatchPartySheet(
+            item = party,
+            friends = friendNames,
+            accounts = accounts,
+            pastTheatres = theatres,
+            onDismiss = { partyFor = null },
+            onSave = { draft -> onRecordOuting(party, draft); partyFor = null },
         )
     }
     when {
@@ -1034,7 +1057,28 @@ private fun PosterPicker(item: WatchItemEntity, note: String?, onPick: () -> Uni
 }
 
 /** Services offered in the editor, with logos, before any subscriptions you have. */
-private val commonServices = listOf("Netflix", "Prime Video", "JioHotstar", "SonyLIV", "ZEE5", "Apple TV", "YouTube", "Crunchyroll", "Theatre")
+/** Where each kind of thing usually is, offered with logos before any subscriptions you have. */
+private fun commonServices(kind: WatchKind): List<String> = when (kind) {
+    WatchKind.MOVIE -> listOf("Netflix", "Prime Video", "JioHotstar", "SonyLIV", "ZEE5", "Apple TV", "YouTube", "Theatre")
+    WatchKind.SERIES -> listOf("Netflix", "Prime Video", "JioHotstar", "SonyLIV", "ZEE5", "Apple TV", "Crunchyroll", "YouTube")
+    WatchKind.BOOK -> listOf("Kindle", "Audible", "Paperback", "Library", "Google Play Books", "Apple Books")
+    WatchKind.GAME -> listOf("Steam", "PlayStation", "Xbox", "Nintendo", "Epic Games", "Mobile")
+}
+
+private val bookWords = listOf("kindle", "audible", "book", "library", "paperback", "storytel", "pocket fm")
+private val gameWords = listOf("steam", "playstation", "ps plus", "xbox", "game pass", "nintendo", "epic", "ea play", "ubisoft")
+
+/** Whether a subscription fits [kind]: Netflix for films and shows, Kindle for books, Game Pass for games. */
+private fun fits(name: String, kind: WatchKind): Boolean {
+    val lower = name.lowercase()
+    val book = bookWords.any { it in lower }
+    val game = gameWords.any { it in lower }
+    return when (kind) {
+        WatchKind.BOOK -> book
+        WatchKind.GAME -> game
+        else -> !book && !game && Watchlist.isStreaming(name)
+    }
+}
 
 private val WatchKind.plural: String
     get() = when (this) {
@@ -1142,8 +1186,8 @@ internal fun WatchEditor(
         onDispose { if (!savedIt && start.id == 0L && !hadPoster) Posters.delete(posterContext, posterKey) }
     }
     val context = LocalContext.current
-    val offered = remember(services) {
-        (listOf(start.whereTo) + services.filter(Watchlist::isStreaming) + commonServices).map { it.trim() }.filter { it.isNotEmpty() }
+    val offered = remember(services, kind) {
+        (listOf(start.whereTo.takeIf { start.kind == kind }.orEmpty()) + services.filter { fits(it, kind) } + commonServices(kind)).map { it.trim() }.filter { it.isNotEmpty() }
             .distinctBy { name -> brandLogoFor(name)?.res?.toString() ?: name.lowercase() }
     }
 
@@ -1184,7 +1228,13 @@ internal fun WatchEditor(
                 if (onOpenOther != null) TextButton(onClick = { onOpenOther(twin) }) { Text("Open that one") }
             }
         }
-        Choices(WatchKind.entries, kind, { it.label }) { kind = it }
+        Choices(WatchKind.entries, kind, { it.label }) { picked ->
+            // Netflix on a book makes no sense: a service from the old kind goes when the kind changes.
+            if (picked != kind && where.isNotBlank() && commonServices(kind).any { it.equals(where.trim(), ignoreCase = true) } &&
+                commonServices(picked).none { it.equals(where.trim(), ignoreCase = true) }
+            ) where = ""
+            kind = picked
+        }
         PosterPicker(
             item = start,
             note = posterNote,
