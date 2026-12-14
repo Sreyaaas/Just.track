@@ -3,6 +3,7 @@
 The iPhone app shares its database, money rules and backup format with Android through the `shared` Kotlin module, and draws its own screens in SwiftUI.
 
 - [SETUP.md](SETUP.md): building it, running it on an iPhone, moving Android data over, a test checklist and what hasn't been checked yet
+- [MAC-AGENT.md](MAC-AGENT.md): the brief to give an AI agent on a Mac: build it, then what to add to catch up with Android
 - [../AGENT.md](../AGENT.md): the rules for changing the code
 
 ## Layout
