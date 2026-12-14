@@ -397,6 +397,11 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 }
                             },
                             pinnedLists = remember(todoLists, todoItems) { com.justtrack.app.ui.todo.PinnedList.of(todoLists, todoItems) },
+                            dueIpos = remember(investments) {
+                                val today = java.time.LocalDate.now().toEpochDay()
+                                investments.filter { it.ipoStatus == com.justtrack.app.data.local.IpoStatus.APPLIED && (it.ipoListingEpochDay ?: Long.MAX_VALUE) <= today }
+                            },
+                            onIpoNotAllotted = { viewModel.settleIpo(it, 0L, null) },
                         )
                     }
                     entry<Settings> {

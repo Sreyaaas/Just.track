@@ -29,6 +29,7 @@ import com.justtrack.app.data.moveInvestmentMoney
 import com.justtrack.app.data.startInvestment
 import com.justtrack.app.data.undoInvestmentMove
 import com.justtrack.app.data.settleIpo
+import com.justtrack.app.data.applyDueSips
 import com.justtrack.app.data.reopenIpo
 import com.justtrack.app.data.local.SettledTxState
 import com.justtrack.app.data.local.UndoEntry
@@ -291,6 +292,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             val added = runCatching { repository.applyRecurringIous() }.getOrDefault(0)
             refreshRecurringIous()
             if (added > 0) _statusMessage.value = "Added $added monthly settle-up ${if (added == 1) "entry" else "entries"}"
+            val sips = runCatching { repository.applyDueSips() }.getOrDefault(0)
+            if (sips > 0) _statusMessage.value = "Put in $sips SIP ${if (sips == 1) "instalment" else "instalments"}"
         }
     }
 

@@ -102,6 +102,10 @@ data class BackupInvestmentDto(
     val ipoStatus: String? = null,
     val ipoListingEpochDay: Long? = null,
     val ipoAppliedMinor: Long? = null,
+    val sipAmountMinor: Long? = null,
+    val sipDay: Int? = null,
+    val sipAccountId: Long? = null,
+    val sipLastEpochDay: Long? = null,
 )
 
 @Serializable
@@ -320,6 +324,10 @@ object JsonBackupManager {
                     ipoStatus = it.ipoStatus?.name,
                     ipoListingEpochDay = it.ipoListingEpochDay,
                     ipoAppliedMinor = it.ipoAppliedMinor,
+                    sipAmountMinor = it.sipAmountMinor,
+                    sipDay = it.sipDay,
+                    sipAccountId = it.sipAccountId,
+                    sipLastEpochDay = it.sipLastEpochDay,
                 )
             },
             trips = trips.map {

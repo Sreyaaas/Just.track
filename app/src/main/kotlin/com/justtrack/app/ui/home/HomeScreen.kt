@@ -216,6 +216,9 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onTogglePrivacyBlur: (Boolean) -> Unit,
     pinnedLists: List<com.justtrack.app.ui.todo.PinnedList> = emptyList(),
+    /** IPOs whose result day has come and that haven't been marked yet. */
+    dueIpos: List<com.justtrack.app.data.local.InvestmentEntity> = emptyList(),
+    onIpoNotAllotted: (com.justtrack.app.data.local.InvestmentEntity) -> Unit = {},
 ) {
     val trackerColors = LocalTrackerColors.current
     val animationsEnabled = LocalAnimationsEnabled.current
@@ -991,6 +994,7 @@ fun HomeScreen(
                         onClick = { showMonthInsights = true },
                     )
                     com.justtrack.app.ui.todo.PinnedListsStrip(pinnedLists) { onOpenSection(Feature.LISTS) }
+                    com.justtrack.app.ui.investments.IpoResultCards(dueIpos, onGotIt = { onOpenSection(Feature.INVESTMENTS) }, onNotAllotted = onIpoNotAllotted)
                 }
             },
             bottomBar = {

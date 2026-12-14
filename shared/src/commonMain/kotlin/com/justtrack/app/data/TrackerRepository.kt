@@ -1404,6 +1404,10 @@ class TrackerRepository(
                         ipoStatus = dto.ipoStatus?.let { s -> com.justtrack.app.data.local.IpoStatus.entries.firstOrNull { it.name == s } },
                         ipoListingEpochDay = dto.ipoListingEpochDay,
                         ipoAppliedMinor = dto.ipoAppliedMinor,
+                        sipAmountMinor = dto.sipAmountMinor,
+                        sipDay = dto.sipDay,
+                        sipAccountId = dto.sipAccountId,
+                        sipLastEpochDay = dto.sipLastEpochDay,
                     ),
                 )
                 investmentIds[dto.id] = newId

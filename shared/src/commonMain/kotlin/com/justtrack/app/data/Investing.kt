@@ -5,6 +5,7 @@ import com.justtrack.app.data.local.InvestmentMoveEntity
 import com.justtrack.app.data.local.inTransaction
 import com.justtrack.app.domain.toEpochDay
 import com.justtrack.app.domain.todayLocal
+import kotlinx.datetime.plus
 
 /** Starts an investment with what's been put in. [accountId] is where that came from, or null when it was paid before. */
 suspend fun TrackerRepository.startInvestment(item: InvestmentEntity, accountId: Long?): Long {
@@ -89,4 +90,41 @@ suspend fun TrackerRepository.reopenIpo(investmentId: Long) {
         upsertInvestment(now.copy(ipoStatus = com.justtrack.app.data.local.IpoStatus.APPLIED, currentValueMinor = item.ipoAppliedMinor ?: now.investedMinor))
     }
     notifyChanged()
+}
+
+/** The SIP days from the one after [afterEpochDay] up to [todayEpochDay]. */
+fun sipDaysDue(day: Int, afterEpochDay: Long, todayEpochDay: Long): List<Long> {
+    val out = mutableListOf<Long>()
+    var month = kotlinx.datetime.LocalDate.fromEpochDays(afterEpochDay.toInt()).let { kotlinx.datetime.LocalDate(it.year, it.month, 1) }
+    while (true) {
+        val due = kotlinx.datetime.LocalDate(month.year, month.month, day.coerceIn(1, 28)).toEpochDays().toLong()
+        if (due > todayEpochDay) break
+        if (due > afterEpochDay) out += due
+        month = month.plus(1, kotlinx.datetime.DateTimeUnit.MONTH)
+    }
+    return out
+}
+
+/**
+ * Puts in every SIP instalment that has come due since the last one, from the SIP's account. Returns how many.
+ * Never an expense: only the account's balance changes.
+ */
+suspend fun TrackerRepository.applyDueSips(todayEpochDay: Long = todayLocal().toEpochDay()): Int {
+    var added = 0
+    db.investmentDao().getAll().filter { it.sipAmountMinor != null && it.sipAmountMinor > 0L && it.sipDay != null }.forEach { sip ->
+        val after = sip.sipLastEpochDay ?: sip.dateEpochDay
+        val days = sipDaysDue(sip.sipDay!!, after, todayEpochDay)
+        if (days.isEmpty()) return@forEach
+        db.inTransaction {
+            days.forEach { day ->
+                shift(sip.id, sip.sipAmountMinor!!)
+                db.investmentDao().addMove(InvestmentMoveEntity(investmentId = sip.id, accountId = sip.sipAccountId, amountMinor = sip.sipAmountMinor, dateEpochDay = day))
+            }
+            val now = db.investmentDao().getAll().first { it.id == sip.id }
+            upsertInvestment(now.copy(sipLastEpochDay = days.last()))
+        }
+        added += days.size
+    }
+    if (added > 0) notifyChanged()
+    return added
 }
