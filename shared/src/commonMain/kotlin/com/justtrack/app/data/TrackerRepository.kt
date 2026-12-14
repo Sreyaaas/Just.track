@@ -425,6 +425,7 @@ class TrackerRepository(
                 tripDao.update(trip.copy(name = cleanedName))
                 if (previousName != null && !previousName.equals(cleanedName, ignoreCase = true)) {
                     transactionDao.renameTripTag(previousName, cleanedName)
+                    db.todoDao().renameTrip(previousName, cleanedName)
                     tripPaymentDao.renameTrip(previousName, cleanedName)
                 }
             }
