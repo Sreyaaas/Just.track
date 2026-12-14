@@ -606,7 +606,7 @@ private fun Editor(
     val sipOn = sip && !ipo
     val sipAmount = if (initial == null) amount else parseMinor(sipText)?.takeIf { it > 0L }
     val sipDayOfMonth = java.time.LocalDate.ofEpochDay(if (initial == null) day else initial.sipLastEpochDay ?: today()).dayOfMonth.coerceAtMost(28)
-    val types = AddType.entries.filter { it != AddType.IPO || com.justtrack.app.Experiments.ON || initial?.ipoStatus != null }
+    val types = AddType.entries
     EditorSheet(
         when {
             initial != null -> "Edit"
@@ -833,4 +833,33 @@ private fun AllotDialog(ipo: InvestmentEntity, onDismiss: () -> Unit, onDone: (L
         confirmButton = { Button(enabled = allotted != null, onClick = { onDone(allotted!!, parseMinor(worthText)?.takeIf { it > 0L }) }) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+/** On Home: an IPO's result is out. "Got it" opens Investments to say how much; "Not allotted" unblocks it all. */
+@Composable
+fun IpoResultCards(due: List<InvestmentEntity>, onGotIt: () -> Unit, onNotAllotted: (InvestmentEntity) -> Unit) {
+    val masked = LocalPrivacyBlur.current
+    due.forEach { ipo ->
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.tertiaryContainer,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.RocketLaunch, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text("${ipo.name} IPO: result's out", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onTertiaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            "${MoneyFormat.format(ipo.ipoAppliedMinor ?: ipo.investedMinor, ipo.currency, masked = masked)} blocked. Did you get it?",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
+                    SmallButton("Got it", onClick = onGotIt)
+                    SmallButton("Not allotted", filled = false) { onNotAllotted(ipo) }
+                }
+            }
+        }
+    }
 }

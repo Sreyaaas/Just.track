@@ -373,6 +373,11 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 recurringBills.count { it.isActive && it.nextDueEpochDay <= todayEpoch + 7L } +
                                     refunds.count { it.receivedEpochDay == null && it.expectedEpochDay <= todayEpoch }
                             },
+                            dueIpos = remember(investments) {
+                                val today = java.time.LocalDate.now().toEpochDay()
+                                investments.filter { it.ipoStatus == com.justtrack.app.data.local.IpoStatus.APPLIED && (it.ipoListingEpochDay ?: Long.MAX_VALUE) <= today }
+                            },
+                            onIpoNotAllotted = { viewModel.settleIpo(it, 0L, null) },
                             onOpenSettings = {
                                 if (backStack.lastOrNull() != Settings) {
                                     backStack.add(Settings)
