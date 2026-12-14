@@ -1,6 +1,13 @@
 package com.justtrack.app.ui.watchlist
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -8,7 +15,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
@@ -151,7 +157,7 @@ fun WatchlistScreen(
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
             val result = snackbar.showSnackbar("${item.title} removed", actionLabel = "Undo", duration = SnackbarDuration.Long)
-            if (result == SnackbarResult.ActionPerformed) onSave(item)
+            if (result == SnackbarResult.ActionPerformed) onSave(item) else Posters.delete(context, Posters.key(item))
         }
     }
 
@@ -419,10 +425,14 @@ private fun KindHeader(kind: WatchKind, count: Int) {
 @Composable
 private fun PickCard(item: WatchItemEntity, onOpen: () -> Unit, onStart: () -> Unit, onShuffle: () -> Unit) {
     Surface(onClick = onOpen, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
-        Box(Modifier.background(posterBrush(item.title)).padding(18.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.background(posterBrush(item.title))) {
+            rememberPoster(item)?.let { poster ->
+                Image(poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.8f), Color.Black.copy(alpha = 0.35f)))))
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
+                    Icon(item.kind.icon, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("TONIGHT'S PICK", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp), color = Color.White.copy(alpha = 0.85f), modifier = Modifier.weight(1f))
                     brandLogoFor(item.whereTo, item.url)?.let { BrandLogoImage(it, 28.dp) }
@@ -466,10 +476,15 @@ private fun PosterCard(item: WatchItemEntity, showFriend: Boolean, modifier: Mod
                     .clip(RoundedCornerShape(20.dp))
                     .background(posterBrush(item.title)),
             ) {
-                Icon(
-                    Icons.Rounded.Movie, contentDescription = null, tint = Color.White.copy(alpha = 0.12f),
-                    modifier = Modifier.size(96.dp).align(Alignment.Center),
-                )
+                val poster = rememberPoster(item)
+                if (poster != null) {
+                    Image(poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                } else {
+                    Icon(
+                        Icons.Rounded.Movie, contentDescription = null, tint = Color.White.copy(alpha = 0.12f),
+                        modifier = Modifier.size(96.dp).align(Alignment.Center),
+                    )
+                }
                 brandLogoFor(item.whereTo, item.url)?.let { BrandLogoImage(it, 28.dp, Modifier.align(Alignment.TopEnd).padding(10.dp)) }
                 if (item.status == WatchStatus.FINISHED && item.rating > 0) {
                     Text(
@@ -533,6 +548,10 @@ private fun SeriesCard(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.width(92.dp).fillMaxHeight().background(posterBrush(item.title)),
             ) {
+                rememberPoster(item, maxSide = 400)?.let { poster ->
+                    Image(poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.45f)))
+                }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         if (item.status == WatchStatus.STARTED && item.episode > 0) "S${item.season}" else "S${item.season}",
@@ -853,6 +872,35 @@ private fun TasteCard(taste: List<WatchFriends.Taste>) {
     }
 }
 
+@Composable
+private fun PosterPicker(item: WatchItemEntity, note: String?, onPick: () -> Unit, onRemove: () -> Unit) {
+    val poster = rememberPoster(item, maxSide = 300)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.width(64.dp).aspectRatio(0.7f).clip(RoundedCornerShape(10.dp)).background(posterBrush(item.title.ifBlank { "?" })).clickable(onClick = onPick),
+        ) {
+            if (poster != null) {
+                Image(poster, contentDescription = "Poster", contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+            } else {
+                Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, tint = Color.White.copy(alpha = 0.9f))
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Poster", style = MaterialTheme.typography.labelLarge)
+            Text(
+                note ?: "From your gallery: a screenshot or a saved poster. Kept on this phone only.",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (note != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                SmallButton(if (poster == null) "Choose" else "Change", filled = false, onClick = onPick)
+                if (poster != null) SmallButton("Remove", filled = false, onClick = onRemove)
+            }
+        }
+    }
+}
+
 /** Services offered in the editor, with logos, before any subscriptions you have. */
 private val commonServices = listOf("Netflix", "Prime Video", "JioHotstar", "SonyLIV", "ZEE5", "Apple TV", "YouTube", "Crunchyroll", "Theatre")
 
@@ -946,6 +994,21 @@ internal fun WatchEditor(
     var who by remember { mutableStateOf(start.recommendedBy) }
     var notes by remember { mutableStateOf(start.notes) }
     var saidOn by remember { mutableStateOf(epochDayOf(start.createdAtMillis)) }
+    val posterContext = LocalContext.current
+    val posterKey = Posters.key(start)
+    val hadPoster = remember { Posters.has(posterContext, posterKey) }
+    var savedIt by remember { mutableStateOf(false) }
+    var posterNote by remember { mutableStateOf<String?>(null) }
+    val posterScope = rememberCoroutineScope()
+    val pickPoster = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) posterScope.launch {
+            posterNote = if (Posters.save(posterContext, posterKey, uri)) null else "Couldn't read that picture. Try another"
+        }
+    }
+    // A poster picked for a title that's then not saved goes with it.
+    DisposableEffect(Unit) {
+        onDispose { if (!savedIt && start.id == 0L && !hadPoster) Posters.delete(posterContext, posterKey) }
+    }
     val context = LocalContext.current
     val offered = remember(services) {
         (listOf(start.whereTo) + services.filter(Watchlist::isStreaming) + commonServices).map { it.trim() }.filter { it.isNotEmpty() }
@@ -967,6 +1030,8 @@ internal fun WatchEditor(
                 episode = if (kind == WatchKind.SERIES) episode.trim().toIntOrNull()?.coerceIn(0, 99_999) ?: 0 else 0,
             )
                 .let { if (start.id != 0L && (it.season != start.season || it.episode != start.episode)) it.copy(touchedEpochDay = today()) else it }
+            savedIt = true
+            Posters.move(posterContext, posterKey, edited.createdAtMillis)
             onSave(Watchlist.moved(edited, from = if (start.id == 0L) WatchStatus.WAITING else start.status, to = status, today = today()))
         },
         onDelete = onDelete,
@@ -988,6 +1053,12 @@ internal fun WatchEditor(
             }
         }
         Choices(WatchKind.entries, kind, { it.label }) { kind = it }
+        PosterPicker(
+            item = start,
+            note = posterNote,
+            onPick = { pickPoster.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            onRemove = { Posters.delete(posterContext, posterKey) },
+        )
         Choices(WatchStatus.entries, status, { it.label }) { status = it }
         if (kind == WatchKind.SERIES && status == WatchStatus.STARTED) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
