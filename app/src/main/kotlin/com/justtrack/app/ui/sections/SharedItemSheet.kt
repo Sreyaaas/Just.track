@@ -58,11 +58,15 @@ internal fun SharedItemSheet(
             header = header,
         )
         Feature.WATCHLIST -> WatchEditor(
-            start = watchlist.firstOrNull { it.url.isNotBlank() && it.url == thing.url } ?: WatchItemEntity(
+            // The same link, or the same title from another app, opens what's already there.
+            start = watchlist.firstOrNull { it.url.isNotBlank() && it.url == thing.url }
+                ?: com.justtrack.app.domain.Watchlist.sameTitle(watchlist, thing.title, thing.watchKind ?: WatchKind.MOVIE)?.let { it.copy(url = it.url.ifBlank { thing.url }, whereTo = it.whereTo.ifBlank { thing.service }) }
+                ?: WatchItemEntity(
                 title = thing.title, kind = thing.watchKind ?: WatchKind.MOVIE, whereTo = thing.service, url = thing.url,
             ),
             services = subscriptions,
             friends = com.justtrack.app.ui.watchlist.WatchFriends.names(watchlist),
+            others = watchlist,
             onDismiss = onDismiss,
             onSave = onSaveTitle,
             header = header,

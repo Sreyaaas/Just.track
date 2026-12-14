@@ -1,6 +1,26 @@
 package com.justtrack.app.ui.watchlist
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.Brush
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -118,17 +138,32 @@ fun WatchlistScreen(
     var adding by rememberSaveable { mutableStateOf(false) }
     var openId by rememberSaveable { mutableStateOf<Long?>(null) }
     var finishing by remember { mutableStateOf<WatchItemEntity?>(null) }
+    var pickSeed by rememberSaveable { mutableIntStateOf(0) }
     val context = LocalContext.current
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val services = remember(items, bills) { Watchlist.services(items, bills, today()) }
     val friends = remember(items) { WatchFriends.names(items) }
 
-    val inTab = items.filter { it.status == tab }
-    val kinds = WatchKind.entries.filter { k -> inTab.any { it.kind == k } }
+    // Deleting keeps a copy for a few seconds, so a slip of the finger costs nothing.
+    fun delete(item: WatchItemEntity) {
+        onDelete(item)
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val result = snackbar.showSnackbar("${item.title} removed", actionLabel = "Undo", duration = SnackbarDuration.Long)
+            if (result == SnackbarResult.ActionPerformed) onSave(item)
+        }
+    }
+
+    val kindsAll = WatchKind.entries.filter { k -> items.any { it.kind == k } }
+    val kindNow = filterKind?.takeIf { it in kindsAll }
+    val ofKind = items.filter { kindNow == null || it.kind == kindNow }
+    val inTab = ofKind.filter { it.status == tab }
     val serviceNames = inTab.mapNotNull { it.whereTo.trim().ifBlank { null } }.distinctBy { it.lowercase() }
+    val serviceNow = filterService?.takeIf { f -> serviceNames.any { it.equals(f, ignoreCase = true) } }
     val needle = query.trim().lowercase()
     val shown = inTab
-        .filter { filterKind == null || it.kind == filterKind }
-        .filter { filterService == null || it.whereTo.equals(filterService, ignoreCase = true) }
+        .filter { serviceNow == null || it.whereTo.trim().equals(serviceNow, ignoreCase = true) }
         .filter { needle.isEmpty() || listOf(it.title, it.recommendedBy, it.whereTo, it.notes).any { f -> f.lowercase().contains(needle) } }
         .let { list ->
             when {
@@ -137,7 +172,10 @@ fun WatchlistScreen(
                 else -> list.sortedByDescending { it.createdAtMillis }
             }
         }
-    val watching = items.filter { it.status == WatchStatus.STARTED }.sortedByDescending { it.touchedEpochDay ?: 0L }
+    val watching = ofKind.filter { it.status == WatchStatus.STARTED }.sortedByDescending { it.touchedEpochDay ?: 0L }
+    val upNext = ofKind.filter { it.status == WatchStatus.WAITING }
+    // The same pick stays until you ask for another, and moves on once it's started.
+    val pick = upNext.takeIf { it.isNotEmpty() }?.let { list -> list.sortedBy { it.id }[((pickSeed % list.size) + list.size) % list.size] }
 
     fun buttons(item: WatchItemEntity): (@Composable () -> Unit)? = when (item.status) {
         WatchStatus.WAITING -> ({ SmallButton("Start") { onSave(Watchlist.start(item, today())) } })
@@ -148,13 +186,33 @@ fun WatchlistScreen(
         WatchStatus.FINISHED -> null
     }
 
-    SectionPage("Watchlist", onBack, "Add title", { adding = true }) {
+    SectionPage("Watchlist", onBack, "Add title", { adding = true }, snackbar = snackbar) {
+        if (kindsAll.size > 1) {
+            item(key = "kinds") {
+                KindSwitcher(
+                    kinds = kindsAll,
+                    counts = kindsAll.associateWith { k -> items.count { it.kind == k && it.status != WatchStatus.FINISHED } },
+                    selected = kindNow,
+                    onPick = { filterKind = it; filterService = null },
+                )
+            }
+        }
         item(key = "tabs") {
             StatusTabs(
-                counts = WatchStatus.entries.associateWith { s -> items.count { it.status == s } },
+                counts = WatchStatus.entries.associateWith { s -> ofKind.count { it.status == s } },
                 selected = tab,
-                onPick = { tab = it; filterKind = null; filterService = null },
+                onPick = { tab = it; filterService = null },
             )
+        }
+        if (tab == WatchStatus.WAITING && pick != null && needle.isEmpty() && upNext.size > 1) {
+            item(key = "pick") {
+                PickCard(
+                    item = pick,
+                    onOpen = { openId = pick.id },
+                    onStart = { onSave(Watchlist.start(pick, today())) },
+                    onShuffle = { pickSeed += 1 + (0 until upNext.size - 1).random() },
+                )
+            }
         }
         if (tab == WatchStatus.WAITING && watching.isNotEmpty()) {
             item(key = "watching") {
@@ -175,28 +233,21 @@ fun WatchlistScreen(
         }
         if (inTab.size > 5) {
             item(key = "search") {
-                Field(query, { query = it }, "Search titles, friends, services", leading = { Icon(Icons.Rounded.Search, contentDescription = null) })
+                Field(query, { query = it.take(60) }, "Search titles, friends, services", leading = { Icon(Icons.Rounded.Search, contentDescription = null) })
             }
         }
-        if (kinds.size > 1 || serviceNames.size > 1) {
+        if (serviceNames.size > 1) {
             item(key = "filters") {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 ) {
-                    FilterChip(selected = filterKind == null && filterService == null, onClick = { filterKind = null; filterService = null }, label = { Text("Everything") })
-                    if (kinds.size > 1) kinds.forEach { k ->
+                    FilterChip(selected = serviceNow == null, onClick = { filterService = null }, label = { Text("All services") })
+                    serviceNames.forEach { name ->
+                        val on = serviceNow.equals(name, ignoreCase = true)
                         FilterChip(
-                            selected = filterKind == k,
-                            onClick = { filterKind = if (filterKind == k) null else k },
-                            label = { Text(k.plural) },
-                            leadingIcon = { Icon(k.icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        )
-                    }
-                    if (serviceNames.size > 1) serviceNames.forEach { name ->
-                        FilterChip(
-                            selected = filterService.equals(name, ignoreCase = true),
-                            onClick = { filterService = if (filterService.equals(name, ignoreCase = true)) null else name },
+                            selected = on,
+                            onClick = { filterService = if (on) null else name },
                             label = { Text(name) },
                             leadingIcon = brandLogoFor(name)?.let { logo -> { BrandLogoImage(logo, 18.dp) } },
                         )
@@ -210,24 +261,64 @@ fun WatchlistScreen(
         if (shown.isEmpty()) {
             item(key = "empty") {
                 when {
-                    needle.isNotEmpty() -> EmptyNote(Icons.Rounded.Search, "Nothing called that", "Try a friend's name or a service.")
-                    tab == WatchStatus.WAITING -> EmptyNote(Icons.Rounded.Movie, "Nothing lined up", "When a friend tells you about a film or a show, add it with their name so you remember who said it. Share one from Netflix, Hotstar, IMDb or Google, or type its name.")
+                    needle.isNotEmpty() || serviceNow != null -> EmptyNote(Icons.Rounded.Search, "Nothing matches", "Try a friend's name, another service, or clear the search.")
+                    tab == WatchStatus.WAITING -> EmptyNote(kindNow?.icon ?: Icons.Rounded.Movie, "Nothing lined up", "When a friend tells you about a film or a show, add it with their name so you remember who said it. Share one from Netflix, Hotstar, IMDb or Google, or type its name.")
                     tab == WatchStatus.STARTED -> EmptyNote(Icons.Rounded.LiveTv, "Nothing on the go", "Start something and it remembers the episode you're on.")
                     else -> EmptyNote(Icons.Rounded.Star, "Nothing finished yet", "What you've finished, and what you thought of it.")
                 }
             }
         }
+
+        // Movies as posters two to a row, series as wide cards with the episode up front, the rest as plain cards.
+        fun section(list: List<WatchItemEntity>, keyPrefix: String, showFriend: Boolean) {
+            val movies = list.filter { it.kind == WatchKind.MOVIE }
+            val series = list.filter { it.kind == WatchKind.SERIES }
+            val rest = list.filter { it.kind != WatchKind.MOVIE && it.kind != WatchKind.SERIES }
+            val headed = listOf(movies, series, rest).count { it.isNotEmpty() } > 1
+            if (movies.isNotEmpty()) {
+                if (headed) item(key = "$keyPrefix-h-movies") { KindHeader(WatchKind.MOVIE, movies.size) }
+                movies.chunked(2).forEachIndexed { row, pair ->
+                    item(key = "$keyPrefix-m-${pair.first().id}") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            pair.forEach { item ->
+                                PosterCard(item, showFriend, Modifier.weight(1f), onOpen = { openId = item.id }, onStart = { onSave(Watchlist.start(item, today())) }, onFinish = { finishing = item })
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+            if (series.isNotEmpty()) {
+                if (headed) item(key = "$keyPrefix-h-series") { KindHeader(WatchKind.SERIES, series.size) }
+                items(series, key = { "$keyPrefix-s-${it.id}" }) { item ->
+                    SeriesCard(
+                        item, showFriend,
+                        onOpen = { openId = item.id },
+                        onLink = { openLink(context, item.url) },
+                        onStart = { onSave(Watchlist.start(item, today())) },
+                        onNext = { onSave(Watchlist.nextEpisode(item, today())) },
+                        onFinish = { finishing = item },
+                    )
+                }
+            }
+            if (rest.isNotEmpty()) {
+                if (headed) item(key = "$keyPrefix-h-rest") { GroupTitle("Books and games") }
+                items(rest, key = { "$keyPrefix-r-${it.id}" }) { item ->
+                    WatchCard(item, showFriend, onOpen = { openId = item.id }, onLink = { openLink(context, item.url) }, buttons = buttons(item))
+                }
+            }
+        }
+
         if (tab == WatchStatus.WAITING && order == Order.BY_FRIEND) {
-            val groups = shown.groupBy { it.recommendedBy.trim().ifBlank { "" }.lowercase() }
+            shown.groupBy { it.recommendedBy.trim().lowercase() }
                 .toList()
                 .sortedWith(compareBy<Pair<String, List<WatchItemEntity>>> { it.first.isEmpty() }.thenByDescending { it.second.size })
-            groups.forEach { (key, group) ->
-                val name = group.first().recommendedBy.trim()
-                item(key = "friend-$key") { FriendHeader(name, group.size) }
-                items(group, key = { it.id }) { item -> WatchCard(item, showFriend = false, onOpen = { openId = item.id }, onLink = { openLink(context, item.url) }, buttons = buttons(item)) }
-            }
+                .forEach { (key, group) ->
+                    item(key = "friend-$key") { FriendHeader(group.first().recommendedBy.trim(), group.size) }
+                    section(group, "f-$key", showFriend = false)
+                }
         } else {
-            items(shown, key = { it.id }) { item -> WatchCard(item, showFriend = true, onOpen = { openId = item.id }, onLink = { openLink(context, item.url) }, buttons = buttons(item)) }
+            section(shown, "all", showFriend = true)
         }
         val taste = WatchFriends.taste(items)
         if (taste.isNotEmpty() && tab != WatchStatus.STARTED && needle.isEmpty()) {
@@ -244,16 +335,20 @@ fun WatchlistScreen(
             start = opened,
             services = bills.map { it.name },
             friends = friends,
+            others = items,
             onDismiss = { openId = null },
             onSave = { onSave(it); openId = null },
-            onDelete = { onDelete(opened); openId = null },
+            onDelete = { delete(opened); openId = null },
+            onOpenOther = { openId = it.id },
         )
         adding -> WatchEditor(
-            start = WatchItemEntity(title = "", kind = filterKind ?: WatchKind.MOVIE, status = tab),
+            start = WatchItemEntity(title = "", kind = kindNow ?: WatchKind.MOVIE, status = tab),
             services = bills.map { it.name },
             friends = friends,
+            others = items,
             onDismiss = { adding = false },
             onSave = { onSave(it); adding = false },
+            onOpenOther = { adding = false; openId = it.id },
         )
     }
     finishing?.let { item ->
@@ -265,7 +360,7 @@ fun WatchlistScreen(
                 Column {
                     Stars(rating) { rating = it }
                     if (item.recommendedBy.isNotBlank()) {
-                        Text("${item.recommendedBy.trim()} will count this towards their taste.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("This counts towards ${item.recommendedBy.trim()}'s taste.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             },
@@ -277,6 +372,227 @@ fun WatchlistScreen(
             },
             dismissButton = { TextButton(onClick = { finishing = null }) { Text("Cancel") } },
         )
+    }
+}
+
+/** Two colours from the title, so every poster looks its own and the same title always looks the same. */
+private val posterPalettes = listOf(
+    0xFF3A1C71 to 0xFFD76D77, 0xFF0F2027 to 0xFF2C5364, 0xFF42275A to 0xFF734B6D, 0xFF141E30 to 0xFF243B55,
+    0xFF603813 to 0xFFB29F94, 0xFF16222A to 0xFF3A6073, 0xFF4B134F to 0xFFC94B4B, 0xFF1D4350 to 0xFFA43931,
+    0xFF0B486B to 0xFFF56217, 0xFF232526 to 0xFF414345, 0xFF2B5876 to 0xFF4E4376, 0xFF134E5E to 0xFF71B280,
+)
+
+private fun posterBrush(title: String): Brush {
+    val (a, b) = posterPalettes[(title.trim().lowercase().hashCode() and 0x7FFFFFFF) % posterPalettes.size]
+    return Brush.linearGradient(listOf(Color(a), Color(b)))
+}
+
+@Composable
+private fun KindSwitcher(kinds: List<WatchKind>, counts: Map<WatchKind, Int>, selected: WatchKind?, onPick: (WatchKind?) -> Unit) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+    ) {
+        FilterChip(selected = selected == null, onClick = { onPick(null) }, label = { Text("Everything") })
+        kinds.forEach { k ->
+            FilterChip(
+                selected = selected == k,
+                onClick = { onPick(if (selected == k) null else k) },
+                label = { Text(counts[k]?.takeIf { it > 0 }?.let { "${k.plural} · $it" } ?: k.plural) },
+                leadingIcon = { Icon(k.icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun KindHeader(kind: WatchKind, count: Int) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+        Icon(kind.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(kind.plural, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f))
+        Text("$count", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Something from Up next, picked for you. */
+@Composable
+private fun PickCard(item: WatchItemEntity, onOpen: () -> Unit, onStart: () -> Unit, onShuffle: () -> Unit) {
+    Surface(onClick = onOpen, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+        Box(Modifier.background(posterBrush(item.title)).padding(18.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("TONIGHT'S PICK", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp), color = Color.White.copy(alpha = 0.85f), modifier = Modifier.weight(1f))
+                    brandLogoFor(item.whereTo, item.url)?.let { BrandLogoImage(it, 28.dp) }
+                }
+                Text(item.title, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    listOfNotNull(
+                        item.kind.label,
+                        item.whereTo.trim().ifBlank { null },
+                        item.recommendedBy.trim().ifBlank { null }?.let { "from $it, ${agoText(item.createdAtMillis)}" },
+                    ).joinToString(" · "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.9f),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onStart, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Start")
+                    }
+                    OutlinedButton(onClick = onShuffle, colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White), border = BorderStroke(1.dp, Color.White.copy(alpha = 0.6f))) {
+                        Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Another")
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A film as a poster: the title on its colours, the service in the corner, who said it underneath. */
+@Composable
+private fun PosterCard(item: WatchItemEntity, showFriend: Boolean, modifier: Modifier, onOpen: () -> Unit, onStart: () -> Unit, onFinish: () -> Unit) {
+    Surface(onClick = onOpen, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = modifier) {
+        Column {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(0.78f)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(posterBrush(item.title)),
+            ) {
+                Icon(
+                    Icons.Rounded.Movie, contentDescription = null, tint = Color.White.copy(alpha = 0.12f),
+                    modifier = Modifier.size(96.dp).align(Alignment.Center),
+                )
+                brandLogoFor(item.whereTo, item.url)?.let { BrandLogoImage(it, 28.dp, Modifier.align(Alignment.TopEnd).padding(10.dp)) }
+                if (item.status == WatchStatus.FINISHED && item.rating > 0) {
+                    Text(
+                        "${item.rating} ★",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = Color.Black,
+                        modifier = Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFFF5B400)).padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+                Text(
+                    item.title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, lineHeight = 20.sp),
+                    color = Color.White,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f))))
+                        .padding(12.dp),
+                )
+            }
+            Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val who = item.recommendedBy.trim()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (who.isNotEmpty() && showFriend) {
+                        FriendAvatar(who, 20.dp)
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(
+                        when {
+                            item.status == WatchStatus.FINISHED -> item.finishedEpochDay?.let { "Watched ${dayText(it)}" } ?: "Watched"
+                            who.isNotEmpty() && showFriend -> "$who · ${agoText(item.createdAtMillis)}"
+                            else -> "Added ${agoText(item.createdAtMillis)}"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                when (item.status) {
+                    WatchStatus.WAITING -> FilledTonalButton(onClick = onStart, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 4.dp)) { Text("Start") }
+                    WatchStatus.STARTED -> FilledTonalButton(onClick = onFinish, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 4.dp)) { Text("Finished") }
+                    WatchStatus.FINISHED -> Unit
+                }
+            }
+        }
+    }
+}
+
+/** A series: what episode you're on comes first. */
+@Composable
+private fun SeriesCard(
+    item: WatchItemEntity, showFriend: Boolean,
+    onOpen: () -> Unit, onLink: () -> Unit, onStart: () -> Unit, onNext: () -> Unit, onFinish: () -> Unit,
+) {
+    Surface(onClick = onOpen, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.height(IntrinsicSize.Min)) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.width(92.dp).fillMaxHeight().background(posterBrush(item.title)),
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        if (item.status == WatchStatus.STARTED && item.episode > 0) "S${item.season}" else "S${item.season}",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = Color.White.copy(alpha = 0.85f),
+                    )
+                    Text(
+                        if (item.episode > 0) "E${item.episode}" else "—",
+                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Black), color = Color.White,
+                    )
+                }
+                brandLogoFor(item.whereTo, item.url)?.let { BrandLogoImage(it, 22.dp, Modifier.align(Alignment.TopStart).padding(6.dp)) }
+            }
+            Column(Modifier.weight(1f).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.Top) {
+                    Text(item.title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (item.url.isNotBlank()) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open link",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp).clip(CircleShape).clickable(onClick = onLink),
+                        )
+                    }
+                }
+                Text(
+                    listOfNotNull(
+                        item.whereTo.trim().ifBlank { null },
+                        when (item.status) {
+                            WatchStatus.STARTED -> item.touchedEpochDay?.let { "last watched ${dayText(it)}" }
+                            WatchStatus.FINISHED -> item.finishedEpochDay?.let { "finished ${dayText(it)}" }
+                            WatchStatus.WAITING -> null
+                        },
+                    ).joinToString(" · ").ifEmpty { "Series" },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val who = item.recommendedBy.trim()
+                if (who.isNotEmpty() && showFriend) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        FriendAvatar(who, 20.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text("$who · ${agoText(item.createdAtMillis)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                } else if (item.status == WatchStatus.WAITING) {
+                    Text("Added ${agoText(item.createdAtMillis)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (item.status == WatchStatus.FINISHED && item.rating > 0) {
+                    Text("★".repeat(item.rating) + "☆".repeat(5 - item.rating), color = Color(0xFFF5B400), style = MaterialTheme.typography.bodyMedium)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when (item.status) {
+                        WatchStatus.WAITING -> SmallButton("Start watching", onClick = onStart)
+                        WatchStatus.STARTED -> {
+                            SmallButton("+1 episode", onClick = onNext)
+                            SmallButton("Finished", filled = false, onClick = onFinish)
+                        }
+                        WatchStatus.FINISHED -> Unit
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -616,6 +932,9 @@ internal fun WatchEditor(
     header: (@Composable () -> Unit)? = null,
     /** People who've recommended things before, most frequent first. */
     friends: List<String> = emptyList(),
+    /** Everything already saved, to warn before the same title goes in twice. */
+    others: List<WatchItemEntity> = emptyList(),
+    onOpenOther: ((WatchItemEntity) -> Unit)? = null,
 ) {
     var title by remember { mutableStateOf(start.title) }
     var kind by remember { mutableStateOf(start.kind) }
@@ -633,13 +952,15 @@ internal fun WatchEditor(
             .distinctBy { name -> brandLogoFor(name)?.res?.toString() ?: name.lowercase() }
     }
 
+    val twin = remember(title, kind, others) { Watchlist.sameTitle(others, title, kind, except = start.id) }
     EditorSheet(
         title = if (start.id == 0L) "Add to watchlist" else "Edit",
         onDismiss = onDismiss,
         canSave = title.isNotBlank(),
         onSave = {
             val edited = start.copy(
-                title = title.trim(), kind = kind, whereTo = where.trim(), recommendedBy = who.trim(), notes = notes.trim(), rating = rating,
+                title = Watchlist.cleanTitle(title), kind = kind, whereTo = where.trim().take(40), recommendedBy = who.trim().replace(Regex("\\s+"), " ").take(40),
+                notes = notes.trim().take(1000), rating = rating.coerceIn(0, 5),
                 createdAtMillis = if (saidOn == epochDayOf(start.createdAtMillis)) start.createdAtMillis
                 else java.time.LocalDate.ofEpochDay(saidOn).atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(),
                 season = season.trim().toIntOrNull()?.coerceIn(1, 999) ?: 1,
@@ -651,7 +972,21 @@ internal fun WatchEditor(
         onDelete = onDelete,
     ) {
         header?.invoke()
-        Field(title, { title = it }, "Title", capitals = KeyboardCapitalization.Words, placeholder = "Past Lives")
+        Field(title, { title = it.take(120) }, "Title", capitals = KeyboardCapitalization.Words, placeholder = "Past Lives")
+        if (twin != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.tertiaryContainer).padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    "Already on your list (${twin.status.label}${twin.recommendedBy.trim().ifBlank { null }?.let { ", from $it" } ?: ""})",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.weight(1f),
+                )
+                if (onOpenOther != null) TextButton(onClick = { onOpenOther(twin) }) { Text("Open that one") }
+            }
+        }
         Choices(WatchKind.entries, kind, { it.label }) { kind = it }
         Choices(WatchStatus.entries, status, { it.label }) { status = it }
         if (kind == WatchKind.SERIES && status == WatchStatus.STARTED) {
@@ -681,7 +1016,7 @@ internal fun WatchEditor(
             value = saidOn.takeIf { it != today() },
             quick = listOf("Yesterday" to -1L),
             none = "Today",
-        ) { picked -> saidOn = picked ?: today() }
+        ) { picked -> saidOn = (picked ?: today()).coerceAtMost(today()) }
         FieldLabel(if (kind == WatchKind.BOOK || kind == WatchKind.GAME) "Where you have it" else "Where to watch")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
             offered.forEach { name ->

@@ -116,6 +116,18 @@ class SectionsTest {
     }
 
     @Test
+    fun `the same title twice is caught, whatever the spelling of spaces and case`() {
+        val dune = com.justtrack.app.data.local.WatchItemEntity(id = 4, title = "Dune: Part Two", kind = com.justtrack.app.data.local.WatchKind.MOVIE)
+        val list = listOf(dune)
+        assertEquals(dune, Watchlist.sameTitle(list, "  dune part   two ", com.justtrack.app.data.local.WatchKind.MOVIE))
+        assertEquals(null, Watchlist.sameTitle(list, "Dune Part Two", com.justtrack.app.data.local.WatchKind.SERIES))
+        assertEquals(null, Watchlist.sameTitle(list, "Dune: Part Two", com.justtrack.app.data.local.WatchKind.MOVIE, except = 4))
+        assertEquals(null, Watchlist.sameTitle(list, "  ", com.justtrack.app.data.local.WatchKind.MOVIE))
+        assertEquals("A B", Watchlist.cleanTitle("  A \n  B "))
+        assertEquals(120, Watchlist.cleanTitle("x".repeat(500)).length)
+    }
+
+    @Test
     fun `a film shared from Google keeps a clean title and where it streams`() {
         val got = SharedLinks.read("Inception (2010) - Google Search\nStreaming on Netflix\nhttps://share.google/AbC")
         assertEquals("Inception", got.title)

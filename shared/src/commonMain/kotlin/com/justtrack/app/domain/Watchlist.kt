@@ -86,6 +86,18 @@ object Watchlist {
         else -> item.copy(status = to, finishedEpochDay = null)
     }
 
+    /** Spaces tidied and the length capped, so a pasted paragraph doesn't become a title. */
+    fun cleanTitle(title: String): String = title.trim().replace(Regex("\\s+"), " ").take(120)
+
+    private fun key(title: String) = cleanTitle(title).lowercase().filter { it.isLetterOrDigit() }
+
+    /** Another entry with the same title and kind, ignoring case, spaces and punctuation. */
+    fun sameTitle(items: List<WatchItemEntity>, title: String, kind: WatchKind, except: Long = 0L): WatchItemEntity? {
+        val k = key(title)
+        if (k.isEmpty()) return null
+        return items.firstOrNull { it.id != except && it.kind == kind && key(it.title) == k }
+    }
+
     fun progress(item: WatchItemEntity): String = when {
         item.kind == WatchKind.SERIES && item.episode > 0 -> "S${item.season} E${item.episode}"
         item.kind == WatchKind.SERIES -> "Season ${item.season}"

@@ -47,8 +47,14 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
 
     private fun act(said: String? = null, work: suspend () -> Unit) {
         viewModelScope.launch {
-            work()
-            if (said != null) message.value = said
+            // A failed write says so instead of taking the app down; nothing half-saved is reported as done.
+            runCatching { work() }
+                .onSuccess { if (said != null) message.value = said }
+                .onFailure { error ->
+                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    android.util.Log.w("Sections", "Couldn't save", error)
+                    message.value = "Couldn't save that. Try again"
+                }
         }
     }
 
@@ -109,7 +115,7 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
 
     fun saveTitle(item: WatchItemEntity) = act(if (item.id == 0L) "Added to your watchlist" else null) { db.watchDao().upsert(item) }
 
-    fun deleteTitle(item: WatchItemEntity) = act("${item.title} removed") { db.watchDao().deleteById(item.id) }
+    fun deleteTitle(item: WatchItemEntity) = act(null) { db.watchDao().deleteById(item.id) }
 
     val sideJobs: StateFlow<List<SideJobEntity>> = db.sideJobDao().observeAll().held()
 
