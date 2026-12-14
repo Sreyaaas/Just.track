@@ -127,6 +127,14 @@ data class InvestmentEntity(
     val ipoListingEpochDay: Long? = null,
     /** For an IPO: what was applied for, blocked in the account until the result. */
     val ipoAppliedMinor: Long? = null,
+    /** A SIP: this much goes in every month. Null when there's no SIP. */
+    val sipAmountMinor: Long? = null,
+    /** A SIP's day of the month (1–28). */
+    val sipDay: Int? = null,
+    /** The account a SIP is paid from. */
+    val sipAccountId: Long? = null,
+    /** The last day a SIP instalment was put in, so none is added twice. */
+    val sipLastEpochDay: Long? = null,
 )
 
 /** An IPO application: money blocked, then allotted or refunded. */

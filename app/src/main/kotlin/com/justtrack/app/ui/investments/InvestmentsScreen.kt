@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Savings
@@ -309,7 +310,7 @@ private fun MonthView(putIns: List<PutIn>, currency: String, masked: Boolean, on
                     Icon(item.kind.icon, contentDescription = null, tint = shades[item.kind.ordinal], modifier = Modifier.size(24.dp))
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Text(item.name.ifBlank { item.kind.label }, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(item.kind.label + if (list.size > 1) " · ${list.size} times" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(item.kind.label + (if (item.sipAmountMinor != null) " · SIP" else "") + if (list.size > 1) " · ${list.size} times" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Text(money(list.sumOf { it.amountMinor }), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
                 }
@@ -430,6 +431,7 @@ private fun Details(
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (item.ipoStatus == IpoStatus.ALLOTTED && item.currentValueMinor != item.investedMinor) Gain(item.currentValueMinor, item.putInMinor, item.currency, masked)
+            item.sipAmountMinor?.let { Text("SIP · ${money(it)} on the ${ordinal(item.sipDay ?: 1)} of every month", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp)) }
             if (item.notes.isNotBlank()) Text(item.notes, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -595,9 +597,15 @@ private fun Editor(
     var day by remember { mutableStateOf(today()) }
     var listing by remember { mutableStateOf(initial?.ipoListingEpochDay ?: (today() + 6)) }
     var notes by remember { mutableStateOf(initial?.notes.orEmpty()) }
+    var sip by remember { mutableStateOf(initial?.sipAmountMinor != null) }
+    var sipText by remember { mutableStateOf(initial?.sipAmountMinor?.let { if (it % 100 == 0L) "${it / 100}" else "${it / 100.0}" }.orEmpty()) }
+    var sipSource by remember { mutableStateOf<Source?>(initial?.sipAmountMinor?.let { Source(initial.sipAccountId, "") }) }
     val amount = parseMinor(text)?.takeIf { it > 0L }
     val symbol = MoneyFormat.symbolFor(currency).trim()
     val ipo = type == AddType.IPO
+    val sipOn = sip && !ipo
+    val sipAmount = if (initial == null) amount else parseMinor(sipText)?.takeIf { it > 0L }
+    val sipDayOfMonth = java.time.LocalDate.ofEpochDay(if (initial == null) day else initial.sipLastEpochDay ?: today()).dayOfMonth.coerceAtMost(28)
     val types = AddType.entries.filter { it != AddType.IPO || com.justtrack.app.Experiments.ON || initial?.ipoStatus != null }
     EditorSheet(
         when {
@@ -606,7 +614,8 @@ private fun Editor(
             else -> "Add an investment"
         },
         onDismiss,
-        canSave = initial != null || (amount != null && source != null && (worth.isBlank() || parseMinor(worth) != null) && (!ipo || name.isNotBlank())),
+        canSave = if (initial != null) !sipOn || (sipAmount != null && sipSource != null)
+        else amount != null && source != null && (worth.isBlank() || parseMinor(worth) != null) && (!ipo || name.isNotBlank()),
         onSave = {
             val named = name.trim().ifEmpty { type.label }
             if (initial != null) {
@@ -617,6 +626,11 @@ private fun Editor(
                         notes = notes.trim(),
                         currentValueMinor = parseMinor(worth)?.takeIf { initial.ipoStatus != IpoStatus.APPLIED } ?: initial.currentValueMinor,
                         ipoListingEpochDay = if (initial.ipoStatus != null) listing else initial.ipoListingEpochDay,
+                        sipAmountMinor = if (sipOn) sipAmount else null,
+                        sipDay = if (sipOn) initial.sipDay ?: sipDayOfMonth else null,
+                        sipAccountId = if (sipOn) sipSource?.accountId else null,
+                        // Starting one now: the next instalment is next month's, not the ones already gone by.
+                        sipLastEpochDay = if (sipOn) initial.sipLastEpochDay ?: today() else null,
                     ),
                     null,
                 )
@@ -629,6 +643,10 @@ private fun Editor(
                         ipoStatus = if (ipo) IpoStatus.APPLIED else null,
                         ipoListingEpochDay = if (ipo) listing else null,
                         ipoAppliedMinor = if (ipo) amount else null,
+                        sipAmountMinor = if (sipOn) amount else null,
+                        sipDay = if (sipOn) sipDayOfMonth else null,
+                        sipAccountId = if (sipOn) source?.accountId else null,
+                        sipLastEpochDay = if (sipOn) day else null,
                     ),
                     source?.accountId,
                 )
@@ -666,14 +684,43 @@ private fun Editor(
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             DayField(if (ipo) "Applied on" else "When", day.takeIf { it != today() }, none = "Today") { day = it ?: today() }
+            if (!ipo) SipSwitch(sip, { sip = it }, if (sip && amount != null) "${MoneyFormat.format(amount, currency)} goes in on the ${ordinal(sipDayOfMonth)} of every month, from that account" else "Put the same amount in every month, by itself")
             if (!ipo) Field(worth, { worth = it }, "Worth now (optional)", number = true, placeholder = "Same as put in")
         } else if (initial.ipoStatus != IpoStatus.APPLIED) {
             Field(worth, { worth = it }, "Worth now ($symbol)", number = true, hint = "Update it when the value changes")
+        }
+        if (initial != null && initial.ipoStatus == null) {
+            SipSwitch(sip, { sip = it }, if (sip) "Goes in on the ${ordinal(initial.sipDay ?: sipDayOfMonth)} of every month" else "Put the same amount in every month, by itself")
+            if (sip) {
+                BigAmount(sipText, { sipText = it }, "Every month", symbol)
+                SourcePicker("From which account?", "Pay it some other way", banks, currency, sipSource?.let { s -> banks.firstOrNull { it.accountId == s.accountId }?.let { Source(it.accountId, it.name) } ?: Source(null, "Pay it some other way") }) { sipSource = it }
+            }
         }
         if (ipo || initial?.ipoStatus != null) {
             DayField("Result or listing day", listing, quick = listOf("In 3 days" to 3L, "In 6 days" to 6L), none = "Not sure") { listing = it ?: (today() + 6) }
         }
         Field(notes, { notes = it }, "Note (optional)", singleLine = false)
+    }
+}
+
+private fun ordinal(n: Int) = "$n" + when { n in 11..13 -> "th"; n % 10 == 1 -> "st"; n % 10 == 2 -> "nd"; n % 10 == 3 -> "rd"; else -> "th" }
+
+@Composable
+private fun SipSwitch(on: Boolean, onChange: (Boolean) -> Unit, about: String) {
+    Surface(
+        onClick = { onChange(!on) },
+        shape = RoundedCornerShape(16.dp),
+        color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Icon(Icons.Rounded.EventRepeat, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text("Monthly SIP", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+                Text(about, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            androidx.compose.material3.Switch(checked = on, onCheckedChange = onChange)
+        }
     }
 }
 
