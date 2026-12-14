@@ -141,9 +141,11 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
         val order = if (list.id == 0L) (todoLists.value.maxOfOrNull { it.sortOrder } ?: 0) + 1 else list.sortOrder
         val id = db.todoDao().upsertList(list.copy(sortOrder = order))
         if (list.id == 0L) onMade(id)
+        listsChanged()
     }
 
     fun deleteList(list: TodoListEntity) = act("${list.name} deleted") {
+        todoItems.value.filter { it.listId == list.id }.forEach { com.justtrack.app.notifications.ListReminders.cancel(app, it.id) }
         db.todoDao().deleteItemsOf(list.id)
         db.todoDao().deleteList(list.id)
     }
@@ -168,11 +170,25 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun saveItem(item: TodoItemEntity) = act { db.todoDao().upsertItem(item) }
+    private val app get() = getApplication<Application>()
+
+    /** The widget shows lists, so it follows every change. */
+    private fun listsChanged() = com.justtrack.app.widget.JustTrackWidgetUpdater.refreshAllAsync(app)
+
+    fun saveItem(item: TodoItemEntity) = act {
+        val old = db.todoDao().findItem(item.id)
+        // A new time means it should go off again.
+        val saved = if (old != null && old.remindAtMillis != item.remindAtMillis) item.copy(remindedAtMillis = null) else item
+        val id = db.todoDao().upsertItem(saved)
+        com.justtrack.app.notifications.ListReminders.sync(app, saved.copy(id = if (saved.id == 0L) id else saved.id))
+        listsChanged()
+    }
 
     fun setDone(item: TodoItemEntity, done: Boolean) = act {
         db.todoDao().setDone(item.id, done, if (done) System.currentTimeMillis() else null)
         if (item.repeatDaily && done != item.isDone) db.todoDao().addToStreak(item.id, if (done) 1 else -1)
+        com.justtrack.app.notifications.ListReminders.sync(app, item.copy(isDone = done))
+        listsChanged()
     }
 
     /** Things shared from another app, to a list or a new one. */
@@ -191,14 +207,22 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
             list.copy(id = 0L, name = "${list.name} (copy)", isPinned = false, isArchived = false, sortOrder = (todoLists.value.maxOfOrNull { it.sortOrder } ?: 0) + 1, createdAtMillis = System.currentTimeMillis()),
         )
         todoItems.value.filter { it.listId == list.id }.forEach {
-            db.todoDao().upsertItem(it.copy(id = 0L, listId = id, isDone = false, doneAtMillis = null, streak = 0, expenseTxId = null))
+            db.todoDao().upsertItem(it.copy(id = 0L, listId = id, isDone = false, doneAtMillis = null, streak = 0, expenseTxId = null, remindAtMillis = null, remindedAtMillis = null))
         }
         onMade(id)
     }
 
-    fun deleteItem(item: TodoItemEntity) = act { db.todoDao().deleteItem(item.id) }
+    fun deleteItem(item: TodoItemEntity) = act {
+        db.todoDao().deleteItem(item.id)
+        com.justtrack.app.notifications.ListReminders.cancel(app, item.id)
+        listsChanged()
+    }
 
-    fun restoreItem(item: TodoItemEntity) = act { db.todoDao().upsertItem(item) }
+    fun restoreItem(item: TodoItemEntity) = act {
+        db.todoDao().upsertItem(item)
+        com.justtrack.app.notifications.ListReminders.sync(app, item)
+        listsChanged()
+    }
 
     fun clearDone(listId: Long) = act("Cleared") { db.todoDao().clearDone(listId) }
 

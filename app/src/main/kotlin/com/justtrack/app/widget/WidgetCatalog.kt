@@ -40,6 +40,7 @@ internal enum class WidgetCatalog(
     SPENT("Spent and quick add", "Your total, − and +, and five categories", "4 × 2", JustTrackWidget(), JustTrackWidgetReceiver::class),
     BUDGET("Monthly budget", "What's left, and whether you're ahead of today", "4 × 2", BudgetBarWidget(), BudgetBarWidgetReceiver::class),
     CHATS("Saved chats", "Open a chat in its own app", "4 × 2", ChatsWidget(), ChatsWidgetReceiver::class),
+    LISTS("List", "Tick things off right on your home screen", "4 × 2", ListWidget(), ListWidgetReceiver::class),
     TRIP("Trip", "Countdown, your share and what friends owe", "4 × 2", TripWidget(), TripWidgetReceiver::class),
     TODAY("Today", "Today's spending next to the past week", "4 × 1", TodayPulseWidget(), TodayPulseWidgetReceiver::class),
     QUICK_ADD("Quick add", "One tap for each category", "4 × 1", QuickCategoriesWidget(), QuickCategoriesWidgetReceiver::class),
@@ -161,6 +162,16 @@ internal object WidgetSamples {
                 SavedChatEntity(id = -3, title = "Index funds or fixed deposits", url = "https://gemini.google.com/share/3", createdAtMillis = now - 2 * day),
                 SavedChatEntity(id = -4, title = "Best phone under ₹25,000", url = "https://www.perplexity.ai/search/4", createdAtMillis = now - 4 * day),
             ),
+            style = style(context),
+        )
+    }
+
+    fun list(context: Context): ListWidgetData {
+        fun item(id: Long, text: String, price: Long? = null) = com.justtrack.app.data.local.TodoItemEntity(id = id, listId = -1, text = text, priceMinor = price, sortOrder = id.toInt())
+        return ListWidgetData(
+            list = com.justtrack.app.data.local.TodoListEntity(id = -1, name = "Manali trip", emoji = "✈️"),
+            left = listOf(item(-1, "Thermals", 1_499_00), item(-2, "Power bank"), item(-3, "Sunscreen", 399_00), item(-4, "Book the cab"), item(-5, "Woollen socks")),
+            done = 3,
             style = style(context),
         )
     }

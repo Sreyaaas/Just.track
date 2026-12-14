@@ -30,6 +30,7 @@ internal object Notices {
         CARDS("cards_and_coupons", "Cards and coupons", "When a card runs low or a coupon is about to end"),
         JOBS("side_income", "Side income", "When a payment for your work is late"),
         CHATS("saved_chat_reminders", "Saved chats", "Reminders you set on saved AI chats"),
+        LISTS("list_reminders", "Lists", "Reminders you set on things in your lists"),
     }
 
     fun allowed(context: Context): Boolean =

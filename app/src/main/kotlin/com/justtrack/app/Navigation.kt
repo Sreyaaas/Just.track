@@ -197,6 +197,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
         if (openChatsRequest) viewModel.clearOpenChatsRequest()
     }
 
+    val openListRequest by viewModel.openListRequest.collectAsStateWithLifecycle()
     val openTripRequest by viewModel.openTripRequest.collectAsStateWithLifecycle()
     LaunchedEffect(openTripRequest) {
         val name = openTripRequest ?: return@LaunchedEffect
@@ -659,8 +660,12 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                     restoreItem = sections::restoreItem,
                                     clearDone = sections::clearDone,
                                     duplicateList = sections::duplicateList,
-                                    logExpense = { viewModel.openQuickEntry(initialDescription = it.text, initialAmountMinor = it.priceMinor) },
+                                    logExpense = { item, trip -> viewModel.openQuickEntry(initialDescription = item.text, initialAmountMinor = item.priceMinor, tripTag = trip) },
                                 ),
+                                trips = remember(trips) { trips.map { com.justtrack.app.ui.todo.TripChoice(it.tripName, it.tripEntity.startDateEpochDay, it.tripEntity.endDateEpochDay) } },
+                                openListId = openListRequest,
+                                onOpenedList = viewModel::consumeOpenListRequest,
+                                onOpenTrip = { name -> backStack.add(TripDetail(tripName = name)) },
                             )
                         }
                     }
@@ -789,6 +794,10 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 com.justtrack.app.domain.Places.forTrip(places, matchedTrip.tripName, matchedTrip.tripEntity.notes)
                             },
                             onOpenPlaces = { backStack.add(PlacesPage) },
+                            tripLists = if (matchedTrip == null) emptyList() else remember(todoLists, todoItems, matchedTrip.tripName) {
+                                com.justtrack.app.ui.todo.PinnedList.of(todoLists.filter { it.tripName.equals(matchedTrip.tripName, ignoreCase = true) && !it.isArchived }.map { it.copy(isPinned = true) }, todoItems)
+                            },
+                            onOpenList = { id -> viewModel.requestOpenList(id) },
                             settleActions = com.justtrack.app.ui.trips.TripSettleActions(
                                 onPaid = { from, to, minor ->
                                     viewModel.recordTripPayment(key.tripName, from, to, minor, uiState.preferences.defaultCurrency)

@@ -938,6 +938,12 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             intent.data = null
             return
         }
+        if (data.scheme == "justtrack" && data.host == "list") {
+            _openListRequest.value = data.getQueryParameter("id")?.toLongOrNull()
+            _openPageRequest.value = Feature.LISTS
+            intent.data = null
+            return
+        }
         if (data.scheme == "justtrack" && data.host == "chats") {
             _openChatsRequest.value = true
             intent.data = null
@@ -1105,6 +1111,20 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     fun clearOpenSettleRequest() {
         _openSettleRequest.value = null
+    }
+
+    private val _openListRequest = MutableStateFlow<Long?>(null)
+
+    /** A list to open, from a reminder or the widget. Read once. */
+    val openListRequest: StateFlow<Long?> = _openListRequest.asStateFlow()
+
+    fun requestOpenList(id: Long) {
+        _openListRequest.value = id
+        _openPageRequest.value = Feature.LISTS
+    }
+
+    fun consumeOpenListRequest() {
+        _openListRequest.value = null
     }
 
     private val _openPageRequest = MutableStateFlow<Feature?>(null)

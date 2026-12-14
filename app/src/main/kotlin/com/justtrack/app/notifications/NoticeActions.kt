@@ -58,6 +58,8 @@ internal object NoticeActions {
                 Notices.cancel(context, ReminderScheduler.NOTIFICATION_ID)
                 Notices.cancel(context, DailyChecks.NOTIFICATION_ID)
             }
+            "list-done" -> ListReminders.done(context, long("id") ?: return)
+            "list-later" -> ListReminders.later(context, long("id") ?: return)
             "chat-later" -> ChatReminders.snooze(context, long("id") ?: return, tonight = text("when") == "tonight")
             "undo" -> {
                 val journal = UndoJournal.get(context)

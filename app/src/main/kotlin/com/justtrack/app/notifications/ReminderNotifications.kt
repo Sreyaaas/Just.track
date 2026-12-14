@@ -247,6 +247,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 ChatReminders.rearmAll(context)
+                ListReminders.rearmAll(context)
             } catch (_: Exception) {
                 // The daily check arms them again.
             } finally {

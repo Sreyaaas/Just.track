@@ -118,6 +118,7 @@ import com.justtrack.app.ui.theme.rememberJustTrackHaptics
 import com.justtrack.app.ui.wishlist.ShopBadge
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.rounded.Alarm
 import com.justtrack.app.domain.ListParser
 import kotlinx.coroutines.launch
 
@@ -131,9 +132,52 @@ class ListActions(
     val restoreItem: (TodoItemEntity) -> Unit,
     val clearDone: (Long) -> Unit,
     val duplicateList: (TodoListEntity, (Long) -> Unit) -> Unit,
-    /** Opens a new expense for something bought off a list. */
-    val logExpense: (TodoItemEntity) -> Unit,
+    /** Opens a new expense for something bought off a list, on the list's trip if it has one. */
+    val logExpense: (TodoItemEntity, String?) -> Unit,
 )
+
+/** A trip a list can be for. */
+class TripChoice(val name: String, val startEpochDay: Long?, val endEpochDay: Long?)
+
+/** When ticking something with a price: ask, always log, or leave the money side alone. */
+internal enum class LogMode(val label: String, val about: String) {
+    ASK("Ask me", "A quick \"Log it?\" at the bottom"),
+    ALWAYS("Always log", "Opens the expense, filled in"),
+    NEVER("Don't ask", "Ticking only ticks"),
+    ;
+
+    companion object {
+        fun of(list: TodoListEntity) = entries.getOrElse(list.logMode) { ASK }
+    }
+}
+
+/** "Tomorrow, 9 AM", "Sat, 6 PM", "14 Dec, 8 PM". */
+internal fun whenText(millis: Long): String {
+    val zone = java.time.ZoneId.systemDefault()
+    val at = java.time.Instant.ofEpochMilli(millis).atZone(zone).toLocalDateTime()
+    val today = java.time.LocalDate.now()
+    val day = when (at.toLocalDate()) {
+        today -> "Today"
+        today.plusDays(1) -> "Tomorrow"
+        today.minusDays(1) -> "Yesterday"
+        in today..today.plusDays(6) -> at.format(java.time.format.DateTimeFormatter.ofPattern("EEE"))
+        else -> at.format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))
+    }
+    val time = at.format(java.time.format.DateTimeFormatter.ofPattern(if (at.minute == 0) "h a" else "h:mm a"))
+    return "$day, $time"
+}
+
+/** The list as plain text, to send on WhatsApp. */
+internal fun listAsText(list: TodoListEntity, items: List<TodoItemEntity>): String = buildString {
+    append(list.emoji.ifEmpty { "📝" }).append(' ').append(list.name).append('\n')
+    items.filter { !it.isDone }.sortedBy { it.sortOrder }.forEach { item ->
+        append("☐ ").append(item.text)
+        item.priceMinor?.let { append(" – ").append(rupees(it)) }
+        if (item.url.isNotBlank()) append("\n   ").append(item.url)
+        append('\n')
+    }
+    items.filter { it.isDone }.forEach { append("☑ ").append(it.text).append('\n') }
+}.trimEnd()
 
 internal fun rupees(minor: Long) = com.justtrack.app.domain.MoneyFormat.format(minor, "INR")
 
@@ -153,8 +197,19 @@ fun ListsScreen(
     items: List<TodoItemEntity>,
     onBack: () -> Unit,
     actions: ListActions,
+    trips: List<TripChoice> = emptyList(),
+    /** Open this list straight away (from a reminder or the widget). */
+    openListId: Long? = null,
+    onOpenedList: () -> Unit = {},
+    onOpenTrip: (String) -> Unit = {},
 ) {
     var openId by rememberSaveable { mutableStateOf<Long?>(null) }
+    LaunchedEffect(openListId) {
+        if (openListId != null) {
+            openId = openListId
+            onOpenedList()
+        }
+    }
     var editing by remember { mutableStateOf<TodoListEntity?>(null) }
     var showArchived by rememberSaveable { mutableStateOf(false) }
     val open = lists.firstOrNull { it.id == openId }
@@ -164,6 +219,7 @@ fun ListsScreen(
     editing?.let { list ->
         ListSheet(
             list = list,
+            trips = trips,
             onDismiss = { editing = null },
             onSave = {
                 actions.saveList(it) { id -> openId = id }
@@ -187,6 +243,8 @@ fun ListsScreen(
             onEdit = { editing = open },
             onDuplicate = { actions.duplicateList(open) { id -> openId = id } },
             actions = actions,
+            trip = trips.firstOrNull { it.name.equals(open.tripName, ignoreCase = true) },
+            onOpenTrip = onOpenTrip,
         )
         return
     }
@@ -296,6 +354,13 @@ private fun ListCard(list: TodoListEntity, items: List<TodoItemEntity>, onOpen: 
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(list.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val reminders = items.count { !it.isDone && it.remindAtMillis != null }
+                if (list.tripName != null || reminders > 0) {
+                    Text(
+                        listOfNotNull(list.tripName?.let { "✈️ $it" }, if (reminders > 0) "⏰ $reminders" else null).joinToString("  "),
+                        style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Spacer(Modifier.height(6.dp))
                 if (total > 0 && left.isEmpty()) {
                     Text("All done 🎉", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -344,8 +409,12 @@ private fun ListPage(
     onEdit: () -> Unit,
     onDuplicate: () -> Unit,
     actions: ListActions,
+    trip: TripChoice? = null,
+    onOpenTrip: (String) -> Unit = {},
 ) {
     val accent = accentOf(list)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var filter by rememberSaveable { mutableStateOf(0) }
     val haptics = rememberJustTrackHaptics()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -381,13 +450,20 @@ private fun ListPage(
             kotlinx.coroutines.delay(400)
             settling.remove(item.id)
         }
-        // Something bought: offer to put it in the money side, once, quietly.
-        if (toDone && !item.repeatDaily && item.expenseTxId == null && (item.priceMinor != null || item.url.isNotBlank())) {
+        // Something bought: put it in the money side, as the list says.
+        val bought = toDone && !item.repeatDaily && item.expenseTxId == null && (item.priceMinor != null || item.url.isNotBlank())
+        val mode = LogMode.of(list)
+        if (bought && mode == LogMode.ALWAYS) {
+            scope.launch {
+                kotlinx.coroutines.delay(650)
+                actions.logExpense(item, list.tripName)
+            }
+        } else if (bought && mode == LogMode.ASK) {
             scope.launch {
                 snackbar.currentSnackbarData?.dismiss()
                 val label = item.priceMinor?.let { "Log ${rupees(it)}" } ?: "Log it"
                 if (snackbar.showSnackbar("Bought ${item.text}?", actionLabel = label, duration = androidx.compose.material3.SnackbarDuration.Short) == SnackbarResult.ActionPerformed) {
-                    actions.logExpense(item)
+                    actions.logExpense(item, list.tripName)
                 }
             }
         }
@@ -400,7 +476,15 @@ private fun ListPage(
             found = null
         }
     }
-    val todo = items.filter { !it.isDone }
+    val reminders = items.count { !it.isDone && it.remindAtMillis != null }
+    val priced = items.count { !it.isDone && it.priceMinor != null }
+    val todo = items.filter { !it.isDone }.filter {
+        when (filter) {
+            1 -> it.priceMinor != null || it.url.isNotBlank()
+            2 -> it.remindAtMillis != null
+            else -> true
+        }
+    }.let { if (filter == 2) it.sortedBy { i -> i.remindAtMillis } else it }
     val done = items.filter { it.isDone }.sortedByDescending { it.doneAtMillis ?: 0L }
     val doneCount = items.count { settling[it.id] ?: it.isDone }
     val progress by animateFloatAsState(if (items.isEmpty()) 0f else doneCount / items.size.toFloat(), spring(dampingRatio = 0.7f, stiffness = 120f), label = "progress")
@@ -437,7 +521,15 @@ private fun ListPage(
                         Box {
                             IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = "More") }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                DropdownMenuItem(text = { Text("Rename or change emoji") }, onClick = { menu = false; onEdit() })
+                                DropdownMenuItem(text = { Text("Edit list (name, trip, logging)") }, onClick = { menu = false; onEdit() })
+                                DropdownMenuItem(
+                                    text = { Text("Share as text") },
+                                    onClick = {
+                                        menu = false
+                                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, listAsText(list, items))
+                                        runCatching { context.startActivity(android.content.Intent.createChooser(send, "Share ${list.name}")) }
+                                    },
+                                )
                                 if (done.isNotEmpty()) DropdownMenuItem(text = { Text("Clear ${done.size} done") }, onClick = { menu = false; actions.clearDone(list.id) })
                                 if (todo.isNotEmpty()) DropdownMenuItem(text = { Text("Tick everything") }, onClick = { menu = false; todo.forEach { toggle(it) } })
                                 DropdownMenuItem(text = { Text(if (list.isPinned) "Unpin from Home" else "Pin to Home") }, onClick = { menu = false; actions.saveList(list.copy(isPinned = !list.isPinned)) {} })
@@ -483,7 +575,16 @@ private fun ListPage(
                     .padding(padding),
             ) {
                 item(key = "head") {
-                    ListHeader(list, accent, progress, doneCount, items.size, doneToday, links, toBuyMinor, bestStreak, onEdit)
+                    ListHeader(list, accent, progress, doneCount, items.size, doneToday, links, toBuyMinor, bestStreak, onEdit, trip, reminders, onOpenTrip)
+                }
+                if (priced > 0 || reminders > 0) {
+                    item(key = "filters") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 4.dp).horizontalScroll(rememberScrollState())) {
+                            FilterChip(selected = filter == 0, onClick = { filter = 0 }, label = { Text("All · ${items.count { !it.isDone }}") })
+                            if (priced > 0 || links > 0) FilterChip(selected = filter == 1, onClick = { filter = if (filter == 1) 0 else 1 }, label = { Text("🛍️ To buy") })
+                            if (reminders > 0) FilterChip(selected = filter == 2, onClick = { filter = if (filter == 2) 0 else 2 }, label = { Text("⏰ Reminders · $reminders") })
+                        }
+                    }
                 }
                 if (items.isEmpty()) {
                     item(key = "empty") {
@@ -555,8 +656,31 @@ private fun ListPage(
 }
 
 @Composable
-private fun ListHeader(list: TodoListEntity, accent: Color, progress: Float, done: Int, total: Int, doneToday: Int, links: Int, toBuyMinor: Long, bestStreak: Int, onEdit: () -> Unit) {
+private fun ListHeader(
+    list: TodoListEntity, accent: Color, progress: Float, done: Int, total: Int, doneToday: Int, links: Int, toBuyMinor: Long, bestStreak: Int, onEdit: () -> Unit,
+    trip: TripChoice? = null, reminders: Int = 0, onOpenTrip: (String) -> Unit = {},
+) {
     Column(Modifier.padding(bottom = 10.dp)) {
+        if (trip != null) {
+            val today = java.time.LocalDate.now().toEpochDay()
+            val whenTrip = when {
+                trip.startEpochDay == null -> null
+                trip.startEpochDay > today -> (trip.startEpochDay - today).let { if (it == 1L) "tomorrow" else "in $it days" }
+                trip.endEpochDay == null || trip.endEpochDay >= today -> "on now"
+                else -> "done"
+            }
+            Surface(
+                onClick = { onOpenTrip(trip.name) },
+                shape = CircleShape,
+                color = accent.copy(alpha = 0.16f),
+                modifier = Modifier.padding(bottom = 12.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    Text("✈️ ${trip.name}" + (whenTrip?.let { " · $it" } ?: ""), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open the trip", modifier = Modifier.padding(start = 6.dp).size(14.dp))
+                }
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 contentAlignment = Alignment.Center,
@@ -596,11 +720,12 @@ private fun ListHeader(list: TodoListEntity, accent: Color, progress: Float, don
                     .background(Brush.horizontalGradient(listOf(accent.copy(alpha = 0.7f), accent))),
             )
         }
-        if (doneToday > 0 || links > 0 || toBuyMinor > 0 || bestStreak > 1) {
+        if (doneToday > 0 || links > 0 || toBuyMinor > 0 || bestStreak > 1 || reminders > 0) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState())) {
                 if (toBuyMinor > 0) StatPill("🛍️ ${rupees(toBuyMinor)} still to buy", accent)
                 if (bestStreak > 1) StatPill("🔥 $bestStreak-day streak", accent)
                 if (doneToday > 0) StatPill("✓ $doneToday done today", accent)
+                if (reminders > 0) StatPill("⏰ $reminders reminder${if (reminders == 1) "" else "s"}", accent)
                 if (links > 0) StatPill("🔗 $links with links", accent)
             }
         }
@@ -728,6 +853,16 @@ private fun ItemRow(item: TodoItemEntity, shownDone: Boolean, accent: Color, onO
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val remind = item.remindAtMillis?.takeIf { !item.isDone }
+                if (remind != null) {
+                    val late = remind < System.currentTimeMillis()
+                    Text(
+                        "⏰ " + whenText(remind),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (late) Color(0xFFE5484D) else accent,
+                    )
+                }
                 val sub = listOfNotNull(
                     if (item.repeatDaily) (if (item.streak > 0) "🔥 ${item.streak} day${if (item.streak == 1) "" else "s"}" else "↻ Every day") else null,
                     item.note.takeIf { it.isNotBlank() },
@@ -849,14 +984,19 @@ private fun AddBar(accent: Color, onAdd: (String) -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ListSheet(list: TodoListEntity, onDismiss: () -> Unit, onSave: (TodoListEntity) -> Unit, onDelete: (() -> Unit)?) {
+private fun ListSheet(list: TodoListEntity, trips: List<TripChoice>, onDismiss: () -> Unit, onSave: (TodoListEntity) -> Unit, onDelete: (() -> Unit)?) {
     var name by remember { mutableStateOf(list.name) }
     var emoji by remember { mutableStateOf(list.emoji.ifEmpty { "✨" }) }
+    var trip by remember { mutableStateOf(list.tripName) }
+    var mode by remember { mutableStateOf(LogMode.of(list)) }
+    // Ones still to come or going on first: those are the ones a list is for.
+    val today = java.time.LocalDate.now().toEpochDay()
+    val tripsShown = trips.sortedWith(compareBy({ (it.endEpochDay ?: Long.MAX_VALUE) < today }, { it.startEpochDay ?: Long.MAX_VALUE })).take(8)
     EditorSheet(
         title = if (list.id == 0L) "New list" else "Edit list",
         onDismiss = onDismiss,
         canSave = name.isNotBlank(),
-        onSave = { onSave(list.copy(name = name.trim(), emoji = emoji)) },
+        onSave = { onSave(list.copy(name = name.trim(), emoji = emoji, tripName = trip, logMode = mode.ordinal)) },
         deleteNote = "The list and everything on it goes.",
         onDelete = onDelete,
     ) {
@@ -865,6 +1005,36 @@ private fun ListSheet(list: TodoListEntity, onDismiss: () -> Unit, onSave: (Todo
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             emojis.forEach { e ->
                 FilterChip(selected = e == emoji, onClick = { emoji = e }, label = { Text(e, fontSize = 20.sp) })
+            }
+        }
+        if (tripsShown.isNotEmpty() || trip != null) {
+            FieldLabel("For a trip?")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = trip == null, onClick = { trip = null }, label = { Text("No trip") })
+                (tripsShown.map { it.name } + listOfNotNull(trip).filter { t -> tripsShown.none { it.name == t } }).forEach { t ->
+                    FilterChip(selected = trip == t, onClick = { trip = t; if (emoji == "✨") emoji = "✈️" }, label = { Text("✈️ $t") })
+                }
+            }
+            if (trip != null) Text("What you log from this list goes on the trip.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        FieldLabel("When I tick something with a price")
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LogMode.entries.forEach { m ->
+                Surface(
+                    onClick = { mode = m },
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (m == mode) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = if (m == mode) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        androidx.compose.material3.RadioButton(selected = m == mode, onClick = { mode = m })
+                        Column(Modifier.padding(start = 6.dp)) {
+                            Text(m.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(m.about, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
             }
         }
     }
@@ -877,7 +1047,9 @@ private fun ItemSheet(item: TodoItemEntity, accent: Color, onDismiss: () -> Unit
     var url by remember { mutableStateOf(item.url) }
     var price by remember { mutableStateOf(item.priceMinor?.let { if (it % 100 == 0L) "${it / 100}" else "${it / 100.0}" }.orEmpty()) }
     var daily by remember { mutableStateOf(item.repeatDaily) }
+    var remindAt by remember { mutableStateOf(item.remindAtMillis) }
     fun edited() = item.copy(
+        remindAtMillis = remindAt,
         text = text.trim(), note = note.trim(), url = url.trim(),
         priceMinor = price.replace(",", "").toDoubleOrNull()?.takeIf { it > 0 }?.let { Math.round(it * 100) },
         repeatDaily = daily,
@@ -913,6 +1085,7 @@ private fun ItemSheet(item: TodoItemEntity, accent: Color, onDismiss: () -> Unit
             number = true,
             leading = { Text("₹", style = MaterialTheme.typography.titleMedium) },
         )
+        ReminderPicker(remindAt) { remindAt = it }
         com.justtrack.app.ui.sections.OnOff("Repeat every day (a habit)", daily) { daily = it }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (url.isBlank()) {
@@ -926,6 +1099,74 @@ private fun ItemSheet(item: TodoItemEntity, accent: Color, onDismiss: () -> Unit
                     Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Open ${linkTitle(url.trim())}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+/** Quick times, or any day and time. Tap the picked one again to take the reminder off. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReminderPicker(at: Long?, onPick: (Long?) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val zone = java.time.ZoneId.systemDefault()
+    val now = java.time.LocalDateTime.now()
+    fun millis(t: java.time.LocalDateTime) = t.atZone(zone).toInstant().toEpochMilli()
+    val tonight = now.toLocalDate().atTime(20, 0).let { if (it.isAfter(now.plusMinutes(10))) it else null }
+    val saturday = now.toLocalDate().with(java.time.temporal.TemporalAdjusters.next(java.time.DayOfWeek.SATURDAY)).atTime(10, 0)
+    val quick = listOfNotNull(
+        "In 1 hour" to millis(now.plusHours(1).withSecond(0).withNano(0)),
+        tonight?.let { "Tonight, 8 PM" to millis(it) },
+        "Tomorrow, 9 AM" to millis(now.toLocalDate().plusDays(1).atTime(9, 0)),
+        "Sat, 10 AM" to millis(saturday),
+    )
+    fun pickAny() {
+        val start = at?.let { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDateTime() } ?: now.plusHours(1)
+        android.app.DatePickerDialog(context, { _, y, m, d ->
+            android.app.TimePickerDialog(context, { _, h, min ->
+                onPick(millis(java.time.LocalDateTime.of(y, m + 1, d, h, min)))
+            }, start.hour, start.minute, android.text.format.DateFormat.is24HourFormat(context)).show()
+        }, start.year, start.monthValue - 1, start.dayOfMonth).apply { datePicker.minDate = System.currentTimeMillis() - 1000 }.show()
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Alarm, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(
+                if (at == null) "Remind me" else "Reminder: ${whenText(at)}",
+                style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 8.dp).weight(1f),
+            )
+            if (at != null) TextButton(onClick = { onPick(null) }) { Text("Remove") }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            quick.forEach { (label, time) ->
+                FilterChip(selected = at == time, onClick = { onPick(if (at == time) null else time) }, label = { Text(label) })
+            }
+            FilterChip(selected = at != null && quick.none { it.second == at }, onClick = { pickAny() }, label = { Text("Pick a day…") })
+        }
+    }
+}
+
+/** On a trip's page: the lists made for it. */
+@Composable
+fun TripListsCard(lists: List<PinnedList>, onOpen: (Long) -> Unit) {
+    if (lists.isEmpty()) return
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Lists for this trip", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            lists.forEach { p ->
+                val accent = accentOf(p.list)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onOpen(p.list.id) }.padding(vertical = 4.dp),
+                ) {
+                    Text(p.list.emoji.ifEmpty { "📝" }, fontSize = 22.sp)
+                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                        Text(p.list.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(p.next?.let { "Next: $it" } ?: if (p.total == 0) "Empty" else "All done 🎉", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text("${p.done}/${p.total}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = accent)
                 }
             }
         }

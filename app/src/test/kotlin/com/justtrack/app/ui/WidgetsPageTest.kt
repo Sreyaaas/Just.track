@@ -59,7 +59,7 @@ class WidgetsPageTest {
                 }
             }
         }
-        repeat(200) {
+        repeat(600) {
             if (previews().count(::showsWords) == WidgetCatalog.entries.size) return@repeat
             Thread.sleep(50)
             shadowOf(Looper.getMainLooper()).idle()

@@ -189,6 +189,21 @@ interface TodoDao {
     @Query("DELETE FROM todo_items WHERE id = :id")
     suspend fun deleteItem(id: Long)
 
+    @Query("SELECT * FROM todo_items WHERE id = :id")
+    suspend fun findItem(id: Long): TodoItemEntity?
+
+    @Query("SELECT * FROM todo_lists WHERE id = :id")
+    suspend fun findList(id: Long): TodoListEntity?
+
+    @Query("SELECT * FROM todo_items WHERE remindAtMillis IS NOT NULL AND remindedAtMillis IS NULL AND isDone = 0")
+    suspend fun waitingForReminder(): List<TodoItemEntity>
+
+    @Query("UPDATE todo_items SET remindedAtMillis = :atMillis WHERE id = :id")
+    suspend fun markReminded(id: Long, atMillis: Long)
+
+    @Query("UPDATE todo_lists SET tripName = :to WHERE tripName = :from")
+    suspend fun renameTrip(from: String, to: String)
+
     @Query("DELETE FROM todo_items WHERE listId = :listId AND isDone = 1")
     suspend fun clearDone(listId: Long)
 

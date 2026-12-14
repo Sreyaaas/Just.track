@@ -194,6 +194,10 @@ data class TodoListEntity(
     @ColumnInfo(defaultValue = "0") val isPinned: Boolean = false,
     /** Finished with: kept, out of the way. */
     @ColumnInfo(defaultValue = "0") val isArchived: Boolean = false,
+    /** The trip this list is for, by name; null when it isn't for one. */
+    val tripName: String? = null,
+    /** When something with a price is ticked: 0 asks whether to log it, 1 always logs it, 2 never asks. */
+    @ColumnInfo(defaultValue = "0") val logMode: Int = 0,
 )
 
 /** One line on a list, with an optional note and link ("which shoes"). */
@@ -217,4 +221,8 @@ data class TodoItemEntity(
     @ColumnInfo(defaultValue = "0") val streak: Int = 0,
     /** The expense logged when it was bought. */
     val expenseTxId: Long? = null,
+    /** When to be reminded about it; null for no reminder. */
+    val remindAtMillis: Long? = null,
+    /** When that reminder went off, so it goes off once. */
+    val remindedAtMillis: Long? = null,
 )
