@@ -606,7 +606,7 @@ private fun Editor(
     val sipOn = sip && !ipo
     val sipAmount = if (initial == null) amount else parseMinor(sipText)?.takeIf { it > 0L }
     val sipDayOfMonth = java.time.LocalDate.ofEpochDay(if (initial == null) day else initial.sipLastEpochDay ?: today()).dayOfMonth.coerceAtMost(28)
-    val types = AddType.entries.filter { it != AddType.IPO || com.justtrack.app.Experiments.ON || initial?.ipoStatus != null }
+    val types = AddType.entries
     EditorSheet(
         when {
             initial != null -> "Edit"

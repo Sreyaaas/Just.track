@@ -44,9 +44,9 @@ object ListParser {
             rest = bullet.replace(rest, "")
             for (part in rest.split(splitter)) {
                 val item = clean(part) ?: continue
-                out.putIfAbsent(item.lowercase(), item)
+                if (item.lowercase() !in out) out[item.lowercase()] = item
             }
-            links.forEach { out.putIfAbsent(it, it) }
+            links.forEach { if (it !in out) out[it] = it }
         }
         return out.values.toList()
     }
