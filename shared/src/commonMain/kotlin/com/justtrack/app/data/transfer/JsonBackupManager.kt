@@ -99,6 +99,9 @@ data class BackupInvestmentDto(
     val dateEpochDay: Long,
     val notes: String,
     val updatedAtMillis: Long,
+    val ipoStatus: String? = null,
+    val ipoListingEpochDay: Long? = null,
+    val ipoAppliedMinor: Long? = null,
 )
 
 @Serializable
@@ -314,6 +317,9 @@ object JsonBackupManager {
                     dateEpochDay = it.dateEpochDay,
                     notes = it.notes,
                     updatedAtMillis = it.updatedAtMillis,
+                    ipoStatus = it.ipoStatus?.name,
+                    ipoListingEpochDay = it.ipoListingEpochDay,
+                    ipoAppliedMinor = it.ipoAppliedMinor,
                 )
             },
             trips = trips.map {

@@ -30,7 +30,7 @@ import androidx.room.TypeConverters
         TodoListEntity::class,
         TodoItemEntity::class,
     ],
-    version = 26,
+    version = 27,
     exportSchema = false,
 )
 @TypeConverters(RoomConverters::class)

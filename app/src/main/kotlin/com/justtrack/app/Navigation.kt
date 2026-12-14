@@ -472,6 +472,8 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             onMove = viewModel::moveInvestmentMoney,
                             onUndoMove = viewModel::undoInvestmentMove,
                             onDelete = viewModel::deleteInvestment,
+                            onSettleIpo = viewModel::settleIpo,
+                            onReopenIpo = viewModel::reopenIpo,
                         )
                         }
                     }

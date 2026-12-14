@@ -1401,6 +1401,9 @@ class TrackerRepository(
                         dateEpochDay = dto.dateEpochDay,
                         notes = dto.notes,
                         updatedAtMillis = dto.updatedAtMillis,
+                        ipoStatus = dto.ipoStatus?.let { s -> com.justtrack.app.data.local.IpoStatus.entries.firstOrNull { it.name == s } },
+                        ipoListingEpochDay = dto.ipoListingEpochDay,
+                        ipoAppliedMinor = dto.ipoAppliedMinor,
                     ),
                 )
                 investmentIds[dto.id] = newId

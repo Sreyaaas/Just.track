@@ -25,6 +25,8 @@ import com.justtrack.app.data.cardBalance
 import com.justtrack.app.data.moveInvestmentMoney
 import com.justtrack.app.data.startInvestment
 import com.justtrack.app.data.undoInvestmentMove
+import com.justtrack.app.data.settleIpo
+import com.justtrack.app.data.reopenIpo
 import com.justtrack.app.data.local.SettledTxState
 import com.justtrack.app.data.local.UndoEntry
 import com.justtrack.app.data.local.UndoJournal
@@ -1311,6 +1313,20 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.moveInvestmentMoney(item.id, amountMinor, accountId, epochDay)
             _statusMessage.value = if (amountMinor > 0L) "Added to ${item.name}" else "Taken out of ${item.name}"
+        }
+    }
+
+    fun settleIpo(item: InvestmentEntity, allottedMinor: Long, worthMinor: Long?) {
+        viewModelScope.launch {
+            repository.settleIpo(item.id, allottedMinor, worthMinor)
+            _statusMessage.value = if (allottedMinor > 0L) "${item.name} allotted. Anything left over is back in your account" else "${item.name}: the blocked money is back in your account"
+        }
+    }
+
+    fun reopenIpo(item: InvestmentEntity) {
+        viewModelScope.launch {
+            repository.reopenIpo(item.id)
+            _statusMessage.value = "${item.name} is waiting for its result again"
         }
     }
 

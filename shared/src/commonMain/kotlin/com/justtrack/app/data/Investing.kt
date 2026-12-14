@@ -51,3 +51,42 @@ private suspend fun TrackerRepository.shift(investmentId: Long, byMinor: Long): 
     )
     return true
 }
+
+/**
+ * An IPO comes out: [allottedMinor] of what was applied for became shares (0 when none did). The rest is
+ * unblocked back into the account it was blocked in. [worthMinor] is what the shares are worth, if known.
+ */
+suspend fun TrackerRepository.settleIpo(investmentId: Long, allottedMinor: Long, worthMinor: Long?, epochDay: Long = todayLocal().toEpochDay()) {
+    val item = db.investmentDao().getAll().firstOrNull { it.id == investmentId } ?: return
+    val applied = item.ipoAppliedMinor ?: item.investedMinor
+    val back = (applied - allottedMinor).coerceAtLeast(0L)
+    val from = db.investmentDao().getMoves().filter { it.investmentId == investmentId && it.amountMinor > 0L }.minByOrNull { it.id }?.accountId
+    db.inTransaction {
+        if (back > 0L) {
+            shift(investmentId, -back)
+            db.investmentDao().addMove(InvestmentMoveEntity(investmentId = investmentId, accountId = from, amountMinor = -back, dateEpochDay = epochDay))
+        }
+        val now = db.investmentDao().getAll().first { it.id == investmentId }
+        upsertInvestment(
+            now.copy(
+                ipoStatus = if (allottedMinor > 0L) com.justtrack.app.data.local.IpoStatus.ALLOTTED else com.justtrack.app.data.local.IpoStatus.NOT_ALLOTTED,
+                currentValueMinor = if (allottedMinor > 0L) worthMinor ?: allottedMinor else 0L,
+            ),
+        )
+    }
+    notifyChanged()
+}
+
+/** Undoes [settleIpo]: the money is blocked again, waiting for the result. */
+suspend fun TrackerRepository.reopenIpo(investmentId: Long) {
+    val item = db.investmentDao().getAll().firstOrNull { it.id == investmentId } ?: return
+    db.inTransaction {
+        db.investmentDao().getMoves().filter { it.investmentId == investmentId && it.amountMinor < 0L }.forEach {
+            shift(investmentId, -it.amountMinor)
+            db.investmentDao().deleteMove(it.id)
+        }
+        val now = db.investmentDao().getAll().first { it.id == investmentId }
+        upsertInvestment(now.copy(ipoStatus = com.justtrack.app.data.local.IpoStatus.APPLIED, currentValueMinor = item.ipoAppliedMinor ?: now.investedMinor))
+    }
+    notifyChanged()
+}
