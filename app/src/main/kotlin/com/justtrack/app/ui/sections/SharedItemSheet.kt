@@ -62,6 +62,7 @@ internal fun SharedItemSheet(
                 title = thing.title, kind = thing.watchKind ?: WatchKind.MOVIE, whereTo = thing.service, url = thing.url,
             ),
             services = subscriptions,
+            friends = com.justtrack.app.ui.watchlist.WatchFriends.names(watchlist),
             onDismiss = onDismiss,
             onSave = onSaveTitle,
             header = header,

@@ -27,15 +27,20 @@ object SharedLinks {
         Site(Goes.PLACES, "Tripadvisor", null, "tripadvisor.com", "tripadvisor.in"),
         Site(Goes.PLACES, "Airbnb", null, "airbnb.com", "airbnb.co.in"),
         Site(Goes.PLACES, "Booking.com", null, "booking.com"),
-        Site(Goes.WATCHLIST, "Netflix", null, "netflix.com"),
-        Site(Goes.WATCHLIST, "Prime Video", null, "primevideo.com"),
-        Site(Goes.WATCHLIST, "JioHotstar", null, "hotstar.com"),
+        Site(Goes.WATCHLIST, "Netflix", null, "netflix.com", "netflix.app.link", "nflx.it", "nflx.link"),
+        Site(Goes.WATCHLIST, "Prime Video", null, "primevideo.com", "amazon.in/gp/video", "amazon.com/gp/video", "amazon.in/prime-video", "app.primevideo.com"),
+        Site(Goes.WATCHLIST, "JioHotstar", null, "hotstar.com", "jiohotstar.com", "jiocinema.com"),
+        Site(Goes.WATCHLIST, "MX Player", null, "mxplayer.in"),
+        Site(Goes.WATCHLIST, "aha", null, "aha.video"),
+        Site(Goes.WATCHLIST, "Sun NXT", null, "sunnxt.com"),
+        Site(Goes.WATCHLIST, "MUBI", WatchKind.MOVIE, "mubi.com"),
+        Site(Goes.WATCHLIST, "BookMyShow", WatchKind.MOVIE, "in.bookmyshow.com/movies", "bookmyshow.com/movies", "bookmyshow.com/buytickets"),
         Site(Goes.WATCHLIST, "SonyLIV", null, "sonyliv.com"),
         Site(Goes.WATCHLIST, "ZEE5", null, "zee5.com"),
         Site(Goes.WATCHLIST, "Apple TV", null, "tv.apple.com"),
         Site(Goes.WATCHLIST, "Crunchyroll", WatchKind.SERIES, "crunchyroll.com"),
         Site(Goes.WATCHLIST, "", WatchKind.MOVIE, "letterboxd.com", "boxd.it"),
-        Site(Goes.WATCHLIST, "", null, "imdb.com", "themoviedb.org", "justwatch.com"),
+        Site(Goes.WATCHLIST, "", null, "imdb.com", "imdb.to", "themoviedb.org", "justwatch.com", "rottentomatoes.com", "trakt.tv", "tvtime.com"),
         Site(Goes.WATCHLIST, "", WatchKind.BOOK, "goodreads.com", "books.google.com", "thestorygraph.com"),
         Site(Goes.WATCHLIST, "Steam", WatchKind.GAME, "store.steampowered.com", "s.team"),
         Site(Goes.WATCHLIST, "PlayStation", WatchKind.GAME, "store.playstation.com"),
@@ -47,7 +52,9 @@ object SharedLinks {
     private val filler = listOf(
         Regex("""^(?:hey[,!]?\s+)?(?:check out|check this out|take a look at|have a look at|look at|watch|i(?:'|’)?m (?:watching|reading|playing)|see|here(?:'|’)?s)\b(?:\s+(?:this|the|a)\s+(?:reel|post|video|photo|story|place|movie|film|show|series|book|game)\b)?(?:\s+by\s+@?\S+)?\s*[:!-]*\s*""", RegexOption.IGNORE_CASE),
         Regex("""\s*(?:[-|·–—]\s*)?\b(?:(?:now\s+)?(?:streaming|available)\s+)?(?:on|via|from)\s+(?:instagram|google maps|zomato|tripadvisor|airbnb|booking\.com|netflix|prime video|amazon prime video|(?:jio)?hotstar|jiohotstar|sonyliv|zee5|apple tv\+?|letterboxd|imdb|goodreads|steam|crunchyroll)\b\W*$""", RegexOption.IGNORE_CASE),
-        Regex("""\s*[-|·–—•]\s*(?:instagram|google maps|netflix|prime video|imdb|letterboxd|goodreads|steam)\W*$""", RegexOption.IGNORE_CASE),
+        Regex("""\s*[-|·–—•]\s*(?:instagram|google maps|google search|google|netflix(?: official site)?|prime video|(?:jio)?hotstar|imdb|letterboxd|goodreads|steam|wikipedia|youtube|rotten tomatoes)\W*$""", RegexOption.IGNORE_CASE),
+        Regex("""\s*[-|:]?\s*(?:official )?trailer\b.*$""", RegexOption.IGNORE_CASE),
+        Regex("""^watch\s+""", RegexOption.IGNORE_CASE),
     )
     private val season = Regex("""\b(?:season|episode|series|tv show)\b|\bS\d{1,2}\b""", RegexOption.IGNORE_CASE)
     private val year = Regex("""\s*\((?:19|20)\d{2}\)\s*$""")
@@ -60,7 +67,23 @@ object SharedLinks {
     }
 
     /** The section a shared link belongs in, or null when it says nothing about that. */
-    fun sectionFor(text: String): Goes? = link.findAll(text).firstNotNullOfOrNull { siteOf(it.value)?.goes }
+    fun sectionFor(text: String): Goes? {
+        val links = link.findAll(text).map { it.value }.toList()
+        links.firstNotNullOfOrNull { siteOf(it)?.goes }?.let { return it }
+        // Google, YouTube and plain messages say nothing by their link, so go by the words that came with it.
+        val open = links.isEmpty() || links.all { url -> openHosts.any { host -> hostOf(url).let { it == host || it.endsWith(".$host") } } }
+        return Goes.WATCHLIST.takeIf { open && aboutAScreen.containsMatchIn(text) }
+    }
+
+    private fun hostOf(url: String) = url.substringAfter("://").removePrefix("www.").removePrefix("m.").substringBefore('/').substringBefore('?').lowercase()
+
+    /** Links that could be about anything. */
+    private val openHosts = listOf("google.com", "google.co.in", "share.google", "g.co", "goo.gl", "youtube.com", "youtu.be", "bing.com", "wikipedia.org")
+
+    private val aboutAScreen = Regex(
+        """\b(?:movie|movies|film|films|web ?series|tv series|tv show|season \d+|trailer|anime|documentary|netflix|prime video|jio ?hotstar|hotstar|sonyliv|zee5|apple tv|crunchyroll|imdb|rotten tomatoes|streaming on|now streaming|ott)\b|\((?:19|20)\d{2}(?: film| movie| tv series)?\)""",
+        RegexOption.IGNORE_CASE,
+    )
 
     fun read(text: String, subject: String? = null): SharedThing {
         val url = link.find(text)?.value?.trimEnd('.', ',', ')', ']', '!').orEmpty()
@@ -83,10 +106,20 @@ object SharedLinks {
                 "Airbnb", "Booking.com" -> PlaceKind.STAY
                 else -> null
             },
-            watchKind = site?.kind ?: WatchKind.SERIES.takeIf { season.containsMatchIn(text) },
-            service = site?.takeIf { it.goes == Goes.WATCHLIST }?.name.orEmpty(),
+            watchKind = site?.kind ?: WatchKind.SERIES.takeIf { season.containsMatchIn(text) } ?: WatchKind.MOVIE.takeIf { filmWords.containsMatchIn(text) },
+            service = site?.takeIf { it.goes == Goes.WATCHLIST }?.name?.ifEmpty { null } ?: serviceIn(text),
         )
     }
+
+    private val filmWords = Regex("""\b(?:movie|film)\b""", RegexOption.IGNORE_CASE)
+
+    private val serviceNames = listOf(
+        "Netflix" to "netflix", "Prime Video" to "prime video", "JioHotstar" to "hotstar", "SonyLIV" to "sonyliv", "ZEE5" to "zee5",
+        "Apple TV" to "apple tv", "Crunchyroll" to "crunchyroll", "MUBI" to "mubi", "aha" to "aha video", "Sun NXT" to "sun nxt",
+    )
+
+    /** "Streaming on Netflix" in the words that came with a Google link. */
+    private fun serviceIn(text: String): String = text.lowercase().let { lower -> serviceNames.firstOrNull { it.second in lower }?.first.orEmpty() }
 
     private fun clean(line: String): String {
         var text = line.trim()

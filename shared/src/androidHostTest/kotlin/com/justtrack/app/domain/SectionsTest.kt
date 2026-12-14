@@ -101,11 +101,26 @@ class SectionsTest {
             "https://www.netflix.com/title/81" to Goes.WATCHLIST,
             "https://www.imdb.com/title/tt1/" to Goes.WATCHLIST,
             "https://boxd.it/abc" to Goes.WATCHLIST,
+            "https://www.jiohotstar.com/in/movies/x/123" to Goes.WATCHLIST,
+            "https://netflix.app.link/AbC" to Goes.WATCHLIST,
+            "https://www.amazon.in/gp/video/detail/B0" to Goes.WATCHLIST,
+            "Inception (2010) https://share.google/AbC" to Goes.WATCHLIST,
+            "Dune trailer https://youtu.be/abc" to Goes.WATCHLIST,
+            "https://youtu.be/abc" to null,
+            "Movie screen protector film https://www.amazon.in/dp/B1" to null,
             "https://www.amazon.in/dp/B0" to null,
             "https://www.google.com/search?q=maps" to null,
             "https://notinstagram.com/x" to null,
             "just words" to null,
         ).forEach { (link, goes) -> assertEquals(link, goes, SharedLinks.sectionFor("Look $link")) }
+    }
+
+    @Test
+    fun `a film shared from Google keeps a clean title and where it streams`() {
+        val got = SharedLinks.read("Inception (2010) - Google Search\nStreaming on Netflix\nhttps://share.google/AbC")
+        assertEquals("Inception", got.title)
+        assertEquals("Netflix", got.service)
+        assertEquals(com.justtrack.app.data.local.WatchKind.MOVIE, SharedLinks.read("Inception (2010 film) https://g.co/kgs/x").watchKind)
     }
 
     @Test
