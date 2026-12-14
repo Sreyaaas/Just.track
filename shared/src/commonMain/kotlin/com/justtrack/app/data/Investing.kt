@@ -128,3 +128,16 @@ suspend fun TrackerRepository.applyDueSips(todayEpochDay: Long = todayLocal().to
     if (added > 0) notifyChanged()
     return added
 }
+
+/**
+ * Money taken out of an app like Kite or Groww into [accountId]. It's kept under an entry named after the app,
+ * made the first time, since a withdrawal rarely belongs to one fund.
+ */
+suspend fun TrackerRepository.withdrawFromPlatform(platform: String, amountMinor: Long, accountId: Long?, currency: String = "INR", epochDay: Long = todayLocal().toEpochDay()) {
+    if (amountMinor <= 0L) return
+    val existing = db.investmentDao().getAll().firstOrNull { it.name.equals(platform, ignoreCase = true) && it.currency == currency && it.ipoStatus == null }
+    val id = existing?.id ?: db.investmentDao().upsert(
+        InvestmentEntity(name = platform, platform = platform, kind = com.justtrack.app.data.local.InvestmentKind.OTHER, investedMinor = 0L, currentValueMinor = 0L, currency = currency, dateEpochDay = epochDay, notes = "Withdrawals from $platform"),
+    )
+    moveInvestmentMoney(id, -amountMinor, accountId, epochDay)
+}

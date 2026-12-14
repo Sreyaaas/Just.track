@@ -1408,6 +1408,7 @@ class TrackerRepository(
                         sipDay = dto.sipDay,
                         sipAccountId = dto.sipAccountId,
                         sipLastEpochDay = dto.sipLastEpochDay,
+                        platform = dto.platform,
                     ),
                 )
                 investmentIds[dto.id] = newId
