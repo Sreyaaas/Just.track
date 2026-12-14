@@ -22,10 +22,13 @@ import com.justtrack.app.R
  * A brand's logo, bundled in the app (it has no internet). [tile] set: a one-colour Simple Icons
  * glyph drawn white on the brand's colour. Null: a full-colour app icon shown as it is.
  */
-class BrandLogo(@DrawableRes val res: Int, val tile: Color? = null)
+class BrandLogo(@DrawableRes val res: Int, val tile: Color? = null, val ink: Color = Color.White)
 
 private fun glyph(@DrawableRes res: Int, hex: Long) = BrandLogo(res, Color(hex))
 private fun icon(@DrawableRes res: Int) = BrandLogo(res)
+
+/** For brands whose own icon is a coloured mark on a dark tile, like Netflix's red N on black. */
+private fun mark(@DrawableRes res: Int, tile: Long, ink: Long) = BrandLogo(res, Color(tile), Color(ink))
 
 // More specific names first: "jiomart" before "jio", "apple music" before "apple".
 private val brands: List<Pair<List<String>, BrandLogo>> = listOf(
@@ -74,7 +77,7 @@ private val brands: List<Pair<List<String>, BrandLogo>> = listOf(
     listOf("bookmyshow") to glyph(R.drawable.logo_bookmyshow, 0xFFC4242B),
     listOf("tata") to glyph(R.drawable.logo_tata, 0xFF486AAE),
     // Streaming and music
-    listOf("netflix") to glyph(R.drawable.logo_netflix, 0xFFE50914),
+    listOf("netflix") to mark(R.drawable.logo_netflix, 0xFF000000, 0xFFE50914),
     listOf("hotstar") to icon(R.drawable.logo_hotstar),
     listOf("disney") to icon(R.drawable.logo_disneyplus),
     listOf("youtube music", "yt music", "music.youtube") to glyph(R.drawable.logo_youtubemusic, 0xFFFF0000),
@@ -158,7 +161,7 @@ fun BrandLogoImage(logo: BrandLogo, size: Dp, modifier: Modifier = Modifier) {
             contentAlignment = Alignment.Center,
             modifier = modifier.size(size).clip(shape).background(logo.tile),
         ) {
-            Icon(painterResource(logo.res), contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.58f))
+            Icon(painterResource(logo.res), contentDescription = null, tint = logo.ink, modifier = Modifier.size(size * 0.58f))
         }
     } else {
         Box(modifier = modifier.size(size).clip(shape).background(Color.White)) {

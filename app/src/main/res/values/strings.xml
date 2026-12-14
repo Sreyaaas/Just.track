@@ -8,4 +8,7 @@
     <string name="list_widget_description">A list on your home screen: tick things off right there</string>
     <string name="chats_widget_description">Your saved AI chats, each a tap away from its own app</string>
     <string name="trip_widget_description">Countdown to your trip, then your share and what friends owe you</string>
+    <string name="shortcut_quick_note">Quick note</string>
+    <string name="shortcut_quick_note_long">Log a spend, like chai 20</string>
+    <color name="shortcut_green">#FF1F8A5B</color>
 </resources>

@@ -90,6 +90,15 @@
             android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver"
             tools:node="remove" />
 
+        <!-- Quick note from the app icon's long-press menu. -->
+        <activity
+            android:name=".QuickNoteActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity="com.justtrack.app.quicknote"
+            android:theme="@style/Theme.JustTrack.QuickNote"
+            android:windowSoftInputMode="adjustResize|stateVisible" />
+
         <!-- Opens a saved chat from its reminder, in the AI app when it's installed. -->
         <activity
             android:name=".OpenChatActivity"

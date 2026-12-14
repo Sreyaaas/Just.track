@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
@@ -144,6 +145,7 @@ fun WatchlistScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var adding by rememberSaveable { mutableStateOf(false) }
     var openId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var editId by rememberSaveable { mutableStateOf<Long?>(null) }
     var finishing by remember { mutableStateOf<WatchItemEntity?>(null) }
     var pickSeed by rememberSaveable { mutableIntStateOf(0) }
     val context = LocalContext.current
@@ -337,16 +339,27 @@ fun WatchlistScreen(
     }
 
     val opened = items.firstOrNull { it.id == openId }
+    val editing = items.firstOrNull { it.id == editId }
+    if (opened != null && editing == null) {
+        WatchDetail(
+            item = opened,
+            onDismiss = { openId = null },
+            onEdit = { editId = opened.id },
+            onDelete = { delete(opened); openId = null },
+            onSave = onSave,
+            onFinish = { finishing = opened },
+        )
+    }
     when {
-        opened != null -> WatchEditor(
-            start = opened,
+        editing != null -> WatchEditor(
+            start = editing,
             services = bills.map { it.name },
             friends = friends,
             others = items,
-            onDismiss = { openId = null },
-            onSave = { onSave(it); openId = null },
-            onDelete = { delete(opened); openId = null },
-            onOpenOther = { openId = it.id },
+            onDismiss = { editId = null },
+            onSave = { onSave(it); editId = null },
+            onDelete = { delete(editing); editId = null; openId = null },
+            onOpenOther = { editId = null; openId = it.id },
         )
         adding -> WatchEditor(
             start = WatchItemEntity(title = "", kind = kindNow ?: WatchKind.MOVIE, status = tab),
@@ -358,6 +371,7 @@ fun WatchlistScreen(
             onOpenOther = { adding = false; openId = it.id },
         )
     }
+    RecommendHost()
     finishing?.let { item ->
         var rating by remember { mutableIntStateOf(item.rating) }
         AlertDialog(
@@ -382,14 +396,6 @@ fun WatchlistScreen(
     }
 }
 
-/** Opens the share sheet with a ready-made recommendation; WhatsApp and the rest pick it up from there. */
-internal fun recommend(context: android.content.Context, item: WatchItemEntity) {
-    val send = android.content.Intent(android.content.Intent.ACTION_SEND)
-        .setType("text/plain")
-        .putExtra(android.content.Intent.EXTRA_TEXT, Watchlist.recommendText(item))
-    runCatching { context.startActivity(android.content.Intent.createChooser(send, "Recommend ${item.title.trim()}")) }
-}
-
 /** Two colours from the title, so every poster looks its own and the same title always looks the same. */
 private val posterPalettes = listOf(
     0xFF3A1C71 to 0xFFD76D77, 0xFF0F2027 to 0xFF2C5364, 0xFF42275A to 0xFF734B6D, 0xFF141E30 to 0xFF243B55,
@@ -397,7 +403,7 @@ private val posterPalettes = listOf(
     0xFF0B486B to 0xFFF56217, 0xFF232526 to 0xFF414345, 0xFF2B5876 to 0xFF4E4376, 0xFF134E5E to 0xFF71B280,
 )
 
-private fun posterBrush(title: String): Brush {
+internal fun posterBrush(title: String): Brush {
     val (a, b) = posterPalettes[(title.trim().lowercase().hashCode() and 0x7FFFFFFF) % posterPalettes.size]
     return Brush.linearGradient(listOf(Color(a), Color(b)))
 }
@@ -560,23 +566,29 @@ private fun SeriesCard(
 ) {
     Surface(onClick = onOpen, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.height(IntrinsicSize.Min)) {
+            // A poster-shaped tile: the picked poster when there is one, the title's colours otherwise,
+            // with the episode you're on as a badge so it never hides the picture.
+            val poster = rememberPoster(item, maxSide = 500)
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.width(92.dp).fillMaxHeight().background(posterBrush(item.title)),
+                modifier = Modifier.width(100.dp).heightIn(min = 143.dp).fillMaxHeight().background(posterBrush(item.title)),
             ) {
-                rememberPoster(item, maxSide = 400)?.let { poster ->
-                    Image(poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-                    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.45f)))
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (poster != null) {
+                    Image(poster, contentDescription = "Poster", contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                     Text(
-                        if (item.status == WatchStatus.STARTED && item.episode > 0) "S${item.season}" else "S${item.season}",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = Color.White.copy(alpha = 0.85f),
+                        if (item.episode > 0) "S${item.season} E${item.episode}" else "S${item.season}",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(6.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.65f)).padding(horizontal = 8.dp, vertical = 3.dp),
                     )
-                    Text(
-                        if (item.episode > 0) "E${item.episode}" else "—",
-                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Black), color = Color.White,
-                    )
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("S${item.season}", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = Color.White.copy(alpha = 0.85f))
+                        Text(
+                            if (item.episode > 0) "E${item.episode}" else "—",
+                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Black), color = Color.White,
+                        )
+                    }
                 }
                 brandLogoFor(item.whereTo, item.url)?.let { BrandLogoImage(it, 22.dp, Modifier.align(Alignment.TopStart).padding(6.dp)) }
             }

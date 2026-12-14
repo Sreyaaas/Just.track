@@ -126,6 +126,19 @@ class SectionsTest {
     }
 
     @Test
+    fun `every recommend tone names the title, keeps the link and never fails`() {
+        val film = WatchItemEntity(title = "Past Lives", kind = WatchKind.MOVIE, status = WatchStatus.FINISHED, rating = 5, whereTo = "Netflix", url = "https://nf.lx/1")
+        RecommendMessages.Tone.entries.forEach { tone ->
+            (-3..30).forEach { pick ->
+                val text = RecommendMessages.message(film, tone, pick)
+                assertTrue("$tone $pick", "Past Lives" in text)
+                assertTrue("$tone $pick", text.endsWith("\nhttps://nf.lx/1"))
+            }
+        }
+        assertEquals(Watchlist.recommendText(film), RecommendMessages.message(film, RecommendMessages.Tone.SIMPLE, 0))
+    }
+
+    @Test
     fun `the same title twice is caught, whatever the spelling of spaces and case`() {
         val dune = com.justtrack.app.data.local.WatchItemEntity(id = 4, title = "Dune: Part Two", kind = com.justtrack.app.data.local.WatchKind.MOVIE)
         val list = listOf(dune)
