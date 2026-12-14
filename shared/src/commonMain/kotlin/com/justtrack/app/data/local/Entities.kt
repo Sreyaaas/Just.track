@@ -121,7 +121,16 @@ data class InvestmentEntity(
     val dateEpochDay: Long,
     val notes: String = "",
     val updatedAtMillis: Long = nowMillis(),
+    /** For an IPO: where the application stands. Null for anything else. */
+    val ipoStatus: IpoStatus? = null,
+    /** For an IPO: the day it lists (or the result comes). */
+    val ipoListingEpochDay: Long? = null,
+    /** For an IPO: what was applied for, blocked in the account until the result. */
+    val ipoAppliedMinor: Long? = null,
 )
+
+/** An IPO application: money blocked, then allotted or refunded. */
+enum class IpoStatus { APPLIED, ALLOTTED, NOT_ALLOTTED }
 
 /**
  * Money put into an investment, or taken back out when it's below zero. It comes off [accountId] without being an
@@ -298,6 +307,12 @@ class RoomConverters {
 
     @TypeConverter
     fun toInvestmentKind(value: String): InvestmentKind = InvestmentKind.valueOf(value)
+
+    @TypeConverter
+    fun fromIpoStatus(value: IpoStatus?): String? = value?.name
+
+    @TypeConverter
+    fun toIpoStatus(value: String?): IpoStatus? = value?.let { v -> IpoStatus.entries.firstOrNull { it.name == v } }
 
     @TypeConverter
     fun fromWishlistStatus(value: WishlistStatus): String = value.name

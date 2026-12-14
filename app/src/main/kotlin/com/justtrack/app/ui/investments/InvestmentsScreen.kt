@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,6 +18,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material3.AlertDialog
@@ -44,6 +47,7 @@ import com.justtrack.app.data.local.AccountBalanceRow
 import com.justtrack.app.data.local.InvestmentEntity
 import com.justtrack.app.data.local.InvestmentKind
 import com.justtrack.app.data.local.InvestmentMoveEntity
+import com.justtrack.app.data.local.IpoStatus
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.ui.sections.AmountDialog
 import com.justtrack.app.ui.sections.Choices
@@ -90,12 +94,17 @@ fun InvestmentsScreen(
     onMove: (InvestmentEntity, Long, Long?, Long) -> Unit,
     onUndoMove: (InvestmentMoveEntity) -> Unit,
     onDelete: (Long) -> Unit,
+    /** An IPO's result: how much was allotted (0 for none) and what it's worth. */
+    onSettleIpo: (InvestmentEntity, Long, Long?) -> Unit = { _, _, _ -> },
+    onReopenIpo: (InvestmentEntity) -> Unit = {},
 ) {
     val masked = LocalPrivacyBlur.current
     var openId by remember { mutableStateOf<Long?>(null) }
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<InvestmentEntity?>(null) }
     var moving by remember { mutableStateOf<Pair<Long, Way>?>(null) }
+    var allotting by remember { mutableStateOf<InvestmentEntity?>(null) }
+    var showPastIpos by remember { mutableStateOf(false) }
     // A credit card is money you owe, so it can't be where an investment comes from.
     val banks = accounts.filter { it.cardId == null }
 
@@ -104,15 +113,37 @@ fun InvestmentsScreen(
     // Ones from before the app asked about accounts have no moves, so their own date says when.
     val moved = moves.map { it.investmentId }.toSet()
     val byId = mine.associateBy { it.id }
-    // Each time money went in: when, into what, how much.
-    val putIns = moves.filter { it.investmentId in ids && it.amountMinor > 0L }.map { PutIn(it.dateEpochDay, byId.getValue(it.investmentId), it.amountMinor) } +
-        mine.filter { it.id !in moved && it.putInMinor > 0L }.map { PutIn(it.dateEpochDay, it, it.putInMinor) }
+    // An IPO is only invested once it's allotted, and then only what was allotted.
+    val ipoIds = mine.filter { it.ipoStatus != null }.map { it.id }.toSet()
+    val putIns = moves.filter { it.investmentId in ids && it.investmentId !in ipoIds && it.amountMinor > 0L }.map { PutIn(it.dateEpochDay, byId.getValue(it.investmentId), it.amountMinor) } +
+        mine.filter { it.id !in moved && it.id !in ipoIds && it.putInMinor > 0L }.map { PutIn(it.dateEpochDay, it, it.putInMinor) } +
+        mine.filter { it.ipoStatus == IpoStatus.ALLOTTED && it.putInMinor > 0L }.map { PutIn(it.dateEpochDay, it, it.putInMinor) }
+    val waiting = mine.filter { it.ipoStatus == IpoStatus.APPLIED }.sortedBy { it.ipoListingEpochDay ?: Long.MAX_VALUE }
+    val pastIpos = mine.filter { it.ipoStatus == IpoStatus.ALLOTTED || it.ipoStatus == IpoStatus.NOT_ALLOTTED }.sortedByDescending { it.ipoListingEpochDay ?: it.dateEpochDay }
+    fun accountOf(item: InvestmentEntity) = moves.filter { it.investmentId == item.id && it.amountMinor > 0L }.minByOrNull { it.id }
+        ?.let { m -> accounts.firstOrNull { it.accountId == m.accountId }?.name }
 
     SectionPage("Investments", onBack, "Add", { adding = true }) {
         if (investments.isEmpty()) {
             item { EmptyNote(Icons.Rounded.Savings, "Nothing invested yet", "Add a fund or a stock and pick the account you paid from. It leaves that account but isn't counted as spending.") }
         } else {
+            if (waiting.isNotEmpty()) {
+                item { IpoBlockedBanner(waiting, masked) }
+                waiting.forEach { ipo ->
+                    item(key = "ipo-${ipo.id}") {
+                        IpoCard(ipo, accountOf(ipo), masked, onOpen = { openId = ipo.id }, onGotIt = { allotting = ipo }, onNotAllotted = { onSettleIpo(ipo, 0L, null) })
+                    }
+                }
+            }
             item { MonthView(putIns, currency, masked, onOpen = { openId = it }) }
+            if (pastIpos.isNotEmpty()) {
+                item {
+                    TextButton(onClick = { showPastIpos = !showPastIpos }) { Text(if (showPastIpos) "Hide past IPOs" else "Past IPOs · ${pastIpos.size}") }
+                }
+                if (showPastIpos) pastIpos.forEach { ipo ->
+                    item(key = "past-${ipo.id}") { PastIpoRow(ipo, masked, onOpen = { openId = ipo.id }) }
+                }
+            }
         }
     }
 
@@ -128,7 +159,14 @@ fun InvestmentsScreen(
                 onEdit = { editing = item },
                 onMove = { moving = item.id to it },
                 onUndoMove = onUndoMove,
+                onReopenIpo = { onReopenIpo(item) },
             )
+        }
+    }
+    allotting?.let { ipo ->
+        AllotDialog(ipo, onDismiss = { allotting = null }) { allotted, worth ->
+            onSettleIpo(ipo, allotted, worth)
+            allotting = null
         }
     }
     moving?.let { (id, way) ->
@@ -286,6 +324,7 @@ private fun Details(
     onEdit: () -> Unit,
     onMove: (Way) -> Unit,
     onUndoMove: (InvestmentMoveEntity) -> Unit,
+    onReopenIpo: () -> Unit = {},
 ) {
     val masked = LocalPrivacyBlur.current
     fun money(minor: Long) = MoneyFormat.format(minor, item.currency, masked = masked)
@@ -303,12 +342,24 @@ private fun Details(
     EditorSheet(item.name.ifBlank { item.kind.label }, onDismiss) {
         Column {
             Text(money(item.putInMinor), style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold))
-            Text("Put in so far", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                when (item.ipoStatus) {
+                    IpoStatus.APPLIED -> "Blocked for the IPO" + (item.ipoListingEpochDay?.let { " · result by ${dayText(it)}" } ?: "")
+                    IpoStatus.ALLOTTED -> "Allotted in the IPO" + (item.ipoAppliedMinor?.takeIf { it > item.investedMinor }?.let { " · ${money(it - item.investedMinor)} came back" } ?: "")
+                    IpoStatus.NOT_ALLOTTED -> "Not allotted · ${money(item.ipoAppliedMinor ?: 0L)} came back"
+                    null -> "Put in so far"
+                },
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (item.ipoStatus == IpoStatus.ALLOTTED && item.currentValueMinor != item.investedMinor) Gain(item.currentValueMinor, item.putInMinor, item.currency, masked)
             if (item.notes.isNotBlank()) Text(item.notes, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SmallButton("Add money") { onMove(Way.IN) }
-            SmallButton("Take out") { onMove(Way.OUT) }
+            if (item.ipoStatus == null || item.ipoStatus == IpoStatus.ALLOTTED) {
+                SmallButton("Add money") { onMove(Way.IN) }
+                SmallButton("Take out") { onMove(Way.OUT) }
+            }
+            if (item.ipoStatus == IpoStatus.ALLOTTED || item.ipoStatus == IpoStatus.NOT_ALLOTTED) SmallButton("Change result", filled = false, onClick = onReopenIpo)
             SmallButton("Edit", filled = false, onClick = onEdit)
         }
         Column {
@@ -383,6 +434,63 @@ private fun MoveDialog(item: InvestmentEntity, way: Way, banks: List<AccountBala
     )
 }
 
+/** What's being added: a kind of investment, or an IPO application. */
+private enum class AddType(val label: String, val about: String, val icon: ImageVector) {
+    MUTUAL_FUND("Mutual fund", "SIP, index, ELSS", Icons.Rounded.Savings),
+    STOCK("Stock", "Shares you bought", Icons.Rounded.ShowChart),
+    IPO("IPO", "Applied, money blocked", Icons.Rounded.RocketLaunch),
+    OTHER("Other", "Gold, PPF, FD", Icons.AutoMirrored.Rounded.TrendingUp),
+    ;
+
+    val kind: InvestmentKind get() = when (this) {
+        MUTUAL_FUND -> InvestmentKind.MUTUAL_FUND
+        STOCK, IPO -> InvestmentKind.STOCK
+        OTHER -> InvestmentKind.OTHER
+    }
+}
+
+/** A big tile for each type: icon, name and a line on what it's for. */
+@Composable
+private fun TypeTile(type: AddType, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val primary = MaterialTheme.colorScheme.primary
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 1.dp, if (selected) primary else MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(12.dp)) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(38.dp).clip(CircleShape).background(if (selected) primary else MaterialTheme.colorScheme.surfaceContainerHighest),
+            ) {
+                Icon(type.icon, contentDescription = null, tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            }
+            Column(Modifier.padding(start = 10.dp)) {
+                Text(type.label, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), maxLines = 1)
+                Text(type.about, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** The amount, big, with the currency in front. */
+@Composable
+private fun BigAmount(text: String, onChange: (String) -> Unit, label: String, symbol: String) {
+    androidx.compose.material3.OutlinedTextField(
+        value = text,
+        onValueChange = { v -> onChange(v.filter { it.isDigit() || it == '.' || it == ',' }) },
+        label = { Text(label) },
+        prefix = { Text("$symbol ", style = MaterialTheme.typography.headlineSmall) },
+        textStyle = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+        singleLine = true,
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
 @Composable
 private fun Editor(
     initial: InvestmentEntity?,
@@ -393,27 +501,56 @@ private fun Editor(
     onDelete: (() -> Unit)?,
 ) {
     var name by remember { mutableStateOf(initial?.name.orEmpty()) }
-    var kind by remember { mutableStateOf(initial?.kind ?: InvestmentKind.MUTUAL_FUND) }
+    var type by remember {
+        mutableStateOf(
+            when {
+                initial?.ipoStatus != null -> AddType.IPO
+                initial?.kind == InvestmentKind.STOCK -> AddType.STOCK
+                initial?.kind == InvestmentKind.OTHER -> AddType.OTHER
+                else -> AddType.MUTUAL_FUND
+            },
+        )
+    }
     var text by remember { mutableStateOf("") }
-    var worth by remember { mutableStateOf("") }
+    var worth by remember { mutableStateOf(initial?.takeIf { it.ipoStatus != IpoStatus.APPLIED }?.currentValueMinor?.let { if (it % 100 == 0L) "${it / 100}" else "${it / 100.0}" }.orEmpty()) }
     var source by remember { mutableStateOf<Source?>(null) }
     var day by remember { mutableStateOf(today()) }
+    var listing by remember { mutableStateOf(initial?.ipoListingEpochDay ?: (today() + 6)) }
     var notes by remember { mutableStateOf(initial?.notes.orEmpty()) }
     val amount = parseMinor(text)?.takeIf { it > 0L }
     val symbol = MoneyFormat.symbolFor(currency).trim()
+    val ipo = type == AddType.IPO
+    val types = AddType.entries.filter { it != AddType.IPO || com.justtrack.app.Experiments.ON || initial?.ipoStatus != null }
     EditorSheet(
-        if (initial == null) "Add an investment" else "Edit",
+        when {
+            initial != null -> "Edit"
+            ipo -> "Apply for an IPO"
+            else -> "Add an investment"
+        },
         onDismiss,
-        canSave = initial != null || (amount != null && source != null && (worth.isBlank() || parseMinor(worth) != null)),
+        canSave = initial != null || (amount != null && source != null && (worth.isBlank() || parseMinor(worth) != null) && (!ipo || name.isNotBlank())),
         onSave = {
-            val named = name.trim().ifEmpty { kind.label }
+            val named = name.trim().ifEmpty { type.label }
             if (initial != null) {
-                onSave(initial.copy(name = named, kind = kind, notes = notes.trim()), null)
+                onSave(
+                    initial.copy(
+                        name = named,
+                        kind = if (initial.ipoStatus != null) initial.kind else type.kind,
+                        notes = notes.trim(),
+                        currentValueMinor = parseMinor(worth)?.takeIf { initial.ipoStatus != IpoStatus.APPLIED } ?: initial.currentValueMinor,
+                        ipoListingEpochDay = if (initial.ipoStatus != null) listing else initial.ipoListingEpochDay,
+                    ),
+                    null,
+                )
             } else {
                 onSave(
                     InvestmentEntity(
-                        name = named, kind = kind, investedMinor = amount!!, currentValueMinor = parseMinor(worth) ?: amount,
+                        name = named, kind = type.kind, investedMinor = amount!!,
+                        currentValueMinor = if (ipo) amount else parseMinor(worth) ?: amount,
                         currency = currency, dateEpochDay = day, notes = notes.trim(),
+                        ipoStatus = if (ipo) IpoStatus.APPLIED else null,
+                        ipoListingEpochDay = if (ipo) listing else null,
+                        ipoAppliedMinor = if (ipo) amount else null,
                     ),
                     source?.accountId,
                 )
@@ -422,21 +559,153 @@ private fun Editor(
         deleteNote = "Money it took from your accounts goes back to them, as if you never added it.",
         onDelete = onDelete,
     ) {
-        Choices(InvestmentKind.entries, kind, { it.label }) { kind = it }
+        if (initial == null) {
+            // Two to a row, so each has room for its name and what it's for.
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                types.chunked(2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        pair.forEach { t -> TypeTile(t, t == type, Modifier.weight(1f)) { type = t } }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
         Field(
-            name, { name = it }, "Name",
-            placeholder = when (kind) {
-                InvestmentKind.MUTUAL_FUND -> "Nifty 50 index"
-                InvestmentKind.STOCK -> "Tata Motors"
-                InvestmentKind.OTHER -> "Gold, PPF"
+            name, { name = it }, if (ipo) "Company" else "Name",
+            placeholder = when (type) {
+                AddType.MUTUAL_FUND -> "Nifty 50 index"
+                AddType.STOCK -> "Tata Motors"
+                AddType.IPO -> "Which company's IPO"
+                AddType.OTHER -> "Gold, PPF"
             },
         )
         if (initial == null) {
-            Field(text, { text = it }, "Amount put in ($symbol)", number = true)
-            SourcePicker("From which account?", "Already paid", banks, currency, source) { source = it }
-            Text("It comes off that account and isn't counted as an expense.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            DayField("When", day.takeIf { it != today() }, none = "Today") { day = it ?: today() }
+            BigAmount(text, { text = it }, if (ipo) "Amount applied for (blocked)" else "Amount put in", symbol)
+            SourcePicker(if (ipo) "Blocked in which account?" else "From which account?", "Already paid", banks, currency, source) { source = it }
+            Text(
+                if (ipo) "It's held in that account until the result: what isn't allotted comes back by itself."
+                else "It comes off that account and isn't counted as an expense.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            DayField(if (ipo) "Applied on" else "When", day.takeIf { it != today() }, none = "Today") { day = it ?: today() }
+            if (!ipo) Field(worth, { worth = it }, "Worth now (optional)", number = true, placeholder = "Same as put in")
+        } else if (initial.ipoStatus != IpoStatus.APPLIED) {
+            Field(worth, { worth = it }, "Worth now ($symbol)", number = true, hint = "Update it when the value changes")
+        }
+        if (ipo || initial?.ipoStatus != null) {
+            DayField("Result or listing day", listing, quick = listOf("In 3 days" to 3L, "In 6 days" to 6L), none = "Not sure") { listing = it ?: (today() + 6) }
         }
         Field(notes, { notes = it }, "Note (optional)", singleLine = false)
     }
+}
+
+/** How much is held for IPOs right now, across accounts. */
+@Composable
+private fun IpoBlockedBanner(waiting: List<InvestmentEntity>, masked: Boolean) {
+    val total = waiting.sumOf { it.ipoAppliedMinor ?: it.investedMinor }
+    val currency = waiting.first().currency
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(16.dp)) {
+            Icon(Icons.Rounded.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
+            Column(Modifier.padding(start = 12.dp)) {
+                Text("${MoneyFormat.format(total, currency, masked = masked)} blocked", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onTertiaryContainer)
+                Text(
+                    "In ${waiting.size} IPO${if (waiting.size == 1) "" else "s"}. Not spent, not invested yet: it's yours until the result.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer,
+                )
+            }
+        }
+    }
+}
+
+/** An IPO waiting for its result; on the day, it asks how it went. */
+@Composable
+private fun IpoCard(ipo: InvestmentEntity, account: String?, masked: Boolean, onOpen: () -> Unit, onGotIt: () -> Unit, onNotAllotted: () -> Unit) {
+    val listing = ipo.ipoListingEpochDay
+    val daysLeft = listing?.let { it - today() }
+    val due = daysLeft != null && daysLeft <= 0
+    val applied = ipo.ipoAppliedMinor ?: ipo.investedMinor
+    Surface(onClick = onOpen, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.tertiaryContainer)) {
+                    Icon(Icons.Rounded.RocketLaunch, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.size(20.dp))
+                }
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(ipo.name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        listOfNotNull(
+                            account?.let { "Blocked in $it" },
+                            when {
+                                daysLeft == null -> null
+                                daysLeft > 1 -> "result in $daysLeft days"
+                                daysLeft == 1L -> "result tomorrow"
+                                daysLeft == 0L -> "result today"
+                                else -> "result was ${dayText(listing)}"
+                            },
+                        ).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(MoneyFormat.format(applied, ipo.currency, masked = masked), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+            }
+            if (due) {
+                Text("Did you get it?", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = if (due) 0.dp else 10.dp)) {
+                SmallButton(if (due) "Got it" else "Got the result: allotted", filled = due, onClick = onGotIt)
+                SmallButton("Not allotted", filled = false, onClick = onNotAllotted)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PastIpoRow(ipo: InvestmentEntity, masked: Boolean, onOpen: () -> Unit) {
+    val colors = LocalTrackerColors.current
+    val got = ipo.ipoStatus == IpoStatus.ALLOTTED
+    Surface(onClick = onOpen, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(ipo.name, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    if (got) "Allotted ${MoneyFormat.format(ipo.investedMinor, ipo.currency, masked = masked)}" else "Not allotted, all came back",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (got) colors.income else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(if (got) "🎉" else "↩︎", style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+/** How much was allotted (all of it to start with) and, if known, what it's worth on listing. */
+@Composable
+private fun AllotDialog(ipo: InvestmentEntity, onDismiss: () -> Unit, onDone: (Long, Long?) -> Unit) {
+    val applied = ipo.ipoAppliedMinor ?: ipo.investedMinor
+    fun plain(minor: Long) = if (minor % 100 == 0L) "${minor / 100}" else "${minor / 100.0}"
+    var allottedText by remember { mutableStateOf(plain(applied)) }
+    var worthText by remember { mutableStateOf("") }
+    val allotted = parseMinor(allottedText)?.takeIf { it in 1..applied }
+    val back = allotted?.let { applied - it } ?: 0L
+    val symbol = MoneyFormat.symbolFor(ipo.currency).trim()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${ipo.name}: allotted 🎉") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Field(
+                    allottedText, { allottedText = it }, "Allotted ($symbol)", number = true,
+                    hint = when {
+                        allotted == null -> "Between 1 and ${MoneyFormat.format(applied, ipo.currency)}"
+                        back > 0L -> "${MoneyFormat.format(back, ipo.currency)} comes back to the account"
+                        else -> "All of it"
+                    },
+                )
+                Field(worthText, { worthText = it }, "Worth on listing ($symbol, optional)", number = true, hint = "Add it now or later")
+            }
+        },
+        confirmButton = { Button(enabled = allotted != null, onClick = { onDone(allotted!!, parseMinor(worthText)?.takeIf { it > 0L }) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
