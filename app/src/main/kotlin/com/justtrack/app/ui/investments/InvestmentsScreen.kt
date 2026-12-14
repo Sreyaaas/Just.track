@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.RocketLaunch
@@ -105,6 +106,7 @@ fun InvestmentsScreen(
     var moving by remember { mutableStateOf<Pair<Long, Way>?>(null) }
     var allotting by remember { mutableStateOf<InvestmentEntity?>(null) }
     var showPastIpos by remember { mutableStateOf(false) }
+    var withdrawing by remember { mutableStateOf(false) }
     // A credit card is money you owe, so it can't be where an investment comes from.
     val banks = accounts.filter { it.cardId == null }
 
@@ -135,7 +137,29 @@ fun InvestmentsScreen(
                     }
                 }
             }
+            item {
+                val withdrawable = mine.filter { it.ipoStatus != IpoStatus.APPLIED && it.ipoStatus != IpoStatus.NOT_ALLOTTED && it.currentValueMinor > 0L }
+                if (withdrawable.isNotEmpty()) {
+                    Surface(
+                        onClick = { withdrawing = true },
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(16.dp)) {
+                            Icon(Icons.Rounded.AccountBalance, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                Text("Withdraw to bank", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                Text("Sold some units or redeemed? It lands in your account, not as income.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                            }
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                        }
+                    }
+                }
+            }
             item { MonthView(putIns, currency, masked, onOpen = { openId = it }) }
+            val outs = moves.filter { it.investmentId in ids && it.investmentId !in ipoIds && it.amountMinor < 0L }
+            if (outs.isNotEmpty()) item { Withdrawals(outs, byId, accounts, currency, masked, onOpen = { openId = it }) }
             if (pastIpos.isNotEmpty()) {
                 item {
                     TextButton(onClick = { showPastIpos = !showPastIpos }) { Text(if (showPastIpos) "Hide past IPOs" else "Past IPOs · ${pastIpos.size}") }
@@ -162,6 +186,36 @@ fun InvestmentsScreen(
                 onReopenIpo = { onReopenIpo(item) },
             )
         }
+    }
+    if (withdrawing) {
+        val options = mine.filter { it.ipoStatus != IpoStatus.APPLIED && it.ipoStatus != IpoStatus.NOT_ALLOTTED && it.currentValueMinor > 0L }.sortedByDescending { it.currentValueMinor }
+        AlertDialog(
+            onDismissRequest = { withdrawing = false },
+            title = { Text("Withdraw from which?") },
+            text = {
+                androidx.compose.foundation.lazy.LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.height(360.dp)) {
+                    items(options, key = { it.id }) { item ->
+                        Surface(
+                            onClick = { withdrawing = false; moving = item.id to Way.OUT },
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                                Icon(item.kind.icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                                    Text(item.name.ifBlank { item.kind.label }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(item.kind.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Text(MoneyFormat.format(item.currentValueMinor, item.currency, masked = masked), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { withdrawing = false }) { Text("Cancel") } },
+        )
     }
     allotting?.let { ipo ->
         AllotDialog(ipo, onDismiss = { allotting = null }) { allotted, worth ->
@@ -261,6 +315,30 @@ private fun MonthView(putIns: List<PutIn>, currency: String, masked: Boolean, on
                 }
             }
         }
+    }
+}
+
+/** Every withdrawal so far, newest first: not tied to a month of putting in. */
+@Composable
+private fun Withdrawals(outs: List<InvestmentMoveEntity>, byId: Map<Long, InvestmentEntity>, accounts: List<AccountBalanceRow>, currency: String, masked: Boolean, onOpen: (Long) -> Unit) {
+    var all by remember { mutableStateOf(false) }
+    val sorted = outs.sortedWith(compareByDescending<InvestmentMoveEntity> { it.dateEpochDay }.thenByDescending { it.id })
+    Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Withdrawn · ${MoneyFormat.format(-outs.sumOf { it.amountMinor }, currency, masked = masked)} in all", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+        (if (all) sorted else sorted.take(3)).forEach { move ->
+            val item = byId[move.investmentId] ?: return@forEach
+            val to = accounts.firstOrNull { it.accountId == move.accountId }?.name
+            Surface(onClick = { onOpen(item.id) }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(item.name.ifBlank { item.kind.label }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(listOfNotNull(dayText(move.dateEpochDay), to?.let { "to $it" }).joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(MoneyFormat.format(-move.amountMinor, currency, masked = masked), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = LocalTrackerColors.current.income)
+                }
+            }
+        }
+        if (sorted.size > 3) TextButton(onClick = { all = !all }) { Text(if (all) "Show fewer" else "Show all ${sorted.size}") }
     }
 }
 
