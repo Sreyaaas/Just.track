@@ -89,6 +89,13 @@ private fun send(context: Context, text: String, whatsApp: Boolean) {
     if (!opened) runCatching { context.startActivity(Intent.createChooser(intent, "Recommend")) }
 }
 
+private val toneEmoji = mapOf(
+    RecommendMessages.Tone.SIMPLE to "💬", RecommendMessages.Tone.FUNNY to "😂", RecommendMessages.Tone.FILMY to "🎬",
+    RecommendMessages.Tone.DRAMA to "🎭", RecommendMessages.Tone.HYPE to "🔥", RecommendMessages.Tone.CRITIC to "🧐",
+)
+
+/** The recommend sheet: the title up top, a tone, the message as it'll look in the chat, and where to send it. */
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun RecommendHost() {
     val item = RecommendTarget.item ?: return
@@ -96,46 +103,124 @@ internal fun RecommendHost() {
     var tone by remember(item.id) { mutableStateOf(RecommendMessages.Tone.FUNNY) }
     var pick by remember(item.id) { mutableIntStateOf(Random.nextInt(100)) }
     var typed by remember(item.id) { mutableStateOf<String?>(null) }
+    var editing by remember(item.id) { mutableStateOf(false) }
     val message = typed ?: RecommendMessages.message(item, tone, pick)
-    AlertDialog(
-        onDismissRequest = { RecommendTarget.item = null },
-        title = { Text("Recommend ${item.title.trim()}", maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
-                        RecommendMessages.Tone.entries.forEach { option ->
-                            FilterChip(
-                                selected = typed == null && option == tone,
-                                onClick = { tone = option; pick = Random.nextInt(100); typed = null },
-                                label = { Text(option.label) },
+    val close = { RecommendTarget.item = null }
+    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
+        ) {
+            // Header: what's being recommended.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val poster = rememberPoster(item, maxSide = 300)
+                Box(
+                    Modifier.width(52.dp).aspectRatio(0.7f).clip(RoundedCornerShape(10.dp)).background(posterBrush(item.title)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (poster != null) Image(poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                    else Text(item.title.trim().take(1).uppercase(), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black), color = Color.White)
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Recommend", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Text(item.title.trim(), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (item.whereTo.isNotBlank() || item.rating > 0) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            brandLogoFor(item.whereTo, item.url)?.let { BrandLogoImage(it, 16.dp); Spacer(Modifier.width(6.dp)) }
+                            Text(
+                                listOfNotNull(item.whereTo.trim().ifBlank { null }, item.rating.takeIf { it > 0 }?.let { "★".repeat(it) }).joinToString("  ·  "),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
-                    if (RecommendMessages.count(tone) > 1) {
-                        FilledTonalIconButton(onClick = { pick++; typed = null }) { Icon(Icons.Rounded.Shuffle, contentDescription = "Another message") }
+                }
+            }
+
+            // Tone: wraps onto a second line instead of hiding off the edge.
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Tone", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    RecommendMessages.Tone.entries.forEach { option ->
+                        FilterChip(
+                            selected = typed == null && option == tone,
+                            onClick = { tone = option; pick = Random.nextInt(100); typed = null; editing = false },
+                            label = { Text("${toneEmoji[option].orEmpty()}  ${option.label}") },
+                        )
                     }
                 }
-                OutlinedTextField(
-                    value = message,
-                    onValueChange = { typed = it.take(1000) },
-                    label = { Text("Message") },
-                    minLines = 4,
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
-        },
-        confirmButton = {
-            Button(onClick = { send(context, message, whatsApp = true); RecommendTarget.item = null }) {
-                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("WhatsApp")
+
+            // The message, the way the friend will see it.
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Message", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                    if (!editing && RecommendMessages.count(tone) > 1) {
+                        TextButton(onClick = { pick++; typed = null }) {
+                            Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Another")
+                        }
+                    }
+                    TextButton(onClick = { if (editing) editing = false else { typed = message; editing = true } }) {
+                        Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (editing) "Done" else "Edit")
+                    }
+                }
+                if (editing) {
+                    OutlinedTextField(
+                        value = message,
+                        onValueChange = { typed = it.take(1000) },
+                        minLines = 4,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .padding(16.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .align(Alignment.CenterEnd)
+                                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 4.dp, bottomStart = 16.dp, bottomEnd = 16.dp))
+                                .background(Color(0xFF005C4B))
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                        ) {
+                            Text(message, style = MaterialTheme.typography.bodyLarge, color = Color.White)
+                        }
+                    }
+                }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = { send(context, message, whatsApp = false); RecommendTarget.item = null }) { Text("Other apps") }
-        },
-    )
+
+            Button(
+                onClick = { send(context, message, whatsApp = true); close() },
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366), contentColor = Color.White),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("Send on WhatsApp", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+            }
+            OutlinedButton(
+                onClick = { send(context, message, whatsApp = false); close() },
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+            ) {
+                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("Other apps")
+            }
+        }
+    }
 }
 
 /** What you see when you tap a title: the poster big, everything about it, and the next step. Changes are in the ⋮ menu. */

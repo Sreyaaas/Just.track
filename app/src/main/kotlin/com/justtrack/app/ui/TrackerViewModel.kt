@@ -398,15 +398,39 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     private val _pendingSharedWishlist = MutableStateFlow<com.justtrack.app.domain.ParsedWishlistShare?>(null)
     val pendingSharedWishlist: StateFlow<com.justtrack.app.domain.ParsedWishlistShare?> = _pendingSharedWishlist.asStateFlow()
 
-    val settleUpPeople: StateFlow<List<SettleUpPerson>> = repository.observeAllTransactions(null)
-        .map { allTxs ->
-            com.justtrack.app.domain.SettleUp.people(allTxs)
-        }
+    private val _settleArchive = MutableStateFlow(com.justtrack.app.data.local.SettleArchiveStore.all(appContext))
+
+    val settleUpPeople: StateFlow<List<SettleUpPerson>> = combine(repository.observeAllTransactions(null), _settleArchive) { allTxs, archive ->
+        com.justtrack.app.domain.SettleArchive.visible(allTxs, archive)
+    }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = emptyList(),
         )
+
+    /** Friends put away from Settle up, as they stood then. */
+    val archivedFriends: StateFlow<List<SettleUpPerson>> = combine(repository.observeAllTransactions(null), _settleArchive) { allTxs, archive ->
+        com.justtrack.app.domain.SettleArchive.archived(allTxs, archive)
+    }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Puts [names] away from Settle up. Their entries stay; only ones added after this show again. */
+    fun archiveFriends(names: List<String>) {
+        if (names.isEmpty()) return
+        viewModelScope.launch {
+            val newest = repository.observeAllTransactions(null).first().maxOfOrNull { it.id } ?: 0L
+            com.justtrack.app.data.local.SettleArchiveStore.archive(appContext, names, newest)
+            _settleArchive.value = com.justtrack.app.data.local.SettleArchiveStore.all(appContext)
+            _statusMessage.value = if (names.size == 1) "${names[0]} archived" else "${names.size} friends archived"
+        }
+    }
+
+    fun unarchiveFriend(name: String) {
+        com.justtrack.app.data.local.SettleArchiveStore.unarchive(appContext, name)
+        _settleArchive.value = com.justtrack.app.data.local.SettleArchiveStore.all(appContext)
+        _statusMessage.value = "$name is back in Settle up"
+    }
 
     /** Gift pools, newest first. */
     val giftPools: StateFlow<List<com.justtrack.app.domain.GiftPool>> = repository.observeAllTransactions(null)

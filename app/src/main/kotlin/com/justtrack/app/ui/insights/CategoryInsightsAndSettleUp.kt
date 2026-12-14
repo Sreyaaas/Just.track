@@ -53,6 +53,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Handshake
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -378,6 +379,10 @@ fun SettleUpScreen(
     accounts: List<com.justtrack.app.data.local.AccountBalanceRow> = emptyList(),
     defaultAccountId: Long? = null,
     onPaidForFriend: (personName: String, amountMinor: Long, currency: String, note: String, accountId: Long) -> Unit = { _, _, _, _, _ -> },
+    /** Friends put away from Settle up; their entries stay in the records. */
+    archived: List<SettleUpPerson> = emptyList(),
+    onArchive: (List<String>) -> Unit = {},
+    onUnarchive: (String) -> Unit = {},
 ) {
     var tripsTab by remember { mutableStateOf(false) }
     val tripsOwed = trips.filter { trip -> trip.memberBalances.any { it.netOwedToYouMinor != 0L } }
@@ -742,6 +747,58 @@ fun SettleUpScreen(
     var showRecurring by remember { mutableStateOf(false) }
     var showGiftPool by remember { mutableStateOf(false) }
     var showFinishedPools by remember { mutableStateOf(false) }
+    var showArchived by remember { mutableStateOf(false) }
+    var archiveAsk by remember { mutableStateOf<List<String>?>(null) }
+    archiveAsk?.let { names ->
+        AlertDialog(
+            onDismissRequest = { archiveAsk = null },
+            title = { Text(if (names.size == 1) "Archive ${names[0]}?" else "Archive all ${names.size} friends?") },
+            text = {
+                Text(
+                    "Their entries stay in your records and your spending doesn't change. They just leave Settle up. " +
+                        "Anything you add with them from now on shows here as usual. You can bring them back from Archived.",
+                )
+            },
+            confirmButton = { Button(onClick = { onArchive(names); archiveAsk = null }) { Text("Archive") } },
+            dismissButton = { TextButton(onClick = { archiveAsk = null }) { Text("Cancel") } },
+        )
+    }
+    if (showArchived) {
+        AlertDialog(
+            onDismissRequest = { showArchived = false },
+            title = { Text("Archived") },
+            text = {
+                if (archived.isEmpty()) {
+                    Text("Nobody's archived.")
+                } else {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                    ) {
+                        archived.forEach { person ->
+                            val net = person.netOwedToYouMinor
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(person.personName, style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        when {
+                                            net > 0L -> "Owed you ${MoneyFormat.format(net, currency, masked = privacyBlur)} then"
+                                            net < 0L -> "You owed ${MoneyFormat.format(-net, currency, masked = privacyBlur)} then"
+                                            else -> "Square"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                TextButton(onClick = { onUnarchive(person.personName) }) { Text("Bring back") }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showArchived = false }) { Text("Done") } },
+        )
+    }
     if (showGiftPool) {
         GiftPoolDialog(
             currency = currency,
@@ -852,6 +909,21 @@ fun SettleUpScreen(
                                 onClick = {
                                     showMoreMenu = false
                                     showGiftPool = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Archive everyone") },
+                                enabled = people.isNotEmpty(),
+                                onClick = {
+                                    showMoreMenu = false
+                                    archiveAsk = people.map { it.personName }
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (archived.isEmpty()) "Archived" else "Archived (${archived.size})") },
+                                onClick = {
+                                    showMoreMenu = false
+                                    showArchived = true
                                 },
                             )
                         }
@@ -1055,6 +1127,9 @@ fun SettleUpScreen(
                                             contentDescription = if (reminderAt != null) "Change reminder" else "Remind me",
                                             tint = if (reminderAt != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
+                                    }
+                                    IconButton(onClick = { archiveAsk = listOf(person.personName) }) {
+                                        Icon(Icons.Rounded.Archive, contentDescription = "Archive ${person.personName}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }

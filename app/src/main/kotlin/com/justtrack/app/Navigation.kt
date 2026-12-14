@@ -106,6 +106,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val recurringIous by viewModel.recurringIous.collectAsStateWithLifecycle()
     val giftPools by viewModel.giftPools.collectAsStateWithLifecycle()
     val settleUpPeople by viewModel.settleUpPeople.collectAsStateWithLifecycle()
+    val archivedFriends by viewModel.archivedFriends.collectAsStateWithLifecycle()
     val savedItemPresets by viewModel.savedItemPresets.collectAsStateWithLifecycle()
     val recurringBills by viewModel.recurringBills.collectAsStateWithLifecycle()
     val billPayments by viewModel.billPayments.collectAsStateWithLifecycle()
@@ -697,6 +698,9 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             onRecordFriendEntry = viewModel::recordFriendEntry,
                             accounts = uiState.accounts,
                             defaultAccountId = uiState.selectedAccountId,
+                            archived = archivedFriends,
+                            onArchive = viewModel::archiveFriends,
+                            onUnarchive = viewModel::unarchiveFriend,
                             onPaidForFriend = { p, a, c, n, acc -> viewModel.recordFriendEntry(p, a, c, iPaidForThem = true, note = n, accountId = acc) },
                             onPayFriendBack = { p, a, c, n -> viewModel.payFriendBack(p, a, c, note = n) },
                             onSettlePersonExpense = viewModel::settleFriendMember,

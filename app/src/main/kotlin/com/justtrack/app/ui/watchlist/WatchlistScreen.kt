@@ -146,6 +146,7 @@ fun WatchlistScreen(
     var adding by rememberSaveable { mutableStateOf(false) }
     var openId by rememberSaveable { mutableStateOf<Long?>(null) }
     var editId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var friendOpen by rememberSaveable { mutableStateOf<String?>(null) }
     var finishing by remember { mutableStateOf<WatchItemEntity?>(null) }
     var pickSeed by rememberSaveable { mutableIntStateOf(0) }
     val context = LocalContext.current
@@ -331,7 +332,7 @@ fun WatchlistScreen(
         }
         val taste = WatchFriends.taste(items)
         if (taste.isNotEmpty() && tab != WatchStatus.STARTED && needle.isEmpty()) {
-            item(key = "taste") { TasteCard(taste) }
+            item(key = "taste") { TasteCard(taste) { friendOpen = it } }
         }
         if (services.isNotEmpty()) {
             item(key = "services") { ServicesCard(services, onOpenBills) }
@@ -369,6 +370,14 @@ fun WatchlistScreen(
             onDismiss = { adding = false },
             onSave = { onSave(it); adding = false },
             onOpenOther = { adding = false; openId = it.id },
+        )
+    }
+    friendOpen?.let { name ->
+        FriendSheet(
+            name = name,
+            items = items,
+            onDismiss = { friendOpen = null },
+            onOpenTitle = { friendOpen = null; openId = it.id },
         )
     }
     RecommendHost()
@@ -872,15 +881,107 @@ private fun WatchCard(item: WatchItemEntity, showFriend: Boolean, onOpen: () -> 
     }
 }
 
+/** Everything one friend has recommended, and how it went. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun FriendSheet(name: String, items: List<WatchItemEntity>, onDismiss: () -> Unit, onOpenTitle: (WatchItemEntity) -> Unit) {
+    val picks = items.filter { it.recommendedBy.trim().equals(name.trim(), ignoreCase = true) }
+    val rated = picks.filter { it.status == WatchStatus.FINISHED && it.rating > 0 }
+    val average = rated.takeIf { it.isNotEmpty() }?.map { it.rating }?.average()
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        androidx.compose.foundation.lazy.LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
+        ) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    FriendAvatar(name, 56.dp)
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text(name.trim(), style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold))
+                        Text(
+                            picks.maxOfOrNull { it.createdAtMillis }?.let { "Last recommended ${agoText(it)}" } ?: "",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    @Composable
+                    fun Stat(value: String, label: String, modifier: Modifier) {
+                        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text(value, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+                                Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    Stat("${picks.size}", if (picks.size == 1) "pick" else "picks", Modifier.weight(1f))
+                    Stat("${picks.count { it.status == WatchStatus.FINISHED }}", "you finished", Modifier.weight(1f))
+                    Stat(average?.let { "%.1f★".format(it) } ?: "–", "your average", Modifier.weight(1f))
+                }
+            }
+            listOf(WatchStatus.STARTED to "Watching", WatchStatus.WAITING to "Still up next", WatchStatus.FINISHED to "Finished").forEach { (status, label) ->
+                val group = picks.filter { it.status == status }.sortedByDescending { it.createdAtMillis }
+                if (group.isNotEmpty()) {
+                    item(key = "h-$status") { GroupTitle("$label · ${group.size}") }
+                    items(group, key = { "f-${it.id}" }) { pick ->
+                        Surface(
+                            onClick = { onOpenTitle(pick) },
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(10.dp)) {
+                                val poster = rememberPoster(pick, maxSide = 200)
+                                Box(
+                                    Modifier.width(40.dp).aspectRatio(0.7f).clip(RoundedCornerShape(8.dp)).background(posterBrush(pick.title)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (poster != null) Image(poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                                    else Icon(pick.kind.icon, contentDescription = null, tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(pick.title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        listOfNotNull(
+                                            if (pick.status == WatchStatus.STARTED) Watchlist.progress(pick) else pick.kind.label,
+                                            pick.whereTo.trim().ifBlank { null },
+                                            agoText(pick.createdAtMillis),
+                                        ).joinToString(" · "),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (pick.rating > 0) Text("${pick.rating}★", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = Color(0xFFF5B400))
+                                brandLogoFor(pick.whereTo, pick.url)?.let { Spacer(Modifier.width(8.dp)); BrandLogoImage(it, 24.dp) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** Whose recommendations turn out well. */
 @Composable
-private fun TasteCard(taste: List<WatchFriends.Taste>) {
+private fun TasteCard(taste: List<WatchFriends.Taste>, onOpen: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         GroupTitle("Friends' taste")
         Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 taste.take(8).forEach { t ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onOpen(t.name) },
+                    ) {
                         FriendAvatar(t.name, 32.dp)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {

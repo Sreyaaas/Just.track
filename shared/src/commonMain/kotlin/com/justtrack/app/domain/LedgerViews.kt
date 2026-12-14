@@ -313,3 +313,29 @@ object SettleUp {
         )
     }
 }
+
+/**
+ * Friends put away from Settle up without deleting anything. Each archived name keeps the id of the newest entry
+ * when it was archived: entries up to it stay in the records but leave Settle up; anything newer shows as usual.
+ */
+object SettleArchive {
+    /** What Settle up shows, given every entry and the archived names (lower case) with their cut-off ids. */
+    fun visible(all: List<TransactionDetailRow>, cutoffs: Map<String, Long>): List<SettleUpPerson> {
+        val everyone = SettleUp.people(all)
+        if (cutoffs.isEmpty()) return everyone
+        // People archived at the same moment share one pass over the newer entries.
+        val after = cutoffs.values.toSet().associateWith { cut -> SettleUp.people(all.filter { it.id > cut }) }
+        return everyone.mapNotNull { person ->
+            val cut = cutoffs[person.personName.trim().lowercase()] ?: return@mapNotNull person
+            after.getValue(cut).firstOrNull { it.personName.equals(person.personName, ignoreCase = true) }
+        }
+    }
+
+    /** The archived friends, as they stood when put away, for the Archived list. */
+    fun archived(all: List<TransactionDetailRow>, cutoffs: Map<String, Long>): List<SettleUpPerson> {
+        if (cutoffs.isEmpty()) return emptyList()
+        val before = cutoffs.values.toSet().associateWith { cut -> SettleUp.people(all.filter { it.id <= cut }) }
+        return cutoffs.mapNotNull { (name, cut) -> before.getValue(cut).firstOrNull { it.personName.trim().lowercase() == name } }
+            .sortedBy { it.personName.lowercase() }
+    }
+}
