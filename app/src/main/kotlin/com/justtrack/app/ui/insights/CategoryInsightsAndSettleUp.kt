@@ -53,7 +53,6 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Handshake
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -1128,9 +1127,7 @@ fun SettleUpScreen(
                                             tint = if (reminderAt != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                    IconButton(onClick = { archiveAsk = listOf(person.personName) }) {
-                                        Icon(Icons.Rounded.Archive, contentDescription = "Archive ${person.personName}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
+
                                 }
                             }
 
@@ -1237,6 +1234,14 @@ fun SettleUpScreen(
                                                 }
                                             }
                                         }
+                                    }
+                                    // Kept out of the way: only there once a friend is opened.
+                                    TextButton(
+                                        onClick = { archiveAsk = listOf(person.personName) },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                        modifier = Modifier.align(Alignment.End),
+                                    ) {
+                                        Text("Archive", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
