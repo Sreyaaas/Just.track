@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Handshake
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -372,6 +373,10 @@ fun SettleUpScreen(
     /** Trips are settled inside each trip, so they're shown apart from everyday money, even with the same friend. */
     trips: List<com.justtrack.app.domain.TripSummary> = emptyList(),
     onOpenTrip: (String) -> Unit = {},
+    /** Accounts to pay from when you cover a friend; the first is picked unless [defaultAccountId] says otherwise. */
+    accounts: List<com.justtrack.app.data.local.AccountBalanceRow> = emptyList(),
+    defaultAccountId: Long? = null,
+    onPaidForFriend: (personName: String, amountMinor: Long, currency: String, note: String, accountId: Long) -> Unit = { _, _, _, _, _ -> },
 ) {
     var tripsTab by remember { mutableStateOf(false) }
     val tripsOwed = trips.filter { trip -> trip.memberBalances.any { it.netOwedToYouMinor != 0L } }
@@ -542,6 +547,7 @@ fun SettleUpScreen(
         var noteDraft by remember { mutableStateOf("") }
         var entryMode by remember { mutableStateOf(0) } // 0 = They owe me, 1 = I owe them, 2 = Received back
         var repeatMonthly by remember { mutableStateOf(false) }
+        var payFrom by remember { mutableStateOf(defaultAccountId?.takeIf { id -> accounts.any { it.accountId == id } } ?: accounts.firstOrNull()?.accountId) }
         val todayDay = remember { java.time.LocalDate.now().dayOfMonth }
 
         AlertDialog(
@@ -553,7 +559,7 @@ fun SettleUpScreen(
                         FilterChip(
                             selected = entryMode == 0,
                             onClick = { entryMode = 0 },
-                            label = { Text("They owe") },
+                            label = { Text("I paid for them") },
                         )
                         FilterChip(
                             selected = entryMode == 1,
@@ -590,6 +596,25 @@ fun SettleUpScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    if (entryMode == 0 && accounts.isNotEmpty()) {
+                        Text(
+                            "Paid from · goes in Friends, not your spend",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                        ) {
+                            accounts.forEach { acc ->
+                                FilterChip(
+                                    selected = payFrom == acc.accountId,
+                                    onClick = { payFrom = acc.accountId },
+                                    label = { Text(acc.name) },
+                                )
+                            }
+                        }
+                    }
                     if (entryMode != 2) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -613,7 +638,9 @@ fun SettleUpScreen(
                 Button(
                     enabled = nameDraft.trim().isNotEmpty() && minor > 0L,
                     onClick = {
-                        if (repeatMonthly && entryMode != 2) {
+                        if (entryMode == 0 && !repeatMonthly && payFrom != null) {
+                            onPaidForFriend(nameDraft.trim(), minor, currency, noteDraft, payFrom!!)
+                        } else if (repeatMonthly && entryMode != 2) {
                             onAddRecurringIou(nameDraft.trim(), minor, currency, entryMode == 0, noteDraft)
                         } else {
                             onRecordFriendEntry(

@@ -2093,8 +2093,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             )
             _statusMessage.value = when {
                 iOweThem -> "Recorded you owe $cleanName"
-                accountId != null -> "Paid back $cleanName"
-                else -> "Recorded $cleanName owes you"
+                else -> "Recorded $cleanName owes you ${MoneyFormat.formatCompact(amountMinor, currency)}"
             }
         }
     }
