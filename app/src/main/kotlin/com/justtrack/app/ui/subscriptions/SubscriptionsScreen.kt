@@ -128,6 +128,7 @@ private enum class BillFilterTab(val label: String) {
     SUBSCRIPTIONS("Subscriptions"),
     BILLS("Bills"),
     REFUNDS("Refunds"),
+    RETURNS("Returns"),
 }
 
 private enum class DueGroup(val title: String) {
@@ -200,6 +201,9 @@ fun SubscriptionsScreen(
     recentActions: List<UndoEntry> = emptyList(),
     onUndo: (Long) -> Unit = {},
     payments: List<TransactionEntity> = emptyList(),
+    /** Returns (personal build): the block shown under All and Returns, and how to add one. */
+    returnsSection: (@Composable () -> Unit)? = null,
+    onAddReturn: (() -> Unit)? = null,
 ) {
     val trackerColors = LocalTrackerColors.current
     val privacyBlur = LocalPrivacyBlur.current
@@ -233,7 +237,7 @@ fun SubscriptionsScreen(
             BillFilterTab.ALL -> bills
             BillFilterTab.SUBSCRIPTIONS -> bills.filter { it.kind == RecurringBillKind.SUBSCRIPTION }
             BillFilterTab.BILLS -> bills.filter { it.kind == RecurringBillKind.RECURRING_BILL }
-            BillFilterTab.REFUNDS -> emptyList()
+            BillFilterTab.REFUNDS, BillFilterTab.RETURNS -> emptyList()
         }
     }
     val grouped = remember(filteredBills, today) {
@@ -407,6 +411,11 @@ fun SubscriptionsScreen(
                         leadingIcon = { Icon(Icons.Rounded.SettingsBackupRestore, contentDescription = null) },
                         onClick = { addMenu = false; openRefund(null) },
                     )
+                    if (onAddReturn != null) DropdownMenuItem(
+                        text = { Text("Something I'm returning") },
+                        leadingIcon = { Icon(Icons.Rounded.SettingsBackupRestore, contentDescription = null) },
+                        onClick = { addMenu = false; onAddReturn() },
+                    )
                 }
             }
         },
@@ -439,7 +448,7 @@ fun SubscriptionsScreen(
                 )
             }
 
-            if (bills.isNotEmpty() || refunds.isNotEmpty()) {
+            if (bills.isNotEmpty() || refunds.isNotEmpty() || returnsSection != null) {
                 item(key = "filters") {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -447,7 +456,7 @@ fun SubscriptionsScreen(
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
                     ) {
-                        BillFilterTab.entries.forEach { tab ->
+                        BillFilterTab.entries.filter { it != BillFilterTab.RETURNS || returnsSection != null }.forEach { tab ->
                             FilterChip(
                                 selected = filterTab == tab,
                                 onClick = { filterTab = tab },
@@ -458,7 +467,7 @@ fun SubscriptionsScreen(
                 }
             }
 
-            if (filteredBills.isEmpty() && !(showRefunds && refunds.isNotEmpty())) {
+            if (filteredBills.isEmpty() && filterTab != BillFilterTab.RETURNS && !(showRefunds && refunds.isNotEmpty())) {
                 item(key = "empty") {
                     EmptyState(onAdd = { openEditor(null) }, hasAny = bills.isNotEmpty() || refunds.isNotEmpty())
                 }
@@ -522,6 +531,9 @@ fun SubscriptionsScreen(
                 }
             }
 
+            if (returnsSection != null && (filterTab == BillFilterTab.ALL || filterTab == BillFilterTab.RETURNS)) {
+                item(key = "returns") { returnsSection() }
+            }
             if (showRefunds && waitingRefunds.isNotEmpty()) {
                 item(key = "refunds") {
                     GroupTitle("Refunds to come · ${waitingRefunds.size}")

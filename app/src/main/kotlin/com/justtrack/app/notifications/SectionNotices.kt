@@ -46,6 +46,7 @@ internal object SectionNotices {
             coupons(context, today, prefs.privacyBlurEnabled)
         }
         if (prefs.shows(Feature.SIDE_INCOME)) lateJobs(context, today, prefs.privacyBlurEnabled)
+        if (com.justtrack.app.Experiments.ON && prefs.shows(Feature.BILLS)) returns(context, today)
         if (prefs.shows(Feature.WATCHLIST) && prefs.shows(Feature.BILLS)) unused(context, today, prefs.privacyBlurEnabled)
     }
 
@@ -68,6 +69,23 @@ internal object SectionNotices {
                     .build(),
             )
             if (shown) NudgeStore.setShownFor(context, Extra.CARD_LOW, key)
+        }
+    }
+
+    /** Returns: a window about to close, a pickup tomorrow, a late refund. Each once a day at most. */
+    private fun returns(context: Context, today: LocalDate) {
+        val day = today.toEpochDays().toLong()
+        val told = context.getSharedPreferences("returns_told", Context.MODE_PRIVATE)
+        com.justtrack.app.domain.Returns.nudges(com.justtrack.app.data.local.ReturnsStore.read(context), day).take(3).forEach { nudge ->
+            val key = "${nudge.item.id}:${nudge.kind}"
+            if (told.getLong(key, -1L) == day) return@forEach
+            val shown = Notices.post(
+                context, Notices.Channel.BILLS, 8_000_000 + (nudge.item.id % 1_000_000).toInt(),
+                Notices.builder(context, Notices.Channel.BILLS, nudge.text, "${nudge.item.store.ifBlank { "Returns" }} · tap to update it", "A return needs you")
+                    .setContentIntent(Notices.open(context, pageLink(Feature.BILLS)))
+                    .build(),
+            )
+            if (shown) told.edit().putLong(key, day).apply()
         }
     }
 

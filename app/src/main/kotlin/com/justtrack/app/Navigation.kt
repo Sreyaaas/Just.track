@@ -135,6 +135,21 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                 com.justtrack.app.ui.bills.BillScanActions(
                     add = sections::addBillDraft, update = sections::updateBillDraft,
                     delete = sections::deleteBillDraft, approve = sections::approveBillDraft, undo = sections::unlogBillDraft,
+                    returnItem = { name, shop, amount, cur, day, acc -> sections.startReturn(name, shop, amount, cur, day, null, acc) },
+                )
+            },
+        )
+    }
+    val returnItems by sections.returns.collectAsStateWithLifecycle()
+    if (Experiments.ON) {
+        val returnBuys by sections.recentBuys.collectAsStateWithLifecycle()
+        val returnAccounts by sections.accounts.collectAsStateWithLifecycle()
+        com.justtrack.app.ui.returns.ReturnsHost(
+            returnItems, returnAccounts, returnBuys,
+            remember(sections) {
+                com.justtrack.app.ui.returns.ReturnsActions(
+                    start = sections::startReturn, update = sections::updateReturn, move = sections::moveReturn,
+                    delete = sections::deleteReturn, refundCame = sections::refundCame, undoRefund = sections::undoRefundCame,
                 )
             },
         )
@@ -594,6 +609,8 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             onDeleteRefund = viewModel::deleteRefund,
                             onRefundCame = viewModel::startRefundIncome,
                             onRefundCameDontLog = viewModel::refundCameWithoutLogging,
+                            returnsSection = if (Experiments.ON) ({ com.justtrack.app.ui.returns.ReturnsSection(returnItems, onAdd = { com.justtrack.app.ui.returns.ReturnsTarget.adding = true }) }) else null,
+                            onAddReturn = if (Experiments.ON) ({ com.justtrack.app.ui.returns.ReturnsTarget.adding = true }) else null,
                             recentActions = recentUndoables.filter { it.kind == UndoKind.BILL_PAYMENT || it.kind == UndoKind.BILL_SKIP || it.kind == UndoKind.REFUND },
                             onUndo = viewModel::undoAction,
                             payments = billPayments,

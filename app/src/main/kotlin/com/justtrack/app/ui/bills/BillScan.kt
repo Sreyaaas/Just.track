@@ -101,6 +101,8 @@ class BillScanActions(
     val delete: (Long) -> Unit,
     val approve: (BillDraft) -> Unit,
     val undo: (BillDraft) -> Unit,
+    /** Starts a return for an item: name, shop, amount, currency, day bought, account. */
+    val returnItem: ((String, String, Long, String, Long, Long?) -> Unit)? = null,
 )
 
 private enum class Assistant(val label: String, val pkg: String, val web: String?) {
@@ -359,7 +361,10 @@ private fun Review(
         )
     }
     editing?.let { item ->
-        ItemEditor(item, categories, friends = draft.splitWith + friends.filter { f -> draft.splitWith.none { it.equals(f, true) } }, onDismiss = { editing = null }, onDelete = {
+        ItemEditor(item, categories, friends = draft.splitWith + friends.filter { f -> draft.splitWith.none { it.equals(f, true) } },
+            onReturn = actions.returnItem?.let { start -> {
+                start(item.name, draft.merchant, logsAs[item.id] ?: item.amountMinor, draft.currency, draft.dateEpochDay, draft.accountId); editing = null
+            } }, onDismiss = { editing = null }, onDelete = {
             update { d -> d.copy(items = d.items.filterNot { it.id == item.id }) }; editing = null
         }) { changed -> update { d -> d.copy(items = d.items.map { if (it.id == changed.id) changed else it }) }; editing = null }
     }
@@ -604,7 +609,7 @@ private fun Banner(text: String, color: Color) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ItemEditor(item: DraftItem, categories: List<CategoryEntity>, friends: List<String> = emptyList(), isNew: Boolean = false, onDismiss: () -> Unit, onDelete: () -> Unit, onSave: (DraftItem) -> Unit) {
+private fun ItemEditor(item: DraftItem, categories: List<CategoryEntity>, friends: List<String> = emptyList(), isNew: Boolean = false, onReturn: (() -> Unit)? = null, onDismiss: () -> Unit, onDelete: () -> Unit, onSave: (DraftItem) -> Unit) {
     var forWhom by remember { mutableStateOf(item.forWhom) }
     var skipped by remember { mutableStateOf(item.skipped) }
     var name by remember { mutableStateOf(item.name) }
@@ -634,6 +639,7 @@ private fun ItemEditor(item: DraftItem, categories: List<CategoryEntity>, friend
                         }
                     }
                     if (forWhom != null && forWhom != DraftItem.ME) Text("$forWhom owes you all of it, in Settle up", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    if (onReturn != null && !isNew) OutlinedButton(onClick = onReturn, modifier = Modifier.fillMaxWidth()) { Text("Returning this? Track the return") }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Leave it out (returned, not bought)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                         Switch(checked = skipped, onCheckedChange = { skipped = it })

@@ -241,6 +241,71 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    // ---- Returns: things going back to the shop, inside Bills & subscriptions. ----
+    private val _returns = MutableStateFlow(com.justtrack.app.data.local.ReturnsStore.read(application))
+    val returns: StateFlow<List<com.justtrack.app.domain.ReturnItem>> = _returns
+
+    /** Spending from the last 90 days, to start a return from what you bought. */
+    val recentBuys: StateFlow<List<com.justtrack.app.data.local.TransactionDetailRow>> = repository.observeAllTransactions(null)
+        .map { rows -> val since = today() - 90; rows.filter { it.type == com.justtrack.app.data.local.TransactionType.EXPENSE && it.dateEpochDay >= since && it.tripPaidBy == null }.sortedByDescending { it.dateEpochDay }.take(80) }
+        .held()
+
+    private fun storeReturns(list: List<com.justtrack.app.domain.ReturnItem>) {
+        _returns.value = list.sortedByDescending { it.id }
+        com.justtrack.app.data.local.ReturnsStore.write(getApplication(), _returns.value)
+    }
+
+    fun startReturn(name: String, store: String, amountMinor: Long, currency: String, boughtEpochDay: Long, sourceTxId: Long?, accountId: Long?): Long {
+        val id = System.currentTimeMillis()
+        storeReturns(_returns.value + com.justtrack.app.domain.Returns.start(id, name, store, amountMinor, currency, boughtEpochDay, today(), _returns.value, sourceTxId, accountId))
+        message.value = "Added to Returns"
+        return id
+    }
+
+    fun updateReturn(item: com.justtrack.app.domain.ReturnItem) = storeReturns(_returns.value.map { if (it.id == item.id) item else it })
+
+    fun moveReturn(item: com.justtrack.app.domain.ReturnItem, stage: com.justtrack.app.domain.ReturnStage) {
+        updateReturn(com.justtrack.app.domain.Returns.move(item, stage, today()))
+        message.value = when (stage) {
+            com.justtrack.app.domain.ReturnStage.REQUESTED -> "Return asked for. Pick a pickup day if there is one"
+            com.justtrack.app.domain.ReturnStage.SENT -> "Sent back. Refund due by ${dayText(today() + item.refundDays)}"
+            com.justtrack.app.domain.ReturnStage.KEPT -> "Keeping ${item.name}"
+            com.justtrack.app.domain.ReturnStage.REJECTED -> "Marked as refused"
+            else -> "Updated"
+        }
+    }
+
+    fun deleteReturn(item: com.justtrack.app.domain.ReturnItem) = storeReturns(_returns.value.filterNot { it.id == item.id })
+
+    /**
+     * The money came back: [amountMinor] (less than paid if a fee was kept). Logged as income in a refund category
+     * to [accountId], unless it was store credit or [log] is off.
+     */
+    fun refundCame(item: com.justtrack.app.domain.ReturnItem, amountMinor: Long, accountId: Long?, log: Boolean) = act {
+        var txId: Long? = null
+        if (log && amountMinor > 0L) {
+            val accounts = db.accountDao().getAll()
+            val account = accounts.firstOrNull { it.id == accountId } ?: accounts.firstOrNull { it.id == item.accountId } ?: accounts.first()
+            val refundCategory = db.categoryDao().getAll().firstOrNull {
+                it.type == com.justtrack.app.data.local.CategoryType.INCOME && !it.isArchived && it.name.contains("refund", ignoreCase = true)
+            }
+            txId = repository.saveTransaction(
+                accountId = account.id, categoryId = refundCategory?.id, type = com.justtrack.app.data.local.TransactionType.INCOME,
+                amountMinor = amountMinor, currency = item.currency, dateEpochDay = today(),
+                description = "Refund: ${item.name}" + (item.store.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
+            )
+        }
+        updateReturn(com.justtrack.app.domain.Returns.move(item, com.justtrack.app.domain.ReturnStage.REFUNDED, today()).copy(refundedMinor = amountMinor, refundTxId = txId, accountId = accountId ?: item.accountId))
+        message.value = "Refund of ${MoneyFormat.formatCompact(amountMinor, item.currency)} noted" + if (amountMinor < item.amountMinor) " (${MoneyFormat.formatCompact(item.amountMinor - amountMinor, item.currency)} kept by the shop)" else ""
+    }
+
+    /** Back to waiting for the money; the refund entry it logged goes. */
+    fun undoRefundCame(item: com.justtrack.app.domain.ReturnItem) = act("Back to waiting for the refund") {
+        item.refundTxId?.let { repository.deleteTransaction(it) }
+        val back = item.history.dropLast(1)
+        updateReturn(item.copy(stage = back.lastOrNull()?.stage ?: com.justtrack.app.domain.ReturnStage.SENT, history = back, refundedMinor = 0L, refundTxId = null))
+    }
+
     /** Undo: takes the bill's entries back out of your spending, and it waits for you again. */
     fun unlogBillDraft(draft: com.justtrack.app.domain.BillDraft) = act("Taken back out. ${draft.merchant.ifBlank { "The bill" }} is waiting again") {
         draft.loggedIds.forEach { repository.deleteTransaction(it) }
