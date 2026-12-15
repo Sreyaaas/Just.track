@@ -188,39 +188,74 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
     val expenseCategories: StateFlow<List<com.justtrack.app.data.local.CategoryEntity>> =
         repository.observeActiveCategories().map { cats -> cats.filter { it.type == com.justtrack.app.data.local.CategoryType.EXPENSE } }.held()
 
-    /**
-     * Saves a scanned bill as one expense per part, from [accountId] on [dayEpoch]. The AI's whole answer is kept
-     * in files/bills/<first entry>.json, so nothing it read is lost even if a note was cut short.
-     */
-    fun saveBill(
-        merchant: String,
-        parts: List<Pair<com.justtrack.app.domain.BillScan.Part, Long?>>,
-        currency: String,
-        accountId: Long?,
-        dayEpoch: Long,
-        rawAnswer: String,
-    ) {
-        if (parts.isEmpty()) return
-        act("Bill saved: ${parts.size} ${if (parts.size == 1) "entry" else "entries"}, ${MoneyFormat.formatCompact(parts.sumOf { it.first.amountMinor }, currency)}") {
+    // ---- Scan a bill: drafts wait here until approved. ----
+    private val draftsFile get() = java.io.File(java.io.File(getApplication<Application>().filesDir, "bills").apply { mkdirs() }, "drafts.json")
+    private val learnPrefs get() = getApplication<Application>().getSharedPreferences("bill_learn", android.content.Context.MODE_PRIVATE)
+    private val _billDrafts = MutableStateFlow(runCatching { com.justtrack.app.domain.BillDrafts.decode(draftsFile.readText()) }.getOrDefault(emptyList()))
+    val billDrafts: StateFlow<List<com.justtrack.app.domain.BillDraft>> = _billDrafts
+
+    private fun storeDrafts(list: List<com.justtrack.app.domain.BillDraft>) {
+        // Logged ones are kept for a while to spot a bill scanned twice; drafts are kept until you decide.
+        val kept = list.filter { !it.isLogged } + list.filter { it.isLogged }.sortedByDescending { it.loggedAtMillis ?: 0L }.take(40)
+        _billDrafts.value = kept.sortedByDescending { it.createdAtMillis }
+        runCatching {
+            val tmp = java.io.File(draftsFile.parentFile, "drafts.tmp")
+            tmp.writeText(com.justtrack.app.domain.BillDrafts.encode(_billDrafts.value))
+            tmp.renameTo(draftsFile)
+        }
+    }
+
+    /** The category you picked last time for an item with this name. */
+    fun learnedCategory(itemName: String): Long? = learnPrefs.getLong("item:" + itemName.trim().lowercase(), 0L).takeIf { it != 0L }
+    private fun learnedAccount(merchant: String): Long? = learnPrefs.getLong("shop:" + merchant.trim().lowercase(), 0L).takeIf { it != 0L }
+
+    /** Reads an AI answer into a new draft; returns its id, or what went wrong. */
+    fun addBillDraft(answer: String, guess: (name: String, ai: String) -> Long?): Result<Long> {
+        val today = today()
+        return when (val read = com.justtrack.app.domain.BillScan.read(answer, today)) {
+            is com.justtrack.app.domain.BillScan.Result.Problem -> Result.failure(IllegalArgumentException(read.why))
+            is com.justtrack.app.domain.BillScan.Result.Read -> {
+                val id = System.currentTimeMillis()
+                val draft = com.justtrack.app.domain.BillDrafts.from(read.bill, id, id, today, answer, learnedAccount(read.bill.merchant) ?: accounts.value.firstOrNull()?.id) { name, ai ->
+                    learnedCategory(name) ?: guess(name, ai)
+                }
+                storeDrafts(_billDrafts.value + draft)
+                Result.success(id)
+            }
+        }
+    }
+
+    fun updateBillDraft(draft: com.justtrack.app.domain.BillDraft) = storeDrafts(_billDrafts.value.map { if (it.id == draft.id) draft else it })
+
+    fun deleteBillDraft(id: Long) = storeDrafts(_billDrafts.value.filterNot { it.id == id })
+
+    /** Logs the draft: one expense per category, split with friends if picked; remembers your picks for next time. */
+    fun approveBillDraft(draft: com.justtrack.app.domain.BillDraft) {
+        val entries = com.justtrack.app.domain.BillDrafts.entries(draft)
+        if (entries.isEmpty() || draft.isLogged) return
+        act("Logged ${draft.merchant.ifBlank { "the bill" }}: ${entries.size} ${if (entries.size == 1) "entry" else "entries"}, ${MoneyFormat.formatCompact(entries.sumOf { it.amountMinor }, draft.currency)}") {
             val accounts = db.accountDao().getAll()
-            val account = accounts.firstOrNull { it.id == accountId } ?: accounts.first()
-            var first: Long? = null
-            parts.filter { it.first.amountMinor > 0L }.forEach { (part, categoryId) ->
-                val id = repository.saveTransaction(
+            val account = accounts.firstOrNull { it.id == draft.accountId } ?: accounts.first()
+            val ids = entries.map { entry ->
+                repository.saveTransaction(
                     accountId = account.id,
-                    categoryId = categoryId,
+                    categoryId = entry.categoryId,
                     type = com.justtrack.app.data.local.TransactionType.EXPENSE,
-                    amountMinor = part.amountMinor,
-                    currency = currency,
-                    dateEpochDay = dayEpoch,
-                    description = com.justtrack.app.domain.BillScan.note(merchant, part),
+                    amountMinor = entry.amountMinor,
+                    currency = draft.currency,
+                    dateEpochDay = draft.dateEpochDay,
+                    description = entry.note,
+                    tripTag = draft.tripTag,
+                    tripSplitWith = entry.shares.keys.joinToString(",").ifEmpty { null },
+                    tripOwedMinor = entry.shares.values.sum(),
+                    tripSplitShares = entry.shares.takeIf { it.isNotEmpty() }?.let { com.justtrack.app.domain.TripSplitCodec.encodeShares(it) },
                 )
-                if (first == null) first = id
             }
-            first?.let { id ->
-                val dir = java.io.File(getApplication<Application>().filesDir, "bills").apply { mkdirs() }
-                java.io.File(dir, "$id.json").writeText(rawAnswer)
-            }
+            learnPrefs.edit().apply {
+                draft.items.forEach { item -> item.categoryId?.let { putLong("item:" + item.name.trim().lowercase(), it) } }
+                if (draft.merchant.isNotBlank()) putLong("shop:" + draft.merchant.trim().lowercase(), account.id)
+            }.apply()
+            storeDrafts(_billDrafts.value.map { if (it.id == draft.id) it.copy(loggedIds = ids, loggedAtMillis = System.currentTimeMillis()) else it })
         }
     }
 

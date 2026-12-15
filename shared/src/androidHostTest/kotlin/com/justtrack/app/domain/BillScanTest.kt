@@ -71,4 +71,48 @@ class BillScanTest {
         val long = part.copy(items = List(60) { BillScan.Item("Thing $it", 1.0, 100, "Groceries") })
         assertTrue(BillScan.note("DMart", long).length <= 240)
     }
+
+    private fun readOk(text: String) = (BillScan.read(text, today) as? BillScan.Result.Read)?.bill
+        ?: throw AssertionError("not read: " + BillScan.read(text, today))
+
+    @Test
+    fun `messy AI JSON is fixed up`() {
+        val bill = readOk(
+            """
+            Here's the bill:
+            {
+              “merchant”: “Truffles”, // the restaurant
+              'date': '2025-12-14',
+              "items": [
+                {"name": "Burger "Classic"", "quantity": 2, "amount": ₹1,240.50, "category": "Food",},
+                {"name": "Coke", "quantity": 1, "amount": Rs. 60, "category": "Drinks"},
+              ],
+              "tax": 65.03, "discount": -, "other_charges": 0,
+              "total": 1,365.53,
+            }
+            Let me know if you need anything else! {not json}
+            """.trimIndent(),
+        )
+        assertEquals("Truffles", bill.merchant)
+        assertEquals(2, bill.items.size)
+        assertEquals(124050L, bill.items[0].amountMinor)
+        assertEquals(6000L, bill.items[1].amountMinor)
+        assertEquals(136553L, bill.totalMinor)
+        assertTrue(bill.adds)
+    }
+
+    @Test
+    fun `a cut-off answer keeps what came through`() {
+        val bill = readOk(
+            """{"merchant": "DMart", "items": [{"name": "Milk", "quantity": 1, "amount": 32, "category": "Groceries"}, {"name": "Bre""",
+        )
+        assertEquals(1, bill.items.size)
+        assertEquals(3200L, bill.items.single().amountMinor)
+    }
+
+    @Test
+    fun `newlines inside a name don't break it`() {
+        val bill = readOk("{\"merchant\": \"A\nB\", \"items\": [{\"name\": \"Tea\", \"amount\": 20}], \"total\": 20}")
+        assertEquals("A B", bill.merchant)
+    }
 }

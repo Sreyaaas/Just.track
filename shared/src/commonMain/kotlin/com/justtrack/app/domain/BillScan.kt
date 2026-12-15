@@ -73,11 +73,9 @@ Rules:
 
     /** Reads what the AI answered, even wrapped in ```json fences or a sentence either side. */
     fun read(answer: String, todayEpochDay: Long): Result {
-        val start = answer.indexOf('{')
-        val end = answer.lastIndexOf('}')
-        if (start < 0 || end <= start) return Result.Problem("There's no JSON in that. Copy the AI's whole answer and paste it again.")
-        val root = runCatching { json.parseToJsonElement(answer.substring(start, end + 1)) as? JsonObject }.getOrNull()
-            ?: return Result.Problem("That JSON is broken or cut off. Ask the AI to send it again, complete.")
+        val body = cut(answer) ?: return Result.Problem("There's no JSON in that. Copy the AI's whole answer and paste it again.")
+        val root = parse(body) ?: parse(repair(body)) ?: parse(close(repair(body)))
+            ?: return Result.Problem("That answer couldn't be read even after fixing it up. Ask the AI to send only the JSON again.")
         val items = (root["items"] as? JsonArray).orEmpty().mapNotNull { element ->
             val o = element as? JsonObject ?: return@mapNotNull null
             val name = o.text("name").ifBlank { "Item" }
@@ -133,8 +131,105 @@ Rules:
         return if (text.length <= max) text else text.take(max - 1).trimEnd(',', ' ') + "…"
     }
 
+    private fun parse(text: String): JsonObject? = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+
+    /** From the first { to the } that closes it (or to the end, if it was cut off), so text after it doesn't count. */
+    internal fun cut(answer: String): String? {
+        val start = answer.indexOf('{').takeIf { it >= 0 } ?: return null
+        var depth = 0
+        var quoted = false
+        var escaped = false
+        for (i in start until answer.length) {
+            val c = answer[i]
+            when {
+                escaped -> escaped = false
+                c == '\\' && quoted -> escaped = true
+                c == '"' || c == '“' || c == '”' -> quoted = !quoted
+                quoted -> Unit
+                c == '{' || c == '[' -> depth++
+                c == '}' || c == ']' -> if (--depth == 0) return answer.substring(start, i + 1)
+            }
+        }
+        return answer.substring(start)
+    }
+
+    /**
+     * What AI chats get wrong in JSON: curly quotes, comments, trailing commas, ₹ and thousands commas in numbers,
+     * single-quoted strings. Fixed outside strings only, so item names stay as written.
+     */
+    internal fun repair(text: String): String {
+        val t = text.replace('“', '"').replace('”', '"').replace('‘', '\'').replace('’', '\'').replace('\u00A0', ' ')
+        val out = StringBuilder()
+        var i = 0
+        var quote: Char? = null
+        while (i < t.length) {
+            val c = t[i]
+            if (quote != null) {
+                when {
+                    c == '\\' && i + 1 < t.length -> { out.append(c).append(t[i + 1]); i += 2; continue }
+                    // A quote ends the string only when what follows could come after one; else it's part of a name.
+                    (c == quote || c == '"') && t.substring(i + 1).trimStart().let { it.isEmpty() || it[0] in ",:}]" } -> { out.append('"'); quote = null }
+                    c == '"' -> out.append("\\\"")
+                    c == '\n' -> out.append(' ')
+                    else -> out.append(c)
+                }
+                i++; continue
+            }
+            when {
+                c == '"' || c == '\'' -> { quote = c; out.append('"') }
+                c == '/' && t.getOrNull(i + 1) == '/' -> { while (i < t.length && t[i] != '\n') i++; continue }
+                c == '/' && t.getOrNull(i + 1) == '*' -> { val e = t.indexOf("*/", i + 2); i = if (e < 0) t.length else e + 2; continue }
+                c == '₹' || c == '$' || c == '€' || c == '£' -> Unit
+                c == ',' && t.getOrNull(i - 1)?.isDigit() == true && t.getOrNull(i + 1)?.isDigit() == true &&
+                    t.getOrNull(i + 4)?.isDigit() != true -> Unit // 1,234.50
+                else -> out.append(c)
+            }
+            i++
+        }
+        // Trailing commas, and words like Rs before a number.
+        return out.toString()
+            .replace(Regex(",\\s*([}\\]])"), "$1")
+            .replace(Regex("(?i):\\s*(rs\\.?|inr)\\s*(-?[0-9])"), ": $2")
+            .replace(Regex(":\\s*(NaN|undefined|-)\\s*([,}\\]])"), ": null$2")
+    }
+
+    /** A cut-off answer: drops the half-written last value and closes what's open, so the rest can still be read. */
+    internal fun close(text: String): String {
+        var t = text.trimEnd()
+        val stack = ArrayDeque<Char>()
+        var quoted = false
+        var escaped = false
+        t.forEach { c ->
+            when {
+                escaped -> escaped = false
+                c == '\\' && quoted -> escaped = true
+                c == '"' -> quoted = !quoted
+                quoted -> Unit
+                c == '{' -> stack.addLast('}')
+                c == '[' -> stack.addLast(']')
+                c == '}' || c == ']' -> stack.removeLastOrNull()
+            }
+        }
+        if (stack.isEmpty() && !quoted) return t
+        if (quoted) t = t.substringBeforeLast('"').substringBeforeLast(',', t.substringBeforeLast('{', t))
+        t = t.trimEnd().trimEnd(',', ':').let { if (it.endsWith('"')) it.substringBeforeLast(',', it) else it }
+        // Recount after trimming.
+        val again = ArrayDeque<Char>()
+        var q = false
+        t.forEach { c ->
+            when {
+                c == '"' -> q = !q
+                q -> Unit
+                c == '{' -> again.addLast('}')
+                c == '[' -> again.addLast(']')
+                c == '}' || c == ']' -> again.removeLastOrNull()
+            }
+        }
+        return t.trimEnd().trimEnd(',') + again.reversed().joinToString("")
+    }
+
     private fun JsonObject.text(key: String): String =
-        (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull?.trim()?.takeIf { !it.equals("null", true) }.orEmpty()
+        (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { !it.equals("null", true) }.orEmpty()
 
     private fun JsonObject.number(key: String): Double? =
         (this[key] as? JsonPrimitive)?.contentOrNull?.replace(Regex("[^0-9.\\-]"), "")?.toDoubleOrNull()

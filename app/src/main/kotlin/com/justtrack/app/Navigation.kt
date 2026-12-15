@@ -126,9 +126,18 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     if (Experiments.ON) {
         val billCategories by sections.expenseCategories.collectAsStateWithLifecycle()
         val billAccounts by sections.accounts.collectAsStateWithLifecycle()
-        com.justtrack.app.ui.bills.BillScanHost(billAccounts, billCategories) { merchant, parts, currency, account, day, raw ->
-            sections.saveBill(merchant, parts, currency, account, day, raw)
-        }
+        val billDrafts by sections.billDrafts.collectAsStateWithLifecycle()
+        val billFriends by sections.friendNames.collectAsStateWithLifecycle()
+        com.justtrack.app.ui.bills.BillScanPage(
+            drafts = billDrafts, accounts = billAccounts, categories = billCategories, friends = billFriends,
+            currentTrip = uiState.preferences.currentTrip,
+            actions = remember(sections) {
+                com.justtrack.app.ui.bills.BillScanActions(
+                    add = sections::addBillDraft, update = sections::updateBillDraft,
+                    delete = sections::deleteBillDraft, approve = sections::approveBillDraft,
+                )
+            },
+        )
     }
     // Every top-up, from any screen, asks which bank paid for it.
     var topUpAsk by remember { mutableStateOf<Pair<com.justtrack.app.data.local.CardEntity, Long>?>(null) }
