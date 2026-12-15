@@ -314,12 +314,12 @@ private fun MonthView(putIns: List<PutIn>, currency: String, masked: Boolean, on
 }
 
 /** Where investments live; withdrawals come out of one of these. */
-internal enum class Platform(val label: String, val tile: Color, val letter: String?) {
-    KITE("Kite", Color(0xFFF6461A), null),
-    COIN("Coin", Color(0xFF387ED1), null),
-    GROWW("Groww", Color(0xFF00D09C), "G"),
-    UPSTOX("Upstox", Color(0xFF5A298B), "U"),
-    ANGEL("Angel One", Color(0xFF1E4CC6), "A"),
+internal enum class Platform(val label: String, val tile: Color, val letter: String?, val pkg: String? = null) {
+    KITE("Kite", Color(0xFFF6461A), null, "com.zerodha.kite3"),
+    COIN("Coin", Color(0xFF387ED1), null, "com.zerodha.coin"),
+    GROWW("Groww", Color(0xFF00D09C), "G", "com.nextbillion.groww"),
+    UPSTOX("Upstox", Color(0xFF5A298B), "U", "in.upstox.pro"),
+    ANGEL("Angel One", Color(0xFF1E4CC6), "A", "com.msf.angelmobile"),
     OTHER("Other", Color(0xFF6B7280), "•"),
     ;
 
@@ -331,6 +331,7 @@ internal enum class Platform(val label: String, val tile: Color, val letter: Str
 /** Kite and Coin get Zerodha's mark; the rest a letter on their colour. */
 @Composable
 internal fun PlatformBadge(platform: Platform, size: androidx.compose.ui.unit.Dp = 28.dp) {
+    if (com.justtrack.app.ui.components.InstalledAppIcon(platform.pkg, size)) return
     Box(contentAlignment = Alignment.Center, modifier = Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(platform.tile)) {
         if (platform.letter == null) {
             Icon(androidx.compose.ui.res.painterResource(com.justtrack.app.R.drawable.logo_zerodha), contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.55f))

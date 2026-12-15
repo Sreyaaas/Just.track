@@ -142,7 +142,6 @@ fun CardsScreen(
     var editingCard by remember { mutableStateOf<CardEntity?>(null) }
     var openCardId by rememberSaveable { mutableStateOf<Long?>(null) }
     var editingCoupon by remember { mutableStateOf<CouponEntity?>(null) }
-    var toppingUp by remember { mutableStateOf<CardEntity?>(null) }
     var pickingReminders by remember { mutableStateOf(false) }
     var payingBill by remember { mutableStateOf<Long?>(null) }
     androidx.compose.runtime.LaunchedEffect(showCard, cards) {
@@ -185,7 +184,7 @@ fun CardsScreen(
                 return@SectionPage
             }
             items(withMoney, key = { "card${it.card.id}" }) { held ->
-                BalanceCard(held, transactions, onOpen = { openCardId = held.card.id }, onTopUp = { onTopUp(held.card, it) }, onOther = { toppingUp = held.card })
+                BalanceCard(held, transactions, onOpen = { openCardId = held.card.id }, onTopUp = { onTopUp(held.card, it) }, onOther = { onTopUp(held.card, 0L) })
             }
             if (bank.isNotEmpty()) {
                 item { GroupTitle("Worth remembering") }
@@ -258,7 +257,6 @@ fun CardsScreen(
         PayBillDialog(held, transactions, credit.accounts, { payingBill = null }) { from, amount -> credit.onPay(held.card, from, amount); payingBill = null }
     }
     if (pickingReminders) CardReminderSheet(cards.map { it.card }.filter { it.kind == CardKind.CREDIT }) { pickingReminders = false }
-    toppingUp?.let { held -> TopUpDialog(held, { toppingUp = null }) { onTopUp(held, it); toppingUp = null } }
 }
 
 @Composable

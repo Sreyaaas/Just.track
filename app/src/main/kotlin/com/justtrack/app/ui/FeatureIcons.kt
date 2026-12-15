@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.Handshake
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Work
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.justtrack.app.data.local.Feature
 
@@ -28,4 +29,5 @@ internal val Feature.icon: ImageVector
         Feature.CHATS -> Icons.Rounded.Forum
         Feature.PLACES -> Icons.Rounded.Place
         Feature.WATCHLIST -> Icons.Rounded.LiveTv
+        Feature.TRENDS -> Icons.Rounded.BarChart
     }

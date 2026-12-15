@@ -32,6 +32,12 @@ internal object SectionNotices {
     /** Opens the page of [feature]. */
     fun pageLink(feature: Feature) = link("justtrack://open", "page" to feature.name)
 
+    /** Right after a ride or top-up, so a low card is told then, not in the evening. */
+    suspend fun cardsNow(context: Context) {
+        val prefs = AppPreferences(context).state.value
+        if (prefs.shows(Feature.CARDS)) lowCards(context, prefs.privacyBlurEnabled)
+    }
+
     suspend fun check(context: Context, today: LocalDate = todayLocal()) {
         val prefs = AppPreferences(context).state.value
         if (prefs.shows(Feature.CARDS)) {

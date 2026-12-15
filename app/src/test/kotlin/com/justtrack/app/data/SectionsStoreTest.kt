@@ -60,6 +60,33 @@ class SectionsStoreTest {
     }
 
     @Test
+    fun `a top-up from the bank comes off it once, and rides after it don't take from it again`() = runBlocking {
+        repository.ensureSeeded()
+        val bank = db.accountDao().getAll().first().id
+        suspend fun bankNow() = db.accountDao().getAccountBalancesOnce(Long.MAX_VALUE / 2).first { it.accountId == bank }.currentBalanceMinor
+        val today = java.time.LocalDate.now().toEpochDay()
+        val card = repository.addCard(CardEntity(name = "Metro", kind = CardKind.METRO), 0)
+        val old = repository.saveTransaction(accountId = bank, categoryId = null, type = TransactionType.EXPENSE, amountMinor = 4_000, dateEpochDay = today - 30, description = "Metro")
+        db.cardDao().payWith(old, card)
+        val start = bankNow()
+        repository.topUpCard(card, 50_000, fromAccountId = bank)
+        assertEquals(start - 50_000, bankNow())
+        assertEquals(46_000L, repository.cardBalance(card))
+        val ride = repository.saveTransaction(accountId = bank, categoryId = null, type = TransactionType.EXPENSE, amountMinor = 3_000, dateEpochDay = today, description = "Metro")
+        db.cardDao().payWith(ride, card)
+        assertEquals("the ride is on the card, not the bank again", start - 50_000, bankNow())
+        assertEquals(43_000L, repository.cardBalance(card))
+        val plain = repository.saveTransaction(accountId = bank, categoryId = null, type = TransactionType.EXPENSE, amountMinor = 1_000, dateEpochDay = today, description = "Tea")
+        assertEquals("other spending still comes off", start - 51_000, bankNow())
+        repository.deleteTransaction(plain)
+        val move = db.cardDao().getMoves().first { it.kind == com.justtrack.app.data.local.CardMoveKind.TOP_UP }
+        repository.removeCardMove(move)
+        assertEquals("taking the top-up back gives the bank its money and charges the ride again", start - 3_000, bankNow())
+        repository.topUpCard(card, 10_000)
+        assertEquals("a cash top-up leaves the bank alone", start - 3_000, bankNow())
+    }
+
+    @Test
     fun `a backup brings everything back, still joined up`() = runBlocking {
         repository.ensureSeeded()
         val card = repository.addCard(CardEntity(name = "Metro", kind = CardKind.METRO, categoryId = db.categoryDao().getAll().first().id), 20_000)

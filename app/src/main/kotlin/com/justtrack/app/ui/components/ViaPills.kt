@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.justtrack.app.data.local.TransactionDetailRow
@@ -29,15 +30,29 @@ fun spendByApp(transactions: List<TransactionDetailRow>): List<Pair<Via, Long>> 
 
 /** Little logo pills, one per app, with what went through it. Nothing when no entry has an app. */
 @Composable
-fun ViaPills(transactions: List<TransactionDetailRow>, currency: String, masked: Boolean, modifier: Modifier = Modifier) {
-    val byApp = remember(transactions) { spendByApp(transactions) }
+fun ViaPills(
+    transactions: List<TransactionDetailRow>,
+    currency: String,
+    masked: Boolean,
+    modifier: Modifier = Modifier,
+    /** The app key being shown alone, if any. */
+    picked: String? = null,
+    /** Given, the pills can be tapped: an app's key to show only it, null to show all again. */
+    onPick: ((String?) -> Unit)? = null,
+) {
+    val byApp = remember(transactions) {
+        transactions.filter { it.via != null }.groupBy { it.via!! }
+            .mapNotNull { (key, rows) -> SpendVia.of(key)?.let { Triple(key, it, rows.sumOf { r -> r.mySpendMinor }) } }
+            .filter { it.third > 0L }.sortedByDescending { it.third }
+    }
     if (byApp.isEmpty()) return
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = modifier.horizontalScroll(rememberScrollState()),
     ) {
-        byApp.forEach { (via, total) ->
-            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        byApp.forEach { (key, via, total) ->
+            val on = picked == key
+            val content: @Composable () -> Unit = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -47,6 +62,17 @@ fun ViaPills(transactions: List<TransactionDetailRow>, currency: String, masked:
                     Text(MoneyFormat.format(total, currency, masked = masked), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold))
                 }
             }
+            val color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+            val faded = Modifier.alpha(if (picked == null || on) 1f else 0.5f)
+            if (onPick == null) Surface(shape = RoundedCornerShape(12.dp), color = color, content = content)
+            else Surface(
+                onClick = { onPick(if (on) null else key) },
+                shape = RoundedCornerShape(12.dp),
+                color = color,
+                border = if (on) androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+                modifier = faded,
+                content = content,
+            )
         }
     }
 }

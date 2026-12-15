@@ -14,6 +14,19 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Only to draw these apps' own icons next to entries made through them. -->
+    <queries>
+        <package android:name="com.swishapp" />
+        <package android:name="com.zerodha.coin" />
+        <package android:name="com.zerodha.kite3" />
+        <package android:name="com.nextbillion.groww" />
+        <package android:name="in.upstox.pro" />
+        <package android:name="com.msf.angelmobile" />
+        <package android:name="com.openai.chatgpt" />
+        <package android:name="com.anthropic.claude" />
+        <package android:name="com.google.android.apps.bard" />
+    </queries>
+
     <application
         android:name=".JustTrackApp"
         android:allowBackup="true"

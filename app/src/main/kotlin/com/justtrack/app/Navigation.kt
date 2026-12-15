@@ -82,6 +82,7 @@ private fun pageOf(feature: Feature): androidx.navigation3.runtime.NavKey = when
     Feature.LISTS -> ListsPage
     Feature.SIDE_INCOME -> SideIncome
     Feature.WATCHLIST -> WatchlistPage
+    Feature.TRENDS -> Main
 }
 
 @Composable
@@ -122,6 +123,22 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val placeVisits by sections.placeVisits.collectAsStateWithLifecycle()
     val watchlist by sections.watchlist.collectAsStateWithLifecycle()
     val watchOutings by sections.outings.collectAsStateWithLifecycle()
+    if (Experiments.ON) {
+        val billCategories by sections.expenseCategories.collectAsStateWithLifecycle()
+        val billAccounts by sections.accounts.collectAsStateWithLifecycle()
+        com.justtrack.app.ui.bills.BillScanHost(billAccounts, billCategories) { merchant, parts, currency, account, day, raw ->
+            sections.saveBill(merchant, parts, currency, account, day, raw)
+        }
+    }
+    // Every top-up, from any screen, asks which bank paid for it.
+    var topUpAsk by remember { mutableStateOf<Pair<com.justtrack.app.data.local.CardEntity, Long>?>(null) }
+    topUpAsk?.let { (card, amount) ->
+        com.justtrack.app.ui.cards.TopUpFromDialog(
+            card = card, amountMinor = amount, accounts = uiState.accounts,
+            onDismiss = { topUpAsk = null },
+            onDone = { minor, from -> sections.topUp(card, minor, from); topUpAsk = null },
+        )
+    }
     val watchFriends by sections.friendNames.collectAsStateWithLifecycle()
     val sectionAccounts by sections.accounts.collectAsStateWithLifecycle()
     val sideJobs by sections.sideJobs.collectAsStateWithLifecycle()
@@ -587,7 +604,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 onAddCard = sections::addCard,
                                 onUpdateCard = sections::updateCard,
                                 onDeleteCard = sections::deleteCard,
-                                onTopUp = sections::topUp,
+                                onTopUp = { card, amount -> topUpAsk = card to amount },
                                 onCorrect = sections::correctBalance,
                                 onRemoveMove = sections::removeMove,
                                 onSaveCoupon = sections::saveCoupon,
@@ -918,7 +935,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                 cards = cards,
                 coupons = coupons,
                 usedLastTime = { card -> com.justtrack.app.domain.Cards.usedLastTime(card, allTransactionsForAnalysis) },
-                onTopUp = sections::topUp,
+                onTopUp = { card, amount -> topUpAsk = card to amount },
             ),
         )
     }

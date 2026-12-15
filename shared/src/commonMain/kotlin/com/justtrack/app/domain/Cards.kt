@@ -23,7 +23,9 @@ internal object WordMatch {
 /** Which cards and coupons go with an expense as it's being typed. */
 object Cards {
     data class WithBalance(val card: CardEntity, val balanceMinor: Long) {
-        val isLow: Boolean get() = card.kind.hasBalance && card.lowMinor != null && balanceMinor < card.lowMinor
+        /** Below its own limit; a metro card with none set warns under ₹100, about a few rides. */
+        val lowAtMinor: Long? get() = card.lowMinor ?: if (card.kind == com.justtrack.app.data.local.CardKind.METRO) 100_00L else null
+        val isLow: Boolean get() = card.kind.hasBalance && lowAtMinor?.let { balanceMinor < it } == true
     }
 
     /** Words a new card starts with; they can be changed. */

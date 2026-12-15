@@ -1271,7 +1271,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 tripPaidBy = tripPaidBy,
             )
             val card = cardId?.takeIf { type == TransactionType.EXPENSE }
-            repository.db.cardDao().payWith(savedId, card)
+            // A bank top-up is a transfer tagged with its card: editing it keeps the tag.
+            if (type != TransactionType.TRANSFER) repository.db.cardDao().payWith(savedId, card)
             // The first split on a credit card turns on its friends' shares.
             val onCredit = uiState.value.accounts.any { it.accountId == accountId && it.cardId != null }
             if (com.justtrack.app.Experiments.ON && onCredit && type == TransactionType.EXPENSE && !tripSplitWith.isNullOrBlank() && tripPaidBy.isNullOrBlank() && !prefs.cardSharesDecided) {
@@ -1325,6 +1326,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     private suspend fun afterPaying(cardId: Long): String {
         val card = repository.db.cardDao().findById(cardId) ?: return "Saved"
+        runCatching { com.justtrack.app.notifications.SectionNotices.cardsNow(getApplication()) }
         val held = com.justtrack.app.domain.Cards.WithBalance(card, repository.cardBalance(cardId) ?: 0L)
         val left = MoneyFormat.format(held.balanceMinor, card.currency, masked = uiState.value.preferences.privacyBlurEnabled)
         return if (held.isLow) "Saved. ${card.name} is running low: $left left" else "Saved. $left left on ${card.name}"

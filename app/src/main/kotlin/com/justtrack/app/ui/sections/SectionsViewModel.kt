@@ -11,6 +11,7 @@ import com.justtrack.app.data.deletePlace
 import com.justtrack.app.data.deleteSideJob
 import com.justtrack.app.data.deleteCreditCard
 import com.justtrack.app.data.payCreditCard
+import com.justtrack.app.data.removeCardMove
 import com.justtrack.app.data.saveCreditCard
 import com.justtrack.app.data.setCreditOwed
 import com.justtrack.app.data.local.CardEntity
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -82,15 +84,17 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
 
     fun deleteCard(card: CardEntity) = act("${card.name} removed") { repository.deleteCard(card.id) }
 
-    fun topUp(card: CardEntity, amountMinor: Long) = act {
-        repository.topUpCard(card.id, amountMinor)
+    fun topUp(card: CardEntity, amountMinor: Long, fromAccountId: Long?) = act {
+        repository.topUpCard(card.id, amountMinor, fromAccountId)
         val left = MoneyFormat.format(repository.cardBalance(card.id) ?: 0L, card.currency)
-        message.value = "${card.name} topped up, $left on it now"
+        val bank = fromAccountId?.let { id -> db.accountDao().findById(id)?.name }
+        runCatching { com.justtrack.app.notifications.SectionNotices.cardsNow(getApplication()) }
+        message.value = if (bank != null) "${card.name} topped up from $bank, $left on it now" else "${card.name} topped up, $left on it now"
     }
 
     fun correctBalance(card: CardEntity, balanceMinor: Long) = act("Balance corrected") { repository.setCardBalance(card.id, balanceMinor) }
 
-    fun removeMove(move: CardMoveEntity) = act { db.cardDao().deleteMove(move.id) }
+    fun removeMove(move: CardMoveEntity) = act { repository.removeCardMove(move) }
 
     fun saveCoupon(coupon: CouponEntity) = act("Saved") { db.cardDao().upsertCoupon(coupon) }
 
@@ -177,6 +181,45 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
             outingLinks.value = com.justtrack.app.data.local.OutingLinks.all(getApplication())
             if (markWatched && item.status != com.justtrack.app.data.local.WatchStatus.FINISHED) {
                 db.watchDao().upsert(com.justtrack.app.domain.Watchlist.finish(item, rating, dayEpoch))
+            }
+        }
+    }
+
+    val expenseCategories: StateFlow<List<com.justtrack.app.data.local.CategoryEntity>> =
+        repository.observeActiveCategories().map { cats -> cats.filter { it.type == com.justtrack.app.data.local.CategoryType.EXPENSE } }.held()
+
+    /**
+     * Saves a scanned bill as one expense per part, from [accountId] on [dayEpoch]. The AI's whole answer is kept
+     * in files/bills/<first entry>.json, so nothing it read is lost even if a note was cut short.
+     */
+    fun saveBill(
+        merchant: String,
+        parts: List<Pair<com.justtrack.app.domain.BillScan.Part, Long?>>,
+        currency: String,
+        accountId: Long?,
+        dayEpoch: Long,
+        rawAnswer: String,
+    ) {
+        if (parts.isEmpty()) return
+        act("Bill saved: ${parts.size} ${if (parts.size == 1) "entry" else "entries"}, ${MoneyFormat.formatCompact(parts.sumOf { it.first.amountMinor }, currency)}") {
+            val accounts = db.accountDao().getAll()
+            val account = accounts.firstOrNull { it.id == accountId } ?: accounts.first()
+            var first: Long? = null
+            parts.filter { it.first.amountMinor > 0L }.forEach { (part, categoryId) ->
+                val id = repository.saveTransaction(
+                    accountId = account.id,
+                    categoryId = categoryId,
+                    type = com.justtrack.app.data.local.TransactionType.EXPENSE,
+                    amountMinor = part.amountMinor,
+                    currency = currency,
+                    dateEpochDay = dayEpoch,
+                    description = com.justtrack.app.domain.BillScan.note(merchant, part),
+                )
+                if (first == null) first = id
+            }
+            first?.let { id ->
+                val dir = java.io.File(getApplication<Application>().filesDir, "bills").apply { mkdirs() }
+                java.io.File(dir, "$id.json").writeText(rawAnswer)
             }
         }
     }

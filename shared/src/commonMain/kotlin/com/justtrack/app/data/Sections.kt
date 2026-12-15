@@ -26,10 +26,39 @@ suspend fun TrackerRepository.addCard(card: CardEntity, balanceMinor: Long): Lon
 suspend fun TrackerRepository.cardBalance(cardId: Long): Long? =
     db.cardDao().getBalances().firstOrNull { it.cardId == cardId }?.balanceMinor
 
-suspend fun TrackerRepository.topUpCard(cardId: Long, amountMinor: Long): Long =
-    db.cardDao().addMove(
-        CardMoveEntity(cardId = cardId, kind = CardMoveKind.TOP_UP, amountMinor = amountMinor, dateEpochDay = todayLocal().toEpochDay()),
-    )
+/**
+ * Puts money on a card. With [fromAccountId] the bank pays: a transfer out of it, tagged with the card, so its
+ * balance drops now and rides on the card don't take from it again. Not spending: the rides are.
+ */
+suspend fun TrackerRepository.topUpCard(cardId: Long, amountMinor: Long, fromAccountId: Long? = null): Long {
+    var id = 0L
+    db.inTransaction {
+        val today = todayLocal().toEpochDay()
+        id = db.cardDao().addMove(CardMoveEntity(cardId = cardId, kind = CardMoveKind.TOP_UP, amountMinor = amountMinor, dateEpochDay = today))
+        val card = db.cardDao().findById(cardId)
+        if (fromAccountId != null && card != null) {
+            val paid = saveTransaction(
+                accountId = fromAccountId, categoryId = null, type = TransactionType.TRANSFER, transferAccountId = null,
+                amountMinor = amountMinor, currency = card.currency, dateEpochDay = today, description = "${card.name} top-up",
+            )
+            db.cardDao().payWith(paid, cardId)
+        }
+    }
+    return id
+}
+
+/** Takes back a top-up, and the bank payment that went with it if there was one. */
+suspend fun TrackerRepository.removeCardMove(move: CardMoveEntity) {
+    db.inTransaction {
+        db.cardDao().deleteMove(move.id)
+        if (move.kind == CardMoveKind.TOP_UP) {
+            db.transactionDao().getAll().firstOrNull {
+                it.type == TransactionType.TRANSFER && it.cardId == move.cardId && it.transferAccountId == null &&
+                    it.amountMinor == move.amountMinor && it.dateEpochDay == move.dateEpochDay
+            }?.let { deleteTransaction(it.id) }
+        }
+    }
+}
 
 /** Makes the balance [balanceMinor] by noting the difference, so what was spent stays as it is. */
 suspend fun TrackerRepository.setCardBalance(cardId: Long, balanceMinor: Long) {
