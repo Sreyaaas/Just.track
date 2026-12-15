@@ -115,4 +115,15 @@ class BillScanTest {
         val bill = readOk("{\"merchant\": \"A\nB\", \"items\": [{\"name\": \"Tea\", \"amount\": 20}], \"total\": 20}")
         assertEquals("A B", bill.merchant)
     }
+
+    @Test
+    fun `Markdown-escaped brackets from a chat's copy button are read`() {
+        val bill = readOk(
+            """{ "merchant": "Cafe", "items": \[ { "name": "Tea\_Large", "quantity": 1, "amount": 50.00, "category": "Food" }, { "name": "Bun", "quantity": 1, "amount": 30.00, "category": "Food" } \], "tax": 4.00, "total": 84.00, "notes": "Subtotal 80. CGST 2.5% (2.00)." }""",
+        )
+        assertEquals(2, bill.items.size)
+        assertEquals("Tea_Large", bill.items[0].name)
+        assertEquals(8400L, bill.totalMinor)
+        assertTrue(bill.adds)
+    }
 }

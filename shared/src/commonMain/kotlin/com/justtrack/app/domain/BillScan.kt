@@ -166,6 +166,7 @@ Rules:
             val c = t[i]
             if (quote != null) {
                 when {
+                    c == '\\' && i + 1 < t.length && t[i + 1] !in "\"\\/bfnrtu" -> { out.append(t[i + 1]); i += 2; continue }
                     c == '\\' && i + 1 < t.length -> { out.append(c).append(t[i + 1]); i += 2; continue }
                     // A quote ends the string only when what follows could come after one; else it's part of a name.
                     (c == quote || c == '"') && t.substring(i + 1).trimStart().let { it.isEmpty() || it[0] in ",:}]" } -> { out.append('"'); quote = null }
@@ -176,6 +177,8 @@ Rules:
                 i++; continue
             }
             when {
+                // Copied out of a chat, Markdown escapes come along: \[ \] \_ \* and so on.
+                c == '\\' && t.getOrNull(i + 1)?.let { it in "[]{}_*#-+.!()`>|~" } == true -> { i++; continue }
                 c == '"' || c == '\'' -> { quote = c; out.append('"') }
                 c == '/' && t.getOrNull(i + 1) == '/' -> { while (i < t.length && t[i] != '\n') i++; continue }
                 c == '/' && t.getOrNull(i + 1) == '*' -> { val e = t.indexOf("*/", i + 2); i = if (e < 0) t.length else e + 2; continue }

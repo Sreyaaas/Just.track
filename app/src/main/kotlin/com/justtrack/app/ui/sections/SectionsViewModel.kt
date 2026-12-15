@@ -213,7 +213,11 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
     fun addBillDraft(answer: String, guess: (name: String, ai: String) -> Long?): Result<Long> {
         val today = today()
         return when (val read = com.justtrack.app.domain.BillScan.read(answer, today)) {
-            is com.justtrack.app.domain.BillScan.Result.Problem -> Result.failure(IllegalArgumentException(read.why))
+            is com.justtrack.app.domain.BillScan.Result.Problem -> {
+                // The last answer it couldn't read, kept on the phone only, to see what went wrong.
+                runCatching { java.io.File(draftsFile.parentFile, "last-rejected.txt").writeText(answer) }
+                Result.failure(IllegalArgumentException(read.why))
+            }
             is com.justtrack.app.domain.BillScan.Result.Read -> {
                 val id = System.currentTimeMillis()
                 val draft = com.justtrack.app.domain.BillDrafts.from(read.bill, id, id, today, answer, learnedAccount(read.bill.merchant) ?: accounts.value.firstOrNull()?.id) { name, ai ->
