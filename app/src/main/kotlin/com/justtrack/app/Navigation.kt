@@ -134,7 +134,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
             actions = remember(sections) {
                 com.justtrack.app.ui.bills.BillScanActions(
                     add = sections::addBillDraft, update = sections::updateBillDraft,
-                    delete = sections::deleteBillDraft, approve = sections::approveBillDraft,
+                    delete = sections::deleteBillDraft, approve = sections::approveBillDraft, undo = sections::unlogBillDraft,
                 )
             },
         )

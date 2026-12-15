@@ -100,6 +100,7 @@ class BillScanActions(
     val update: (BillDraft) -> Unit,
     val delete: (Long) -> Unit,
     val approve: (BillDraft) -> Unit,
+    val undo: (BillDraft) -> Unit,
 )
 
 private enum class Assistant(val label: String, val pkg: String, val web: String?) {
@@ -329,6 +330,11 @@ private fun Review(
     var renaming by remember { mutableStateOf(false) }
     var discarding by remember { mutableStateOf(false) }
     var newFriend by remember { mutableStateOf("") }
+    var moving by remember { mutableStateOf<List<DraftItem>?>(null) }
+    var search by remember { mutableStateOf("") }
+    var undoing by remember { mutableStateOf(false) }
+    val spread = remember(draft) { BillDrafts.spread(draft) }
+    val logsAs = remember(draft, spread) { draft.items.zip(spread).associate { (item, amount) -> item.id to amount } }
     fun money(minor: Long) = MoneyFormat.format(minor, draft.currency, masked = masked)
     fun update(change: (BillDraft) -> BillDraft) { if (!locked) actions.update(change(draft)) }
     val twin = remember(draft, all) { BillDrafts.alreadyLogged(draft, all) }
@@ -336,14 +342,30 @@ private fun Review(
     val byCategory = draft.items.groupBy { it.categoryId }
         .entries.sortedWith(compareBy<Map.Entry<Long?, List<DraftItem>>> { it.key != null }.thenByDescending { e -> e.value.sumOf { it.amountMinor } })
 
+    moving?.let { group ->
+        CategoryPicker("Move ${group.size} ${if (group.size == 1) "item" else "items"} to", categories, onDismiss = { moving = null }) { id ->
+            val ids = group.map { it.id }.toSet()
+            update { d -> d.copy(items = d.items.map { if (it.id in ids) it.copy(categoryId = id) else it }) }
+            moving = null
+        }
+    }
+    if (undoing) {
+        AlertDialog(
+            onDismissRequest = { undoing = false },
+            title = { Text("Undo this bill?") },
+            text = { Text("Its ${draft.loggedIds.size} ${if (draft.loggedIds.size == 1) "entry comes" else "entries come"} back out of your spending and Settle up. The bill waits here to be fixed and approved again.") },
+            confirmButton = { TextButton(onClick = { actions.undo(draft); undoing = false }) { Text("Undo") } },
+            dismissButton = { TextButton(onClick = { undoing = false }) { Text("Keep") } },
+        )
+    }
     editing?.let { item ->
-        ItemEditor(item, categories, onDismiss = { editing = null }, onDelete = {
+        ItemEditor(item, categories, friends = draft.splitWith + friends.filter { f -> draft.splitWith.none { it.equals(f, true) } }, onDismiss = { editing = null }, onDelete = {
             update { d -> d.copy(items = d.items.filterNot { it.id == item.id }) }; editing = null
         }) { changed -> update { d -> d.copy(items = d.items.map { if (it.id == changed.id) changed else it }) }; editing = null }
     }
     if (adding) {
         val fresh = DraftItem(id = (draft.items.maxOfOrNull { it.id } ?: 0L) + 1L, name = "", amountMinor = 0L)
-        ItemEditor(fresh, categories, isNew = true, onDismiss = { adding = false }, onDelete = { adding = false }) { added ->
+        ItemEditor(fresh, categories, friends = draft.splitWith + friends, isNew = true, onDismiss = { adding = false }, onDelete = { adding = false }) { added ->
             update { d -> d.copy(items = d.items + added) }; adding = false
         }
     }
@@ -419,8 +441,26 @@ private fun Review(
             }
             if (draft.notes.isNotBlank()) item { Banner("AI's note: ${draft.notes}", MaterialTheme.colorScheme.secondaryContainer) }
 
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Log as", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp))
+                    FilterChip(selected = draft.perItem, enabled = !locked, onClick = { update { it.copy(perItem = true) } }, label = { Text("Each item") })
+                    Spacer(Modifier.width(8.dp))
+                    FilterChip(selected = !draft.perItem, enabled = !locked, onClick = { update { it.copy(perItem = false) } }, label = { Text("By category") })
+                    Spacer(Modifier.weight(1f))
+                    Text("${entries.size} ${if (entries.size == 1) "entry" else "entries"}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (draft.items.size > 8) {
+                item {
+                    OutlinedTextField(search, { search = it }, placeholder = { Text("Find an item") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
+            }
+
             // A block per category, like Home.
-            byCategory.forEach { (categoryId, items) ->
+            byCategory.forEach { (categoryId, allItems) ->
+                val items = if (search.isBlank()) allItems else allItems.filter { it.name.contains(search.trim(), ignoreCase = true) }
+                if (items.isEmpty()) return@forEach
                 item(key = "cat-$categoryId") {
                     val category = categories.firstOrNull { it.id == categoryId }
                     val tint = category?.let { Color(it.colorHex) } ?: MaterialTheme.colorScheme.error
@@ -436,18 +476,35 @@ private fun Review(
                                 Text("${items.size} ${if (items.size == 1) "item" else "items"}" + (logged?.let { " · logs as ${money(it)}" } ?: ""),
                                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Text(money(items.sumOf { it.amountMinor }), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                            Text(money(items.filterNot { it.skipped }.sumOf { it.amountMinor }), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                            if (!locked) TextButton(onClick = { moving = items }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                                Text(if (category == null) "Pick" else "Move", style = MaterialTheme.typography.labelMedium)
+                            }
                         }
                         items.forEach { item ->
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.fillMaxWidth().clickable(enabled = !locked) { editing = item }.padding(horizontal = 14.dp, vertical = 9.dp),
                             ) {
-                                Text(
-                                    (if (item.quantity != 1.0) "${item.quantity.toString().removeSuffix(".0")} × " else "") + item.name,
-                                    style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                                )
-                                Text(money(item.amountMinor), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        (if (item.quantity != 1.0) "${item.quantity.toString().removeSuffix(".0")} × " else "") + item.name,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            textDecoration = if (item.skipped) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
+                                        ),
+                                        color = if (item.skipped) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val tags = listOfNotNull(
+                                        "left out".takeIf { item.skipped },
+                                        when (item.forWhom) { null -> null; DraftItem.ME -> "just you"; else -> "for ${item.forWhom}" },
+                                        logsAs[item.id]?.takeIf { !item.skipped && draft.perItem && it != item.amountMinor }?.let { "logs as ${money(it)}" },
+                                    )
+                                    if (tags.isNotEmpty()) Text(tags.joinToString(" · "), style = MaterialTheme.typography.labelSmall,
+                                        color = if (item.forWhom != null && item.forWhom != DraftItem.ME) colors.income else MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Text(money(item.amountMinor), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = if (item.skipped) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
                             }
                         }
                         Spacer(Modifier.height(6.dp))
@@ -516,18 +573,22 @@ private fun Review(
         Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.navigationBarsPadding().padding(16.dp)) {
                 if (locked) {
-                    Text("✓ Logged as ${draft.loggedIds.size} ${if (draft.loggedIds.size == 1) "entry" else "entries"}. Edit them from Home.",
-                        style = MaterialTheme.typography.titleSmall, color = colors.income, modifier = Modifier.fillMaxWidth())
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("✓ Logged as ${draft.loggedIds.size} ${if (draft.loggedIds.size == 1) "entry" else "entries"}",
+                            style = MaterialTheme.typography.titleSmall, color = colors.income, modifier = Modifier.weight(1f))
+                        OutlinedButton(onClick = { undoing = true }) { Text("Undo") }
+                    }
+                    Text("Deleting them from Home brings the bill back here too.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     if (draft.uncategorised > 0) Text("${draft.uncategorised} ${if (draft.uncategorised == 1) "item has" else "items have"} no category: tap to pick, or they log uncategorised.",
                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 8.dp))
                     Button(
                         enabled = entries.isNotEmpty() && draft.totalMinor > 0L,
-                        onClick = { actions.approve(draft); onBack() },
+                        onClick = { actions.approve(draft) },
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth().height(54.dp),
                     ) {
-                        Text("Approve · log ${entries.size} ${if (entries.size == 1) "entry" else "entries"} · ${money(draft.totalMinor)}",
+                        Text("Approve · log ${entries.size} ${if (entries.size == 1) "entry" else "entries"} · ${money(entries.sumOf { it.amountMinor })}",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
                     }
                 }
@@ -543,7 +604,9 @@ private fun Banner(text: String, color: Color) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ItemEditor(item: DraftItem, categories: List<CategoryEntity>, isNew: Boolean = false, onDismiss: () -> Unit, onDelete: () -> Unit, onSave: (DraftItem) -> Unit) {
+private fun ItemEditor(item: DraftItem, categories: List<CategoryEntity>, friends: List<String> = emptyList(), isNew: Boolean = false, onDismiss: () -> Unit, onDelete: () -> Unit, onSave: (DraftItem) -> Unit) {
+    var forWhom by remember { mutableStateOf(item.forWhom) }
+    var skipped by remember { mutableStateOf(item.skipped) }
     var name by remember { mutableStateOf(item.name) }
     var qty by remember { mutableStateOf(item.quantity.toString().removeSuffix(".0")) }
     var amount by remember { mutableStateOf(if (item.amountMinor != 0L) MoneyFormat.formatPlainNumber(item.amountMinor) else "") }
@@ -553,7 +616,7 @@ private fun ItemEditor(item: DraftItem, categories: List<CategoryEntity>, isNew:
         onDismissRequest = onDismiss,
         title = { Text(if (isNew) "Add an item" else "Item") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(380.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(460.dp)) {
                 OutlinedTextField(name, { name = it.take(80) }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(qty, { qty = it.take(6) }, label = { Text("Qty") }, singleLine = true,
@@ -561,8 +624,21 @@ private fun ItemEditor(item: DraftItem, categories: List<CategoryEntity>, isNew:
                     OutlinedTextField(amount, { amount = it.take(12) }, label = { Text("Amount") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(0.65f))
                 }
-                Text("Category", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Who's it for", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FilterChip(selected = forWhom == null, onClick = { forWhom = null }, label = { Text("Like the bill") })
+                        FilterChip(selected = forWhom == DraftItem.ME, onClick = { forWhom = DraftItem.ME }, label = { Text("Just me") })
+                        friends.distinctBy { it.lowercase() }.take(10).forEach { f ->
+                            FilterChip(selected = forWhom.equals(f, true), onClick = { forWhom = f }, label = { Text(f) })
+                        }
+                    }
+                    if (forWhom != null && forWhom != DraftItem.ME) Text("$forWhom owes you all of it, in Settle up", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Leave it out (returned, not bought)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Switch(checked = skipped, onCheckedChange = { skipped = it })
+                    }
+                    Text("Category", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         categories.forEach { c ->
                             FilterChip(
@@ -578,7 +654,7 @@ private fun ItemEditor(item: DraftItem, categories: List<CategoryEntity>, isNew:
         },
         confirmButton = {
             TextButton(enabled = name.isNotBlank() && minor != null, onClick = {
-                onSave(item.copy(name = name.trim(), quantity = qty.toDoubleOrNull()?.takeIf { it > 0 } ?: 1.0, amountMinor = minor ?: 0L, categoryId = categoryId))
+                onSave(item.copy(name = name.trim(), quantity = qty.toDoubleOrNull()?.takeIf { it > 0 } ?: 1.0, amountMinor = minor ?: 0L, categoryId = categoryId, forWhom = forWhom, skipped = skipped))
             }) { Text(if (isNew) "Add" else "Save") }
         },
         dismissButton = {
@@ -617,6 +693,30 @@ private fun MoneyEditor(draft: BillDraft, onDismiss: () -> Unit, onSave: (BillDr
                     otherChargesMinor = parseMinor(charges) ?: 0L, discountMinor = parseMinor(discount) ?: 0L))
             }) { Text("Save") }
         },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CategoryPicker(title: String, categories: List<CategoryEntity>, onDismiss: () -> Unit, onPick: (Long) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.height(320.dp).verticalScroll(rememberScrollState()),
+            ) {
+                categories.forEach { c ->
+                    FilterChip(
+                        selected = false, onClick = { onPick(c.id) }, label = { Text(c.name) },
+                        leadingIcon = { Icon(CategoryIconCatalog.iconFor(c.iconKey), contentDescription = null, tint = Color(c.colorHex), modifier = Modifier.size(16.dp)) },
+                    )
+                }
+            }
+        },
+        confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

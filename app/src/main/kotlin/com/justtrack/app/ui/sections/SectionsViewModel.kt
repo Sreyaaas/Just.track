@@ -229,6 +229,24 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    init {
+        // A bill's entries deleted from Home: it forgets them, and goes back to waiting when none are left.
+        viewModelScope.launch {
+            repository.observeAllTransactions(null).collect { rows ->
+                val existing = rows.mapTo(HashSet()) { it.id }
+                val now = _billDrafts.value
+                val next = now.map { com.justtrack.app.domain.BillDrafts.follow(it, existing) }
+                if (next != now) storeDrafts(next)
+            }
+        }
+    }
+
+    /** Undo: takes the bill's entries back out of your spending, and it waits for you again. */
+    fun unlogBillDraft(draft: com.justtrack.app.domain.BillDraft) = act("Taken back out. ${draft.merchant.ifBlank { "The bill" }} is waiting again") {
+        draft.loggedIds.forEach { repository.deleteTransaction(it) }
+        storeDrafts(_billDrafts.value.map { if (it.id == draft.id) it.copy(loggedIds = emptyList(), loggedAtMillis = null) else it })
+    }
+
     fun updateBillDraft(draft: com.justtrack.app.domain.BillDraft) = storeDrafts(_billDrafts.value.map { if (it.id == draft.id) draft else it })
 
     fun deleteBillDraft(id: Long) = storeDrafts(_billDrafts.value.filterNot { it.id == id })

@@ -14,7 +14,13 @@ data class DraftItem(
     val aiCategory: String = "",
     /** The category on this phone it goes to; null until one is picked. */
     val categoryId: Long? = null,
-)
+    /** Who it's for: null shares it like the bill, [ME] keeps it yours alone, else a friend who owes all of it. */
+    val forWhom: String? = null,
+    /** Left out when logging: returned, or not yours. */
+    val skipped: Boolean = false,
+) {
+    companion object { const val ME = "me" }
+}
 
 /**
  * A scanned bill waiting to be checked. Nothing is logged until it's approved; then [loggedIds] are its entries.
@@ -41,13 +47,15 @@ data class BillDraft(
     val tripTag: String? = null,
     val loggedIds: List<Long> = emptyList(),
     val loggedAtMillis: Long? = null,
+    /** One entry for each item (the default), or one for each category. */
+    val perItem: Boolean = true,
 ) {
     val isLogged: Boolean get() = loggedIds.isNotEmpty()
     val itemsMinor: Long get() = items.sumOf { it.amountMinor }
     val workedOutMinor: Long get() = itemsMinor + taxMinor + otherChargesMinor - discountMinor
     val gapMinor: Long get() = totalMinor - workedOutMinor
     val adds: Boolean get() = kotlin.math.abs(gapMinor) <= 100L
-    val uncategorised: Int get() = items.count { it.categoryId == null }
+    val uncategorised: Int get() = items.count { it.categoryId == null && !it.skipped }
 }
 
 object BillDrafts {
@@ -78,21 +86,58 @@ object BillDrafts {
             accountId = accountId,
         )
 
-    /** One entry for each category, adding up to exactly the total, tax and the rest shared out by size. */
+    /** An entry to log: its share of tax, charges and discount is in [amountMinor]. */
     data class Entry(val categoryId: Long?, val amountMinor: Long, val items: List<DraftItem>, val note: String, val shares: Map<String, Long>)
 
+    /**
+     * What approving logs. Tax, charges, discount and any gap are shared over every item by its size, so with
+     * nothing skipped the entries add up to exactly the total; a skipped item takes its share out with it.
+     * One entry per item, or per category when [BillDraft.perItem] is off.
+     */
     fun entries(draft: BillDraft): List<Entry> {
-        val asBill = BillScan.Bill(
-            merchant = draft.merchant, dateEpochDay = draft.dateEpochDay, currency = draft.currency,
-            items = draft.items.map { BillScan.Item(it.name, it.quantity, it.amountMinor, it.categoryId?.toString() ?: "none") },
-            taxMinor = draft.taxMinor, discountMinor = draft.discountMinor, otherChargesMinor = draft.otherChargesMinor,
-            totalMinor = draft.totalMinor, paymentMethod = draft.paymentMethod, notes = draft.notes,
-        )
-        val byId = draft.items.groupBy { it.categoryId?.toString() ?: "none" }
-        return BillScan.byCategory(asBill).filter { it.amountMinor > 0L }.map { part ->
-            val items = byId[part.category].orEmpty()
-            Entry(part.category.toLongOrNull(), part.amountMinor, items, BillScan.note(draft.merchant, part), shares(part.amountMinor, draft.splitWith))
+        if (draft.items.isEmpty()) return if (draft.totalMinor > 0L) listOf(Entry(null, draft.totalMinor, emptyList(), draft.merchant.ifBlank { "Bill" }, shares(draft.totalMinor, draft.splitWith))) else emptyList()
+        val withExtras = spread(draft)
+        val kept = draft.items.zip(withExtras).filter { (item, amount) -> !item.skipped && amount > 0L }
+        val head = draft.merchant.ifBlank { "Bill" }
+        return if (draft.perItem) {
+            kept.map { (item, amount) ->
+                val qty = if (item.quantity != 1.0) " ×${item.quantity.toString().removeSuffix(".0")}" else ""
+                Entry(item.categoryId, amount, listOf(item), "${item.name}$qty · $head".take(240), sharesFor(item.forWhom, amount, draft.splitWith))
+            }
+        } else {
+            // Per category; an item for one friend stays on its own so it can go to them.
+            kept.groupBy { (item, _) -> item.categoryId to item.forWhom?.takeIf { it != DraftItem.ME } }.map { (key, rows) ->
+                val amount = rows.sumOf { it.second }
+                val items = rows.map { it.first }
+                val names = items.joinToString(", ") { it.name }
+                Entry(key.first, amount, items, "$head: $names".let { if (it.length <= 240) it else it.take(239) + "…" },
+                    sharesFor(key.second ?: items.first().forWhom, amount, draft.splitWith))
+            }.sortedByDescending { it.amountMinor }
         }
+    }
+
+    /** Each item's amount with its share of tax, charges, discount and any gap; odd paise go to the biggest. */
+    fun spread(draft: BillDraft): List<Long> {
+        val base = draft.items.map { it.amountMinor }
+        val sum = base.sum()
+        val extra = draft.totalMinor - sum
+        val out = base.map { amount -> amount + if (sum > 0L) extra * amount / sum else extra / base.size }.toMutableList()
+        val left = draft.totalMinor - out.sum()
+        if (left != 0L && out.isNotEmpty()) { val i = base.indices.maxBy { base[it] }; out[i] += left }
+        return out
+    }
+
+    private fun sharesFor(forWhom: String?, amountMinor: Long, splitWith: List<String>): Map<String, Long> = when {
+        forWhom == DraftItem.ME -> emptyMap()
+        !forWhom.isNullOrBlank() -> mapOf(forWhom.replace(",", " ").replace(";", " ").replace("=", " ").trim() to amountMinor)
+        else -> shares(amountMinor, splitWith)
+    }
+
+    /** Ids of [draft]'s entries that still exist; when none do, it goes back to waiting. */
+    fun follow(draft: BillDraft, existing: Set<Long>): BillDraft {
+        if (!draft.isLogged) return draft
+        val left = draft.loggedIds.filter { it in existing }
+        return if (left.size == draft.loggedIds.size) draft else draft.copy(loggedIds = left, loggedAtMillis = draft.loggedAtMillis.takeIf { left.isNotEmpty() })
     }
 
     /** An equal split between you and [friends]; odd paise stay with you. */

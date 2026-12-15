@@ -23,15 +23,39 @@ class BillDraftTest {
     }
 
     @Test
-    fun `entries add up to the total and split with friends`() {
-        val entries = BillDrafts.entries(draft.copy(splitWith = listOf("Rahul", "rahul", "Priya")))
+    fun `one entry per item, each with its share of the tax, adding up to the total`() {
+        val entries = BillDrafts.entries(draft)
+        assertEquals(3, entries.size)
         assertEquals(16000L, entries.sumOf { it.amountMinor })
+        assertEquals("Milk ×2 · DMart", entries[0].note)
+        assertTrue(entries[0].amountMinor > 6400L)
+    }
+
+    @Test
+    fun `per category when asked, and splits follow who it's for`() {
+        val d = draft.copy(perItem = false, splitWith = listOf("Rahul", "rahul", "Priya"))
+        val entries = BillDrafts.entries(d)
         assertEquals(2, entries.size)
+        assertEquals(16000L, entries.sumOf { it.amountMinor })
         val groceries = entries.first { it.categoryId == 1L }
-        assertEquals(2, groceries.items.size)
         assertEquals(setOf("Rahul", "Priya"), groceries.shares.keys)
-        assertEquals(groceries.amountMinor / 3, groceries.shares.getValue("Rahul"))
-        assertTrue(groceries.note.startsWith("DMart: Milk ×2"))
+        val mine = BillDrafts.entries(draft.copy(splitWith = listOf("Priya"), items = draft.items.map { if (it.name == "Soap") it.copy(forWhom = "Rahul") else if (it.name == "Milk") it.copy(forWhom = DraftItem.ME) else it }))
+        assertEquals(mapOf("Rahul" to mine.first { it.items.single().name == "Soap" }.amountMinor), mine.first { it.items.single().name == "Soap" }.shares)
+        assertTrue(mine.first { it.items.single().name == "Milk" }.shares.isEmpty())
+        assertEquals(setOf("Priya"), mine.first { it.items.single().name == "Bread" }.shares.keys)
+    }
+
+    @Test
+    fun `a skipped item takes its share out, and deleted entries send the bill back`() {
+        val skipped = BillDrafts.entries(draft.copy(items = draft.items.map { if (it.name == "Soap") it.copy(skipped = true) else it }))
+        assertEquals(2, skipped.size)
+        assertEquals(16000L - BillDrafts.spread(draft)[1], skipped.sumOf { it.amountMinor })
+        val logged = draft.copy(loggedIds = listOf(5, 6, 7), loggedAtMillis = 9)
+        assertEquals(listOf(5L, 7L), BillDrafts.follow(logged, setOf(5, 7, 99)).loggedIds)
+        val back = BillDrafts.follow(logged, emptySet())
+        assertTrue(!back.isLogged)
+        assertNull(back.loggedAtMillis)
+        assertTrue(BillDrafts.follow(logged, setOf(5, 6, 7)) === logged)
     }
 
     @Test
