@@ -24,6 +24,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -155,6 +156,7 @@ fun TripImportSheet(
                 }
             }
 
+            state.hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             if (state.me != null) {
                 HorizontalDivider()
                 if (shown.isEmpty()) {
@@ -163,11 +165,33 @@ fun TripImportSheet(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 } else {
-                    Text(
-                        changeCount(shown),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    )
-                    LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                    val bills = shown.filter { it.payment == null && it.status == ImportStatus.NEW }
+                    val myTotal = bills.sumOf { b -> b.expense.shareOf(state.me) ?: 0L }
+                    val cur = shown.first().expense.currency
+                    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(changeCount(shown), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+                            if (bills.isNotEmpty()) {
+                                Text(
+                                    "Your share of the new bills: ${MoneyFormat.format(myTotal, cur, masked = privacyBlur)}. That's what adds to your spending; what others paid doesn't touch your accounts.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                            bills.take(4).forEach { b ->
+                                val e = b.expense
+                                val share = e.shareOf(state.me)
+                                Text(
+                                    "${e.note.ifBlank { e.category ?: "Expense" }} ${MoneyFormat.format(e.totalMinor, e.currency, masked = privacyBlur)} (${if (e.paidBy.equals(state.me, true)) "you paid" else "${e.paidBy} paid"})" +
+                                        (share?.let { ", yours ${MoneyFormat.format(it, e.currency, masked = privacyBlur)}" } ?: ""),
+                                    style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (bills.size > 4) Text("and ${bills.size - 4} more", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    var details by remember { mutableStateOf(false) }
+                    TextButton(onClick = { details = !details }) { Text(if (details) "Hide details" else "Review one by one") }
+                    if (details) LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
                         items(shown, key = { it.expense.key }) { item ->
                             ImportRow(
                                 item = item,
@@ -200,7 +224,8 @@ fun TripImportSheet(
                     onClick = { onImport(picked) },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text(if (picked.isEmpty()) "Apply" else "Apply ${picked.size}")
+                    val all = shown.filter { it.suggested }.size
+                    Text(if (picked.isEmpty()) "Add" else if (picked.size == all) "Add all $all" else "Add ${picked.size}")
                 }
             }
         }

@@ -35,6 +35,14 @@ object PaymentStore {
 
     fun selfName(context: Context): String? = prefs(context).getString(KEY_SELF_NAME, null)?.takeIf { it.isNotBlank() }
 
+    /** Who you are in one trip, as the others named you. */
+    fun tripSelf(context: Context, trip: String): String? =
+        prefs(context).getString("trip_me_" + trip.trim().lowercase(), null)?.takeIf { it.isNotBlank() }
+
+    fun setTripSelf(context: Context, trip: String, name: String) {
+        prefs(context).edit().putString("trip_me_" + trip.trim().lowercase(), name.trim()).apply()
+    }
+
     fun setSelfName(context: Context, name: String?) {
         prefs(context).edit().putString(KEY_SELF_NAME, name?.trim()).apply()
     }

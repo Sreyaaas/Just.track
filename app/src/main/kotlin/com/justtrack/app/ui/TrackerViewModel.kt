@@ -838,9 +838,15 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val choices = com.justtrack.app.domain.TripShare.receiverChoices(file)
             val saved = com.justtrack.app.data.local.PaymentStore.selfName(appContext)
-            val me = choices.firstOrNull { saved != null && it.equals(saved, ignoreCase = true) }
-                ?: choices.singleOrNull()
-            _pendingTripImport.value = TripImportState(file, choices, me, me?.let { repository.planTripImport(file, it) }.orEmpty())
+            val forTrip = com.justtrack.app.data.local.PaymentStore.tripSelf(appContext, file.trip.name)
+            fun exact(n: String?) = n?.let { want -> choices.firstOrNull { it.equals(want, ignoreCase = true) } }
+            // A name spelled a little differently ("Shreyas" / "Sreyas") is picked, but you're asked to check it.
+            val near = saved?.let { want -> choices.minByOrNull { nameDistance(it, want) }?.takeIf { nameDistance(it, want) <= 2 } }
+            val me = exact(forTrip) ?: exact(saved) ?: near ?: choices.singleOrNull()
+            val hint = if (me != null && me == near && exact(forTrip) == null && exact(saved) == null) {
+                "Picked $me, the closest to your name $saved. Change it if that's not you."
+            } else null
+            _pendingTripImport.value = TripImportState(file, choices, me, me?.let { repository.planTripImport(file, it) }.orEmpty(), hint)
         }
         return true
     }
@@ -848,7 +854,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     fun chooseTripImportSelf(name: String) {
         val state = _pendingTripImport.value ?: return
         viewModelScope.launch {
-            _pendingTripImport.value = state.copy(me = name, items = repository.planTripImport(state.file, name))
+            _pendingTripImport.value = state.copy(me = name, items = repository.planTripImport(state.file, name), hint = null)
         }
     }
 
@@ -857,6 +863,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         val me = state.me ?: return
         viewModelScope.launch {
             com.justtrack.app.data.local.PaymentStore.setSelfName(appContext, me)
+            com.justtrack.app.data.local.PaymentStore.setTripSelf(appContext, state.file.trip.name, me)
             val count = repository.importTripShare(state.file, me, keys)
             _pendingTripImport.value = null
             _statusMessage.value = when (count) {
@@ -2523,7 +2530,19 @@ data class TripImportState(
     val choices: List<String>,
     val me: String?,
     val items: List<com.justtrack.app.domain.ImportItem>,
+    val hint: String? = null,
 )
+
+private fun nameDistance(a: String, b: String): Int {
+    val x = a.trim().lowercase(); val y = b.trim().lowercase()
+    var prev = IntArray(y.length + 1) { it }
+    for (i in 1..x.length) {
+        val cur = IntArray(y.length + 1); cur[0] = i
+        for (j in 1..y.length) cur[j] = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + if (x[i - 1] == y[j - 1]) 0 else 1)
+        prev = cur
+    }
+    return prev[y.length]
+}
 
 private const val MAX_TRIP_FILE_BYTES = 5 * 1024 * 1024
 
