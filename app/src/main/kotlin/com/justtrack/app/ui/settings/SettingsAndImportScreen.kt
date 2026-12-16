@@ -764,7 +764,7 @@ object SettingsTarget {
 }
 
 internal enum class SettingsPage(val title: String, val subtitle: String) {
-    APPEARANCE("Appearance", "Colours, mode, text size, corners and font"),
+    APPEARANCE("Appearance", "Colours, light or dark"),
     HOME("Home screen", "What greets you: layout, background, chart"),
     LOGGING("Logging & feel", "Keypad, suggestions, and how snappy it feels"),
     MONEY("Budget & money", "Currency, budget, and what things cost in hours"),
@@ -2948,8 +2948,6 @@ private fun AppearancePage(
     onMode: (ThemeAppearanceMode) -> Unit,
     onStyle: (AppThemeStyle) -> Unit,
 ) {
-    val lookState = androidx.compose.runtime.produceState(com.justtrack.app.ui.theme.Look.state.value) { com.justtrack.app.ui.theme.Look.state.collect { value = it } }
-    val look = lookState.value
     val cs = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(22.dp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         // Live preview of what Home will look like.
@@ -3007,42 +3005,6 @@ private fun AppearancePage(
             }
         }
 
-        LookSection("Text size") {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                com.justtrack.app.ui.theme.TextSize.entries.forEach { t ->
-                    PickTile(selected = look.text == t, onClick = { com.justtrack.app.ui.theme.Look.set(look.copy(text = t)) }, modifier = Modifier.weight(1f)) {
-                        Text("Aa", fontSize = (14 * t.scale).sp, fontWeight = FontWeight.SemiBold)
-                        Text(t.label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                    }
-                }
-            }
-        }
-
-        LookSection("Corners") {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                com.justtrack.app.ui.theme.Corners.entries.forEach { c ->
-                    PickTile(selected = look.corners == c, onClick = { com.justtrack.app.ui.theme.Look.set(look.copy(corners = c)) }, modifier = Modifier.weight(1f)) {
-                        Box(Modifier.size(28.dp).clip(RoundedCornerShape(c.medium.dp / 1.5f)).background(cs.primary))
-                        Text(c.label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                    }
-                }
-            }
-        }
-
-        LookSection("Font") {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                com.justtrack.app.ui.theme.TypeFace.entries.forEach { f ->
-                    PickTile(selected = look.face == f, onClick = { com.justtrack.app.ui.theme.Look.set(look.copy(face = f)) }, modifier = Modifier.weight(1f)) {
-                        Text("₹42", fontFamily = f.family, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                        Text(f.label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                    }
-                }
-            }
-        }
-
-        TextButton(onClick = { com.justtrack.app.ui.theme.Look.set(com.justtrack.app.ui.theme.LookState()) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text("Back to the default look")
-        }
     }
 }
 

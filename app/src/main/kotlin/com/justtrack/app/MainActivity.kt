@@ -91,7 +91,6 @@ class MainActivity : FragmentActivity() {
             onDispose {}
         }
 
-        com.justtrack.app.ui.theme.Look.init(applicationContext)
         JustTrackTheme(
             themeStyle = prefs.themeStyle,
             appearanceMode = prefs.appearanceMode,
