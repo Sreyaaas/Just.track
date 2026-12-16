@@ -332,8 +332,10 @@ fun TripDetailScreen(
             onDismiss = { showSendTripDialog = false },
             onSend = { name ->
                 showSendTripDialog = false
+                com.justtrack.app.data.local.PaymentStore.setSelfName(context, name)
                 onSendTrip(trip.tripName, name) { fileName, contents ->
-                    shareTripFile(context, fileName, contents, trip.tripName)
+                    if (contents.isBlank()) android.widget.Toast.makeText(context, "Couldn't get the trip ready to send", android.widget.Toast.LENGTH_SHORT).show()
+                    else shareTripFile(context, fileName, contents, trip.tripName)
                 }
             },
         )

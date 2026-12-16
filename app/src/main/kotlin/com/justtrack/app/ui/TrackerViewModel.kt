@@ -839,10 +839,14 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** Builds the file to send for [tripName], written from [senderName]'s side. */
+    /** Gives blank contents when the trip can't be built, so whoever asked can say so instead of waiting. */
     fun buildTripShare(tripName: String, senderName: String, onReady: (fileName: String, contents: String) -> Unit) {
         viewModelScope.launch {
-            com.justtrack.app.data.local.PaymentStore.setSelfName(appContext, senderName)
-            val file = repository.exportTripShare(tripName, senderName) ?: return@launch
+            val file = runCatching { repository.exportTripShare(tripName, senderName) }.getOrNull()
+            if (file == null) {
+                onReady("", "")
+                return@launch
+            }
             val safeName = file.trip.name.replace(Regex("""[^A-Za-z0-9 _-]"""), "").trim().ifEmpty { "trip" }
             onReady("$safeName.justtrip.json", com.justtrack.app.domain.TripShare.encode(file))
         }
