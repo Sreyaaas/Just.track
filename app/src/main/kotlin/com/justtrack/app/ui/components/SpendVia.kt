@@ -144,7 +144,7 @@ object SpendVia {
             listOf("accommodation", "accomodation", "hostel", "lodging", "long travel", "long trip", "trip", "flight", "hotel", "stay", "vacation", "holiday", "tour", "booking", "outstation").any { it in n } -> ViaGroup.TRAVEL
             listOf("tech", "electronic", "gadget", "mobile", "phone", "laptop", "computer").any { it in n } -> ViaGroup.TECH
             listOf("transport", "travel", "cab", "taxi", "commute", "ride", "auto").any { it in n } -> ViaGroup.TRANSPORT
-            listOf("shopping", "clothes", "clothing", "fashion").any { it in n } -> ViaGroup.SHOPPING
+            listOf("shopping", "clothes", "clothing", "fashion", "gift", "present").any { it in n } -> ViaGroup.SHOPPING
             else -> null
         }
     }
