@@ -717,6 +717,8 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 openListId = openListRequest,
                                 onOpenedList = viewModel::consumeOpenListRequest,
                                 onOpenTrip = { name -> backStack.add(TripDetail(tripName = name)) },
+                                boughtForTrips = remember(allTransactionsForAnalysis) { allTransactionsForAnalysis.filter { it.boughtForTrip != null } },
+                                onOpenExpense = { tx -> viewModel.openQuickEntry(editing = tx) },
                             )
                         }
                     }
@@ -932,7 +934,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
             onUnpinItemPreset = viewModel::unpinItemPreset,
             onSuggestCategoryForNote = viewModel::suggestCategoryForNote,
             onDismiss = viewModel::dismissQuickEntry,
-            onSave = { existingId, accountId, categoryId, type, transferAccountId, amountMinor, currency, dateEpochDay, description, tripTag, excludeFromBudget, tripSplitWith, tripOwedMinor, tripSplitShares, tripPaidBy, cardId, via ->
+            onSave = { existingId, accountId, categoryId, type, transferAccountId, amountMinor, currency, dateEpochDay, description, tripTag, excludeFromBudget, tripSplitWith, tripOwedMinor, tripSplitShares, tripPaidBy, cardId, via, boughtForTrip ->
                 viewModel.saveTransaction(
                     existingId = existingId,
                     accountId = accountId,
@@ -951,6 +953,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                     tripPaidBy = tripPaidBy,
                     cardId = cardId,
                     via = via,
+                    boughtForTrip = boughtForTrip,
                 )
             },
             onLastViaFor = { categoryId -> viewModel.lastViaFor(categoryId) },

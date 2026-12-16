@@ -102,6 +102,11 @@ data class TransactionEntity(
      * a credit card the first ordinary account. The card itself: they paid the card directly.
      */
     val paybackAccountId: Long? = null,
+    /**
+     * The trip it was bought for, like trekking shoes for Himachal. Not part of the trip's cost or
+     * split: your own spending, only tagged so the trip can show what you bought for it.
+     */
+    val boughtForTrip: String? = null,
 )
 
 enum class InvestmentKind(val label: String) {

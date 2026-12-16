@@ -202,6 +202,9 @@ fun ListsScreen(
     openListId: Long? = null,
     onOpenedList: () -> Unit = {},
     onOpenTrip: (String) -> Unit = {},
+    /** Expenses bought for a trip, shown on that trip's lists as bought off the list. */
+    boughtForTrips: List<com.justtrack.app.data.local.TransactionDetailRow> = emptyList(),
+    onOpenExpense: (com.justtrack.app.data.local.TransactionDetailRow) -> Unit = {},
 ) {
     var openId by rememberSaveable { mutableStateOf<Long?>(null) }
     LaunchedEffect(openListId) {
@@ -245,6 +248,11 @@ fun ListsScreen(
             actions = actions,
             trip = trips.firstOrNull { it.name.equals(open.tripName, ignoreCase = true) },
             onOpenTrip = onOpenTrip,
+            boughtOff = open.tripName?.let { name ->
+                val logged = items.mapNotNull { it.expenseTxId }.toSet()
+                boughtForTrips.filter { it.boughtForTrip.equals(name, ignoreCase = true) && it.id !in logged }.sortedByDescending { it.dateEpochDay }
+            }.orEmpty(),
+            onOpenExpense = onOpenExpense,
         )
         return
     }
@@ -411,6 +419,8 @@ private fun ListPage(
     actions: ListActions,
     trip: TripChoice? = null,
     onOpenTrip: (String) -> Unit = {},
+    boughtOff: List<com.justtrack.app.data.local.TransactionDetailRow> = emptyList(),
+    onOpenExpense: (com.justtrack.app.data.local.TransactionDetailRow) -> Unit = {},
 ) {
     val accent = accentOf(list)
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -648,6 +658,9 @@ private fun ListPage(
                             )
                         }
                     }
+                }
+                if (boughtOff.isNotEmpty()) {
+                    item(key = "bought-off") { BoughtOffList(boughtOff, accent, onOpenExpense) }
                 }
             }
         }
@@ -1320,6 +1333,41 @@ fun PinnedListsStrip(pinned: List<PinnedList>, onOpen: () -> Unit) {
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Things bought for this list's trip without being on the list, like trekking shoes: tagged
+ * "Bought for" the trip when they were logged. Your own spending, apart from the trip's total.
+ */
+@Composable
+private fun BoughtOffList(rows: List<com.justtrack.app.data.local.TransactionDetailRow>, accent: Color, onOpen: (com.justtrack.app.data.local.TransactionDetailRow) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)) {
+            Text("Bought off the list", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.weight(1f))
+            val currency = rows.first().currency
+            Text(
+                com.justtrack.app.domain.MoneyFormat.format(rows.filter { it.currency == currency }.sumOf { it.amountMinor }, currency, masked = false),
+                style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = accent,
+            )
+        }
+        rows.forEach { tx ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onOpen(tx) }.padding(horizontal = 8.dp, vertical = 8.dp),
+            ) {
+                Text("🛍️", modifier = Modifier.padding(end = 10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(tx.description.ifBlank { tx.categoryName ?: "Expense" }, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                    Text(
+                        java.time.LocalDate.ofEpochDay(tx.dateEpochDay).format(java.time.format.DateTimeFormatter.ofPattern("d MMM")),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(com.justtrack.app.domain.MoneyFormat.format(tx.amountMinor, tx.currency, masked = false), style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

@@ -505,6 +505,9 @@ fun TripDetailScreen(
                     onEditTransaction = onEditTransaction,
                     onEditSavingsGoal = { showSavingsGoalDialog = true },
                     onAddSavings = { showAddSavingsDialog = true },
+                    boughtFor = remember(allTransactions, trip.tripName) {
+                        allTransactions.filter { it.boughtForTrip.equals(trip.tripName, ignoreCase = true) }.sortedByDescending { it.dateEpochDay }
+                    },
                 )
                 1 -> TripExpensesTab(
                     trip = trip,
@@ -561,6 +564,7 @@ private fun TripOverviewTab(
     onOpenPlaces: () -> Unit,
     tripLists: List<com.justtrack.app.ui.todo.PinnedList> = emptyList(),
     onOpenList: (Long) -> Unit = {},
+    boughtFor: List<TransactionDetailRow> = emptyList(),
 ) {
     val trackerColors = LocalTrackerColors.current
     val expandedCategories = remember(trip.tripName) { mutableStateMapOf<String, Boolean>() }
@@ -643,6 +647,9 @@ private fun TripOverviewTab(
             }
         }
 
+        if (boughtFor.isNotEmpty()) {
+            item { BoughtForTripCard(boughtFor, currency, privacyBlur, onEditTransaction) }
+        }
         if (trip.transactions.any { it.needsSharers }) {
             item { NeedsSharersLine(trip.transactions, privacyBlur, onEditTransaction) }
         }
@@ -2096,6 +2103,61 @@ private fun TripTimelineRow(
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                 color = if (isSettlement) trackerColors.income else trackerColors.expense,
             )
+        }
+    }
+}
+
+/**
+ * What you bought for the trip, like trekking shoes: your own spending, apart from the trip's
+ * total and split, listed here so you know what the trip needed.
+ */
+@Composable
+private fun BoughtForTripCard(
+    rows: List<TransactionDetailRow>,
+    currency: String,
+    privacyBlur: Boolean,
+    onEdit: (TransactionDetailRow) -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(vertical = 14.dp)) {
+            Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("Bought for this trip", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+                    Text(
+                        "Your own spending, not in the trip's total",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    MoneyFormat.format(rows.filter { it.currency == currency }.sumOf { it.amountMinor }, currency, masked = privacyBlur),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                )
+            }
+            rows.forEach { tx ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onEdit(tx) }
+                        .padding(horizontal = 18.dp, vertical = 8.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(tx.description.ifBlank { tx.categoryName ?: "Expense" }, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                        Text(
+                            java.time.LocalDate.ofEpochDay(tx.dateEpochDay).format(java.time.format.DateTimeFormatter.ofPattern("d MMM")) +
+                                (tx.categoryName?.let { " · $it" } ?: ""),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
         }
     }
 }
