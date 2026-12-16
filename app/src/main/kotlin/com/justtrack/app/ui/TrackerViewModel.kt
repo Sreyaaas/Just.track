@@ -635,7 +635,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             .filter { tx ->
                 when (tx.type) {
                     TransactionType.INCOME -> true
-                    TransactionType.TRANSFER -> filters.accountId != null && tx.transferAccountId == filters.accountId
+                    TransactionType.TRANSFER -> false // between your own accounts: not income
                     TransactionType.EXPENSE -> false
                 }
             }
@@ -645,7 +645,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             .filter { tx ->
                 when (tx.type) {
                     TransactionType.EXPENSE -> true
-                    TransactionType.TRANSFER -> filters.accountId != null && tx.accountId == filters.accountId
+                    TransactionType.TRANSFER -> false // paying a card or moving money: not spend
                     TransactionType.INCOME -> false
                 }
             }
@@ -692,12 +692,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                     when (tx.type) {
                         TransactionType.INCOME -> tx.amountMinor
                         TransactionType.EXPENSE -> -tx.mySpendMinor
-                        TransactionType.TRANSFER -> when (filters.accountId) {
-                            null -> 0L
-                            tx.accountId -> -tx.amountMinor
-                            tx.transferAccountId -> tx.amountMinor
-                            else -> 0L
-                        }
+                        TransactionType.TRANSFER -> 0L
                     }
                 }
                 DayTransactionGroup(date = date, netMinor = net, transactions = items)

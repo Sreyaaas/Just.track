@@ -11,7 +11,7 @@ import com.justtrack.app.data.local.Feature
  */
 object Experiments {
     val ON: Boolean = true
-    val PERSONAL: Boolean = false
+    val PERSONAL: Boolean = true
     val PERSONAL_ONLY: Set<Feature> = setOf(Feature.LISTS, Feature.PLACES, Feature.SIDE_INCOME)
 }
 

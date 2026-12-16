@@ -6,6 +6,7 @@ package com.justtrack.app.data.local
  * aren't about money, which stay out of the way until they're turned on.
  */
 enum class Feature(val title: String, val about: String, val startsOff: Boolean = false) {
+    HISTORY("Account history", "Every entry for one bank account or card: in, out and moved"),
     TRIPS("Trips", "Group spending, splits and settling up after"),
     SETTLE_UP("Settle up", "Who owes whom, outside trips"),
     BILLS("Bills & subscriptions", "What's due, free trials and refunds to come"),

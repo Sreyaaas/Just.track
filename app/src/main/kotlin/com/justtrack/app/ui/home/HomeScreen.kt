@@ -261,7 +261,8 @@ fun HomeScreen(
         if (listEverything) uiState.dayGroups else uiState.dayGroups.mapNotNull { day ->
             val kept = day.transactions.filter { it.cameIn(uiState.selectedAccountId) == received }
             if (kept.isEmpty()) return@mapNotNull null
-            val moved = kept.filter { it.type != TransactionType.TRANSFER || uiState.selectedAccountId != null }.sumOf { it.mySpendMinor }
+            // Moving money between your own accounts (paying a card) is not spend or income.
+            val moved = kept.filter { it.type != TransactionType.TRANSFER }.sumOf { it.mySpendMinor }
             day.copy(netMinor = if (received) moved else -moved, transactions = kept)
         }
     }

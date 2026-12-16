@@ -1410,6 +1410,15 @@ fun QuickEntrySheet(
                                     label = { Text("Add") },
                                 )
                             }
+                            // Someone in the trip but not in this bill: say so, since their phone gets no share of it.
+                            val leftOut = availableTripMembers.filter { m -> selectedTripMembers.none { it.equals(m, ignoreCase = true) } }
+                            if (leftOut.isNotEmpty() && selectedTripMembers.isNotEmpty() && tripSplitMode != TripSplitMode.FULL_FOR_THEM) {
+                                Text(
+                                    text = "Not for ${leftOut.joinToString(", ")}. Leave them out only if this wasn't theirs.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
+                                )
+                            }
                             Text(
                                 text = "Paid by",
                                 style = MaterialTheme.typography.labelSmall,
@@ -1435,7 +1444,16 @@ fun QuickEntrySheet(
                                         selected = isPayer,
                                         onClick = {
                                             haptics.tick()
+                                            val first = tripPaidBy == null
                                             tripPaidBy = member
+                                            // A friend paying is usually for the whole group: everyone in, you too,
+                                            // so every phone gets its share. Untick anyone it wasn't for.
+                                            if (first) {
+                                                val left = tripMembersLeft[tripTag?.trim()?.lowercase()].orEmpty()
+                                                selectedTripMembers = (selectedTripMembers + availableTripMembers.filter { m -> left.none { it.equals(m, ignoreCase = true) } })
+                                                    .distinctBy { it.lowercase() }
+                                                tripMeIn = true
+                                            }
                                             if (selectedTripMembers.none { it.equals(member, ignoreCase = true) }) {
                                                 selectedTripMembers = selectedTripMembers + member
                                             }

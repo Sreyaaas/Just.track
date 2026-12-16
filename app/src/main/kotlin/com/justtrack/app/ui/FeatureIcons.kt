@@ -1,6 +1,7 @@
 package com.justtrack.app.ui
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.Checklist
@@ -29,5 +30,6 @@ internal val Feature.icon: ImageVector
         Feature.CHATS -> Icons.Rounded.Forum
         Feature.PLACES -> Icons.Rounded.Place
         Feature.WATCHLIST -> Icons.Rounded.LiveTv
+        Feature.HISTORY -> Icons.Rounded.AccountBalance
         Feature.TRENDS -> Icons.Rounded.BarChart
     }
