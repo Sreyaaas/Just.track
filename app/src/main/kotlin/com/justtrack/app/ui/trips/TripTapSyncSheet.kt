@@ -74,8 +74,11 @@ fun TripTapSyncSheet(
     onBuildShare: (tripName: String, senderName: String, onReady: (String, String) -> Unit) -> Unit,
     onReceivedJson: (String) -> Boolean,
     onDismiss: () -> Unit,
+    /** The same trip as a file (WhatsApp, Nearby Share...), for when either phone can't tap. */
+    onSendFile: ((senderName: String) -> Unit)? = null,
 ) {
     val activity = LocalActivity.current ?: return
+    val latestOnSendFile by rememberUpdatedState(onSendFile)
     val nfc = remember(activity) { runCatching { NfcAdapter.getDefaultAdapter(activity) }.getOrNull() }
     val canHost = remember(activity) {
         runCatching { activity.packageManager.hasSystemFeature(PackageManager.FEATURE_NFC_HOST_CARD_EMULATION) }.getOrDefault(false)
@@ -271,7 +274,7 @@ fun TripTapSyncSheet(
             if (nfc == null) {
                 TapStatusBox(
                     iconDone = false,
-                    message = "This phone doesn't have NFC.",
+                    message = if (tripName != null) "This phone doesn't have NFC. Send the trip as a file instead." else "This phone doesn't have NFC. Ask them to send the trip as a file, and open it here.",
                 )
             } else if (!nfcOn) {
                 TapStatusBox(
@@ -284,7 +287,7 @@ fun TripTapSyncSheet(
                 if (!canHost) {
                     TapStatusBox(
                         iconDone = false,
-                        message = "This phone can receive by tap, not send. Use Send update to share the file.",
+                        message = "This phone can receive by tap, not send. Send the trip as a file instead.",
                     )
                 } else {
                     OutlinedTextField(
@@ -338,10 +341,28 @@ fun TripTapSyncSheet(
                 )
             }
 
+            if (mode == TapSyncMode.RECEIVE && nfc != null) {
+                Text(
+                    "No NFC on their phone? Ask them to send the trip as a file, and open it here.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Row(
-                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                // Works the same with or without NFC on either phone: the file opens straight into the trip.
+                val sendFile = latestOnSendFile
+                if (tripName != null && mode == TapSyncMode.SEND && sendFile != null) {
+                    TextButton(
+                        onClick = {
+                            sendFile(senderName.trim())
+                            onDismiss()
+                        },
+                    ) { Text(if (nfc == null || !nfcOn || !canHost) "Send as a file" else "No NFC? Send as a file") }
+                }
+                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                 TextButton(onClick = onDismiss) { Text("Close") }
             }
         }

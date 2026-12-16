@@ -1,5 +1,7 @@
 package com.justtrack.app.ui
 
+import com.justtrack.app.Experiments
+import org.junit.Assume.assumeTrue
 import android.app.Application
 import android.os.Looper
 import androidx.compose.ui.test.hasClickAction
@@ -131,6 +133,7 @@ class LinkedEntriesTest {
 
     @Test
     fun `being paid for a job is logged as income for it`() {
+        assumeTrue("Side income is on the personal build only", Experiments.PERSONAL)
         val job = runBlocking {
             repository.ensureSeeded()
             db.sideJobDao().upsert(SideJobEntity(client = "Asha", work = "Logo", amountMinor = 500_000))

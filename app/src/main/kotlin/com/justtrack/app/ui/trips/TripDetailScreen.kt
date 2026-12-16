@@ -352,6 +352,17 @@ fun TripDetailScreen(
             onBuildShare = onSendTrip,
             onReceivedJson = onReceiveTripJson,
             onDismiss = { showTapSyncSheet = false },
+            // Same trip as a file, for a friend without NFC. No name yet: the usual Send dialog asks for it.
+            onSendFile = { name ->
+                if (name.isBlank()) showSendTripDialog = true
+                else {
+                    com.justtrack.app.data.local.PaymentStore.setSelfName(context, name)
+                    onSendTrip(trip.tripName, name) { fileName, contents ->
+                        if (contents.isBlank()) android.widget.Toast.makeText(context, "Couldn't get the trip ready to send", android.widget.Toast.LENGTH_SHORT).show()
+                        else shareTripFile(context, fileName, contents, trip.tripName)
+                    }
+                }
+            },
         )
     }
 

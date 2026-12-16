@@ -1,5 +1,7 @@
 package com.justtrack.app.data.local
 
+import com.justtrack.app.onThisBuild
+
 import android.content.Context
 import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -127,7 +129,7 @@ data class UserPreferences(
     /** Hint kinds closed three times, no longer shown. */
     val mutedHints: Set<String> = emptySet(),
 ) {
-    fun shows(feature: Feature): Boolean =
+    fun shows(feature: Feature): Boolean = feature.onThisBuild &&
         if (feature == Feature.BILLS) subscriptionsAndRecurringEnabled else feature !in hiddenFeatures
 
     /** The trip new spends go to, unless trips are hidden. */

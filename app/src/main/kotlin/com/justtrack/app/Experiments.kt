@@ -1,13 +1,19 @@
 package com.justtrack.app
 
+import com.justtrack.app.data.local.Feature
+
 /**
- * Features still being tried out on the personal build before they go public: which app an
- * expense went through, where friends' paybacks land, paying friends back, refunds off an
- * expense, the hints while adding, and friends' shares on credit cards.
+ * [ON]: features once tried out on the personal build, now in every build.
  *
- * Off on main. The personal branch sets it on. The data is the same either way, so turning it on
- * later loses nothing.
+ * [PERSONAL]: sections kept to the owner's own phone for now (Lists, Places, Side income). Off on
+ * main, on in the personal branch. Their data is the same either way, so turning one on later loses
+ * nothing.
  */
 object Experiments {
     val ON: Boolean = true
+    val PERSONAL: Boolean = false
+    val PERSONAL_ONLY: Set<Feature> = setOf(Feature.LISTS, Feature.PLACES, Feature.SIDE_INCOME)
 }
+
+/** Whether this build has [this] section at all. */
+val Feature.onThisBuild: Boolean get() = Experiments.PERSONAL || this !in Experiments.PERSONAL_ONLY

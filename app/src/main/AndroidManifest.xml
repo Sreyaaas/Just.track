@@ -193,6 +193,7 @@
 
         <receiver
             android:name=".widget.ListWidgetReceiver"
+            android:enabled="@bool/personal_build"
             android:exported="true"
             android:label="List">
             <intent-filter>

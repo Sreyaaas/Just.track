@@ -1,5 +1,6 @@
 package com.justtrack.app.ui
 
+import com.justtrack.app.onThisBuild
 import android.app.Application
 import android.content.Intent
 import android.os.Looper
@@ -53,9 +54,10 @@ class HideFeaturesTest {
     @Test
     fun `everything about money is shown to begin with`() {
         val prefs = AppPreferences(app).state.value
-        assertTrue(Feature.entries.all { prefs.shows(it) != it.startsOff })
+        assertTrue(Feature.entries.all { prefs.shows(it) == (it.onThisBuild && !it.startsOff) })
         ActivityScenario.launch(MainActivity::class.java).use {
-            Feature.entries.forEach { feature -> assertEquals(feature.title, !feature.startsOff, menuShows(feature.title)) }
+            // Trend & Heatmap is a switch inside By category, not a menu item.
+            Feature.entries.filter { it != Feature.TRENDS }.forEach { feature -> assertEquals(feature.title, feature.onThisBuild && !feature.startsOff, menuShows(feature.title)) }
         }
     }
 
@@ -65,7 +67,8 @@ class HideFeaturesTest {
         val off = setOf(Feature.WISHLIST, Feature.CHATS, Feature.BILLS)
         off.forEach { prefs.setFeatureShown(it, false) }
         ActivityScenario.launch(MainActivity::class.java).use {
-            Feature.entries.forEach { feature -> assertEquals(feature.title, feature !in off && !feature.startsOff, menuShows(feature.title)) }
+            // Trend & Heatmap is a switch inside By category, not a menu item.
+            Feature.entries.filter { it != Feature.TRENDS }.forEach { feature -> assertEquals(feature.title, feature.onThisBuild && feature !in off && !feature.startsOff, menuShows(feature.title)) }
         }
         assertEquals(setOf(Feature.WISHLIST, Feature.CHATS) + Feature.entries.filter { it.startsOff }, AppPreferences(app).state.value.hiddenFeatures)
     }

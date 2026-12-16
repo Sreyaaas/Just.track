@@ -455,7 +455,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                     backStack.add(Settings)
                                 }
                             },
-                            pinnedLists = remember(todoLists, todoItems) { com.justtrack.app.ui.todo.PinnedList.of(todoLists, todoItems) },
+                            pinnedLists = if (!uiState.preferences.shows(Feature.LISTS)) emptyList() else remember(todoLists, todoItems) { com.justtrack.app.ui.todo.PinnedList.of(todoLists, todoItems) },
                         )
                     }
                     entry<Settings> {
@@ -863,7 +863,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 com.justtrack.app.domain.Places.forTrip(places, matchedTrip.tripName, matchedTrip.tripEntity.notes)
                             },
                             onOpenPlaces = { backStack.add(PlacesPage) },
-                            tripLists = if (matchedTrip == null) emptyList() else remember(todoLists, todoItems, matchedTrip.tripName) {
+                            tripLists = if (matchedTrip == null || !uiState.preferences.shows(Feature.LISTS)) emptyList() else remember(todoLists, todoItems, matchedTrip.tripName) {
                                 com.justtrack.app.ui.todo.PinnedList.of(todoLists.filter { it.tripName.equals(matchedTrip.tripName, ignoreCase = true) && !it.isArchived }.map { it.copy(isPinned = true) }, todoItems)
                             },
                             onOpenList = { id -> viewModel.requestOpenList(id) },

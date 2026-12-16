@@ -1,5 +1,7 @@
 package com.justtrack.app.ui
 
+import com.justtrack.app.Experiments
+import org.junit.Assume.assumeTrue
 import android.app.Application
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -45,6 +47,7 @@ class SharingTest {
 
     @Test
     fun `an Instagram link goes to the wishlist until Places is turned on`() {
+        assumeTrue("Places is on the personal build only", Experiments.PERSONAL)
         share(reel).let {
             assertNull(it.pendingShare.value)
             assertNotNull(it.pendingSharedWishlist.value)
@@ -77,6 +80,7 @@ class SharingTest {
 
     @Test
     fun `picking Places in the share sheet wins`() {
+        assumeTrue("Places is on the personal build only", Experiments.PERSONAL)
         AppPreferences(app).setFeatureShown(Feature.PLACES, true)
         assertEquals(Feature.PLACES, share("https://www.myntra.com/123", PLACES_SHARE_SHORTCUT).pendingShare.value?.to)
     }

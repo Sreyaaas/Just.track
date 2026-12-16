@@ -1,5 +1,6 @@
 package com.justtrack.app.ui.settings
 
+import com.justtrack.app.onThisBuild
 import com.justtrack.app.ui.icon
 import com.justtrack.app.data.local.Feature
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -1633,11 +1634,11 @@ private fun SettingsPageContent(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Feature.entries.filter { !it.startsOff }.forEach { feature ->
+                    Feature.entries.filter { !it.startsOff && it.onThisBuild }.forEach { feature ->
                         FeatureRow(feature, prefs.shows(feature), kept[feature] ?: 0, { onShowFeature(feature, it) })
                     }
                 }
-                val extra = Feature.entries.filter { it.startsOff }
+                val extra = Feature.entries.filter { it.startsOff && it.onThisBuild }
                 if (extra.isNotEmpty()) {
                     SettingsGroup("Beyond money") {
                         extra.forEach { feature ->
@@ -2024,7 +2025,7 @@ private fun WidgetTabContent(
                 )
             }
         }
-        WidgetCatalog.entries.forEach { entry ->
+        WidgetCatalog.entries.filter { it != WidgetCatalog.LISTS || com.justtrack.app.Experiments.PERSONAL }.forEach { entry ->
             WidgetCard(
                 entry = entry,
                 redrawOn = uiState.preferences,

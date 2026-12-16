@@ -1,5 +1,7 @@
 package com.justtrack.app.notifications
 
+import com.justtrack.app.Experiments
+import org.junit.Assume.assumeTrue
 import android.app.Application
 import android.app.KeyguardManager
 import android.app.Notification
@@ -388,6 +390,7 @@ class NoticesTest {
 
     @Test
     fun `a late payment for side work is mentioned once`() = runBlocking {
+        assumeTrue("Side income is on the personal build only", Experiments.PERSONAL)
         val id = db.sideJobDao().upsert(SideJobEntity(client = "Studio Kite", work = "Logo", amountMinor = 1_800_000, dueEpochDay = today))
         db.sideJobDao().upsert(SideJobEntity(client = "Old one", amountMinor = 100, dueEpochDay = today - 60))
         SectionNotices.check(context)

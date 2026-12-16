@@ -971,7 +971,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         if (data.scheme == "justtrack" && data.host == "open") {
-            _openPageRequest.value = Feature.entries.firstOrNull { it.name == data.getQueryParameter("page") }
+            _openPageRequest.value = Feature.entries.firstOrNull { it.name == data.getQueryParameter("page") && prefs.state.value.shows(it) }
             intent.data = null
             return
         }

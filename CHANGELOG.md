@@ -2,6 +2,36 @@
 
 All notable changes to just.track. Each version is on the [Releases page](https://github.com/Sreyaaas/Just.track/releases), with the APK attached.
 
+## v1.5.0
+
+### New
+- **Which app it went through.** For food, snacks, groceries, rides, trips, shopping, gifts, tech, medicines and movies, first say if it was online, then pick the app: Swiggy, Zomato, Blinkit, Zepto, Instamart, Amazon Now, Uber, Rapido, Amazon, Flipkart, Myntra, Tata 1mg, BookMyShow and more. The app's logo shows next to the amount everywhere, and By category shows how much went through each one. Choose which apps show in Settings → Home → Apps on expenses.
+- **Watchlist.** Films, series, books and games with posters from your gallery, which service each is on, who recommended it, and tonight's pick. Recommend a title to a friend with a ready-made message, or split a cinema trip (District, BookMyShow, PVR) straight into Settle up. Film links shared from Google, Hotstar or Netflix land here. Turn it on in Settings → Features.
+- **Scan a bill (beta).** Photograph a bill, let any AI app you already use read it, and paste the answer back. Each item becomes a draft with its share of tax, who it was for, category, bank and trip, ready to approve. The app itself never goes online.
+- **Returns.** Inside Bills & subscriptions: return windows by shop, pickup and late-refund reminders, and logging the refund when it comes. Start one from a purchase or a scanned bill item.
+- **Bought for a trip.** Trekking shoes for Himachal? Tag an expense as bought for a trip. It stays your own spending, out of the trip's total and split, and the trip lists it in a small row at the bottom.
+- **Tap to sync a trip.** Hold two phones back to back to send a trip, with no internet and no new permissions. Friend's phone has no NFC? Send it as a file in one tap, and it opens straight into their trip.
+- **Top up your metro card from its QR.** Add a photo of the recharge QR on the card's back once. **Pay now** opens your UPI app with the amount filled in, and when you're back it asks if it went through before adding it. A card running low shows Pay now, and the "running low" message after a ride has a Top up button.
+- **Metro card on the bus.** Picking Bus or Metro offers your metro card, unticked, for when you used it.
+- **Investments: SIPs and IPOs.** Monthly SIPs that put themselves in, IPO money blocked until the result and then allotted or refunded, a result card on Home, withdrawing to bank, and which app each one is on (Kite, Coin, Groww and more).
+- **Refunds off an expense.** A refund makes the original purchase smaller instead of counting as income, with undo.
+- **Paybacks that land somewhere.** When a friend pays you back, pick where it came in: your bank, cash, or straight to your card. **Pay back** clears what you owe a friend without counting it as new spending.
+- **Friends' shares on credit cards.** See, since you last paid the card, every split bill and who has paid you back.
+- **Helpful hints while adding.** A note that looks like paying a friend back, a refund or moving your own money offers the right way to log it.
+- **Trend & Heatmap.** A category's spending over time and by day, from By category.
+- **Smarter categories.** A small model on your phone guesses the category from your note and learns your own categories.
+
+### Changed
+- **Settle up.** Archive a friend without deleting their entries, "I paid for them" with the account it came from, entries by month, and a rebuilt Repaid.
+- **Bills.** New bills ask if they're already paid, paid bills show as paid, and payments are linked to their bill.
+- **Logos** for shops and services in Wishlist and Bills, and shop badges on Wishlist items.
+- **Card top-ups** ask which bank paid.
+- **Trip picker.** Cleaner: name, then On the trip or Bought for it.
+
+### Fixed
+- A credit card bill paid after midnight now lowers what's owed straight away, without restarting the app.
+- Tap to sync no longer waits forever when a trip can't be prepared, takes fewer seconds of holding, and is more reliable on Android 15 and newer.
+
 ## v1.4.1
 
 ### Changed
