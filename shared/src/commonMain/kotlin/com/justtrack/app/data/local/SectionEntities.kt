@@ -52,6 +52,8 @@ data class CardEntity(
     val feeMinor: Long? = null,
     val feeEpochDay: Long? = null,
     val feeWaivedAtMinor: Long? = null,
+    /** What the QR on the card's back says, like a `upi://pay` link, to top it up from a UPI app. */
+    val topUpLink: String? = null,
 )
 
 enum class CardMoveKind { TOP_UP, CORRECTION }

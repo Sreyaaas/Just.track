@@ -29,6 +29,46 @@ object UpiLink {
         return "upi://pay?" + params.joinToString("&") { (k, v) -> "$k=${encode(v)}" }
     }
 
+    /**
+     * The QR on a metro card's back, with [amountMinor] filled in, ready to open in a UPI app.
+     * Null when the QR isn't a UPI payment link.
+     */
+    fun withAmount(qr: String, amountMinor: Long, note: String = ""): String? {
+        val raw = qr.trim()
+        if (!raw.lowercase().startsWith("upi://pay?") || amountMinor <= 0L) return null
+        val params = raw.substringAfter('?').split('&').filter { it.isNotBlank() }
+            .filterNot { it.substringBefore('=').lowercase() in setOf("am", "cu", "mam") || (note.isNotBlank() && it.substringBefore('=').lowercase() == "tn") }
+        if (params.none { it.substringBefore('=').lowercase() == "pa" }) return null
+        val extra = buildList {
+            add("am=${amountText(amountMinor)}")
+            add("cu=INR")
+            if (note.isNotBlank()) add("tn=${encode(note.take(50))}")
+        }
+        return "upi://pay?" + (params + extra).joinToString("&")
+    }
+
+    /** Who a top-up QR pays, for showing: its name, or else its UPI ID. */
+    fun payeeOf(qr: String): String? {
+        if (!qr.trim().lowercase().startsWith("upi://pay?")) return null
+        val params = qr.substringAfter('?').split('&').associate { it.substringBefore('=').lowercase() to it.substringAfter('=', "") }
+        val name = params["pn"]?.let { decode(it) }?.trim()?.takeIf { it.isNotEmpty() }
+        return name ?: params["pa"]?.takeIf { it.isNotBlank() }
+    }
+
+    private fun decode(value: String): String = runCatching {
+        val bytes = mutableListOf<Byte>()
+        var i = 0
+        while (i < value.length) {
+            val c = value[i]
+            when {
+                c == '%' && i + 2 < value.length + 0 && i + 2 <= value.length - 1 -> { bytes += value.substring(i + 1, i + 3).toInt(16).toByte(); i += 3 }
+                c == '+' -> { bytes += ' '.code.toByte(); i++ }
+                else -> { bytes += c.toString().encodeToByteArray().toList(); i++ }
+            }
+        }
+        bytes.toByteArray().decodeToString()
+    }.getOrDefault(value)
+
     private fun encode(value: String): String =
         UrlEncoding.encode(value).replace("%40", "@")
 }

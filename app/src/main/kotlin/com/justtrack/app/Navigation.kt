@@ -227,7 +227,15 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     LaunchedEffect(statusMessage, canUndoLastSettlement) {
         statusMessage?.let { msg ->
             val change = paybackChangeable
-            if (change != null && msg.contains(" from ${change.person} → ")) {
+            val lowCard = viewModel.lowCardId
+            if (lowCard != null && msg.contains(" is running low: ")) {
+                viewModel.forgetLowCard()
+                val res = snackbarHostState.showSnackbar(message = msg, actionLabel = "Top up", withDismissAction = true)
+                if (res == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                    showCard = lowCard
+                    if (backStack.lastOrNull() != CardsAndCoupons) backStack.add(CardsAndCoupons)
+                }
+            } else if (change != null && msg.contains(" from ${change.person} → ")) {
                 val res = snackbarHostState.showSnackbar(message = msg, actionLabel = "Change", withDismissAction = true)
                 if (res == androidx.compose.material3.SnackbarResult.ActionPerformed) viewModel.changeLastPayback() else viewModel.forgetPaybackChange()
             } else if (canUndoLastSettlement && msg.startsWith("Settled ")) {
