@@ -17,6 +17,11 @@ enum class MigrationSource(
         subtitle = "Monefy CSV export",
         packageHint = "Monefy → Settings → Export to file",
     ),
+    MONEY_MANAGER(
+        displayName = "Money Manager",
+        subtitle = "Realbyte backup file (.mmbak)",
+        packageHint = "Money Manager → More → Backup → Backup/restore on device → Data Backup",
+    ),
     WALLET_MANAGER(
         displayName = "Wallet Manager",
         subtitle = "KTW Apps Budget Tracker CSV",
@@ -37,6 +42,7 @@ object ExternalAppCsvImporter {
     fun parse(source: MigrationSource, csvContent: String): MonefyCsvParseResult = when (source) {
         MigrationSource.MONEFY -> MonefyCsvParser.parse(csvContent).copy(sourceName = source.displayName)
         MigrationSource.WALLET_MANAGER -> parseWalletManagerCsv(csvContent)
+        MigrationSource.MONEY_MANAGER -> error("Money Manager backups are read from the file, not as text")
     }
 
     /**

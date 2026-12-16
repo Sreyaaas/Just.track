@@ -190,6 +190,14 @@ suspend fun TrackerRepository.importMonefyCsv(
             )
         }
 
+        // Money Manager: starting balances (and balance corrections) per account.
+        for ((name, minor) in parseResult.openingBalances) {
+            if (minor == 0L) continue
+            val acc = getOrCreateAccount(name, parseResult.rows.firstOrNull { it.accountName == name }?.currency ?: "INR")
+            val fresh = db.accountDao().findById(acc.id) ?: acc
+            db.accountDao().update(fresh.copy(initialBalanceMinor = fresh.initialBalanceMinor + minor))
+        }
+
         db.transactionDao().insertAll(toInsert)
     }
 
