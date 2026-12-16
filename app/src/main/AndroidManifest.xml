@@ -17,6 +17,11 @@
 
     <!-- Only to draw these apps' own icons next to entries made through them. -->
     <queries>
+        <package android:name="com.monefy.app.lite" />
+        <package android:name="com.monefy.app.pro" />
+        <package android:name="com.realbyteapps.moneymanagerfree" />
+        <package android:name="com.realbyteapps.moneymanager" />
+        <package android:name="com.ktwapps.walletmanager" />
         <package android:name="com.swishapp" />
         <package android:name="com.zerodha.coin" />
         <package android:name="com.zerodha.kite3" />

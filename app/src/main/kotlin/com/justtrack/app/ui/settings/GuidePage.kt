@@ -88,6 +88,8 @@ private class Chapter(val title: String, val blurb: String, val icon: ImageVecto
 
 private val chapters get() = allChapters.filter { it.topics.isNotEmpty() }
 
+internal const val MOVING_CHAPTER = "Moving from another app"
+
 private val allChapters = listOf(
     Chapter(
         "Start here", "The three things worth knowing first", Icons.Rounded.WavingHand, 0xFFFFB74D,
@@ -277,10 +279,38 @@ private val allChapters = listOf(
         ),
     ),
     Chapter(
+        MOVING_CHAPTER, "Bring years of data from Money Manager, Monefy or Wallet", Icons.Rounded.Backup, 0xFFF4574A,
+        listOf(
+            Topic("What comes across", "Every account with its balance, every income, expense and transfer, notes, and all your categories with their names and emoji, including your own. You see a summary before anything is added.", listOf(
+                "Money Manager subcategories go under their main category, with the subcategory name at the start of the note",
+                "Deleted entries are left out; card instalments come across month by month",
+                "Two accounts with the same name stay separate",
+            )),
+            Topic("From Money Manager (Realbyte)", "Its backup file holds everything, so balances match to the paisa.", listOf(
+                "In Money Manager tap More → Backup",
+                "Tap Backup/restore on device → Data Backup, then Save. A file named like MM(17-12-26-…).mmbak goes into Downloads",
+                "In just.track open Settings → Backup & import → Money Manager",
+                "Pick the .mmbak file from Downloads, check the summary, tap Import now",
+            )),
+            Topic("From Monefy", "Monefy exports a CSV file.", listOf(
+                "In Monefy open the menu → Settings → Export to file",
+                "Save the CSV to your phone",
+                "In just.track open Settings → Backup & import → Monefy and pick the file",
+            )),
+            Topic("From Wallet Manager", "Wallet Manager exports a CSV file.", listOf(
+                "In Wallet Manager open Settings → Export CSV",
+                "Save the CSV to your phone",
+                "In just.track open Settings → Backup & import → Wallet Manager and pick the file",
+            )),
+            Topic("Before you import", "Clean restore replaces the entries already in just.track; turn it off to add to them instead. Make a just.track backup first if you have data you care about."),
+            Topic("What doesn't come across", "Future repeating entries (add them as bills), budgets, and photos, which aren't inside the other app's file. The summary lists anything left out."),
+        ),
+    ),
+    Chapter(
         "Backups and old data", "Keep a copy somewhere safe", Icons.Rounded.Backup, 0xFF78909C,
         listOf(
             Topic("Weekly backup", "A file in your Downloads folder every week. You can lock it with a password."),
-            Topic("Bringing old data", "Export a CSV from Monefy or Wallet and import it in Settings → Backup & import. You see what will come in first."),
+            Topic("Bringing old data", "Coming from Money Manager, Monefy or Wallet Manager? See the chapter Moving from another app."),
             Topic("Taking it with you", "Export everything as JSON or CSV whenever you like."),
             Topic("Something wrong?", "Settings → Help & about → Report a bug. It fills in the details without your amounts, notes or names."),
         ),
@@ -289,8 +319,8 @@ private val allChapters = listOf(
 
 /** Settings → Help: a guide to every part of the app, in short chapters. */
 @Composable
-fun GuidePage(onClose: () -> Unit) {
-    var open by remember { mutableStateOf<Int?>(null) }
+fun GuidePage(startAt: String? = null, onClose: () -> Unit) {
+    var open by remember { mutableStateOf(chapters.indexOfFirst { it.title == startAt }.takeIf { it >= 0 }) }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
             BackHandler { if (open != null) open = null else onClose() }
