@@ -98,6 +98,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -623,25 +626,14 @@ fun QuickEntrySheet(
         var forDraft by remember { mutableStateOf(tripTag == null && boughtFor != null) }
         AlertDialog(
             onDismissRequest = { showTripDialog = false },
-            title = { Text("Trip Tag") },
+            title = { Text("Trip") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(selected = !forDraft, onClick = { forDraft = false }, label = { Text("Part of the trip") })
-                        FilterChip(selected = forDraft, onClick = { forDraft = true }, label = { Text("Bought for it") })
-                    }
-                    if (forDraft) {
-                        Text(
-                            "Like trekking shoes for the trip: your own spending, not in the trip's total or split. The trip lists it.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(
                         value = tripDraft,
                         onValueChange = { tripDraft = it },
-                        label = { Text("Trip Name") },
-                        placeholder = { Text("e.g., Bangalore Dec, Goa") },
+                        label = { Text("Trip name") },
+                        placeholder = { Text("e.g. Himachal, Goa") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -659,10 +651,28 @@ fun QuickEntrySheet(
                             }
                         }
                     }
+                    // Spent on the trip, or bought for it (trekking shoes): one row, one line saying what it means.
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        listOf("On the trip", "Bought for it").forEachIndexed { i, label ->
+                            SegmentedButton(
+                                selected = forDraft == (i == 1),
+                                onClick = { forDraft = i == 1 },
+                                shape = SegmentedButtonDefaults.itemShape(i, 2),
+                                icon = {},
+                                label = { Text(label, maxLines = 1) },
+                            )
+                        }
+                    }
+                    Text(
+                        if (forDraft) "Your own spending, kept out of the trip's total and split" else "Counts in the trip's total and split",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     if (!forDraft) Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
                             .clickable { excludeDraft = !excludeDraft },
                     ) {
                         Checkbox(
@@ -670,8 +680,8 @@ fun QuickEntrySheet(
                             onCheckedChange = { excludeDraft = it },
                         )
                         Text(
-                            text = "Exclude from Monthly Pace budget",
-                            style = MaterialTheme.typography.bodySmall,
+                            text = "Leave out of the monthly budget",
+                            style = MaterialTheme.typography.bodyMedium,
                         )
                     }
                 }

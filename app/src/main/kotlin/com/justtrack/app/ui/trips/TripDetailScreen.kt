@@ -647,9 +647,6 @@ private fun TripOverviewTab(
             }
         }
 
-        if (boughtFor.isNotEmpty()) {
-            item { BoughtForTripCard(boughtFor, currency, privacyBlur, onEditTransaction) }
-        }
         if (trip.transactions.any { it.needsSharers }) {
             item { NeedsSharersLine(trip.transactions, privacyBlur, onEditTransaction) }
         }
@@ -837,6 +834,9 @@ private fun TripOverviewTab(
                     }
                 }
             }
+        }
+        if (boughtFor.isNotEmpty()) {
+            item(key = "bought-for") { BoughtForTripCard(boughtFor, currency, privacyBlur, onEditTransaction) }
         }
     }
 }
@@ -2109,7 +2109,7 @@ private fun TripTimelineRow(
 
 /**
  * What you bought for the trip, like trekking shoes: your own spending, apart from the trip's
- * total and split, listed here so you know what the trip needed.
+ * total and split. One quiet row at the bottom; tap to see the things.
  */
 @Composable
 private fun BoughtForTripCard(
@@ -2118,46 +2118,60 @@ private fun BoughtForTripCard(
     privacyBlur: Boolean,
     onEdit: (TransactionDetailRow) -> Unit,
 ) {
+    var open by remember { mutableStateOf(false) }
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(vertical = 14.dp)) {
-            Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+        Column {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Bought for this trip", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+                    Text("Bought for this trip", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
                     Text(
-                        "Your own spending, not in the trip's total",
+                        "${rows.size} thing${if (rows.size == 1) "" else "s"} · not in the trip's total",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Text(
                     MoneyFormat.format(rows.filter { it.currency == currency }.sumOf { it.amountMinor }, currency, masked = privacyBlur),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                )
+                Icon(
+                    if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = if (open) "Hide" else "Show",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp).size(20.dp),
                 )
             }
-            rows.forEach { tx ->
+            if (open) rows.forEach { tx ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onEdit(tx) }
-                        .padding(horizontal = 18.dp, vertical = 8.dp),
+                        .padding(start = 16.dp, end = 40.dp, top = 6.dp, bottom = 6.dp),
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(tx.description.ifBlank { tx.categoryName ?: "Expense" }, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                        Text(
-                            java.time.LocalDate.ofEpochDay(tx.dateEpochDay).format(java.time.format.DateTimeFormatter.ofPattern("d MMM")) +
-                                (tx.categoryName?.let { " · $it" } ?: ""),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Text(MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        tx.description.ifBlank { tx.categoryName ?: "Expense" },
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        java.time.LocalDate.ofEpochDay(tx.dateEpochDay).format(java.time.format.DateTimeFormatter.ofPattern("d MMM")),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                    Text(MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur), style = MaterialTheme.typography.bodySmall)
                 }
             }
+            if (open) Spacer(Modifier.height(8.dp))
         }
     }
 }
