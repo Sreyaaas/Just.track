@@ -1,5 +1,8 @@
 package com.justtrack.app.ui.history
 
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -114,10 +117,45 @@ fun AccountHistoryScreen(
     val cur = account?.currency ?: "INR"
     fun money(m: Long, plus: Boolean = false) = MoneyFormat.format(m, cur, showPlus = plus)
 
+    // Balance at the end of each day in the range, for the chart.
+    val curve = run {
+        val byDay = inRange.groupBy { it.dateEpochDay }.mapValues { (_, r) -> after[r.last().id] ?: 0L }
+        val last = minOf(to.toEpochDay(), LocalDate.now().toEpochDay()).coerceAtLeast(from.toEpochDay())
+        val first = if (range == Range.ALL) (mine.firstOrNull()?.dateEpochDay ?: last) else from.toEpochDay()
+        var bal = opening
+        val pts = ArrayList<Long>()
+        val step = ((last - first) / 180).coerceAtLeast(1)
+        var d = first
+        while (d <= last) { for (x in d until minOf(d + step, last + 1)) byDay[x]?.let { bal = it }; pts += bal; d += step }
+        pts
+    }
+    val outs = inRange.filter { it.type == TransactionType.EXPENSE }
+    val byCat = outs.groupBy { it.categoryName ?: "Other" }.mapValues { (_, r) -> r.sumOf { it.mySpendMinor } }.entries.sortedByDescending { it.value }.take(5)
+    val biggest = outs.maxByOrNull { it.mySpendMinor }
+    val dayCount = (minOf(to.toEpochDay(), LocalDate.now().toEpochDay()) - maxOf(from.toEpochDay(), mine.firstOrNull()?.dateEpochDay ?: from.toEpochDay()) + 1).coerceAtLeast(1)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val fmt = DateTimeFormatter.ofPattern("d MMM yyyy")
+
     Scaffold(topBar = {
         TopAppBar(
             title = { Text("Account history") },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
+            actions = {
+                IconButton(onClick = {
+                    val text = buildString {
+                        appendLine("${account?.name} · ${from.format(fmt)} to ${minOf(to, LocalDate.now()).format(fmt)}")
+                        appendLine("Opening ${money(opening)} · Closing ${money(closing)}")
+                        appendLine("Came in ${money(moneyIn)} · Spent ${money(spent)} · Moved in ${money(movedIn)} · Moved out ${money(movedOut)}")
+                        appendLine()
+                        shown.reversed().forEach { tx ->
+                            val sign = if (effect(tx, id) >= 0) "+" else "−"
+                            appendLine("${LocalDate.ofEpochDay(tx.dateEpochDay).format(fmt)}  $sign${money(kotlin.math.abs(effect(tx, id)))}  ${tx.categoryName ?: if (tx.type == TransactionType.TRANSFER) "Transfer" else ""}  ${tx.description}".trimEnd())
+                        }
+                    }
+                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)
+                    runCatching { context.startActivity(android.content.Intent.createChooser(send, "Share statement")) }
+                }) { Icon(Icons.Rounded.Share, "Share statement") }
+            },
         )
     }) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
@@ -166,7 +204,29 @@ fun AccountHistoryScreen(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Stat("Moved in", money(movedIn)); Stat("Moved out", money(movedOut)); Stat("Opening", money(opening))
                         }
+                        if (curve.size >= 2) BalanceChart(curve, Modifier.fillMaxWidth().height(90.dp).padding(vertical = 6.dp))
                         Text("Moved = between your own accounts, like paying a card. Not counted as spend.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            if (byCat.isNotEmpty()) item {
+                Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Where it went", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        val top = byCat.first().value.coerceAtLeast(1)
+                        byCat.forEach { (name, amt) ->
+                            Column(Modifier.fillMaxWidth().clickable { category = if (category == name) null else name }) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = if (category == name) FontWeight.Bold else null)
+                                    Text("${money(amt)} · ${if (spent > 0) amt * 100 / spent else 0}%", style = MaterialTheme.typography.labelMedium)
+                                }
+                                LinearProgressIndicator(progress = { amt.toFloat() / top }, modifier = Modifier.fillMaxWidth().height(6.dp).padding(top = 2.dp))
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Stat("Per day", money(spent / dayCount)); Stat("Entries", inRange.size.toString()); Stat("Biggest", biggest?.let { money(it.mySpendMinor) } ?: "—")
+                        }
+                        biggest?.let { b -> Text("Biggest: ${b.categoryName ?: ""} ${b.description} on ${LocalDate.ofEpochDay(b.dateEpochDay).format(fmt)}".replace("  ", " "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                 }
             }
@@ -253,5 +313,23 @@ private fun Stat(label: String, value: String) {
     Column {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** The balance over the chosen dates: a line, filled below, with zero marked when it crosses. */
+@Composable
+private fun BalanceChart(points: List<Long>, modifier: Modifier) {
+    val line = MaterialTheme.colorScheme.primary
+    val zero = MaterialTheme.colorScheme.outlineVariant
+    androidx.compose.foundation.Canvas(modifier) {
+        val lo = minOf(points.min(), 0L).toFloat(); val hi = maxOf(points.max(), 0L).toFloat()
+        val span = (hi - lo).takeIf { it > 0f } ?: 1f
+        fun y(v: Long) = size.height - (v - lo) / span * size.height
+        val dx = size.width / (points.size - 1)
+        val path = androidx.compose.ui.graphics.Path().apply { points.forEachIndexed { i, v -> if (i == 0) moveTo(0f, y(v)) else lineTo(i * dx, y(v)) } }
+        val fill = androidx.compose.ui.graphics.Path().apply { addPath(path); lineTo(size.width, size.height); lineTo(0f, size.height); close() }
+        drawPath(fill, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(line.copy(alpha = 0.25f), line.copy(alpha = 0f))))
+        if (lo < 0f) drawLine(zero, androidx.compose.ui.geometry.Offset(0f, y(0)), androidx.compose.ui.geometry.Offset(size.width, y(0)), 2f)
+        drawPath(path, line, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4f, cap = androidx.compose.ui.graphics.StrokeCap.Round))
     }
 }
