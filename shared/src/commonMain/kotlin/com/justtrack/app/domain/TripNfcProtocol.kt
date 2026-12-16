@@ -15,8 +15,15 @@ object TripNfcProtocol {
 
     const val VERSION: Int = 1
     const val FLAG_GZIP: Int = 0x01
-    const val DEFAULT_CHUNK_SIZE: Int = 160
+    /** 240 bytes plus the status word stays inside a short APDU response (256). */
+    const val DEFAULT_CHUNK_SIZE: Int = 240
     const val MAX_PAYLOAD_BYTES: Int = 512 * 1024
+
+    /**
+     * The most the sender offers by tap: about 256 exchanges, a few seconds of holding the phones
+     * together. Bigger trips go by Send update instead.
+     */
+    const val TAP_LIMIT_BYTES: Int = 60 * 1024
 
     private const val CLA_ISO: Byte = 0x00
     private const val INS_SELECT: Byte = 0xA4.toByte()

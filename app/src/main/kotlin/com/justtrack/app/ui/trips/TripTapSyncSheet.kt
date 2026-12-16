@@ -90,6 +90,7 @@ fun TripTapSyncSheet(
     var senderName by remember(tripName, initialSenderName) { mutableStateOf(initialSenderName) }
     var preparing by remember { mutableStateOf(false) }
     var tooLarge by remember { mutableStateOf(false) }
+    var buildFailed by remember { mutableStateOf(false) }
     var receiveState by remember { mutableStateOf<ReceiveUiState>(ReceiveUiState.Waiting) }
 
     // Monotonic guard so a slow async buildTripShare or late NFC read never fires after mode switch/dismiss.
@@ -114,6 +115,10 @@ fun TripTapSyncSheet(
         if (hostState == TripNfcHostService.HostState.Sent) {
             haptics.confirm()
         }
+        // Your name is kept once a send actually starts, not while it's being typed.
+        if (hostState is TripNfcHostService.HostState.Sending && senderName.isNotBlank()) {
+            com.justtrack.app.data.local.PaymentStore.setSelfName(activity, senderName.trim())
+        }
     }
 
     LaunchedEffect(mode, nfcOn, canHost, senderName, tripName) {
@@ -121,18 +126,25 @@ fun TripTapSyncSheet(
         if (tripName == null || mode != TapSyncMode.SEND || !nfcOn || !canHost || senderName.isBlank()) {
             preparing = false
             tooLarge = false
+            buildFailed = false
             TripNfcHostService.disarm()
             return@LaunchedEffect
         }
         preparing = true
         tooLarge = false
+        buildFailed = false
         TripNfcHostService.disarm()
         if (senderName != initialSenderName) delay(450)
         onBuildShare(tripName, senderName.trim()) { _, json ->
             if (!sheetActive || gen != armGeneration || latestMode != TapSyncMode.SEND) return@onBuildShare
-            val (bytes, gzipped) = TripNfcPayload.encode(json)
             preparing = false
-            if (bytes.size > TripNfcProtocol.MAX_PAYLOAD_BYTES) {
+            if (json.isBlank()) {
+                buildFailed = true
+                TripNfcHostService.disarm()
+                return@onBuildShare
+            }
+            val (bytes, gzipped) = TripNfcPayload.encode(json)
+            if (bytes.size > TripNfcProtocol.TAP_LIMIT_BYTES) {
                 tooLarge = true
                 TripNfcHostService.disarm()
             } else {
@@ -202,6 +214,13 @@ fun TripTapSyncSheet(
                             ComponentName(activity, TripNfcHostService::class.java),
                         )
                     }
+                    // Android 15+: while sending, only be read, don't look for tags too. Two phones both
+                    // polling can miss each other; older phones skip this and still work.
+                    if (android.os.Build.VERSION.SDK_INT >= 35) {
+                        runCatching {
+                            nfc.setDiscoveryTechnology(activity, NfcAdapter.FLAG_READER_DISABLE, NfcAdapter.FLAG_LISTEN_KEEP)
+                        }
+                    }
                 }
             }
             onPauseOrDispose {
@@ -209,6 +228,7 @@ fun TripTapSyncSheet(
                     runCatching { nfc.disableReaderMode(activity) }
                     if (canHost) {
                         runCatching { CardEmulation.getInstance(nfc)?.unsetPreferredService(activity) }
+                        if (android.os.Build.VERSION.SDK_INT >= 35) runCatching { nfc.resetDiscoveryTechnology(activity) }
                     }
                 }
             }
@@ -281,7 +301,8 @@ fun TripTapSyncSheet(
                     }
                     val message = when {
                         senderName.isBlank() -> "Enter your name above to get ready."
-                        tooLarge -> "This trip is too large for NFC. Use Send update instead."
+                        buildFailed -> "Couldn't get this trip ready. Close and try again, or use Send update."
+                        tooLarge -> "This trip is too big to send by tap. Use Send update instead."
                         hostState is TripNfcHostService.HostState.Sending -> {
                             val s = hostState as TripNfcHostService.HostState.Sending
                             val pct = if (s.totalBytes > 0) (s.sentBytes * 100 / s.totalBytes) else 0
