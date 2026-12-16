@@ -156,7 +156,7 @@ private val allChapters = listOf(
     Chapter(
         "Account history", "Every rupee in and out of one account", Icons.Rounded.AccountBalance, 0xFF00897B,
         listOf(
-            Topic("Opening it", "Menu → Account history. It opens on the account you have picked on Home, or your first one.", listOf("Switch account with the chips along the top: every bank, credit card, wallet and metro card is there.")),
+            Topic("Opening it", "Open the menu. Next to each account and credit card is a receipt icon: tap it to see all its entries. Tapping a credit card opens it too.", listOf("Switch account with the chips along the top.")),
             Topic("Choosing dates", "Pick Today, This week, This month, 3 months, 6 months, 1 year or All time. Pick month and Pick day open a calendar. Custom asks for a start date, then an end date."),
             Topic("The summary card", "For the dates you chose: the balance at the end (or what's outstanding on a credit card), money that came in, what you spent, the net, money moved in and out, and the opening balance."),
             Topic("Moved is not spent", "Paying your credit card bill, ATM withdrawals and bank-to-wallet moves are your own money changing place. They show as Moved, in their own colour, and never count as spend or income anywhere in the app."),
