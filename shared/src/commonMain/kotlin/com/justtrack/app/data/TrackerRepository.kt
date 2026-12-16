@@ -48,6 +48,8 @@ import com.justtrack.app.domain.todayLocal
 import com.justtrack.app.domain.yearMonthOf
 import kotlin.concurrent.Volatile
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -127,8 +129,18 @@ class TrackerRepository(
 
     fun observeAccounts(): Flow<List<AccountEntity>> = accountDao.observeAll()
 
+    /**
+     * Counts entries up to today, and moves on at midnight: with the day fixed when the screen
+     * opened, a card bill paid after midnight stayed out of what's owed until the app restarted.
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun observeAccountBalances(): Flow<List<AccountBalanceRow>> =
-        accountDao.observeAccountBalances(todayLocal().toEpochDay())
+        kotlinx.coroutines.flow.flow {
+            while (true) {
+                emit(todayLocal().toEpochDay())
+                kotlinx.coroutines.delay(30_000)
+            }
+        }.distinctUntilChanged().flatMapLatest { day -> accountDao.observeAccountBalances(day) }
 
     fun observeActiveCategories(): Flow<List<CategoryEntity>> = categoryDao.observeActive()
 
