@@ -2222,17 +2222,12 @@ private fun DataAndAccountsTab(
                                     modifier = Modifier
                                         .size(38.dp)
                                         .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                                        .background(androidx.compose.ui.graphics.Color(source.badgeColor)),
                                 ) {
-                                    Icon(
-                                        imageVector = if (source == MigrationSource.WALLET_MANAGER) {
-                                            Icons.Rounded.AccountBalanceWallet
-                                        } else {
-                                            Icons.Rounded.Restore
-                                        },
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp),
+                                    Text(
+                                        text = source.badge,
+                                        color = androidx.compose.ui.graphics.Color.White,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Black),
                                     )
                                 }
                                 Spacer(Modifier.width(12.dp))
