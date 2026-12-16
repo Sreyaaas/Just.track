@@ -250,7 +250,7 @@ fun SettingsAndImportScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    var page by rememberSaveable { mutableStateOf<SettingsPage?>(SettingsTarget.take()) }
     BackHandler(enabled = page != null) { page = null }
 
     val reportBug = { ReportBug.openOnGitHub(context, scope, uiState.preferences) }
@@ -770,16 +770,22 @@ fun SettingsAndImportScreen(
     }
 }
 
+/** A page for Settings to open on, set just before going there. */
+object SettingsTarget {
+    var features = false
+    internal fun take(): SettingsPage? = if (features) { features = false; SettingsPage.FEATURES } else null
+}
+
 internal enum class SettingsPage(val title: String, val subtitle: String) {
-    APPEARANCE("Appearance", "Colour theme, light or dark"),
-    HOME("Home screen", "Layout, background, chart, periods"),
-    LOGGING("Logging & feel", "Keypad, suggestions, animations, vibration"),
-    MONEY("Budget & money", "Currency, monthly budget, hours of work"),
-    REMINDERS("Reminders & lock", "Daily reminder, bill alerts, app lock"),
-    FEATURES("Features", "Accounts, subscriptions, payment requests"),
+    APPEARANCE("Appearance", "Colours, light or dark"),
+    HOME("Home screen", "What greets you: layout, background, chart"),
+    LOGGING("Logging & feel", "Keypad, suggestions, and how snappy it feels"),
+    MONEY("Budget & money", "Currency, budget, and what things cost in hours"),
+    REMINDERS("Reminders & lock", "Gentle nudges and keeping prying eyes out"),
+    FEATURES("Features", "Turn parts of the app on or off. Nothing is deleted"),
     CATEGORIES("Categories", "Order, icons, colours, archive"),
     WIDGET("Widgets", "Style, period and what they show"),
-    DATA("Backup & import", "Backups, restore, CSV import and export, accounts"),
+    DATA("Backup & import", "Your data, your copies. Backups, restore, CSV"),
     HELP("Help & about", "How to use the app, report a bug, updates"),
 }
 
@@ -1263,39 +1269,12 @@ private fun SettingsPageContent(
     ) {
         when (page) {
             SettingsPage.APPEARANCE -> {
-                SettingsGroup("Light or dark") {
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        ThemeAppearanceMode.entries.forEachIndexed { idx, mode ->
-                            SegmentedButton(
-                                selected = prefs.appearanceMode == mode,
-                                onClick = { onSelectAppearanceMode(mode) },
-                                shape = SegmentedButtonDefaults.itemShape(idx, ThemeAppearanceMode.entries.size),
-                            ) {
-                                Text(mode.label, maxLines = 1)
-                            }
-                        }
-                    }
-                }
-                SettingsGroup("Colour theme") {
-                    Text(
-                        text = prefs.themeStyle.subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    AppThemeStyle.entries.chunked(2).forEach { pair ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            pair.forEach { style ->
-                                ThemeTile(
-                                    style = style,
-                                    selected = prefs.themeStyle == style,
-                                    onClick = { onSelectThemeStyle(style) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            if (pair.size == 1) Spacer(Modifier.weight(1f))
-                        }
-                    }
-                }
+                AppearancePage(
+                    mode = prefs.appearanceMode,
+                    style = prefs.themeStyle,
+                    onMode = onSelectAppearanceMode,
+                    onStyle = onSelectThemeStyle,
+                )
             }
 
             SettingsPage.HOME -> {
@@ -2995,5 +2974,98 @@ private fun PaymentMethodGroup(currency: String) {
                 },
             )
         }
+    }
+}
+
+
+@Composable
+private fun AppearancePage(
+    mode: ThemeAppearanceMode,
+    style: AppThemeStyle,
+    onMode: (ThemeAppearanceMode) -> Unit,
+    onStyle: (AppThemeStyle) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(22.dp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        // Live preview of what Home will look like.
+        Surface(shape = MaterialTheme.shapes.extraLarge, color = cs.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(92.dp)) {
+                    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 14.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                        drawArc(cs.surfaceVariant, 0f, 360f, false, style = stroke)
+                        drawArc(cs.primary, -90f, 150f, false, style = stroke)
+                        drawArc(cs.tertiary, 70f, 80f, false, style = stroke)
+                        drawArc(cs.error, 160f, 60f, false, style = stroke)
+                    }
+                    Text("₹4.2k", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                    Text("Preview", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                    Text("Chai & samosa", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
+                    Surface(shape = MaterialTheme.shapes.small, color = cs.primaryContainer) {
+                        Text("Spent ₹420 today", style = MaterialTheme.typography.labelMedium, color = cs.onPrimaryContainer, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                    }
+                    Text("Everything updates as you choose.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                }
+            }
+        }
+
+        LookSection("Mode") {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ThemeAppearanceMode.entries.forEach { m ->
+                    val icon = when (m.name) { "LIGHT" -> "☀"; "DARK" -> "☾"; else -> "◐" }
+                    PickTile(selected = mode == m, onClick = { onMode(m) }, modifier = Modifier.weight(1f)) {
+                        Text(icon, fontSize = 22.sp, color = if (mode == m) cs.primary else cs.onSurfaceVariant)
+                        Text(m.label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
+                }
+            }
+        }
+
+        LookSection("Colours", style.subtitle) {
+            AppThemeStyle.entries.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    row.forEach { t ->
+                        val sw = themePreviewSwatches(t)
+                        PickTile(selected = style == t, onClick = { onStyle(t) }, modifier = Modifier.weight(1f)) {
+                            Box(Modifier.fillMaxWidth().height(46.dp).clip(MaterialTheme.shapes.small).background(sw[2])) {
+                                Box(Modifier.padding(8.dp).fillMaxWidth(0.7f).height(8.dp).clip(CircleShape).background(sw[0]))
+                                Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).size(14.dp).clip(CircleShape).background(sw[1]))
+                            }
+                            Text(t.displayName, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+        }
+
+    }
+}
+
+@Composable
+private fun LookSection(title: String, subtitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column {
+            Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+            subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        content()
+    }
+}
+
+@Composable
+private fun PickTile(selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        color = if (selected) cs.primaryContainer.copy(alpha = 0.55f) else cs.surfaceContainerLow,
+        border = androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 1.dp, if (selected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)),
+        modifier = modifier,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(10.dp), content = content)
     }
 }

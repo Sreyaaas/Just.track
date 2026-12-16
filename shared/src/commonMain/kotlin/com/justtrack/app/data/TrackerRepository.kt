@@ -338,9 +338,21 @@ class TrackerRepository(
                 ?: accountDao.getAll().minByOrNull { it.sortOrder }?.id
                 ?: return@inTransaction
             val excludeFromBudget = local.any { it.excludeFromBudget }
-            val categories = categoryDao.getAll().filter { it.type == CategoryType.EXPENSE }
-            fun categoryId(name: String?): Long? =
-                name?.let { n -> categories.firstOrNull { it.name.equals(n.trim(), ignoreCase = true) }?.id }
+            val categories = categoryDao.getAll().filter { it.type == CategoryType.EXPENSE && !it.isArchived }.toMutableList()
+            // Same name, or one meaning the same ("Stay" for "Accommodation"); else it's added here, so nothing lands uncategorised.
+            suspend fun categoryId(name: String?): Long? {
+                val n = name?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+                com.justtrack.app.domain.CategoryMatch.match(n, categories.map { it.name })?.let { m -> return categories.first { it.name == m }.id }
+                val made = CategoryEntity(
+                    name = n, type = CategoryType.EXPENSE,
+                    iconKey = com.justtrack.app.data.local.PresetCatalog.guessIconKey(n, CategoryType.EXPENSE),
+                    colorHex = com.justtrack.app.data.local.PresetCatalog.colorForName(n), isCustom = true,
+                    sortOrder = (categories.maxOfOrNull { it.sortOrder } ?: 0) + 1,
+                )
+                val id = categoryDao.insert(made)
+                categories += made.copy(id = id)
+                return id
+            }
             val deletedAt = file.deletedExpenses.associate { it.key to it.atMillis }
             val paymentDeletedAt = file.deletedPayments.associate { it.key to it.atMillis }
             fun remember(change: (TripExtras) -> TripExtras) {

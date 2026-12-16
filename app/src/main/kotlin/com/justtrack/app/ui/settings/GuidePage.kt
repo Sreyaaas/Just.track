@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BarChart
@@ -69,7 +70,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
 /** Which builds a topic belongs to: both, only with [com.justtrack.app.Experiments] on, or only off. */
-private enum class On { BOTH, NEW, OLD }
+private enum class On { BOTH, NEW, OLD, PERSONAL }
 
 /** One idea in a chapter: a short title, what it is, and how to do it. */
 private class Topic(val title: String, val what: String, val how: List<String> = emptyList(), val on: On = On.BOTH) {
@@ -77,6 +78,7 @@ private class Topic(val title: String, val what: String, val how: List<String> =
         On.BOTH -> true
         On.NEW -> com.justtrack.app.Experiments.ON
         On.OLD -> !com.justtrack.app.Experiments.ON
+        On.PERSONAL -> com.justtrack.app.Experiments.PERSONAL
     }
 }
 
@@ -84,9 +86,11 @@ private class Chapter(val title: String, val blurb: String, val icon: ImageVecto
     val topics: List<Topic> = allTopics.filter { it.shown }
 }
 
+private val chapters get() = allChapters.filter { it.topics.isNotEmpty() }
+
 internal const val MOVING_CHAPTER = "Moving from another app"
 
-private val chapters = listOf(
+private val allChapters = listOf(
     Chapter(
         "Start here", "The three things worth knowing first", Icons.Rounded.WavingHand, 0xFFFFB74D,
         listOf(
@@ -152,25 +156,90 @@ private val chapters = listOf(
         ),
     ),
     Chapter(
+        "Account history", "Every rupee in and out of one account", Icons.Rounded.AccountBalance, 0xFF00897B,
+        listOf(
+            Topic("Opening it", "Open the menu. Under your accounts, above Transfer, tap Account history. It opens on the account picked on Home.", listOf("Switch account with the chips along the top.")),
+            Topic("Choosing dates", "Pick Today, This week, This month, 3 months, 6 months, 1 year or All time. Pick month and Pick day open a calendar. Custom asks for a start date, then an end date."),
+            Topic("The summary card", "For the dates you chose: the balance at the end (or what's outstanding on a credit card), money that came in, what you spent, the net, money moved in and out, and the opening balance."),
+            Topic("Moved is not spent", "Paying your credit card bill, ATM withdrawals and bank-to-wallet moves are your own money changing place. They show as Moved, in their own colour, and never count as spend or income anywhere in the app."),
+            Topic("Like a bank statement", "Entries are grouped by day with that day's in and out. Each one shows its change and the balance right after it, so you can match it line by line with your bank app."),
+            Topic("Finding one entry", "Search notes, amounts or the app used (\"swiggy\", \"450\"). Filter by In, Out or Moved, and by category. Tap any entry to open and edit it."),
+        ),
+    ),
+    Chapter(
         "Trips", "Group spending, start to finish", Icons.Rounded.Flight, 0xFF29B6F6,
         listOf(
-            Topic("Starting one", "Start a trip from the sidebar and add who's going. While it's active, new expenses are added to it."),
-            Topic("Each expense", "Tap an entry in a trip to see who paid, everyone's share, and who has paid back. Settle a person right there, or tap Edit."),
-            Topic("Who pays whom", "Members shows who owes what, in the fewest payments. Part payments count."),
-            Topic("Adding older expenses", "\"Tag past\" finds expenses from the trip dates and adds them in one go."),
-            Topic("Sharing with friends", "Send the trip as a file. They see what's new, changed or deleted and choose what to take."),
+            Topic("Starting one", "Menu → Trips → New trip. Give it a name, the dates, and everyone going (just their first names, the way you'd say them).", listOf("While a trip is active, new expenses are tagged to it on their own.", "Tap Trip Tag on any expense to add or move it to a trip.")),
+            Topic("You paid", "Add the expense as usual, turn on Split, and tick who it was for. Equal splits it evenly; Custom lets you type each share. Only your share counts as your spend; the rest is what friends owe you."),
+            Topic("A friend paid", "Under Paid by, pick the friend. Everyone in the trip, you included, gets ticked so the bill is shared by all. Untick anyone it wasn't for.", listOf("Example: Airbnb ₹9,000 paid by Ryan, split 4 ways. Your share ₹2,250 is your spend. It doesn't touch your bank. Ryan is owed ₹6,750: ₹2,250 from each of the other three.", "If someone is left out, a line under the names says so. Leave them out only if it really wasn't theirs.")),
+            Topic("Everyone's position", "The Members tab shows for each person: what they paid, their share, and whether they get money back or owe. It adds up across every bill in the trip."),
+            Topic("Settling up", "Settle up shows the fewest payments that square everyone. Pay back or mark someone paid right there; part payments count. Anything from the last day can be undone."),
+            Topic("One phone keeps the trip", "The simplest way for a group: one person logs every bill on their phone, with who paid and who it was for. Others get copies from that phone."),
+            Topic("Tap to sync (NFC)", "Both phones open the trip. One taps Send, the other Receive, and you hold the backs together. The receiver sees what's new, changed or deleted and picks what to take.", listOf("Their copy shows their share of each bill as their spend, and the same balances you see.", "Categories with other names are matched (Stay = Accommodation); new ones are added, so nothing comes in without a category.", "On the first receive, pick which name in the trip is you. Spell names the same on both phones.")),
+            Topic("No NFC, or Android without the app open", "Tap Send as a file. It goes through WhatsApp, Bluetooth or anything else, and opens straight into their trip."),
+            Topic("Friends on iPhone", "They can't install the app, so keep their bills on your phone. Use Share summary to send the group a WhatsApp message with each person's share and who pays whom. When they pay, mark it in Settle up."),
+            Topic("Bought for a trip", "Things bought before you go, like trekking shoes, aren't trip spending. On the expense, tap Trip Tag and choose Bought for it. They show in a small Bought for this trip row at the bottom of the trip, outside its total and split."),
+            Topic("Adding older expenses", "Tag past finds expenses from the trip dates and adds them in one go."),
             Topic("Saving up", "Set a goal for a trip and see how much to put aside each day."),
         ),
     ),
     Chapter(
         "Cards", "Credit cards, metro cards and coupons", Icons.Rounded.CreditCard, 0xFF7E57C2,
         listOf(
-            Topic("Credit cards", "Add a card with its limit, bill day and due day. Pick it on an expense and it adds to what you owe. The card shows what's due and by when."),
-            Topic("Friends' shares on a card", "Split something on a credit card? Open the card to see, since you last paid it, every split bill and who has paid back (✓) and who hasn't (⏳). The summary tells you how much friends have covered, how much is still to come, and how much is yours.", listOf("Settle a friend on a specific bill so their money counts towards that card."), On.NEW),
-            Topic("Paying the bill", "Pay bill notes a transfer from your bank. It isn't counted as spending twice."),
-            Topic("Metro cards, wallets, FASTag", "Keep their balances. Top up with + amounts; a top-up only moves your money, the rides are the spending.", listOf("Balance off? Type the real one and the card is corrected.")),
-            Topic("Card numbers", "Optional. Locked on your phone and shown only after your fingerprint or screen lock. They're never in backups."),
+            Topic("Credit cards", "Add a card with its limit, bill day and due day. Pick it on an expense and it adds to what you owe. The card shows what's outstanding, what's due and by when."),
+            Topic("Paying the bill", "Pay bill (or a Transfer from your bank to the card) lowers the outstanding right away. It isn't spending: the purchases already were.", listOf("The app asks which bank it came from.")),
+            Topic("Friends' shares on a card", "Open a card to see, since you last paid it, every split bill and who has paid back (✓) and who hasn't (⏳), and how much is truly yours.", on = On.NEW),
+            Topic("Metro card", "Keep its balance. When you log Bus or Metro under Transport, the metro card is offered as an option; tick it if you used it, and the fare comes off.", listOf("Balance wrong? Type the real one and it's corrected.")),
+            Topic("Top up from the QR on the card", "Open the metro card → Add top-up QR, and pick a photo of the QR on its back. From then on, Pay now opens any UPI app with the amount filled in. Come back, say it went through, and the balance goes up.", listOf("When the balance runs low you get a nudge with a Top up button.")),
+            Topic("Wallets and FASTag", "Keep their balances too. A top-up only moves your money; the rides and tolls are the spending."),
+            Topic("Card numbers", "Optional. Locked on your phone and shown only after your fingerprint or screen lock. Never in backups."),
             Topic("Coupons", "Keep the code and last day, and get a reminder before it ends."),
+        ),
+    ),
+    Chapter(
+        "Investments", "SIPs, stocks, IPOs and what they're worth", Icons.Rounded.BarChart, 0xFF43A047,
+        listOf(
+            Topic("Adding one", "Menu → Investments → Add. Mutual fund, stock, FD, gold or anything else, with what you put in."),
+            Topic("SIPs", "Set the amount and day. Each month it's logged from your bank as money moved into the investment, not spent."),
+            Topic("IPOs", "Note an application, the money blocked, and whether you got it. Not allotted? The money goes back on its own."),
+            Topic("What it's worth", "Update the current value any time. You see the gain or loss on each, and on everything together."),
+        ),
+    ),
+    Chapter(
+        "Watchlist", "Films, series, books, games, and subscriptions worth keeping", Icons.Rounded.Favorite, 0xFFE53935,
+        listOf(
+            Topic("Adding", "Share a link from Netflix, Prime, IMDb or anywhere and pick just.track, or type a title."),
+            Topic("Watched, rated, outings", "Tick when done and rate it. Going to a cinema? Record the outing with theatre, seats and who came, and it's logged as an expense."),
+            Topic("Is the subscription worth it?", "Each service shows what you watched on it against what it costs you."),
+        ),
+    ),
+    Chapter(
+        "Scan a bill and returns", "Less typing, nothing lost", Icons.AutoMirrored.Rounded.ReceiptLong, 0xFF6D4C41,
+        listOf(
+            Topic("Scan a bill", "On a new expense, tap the camera. Take or pick a photo of a bill; the total, date and shop are read on your phone (nothing is uploaded). Check and save."),
+            Topic("Returns", "Sent something back? Mark the purchase as returned. You see what's waiting for a refund, and when it arrives it comes off the original expense."),
+        ),
+    ),
+    Chapter(
+        "Lists", "Shopping, chores and trip packing", Icons.Rounded.Group, 0xFF8E24AA,
+        listOf(
+            Topic("Making a list", "Menu → Lists. Add items, tick them off, pin a list to Home or a widget.", on = On.PERSONAL),
+            Topic("Lists for a trip", "Link a list to a trip. Things bought for that trip show under Bought off the list.", on = On.PERSONAL),
+            Topic("Reminders", "Give an item a date and get a nudge.", on = On.PERSONAL),
+        ),
+    ),
+    Chapter(
+        "Places", "Where you want to go and where you've been", Icons.Rounded.Flight, 0xFF00ACC1,
+        listOf(
+            Topic("Saving places", "Share a Google Maps or Instagram link and pick just.track, or add one by name.", on = On.PERSONAL),
+            Topic("Been there", "Mark a visit, rate it, and link what you spent there.", on = On.PERSONAL),
+        ),
+    ),
+    Chapter(
+        "Side income", "Freelance and paid work", Icons.Rounded.SwapHoriz, 0xFF2E7D32,
+        listOf(
+            Topic("Jobs", "Add a job or client with the agreed amount. Link expenses to it to see what it really made.", on = On.PERSONAL),
+            Topic("Who owes you", "Unpaid work shows with how late it is, and you get a nudge.", on = On.PERSONAL),
         ),
     ),
     Chapter(

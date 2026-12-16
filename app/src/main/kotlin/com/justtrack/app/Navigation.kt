@@ -421,6 +421,8 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 val page = pageOf(feature)
                                 if (backStack.lastOrNull() != page) backStack.add(page)
                             },
+                            onOpenHistory = { id -> backStack.add(AccountHistory(id)) },
+                            onOpenFeatures = { com.justtrack.app.ui.settings.SettingsTarget.features = true; backStack.add(Settings) },
                             onOpenCard = { cardId ->
                                 showCard = cardId
                                 if (backStack.lastOrNull() != CardsAndCoupons) backStack.add(CardsAndCoupons)
@@ -663,6 +665,15 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             )
                         }
                     }
+                    entry<AccountHistory> { key ->
+                        com.justtrack.app.ui.history.AccountHistoryScreen(
+                            accounts = uiState.accounts,
+                            transactions = allTransactionsForAnalysis,
+                            startAccountId = key.accountId ?: uiState.selectedAccountId,
+                            onBack = { backStack.removeLastOrNull() },
+                            onOpen = { tx -> viewModel.openQuickEntry(editing = tx) },
+                        )
+                    }
                     entry<WatchlistPage> {
                         ReadableWidthPage {
                             WatchlistScreen(
@@ -719,6 +730,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                     restoreItem = sections::restoreItem,
                                     clearDone = sections::clearDone,
                                     duplicateList = sections::duplicateList,
+                                    restoreList = sections::restoreList,
                                     logExpense = { item, trip -> viewModel.openQuickEntry(initialDescription = item.text, initialAmountMinor = item.priceMinor, tripTag = trip) },
                                 ),
                                 trips = remember(trips) { trips.map { com.justtrack.app.ui.todo.TripChoice(it.tripName, it.tripEntity.startDateEpochDay, it.tripEntity.endDateEpochDay) } },

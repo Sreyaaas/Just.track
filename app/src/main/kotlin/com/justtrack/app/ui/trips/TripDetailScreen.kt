@@ -1655,6 +1655,23 @@ private fun TripMembersTab(
             if (trip.transactions.any { it.needsSharers }) {
                 item { NeedsSharersLine(trip.transactions, privacyBlur, onEditTransaction) }
             }
+            item(key = "you-stand") {
+                val y = trip.group.you
+                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        listOf(
+                            "You paid" to MoneyFormat.format(y.paidMinor, currency, masked = privacyBlur),
+                            "Your share" to MoneyFormat.format(y.shareMinor, currency, masked = privacyBlur),
+                            (if (y.netMinor < 0L) "You owe" else "You get back") to MoneyFormat.format(kotlin.math.abs(y.netMinor), currency, masked = privacyBlur),
+                        ).forEach { (l, v) ->
+                            Column(Modifier.weight(1f)) {
+                                Text(l, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                Text(v, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            }
+                        }
+                    }
+                }
+            }
             items(trip.memberBalances, key = { it.memberName }) { person ->
                 val isExpanded = expanded[person.memberName] == true
                 val stand = trip.group.stand(person.memberName) ?: TripStand(person.memberName, 0L, 0L, 0L)
@@ -1709,7 +1726,7 @@ private fun TripMembersTab(
                                 )
                                 Text(
                                     text = (if (hasLeft) "Left early • " else "") +
-                                        "Paid ${MoneyFormat.formatCompact(stand.paidMinor, currency, masked = privacyBlur)} • Share ${MoneyFormat.formatCompact(stand.shareMinor, currency, masked = privacyBlur)}",
+                                        "Paid ${MoneyFormat.formatCompact(stand.paidMinor, currency, masked = privacyBlur)} • Their share ${MoneyFormat.formatCompact(stand.shareMinor, currency, masked = privacyBlur)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -1739,7 +1756,29 @@ private fun TripMembersTab(
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
+                                val ctx = androidx.compose.ui.platform.LocalContext.current
                                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("Send them their share") },
+                                        onClick = {
+                                            menuOpen = false
+                                            val me = com.justtrack.app.data.local.PaymentStore.selfName(ctx) ?: "me"
+                                            fun who(n: String) = if (n == TripGroup.YOU) me else n
+                                            fun m(v: Long) = MoneyFormat.format(v, currency)
+                                            val lines = trip.group.transfers().filter { it.from.equals(person.memberName, true) || it.to.equals(person.memberName, true) }
+                                                .map { t -> if (t.from.equals(person.memberName, true)) "• You pay ${who(t.to)} ${m(t.amountMinor)}" else "• ${who(t.from)} pays you ${m(t.amountMinor)}" }
+                                            val text = buildString {
+                                                appendLine("${trip.tripName}: your part, ${person.memberName}")
+                                                appendLine("You paid ${m(stand.paidMinor)}. Your share ${m(stand.shareMinor)}.")
+                                                appendLine(if (net < 0L) "You owe ${m(-net)} in all:" else if (net > 0L) "You get back ${m(net)}:" else "You're all settled.")
+                                                lines.forEach { appendLine(it) }
+                                                val upi = com.justtrack.app.data.local.PaymentStore.handle(ctx)
+                                                if (upi != null && lines.any { it.contains("You pay $me") }) appendLine("Pay me on UPI: $upi")
+                                            }.trim()
+                                            val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)
+                                            ctx.startActivity(android.content.Intent.createChooser(send, "Send to ${person.memberName}"))
+                                        },
+                                    )
                                     DropdownMenuItem(
                                         text = { Text(if (hasLeft) "Back on the trip" else "Left early") },
                                         onClick = {

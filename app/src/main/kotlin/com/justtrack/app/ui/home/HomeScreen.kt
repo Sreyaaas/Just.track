@@ -59,6 +59,7 @@ import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
+import com.justtrack.app.onThisBuild
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -193,6 +194,8 @@ fun HomeScreen(
     globalSearchResults: List<TransactionDetailRow>,
     onGlobalSearchQueryChange: (String) -> Unit,
     onSelectAccount: (Long?) -> Unit,
+    onOpenHistory: (Long?) -> Unit = {},
+    onOpenFeatures: () -> Unit = {},
     onSelectPeriodFilter: (PeriodFilter) -> Unit,
     onSelectCustomPeriod: (LocalDate, LocalDate) -> Unit,
     onShiftPeriod: (Long) -> Unit,
@@ -261,7 +264,8 @@ fun HomeScreen(
         if (listEverything) uiState.dayGroups else uiState.dayGroups.mapNotNull { day ->
             val kept = day.transactions.filter { it.cameIn(uiState.selectedAccountId) == received }
             if (kept.isEmpty()) return@mapNotNull null
-            val moved = kept.filter { it.type != TransactionType.TRANSFER || uiState.selectedAccountId != null }.sumOf { it.mySpendMinor }
+            // Moving money between your own accounts (paying a card) is not spend or income.
+            val moved = kept.filter { it.type != TransactionType.TRANSFER }.sumOf { it.mySpendMinor }
             day.copy(netMinor = if (received) moved else -moved, transactions = kept)
         }
     }
@@ -615,6 +619,16 @@ fun HomeScreen(
                                 modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                             )
                         }
+                        NavigationDrawerItem(
+                            label = { Text("Account history") },
+                            selected = false,
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                onOpenHistory(uiState.selectedAccountId)
+                            },
+                            icon = { Icon(Icons.Rounded.ReceiptLong, contentDescription = null) },
+                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                        )
                         if (uiState.accounts.size >= 2) {
                             NavigationDrawerItem(
                                 label = { Text("Transfer") },
@@ -631,93 +645,45 @@ fun HomeScreen(
                         }
                     }
 
-                    if (Feature.entries.any { it != Feature.TRENDS && uiState.preferences.shows(it) }) {
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+                    @Composable
+                    fun heading(t: String) {
                         Text(
-                            text = "TRACKERS",
+                            text = t,
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(start = 28.dp, end = 24.dp, top = 12.dp, bottom = 4.dp),
                         )
                     }
-                    if (uiState.preferences.shows(Feature.TRIPS)) {
+                    @Composable
+                    fun page(feature: Feature) {
+                        if (!uiState.preferences.shows(feature)) return
+                        val activeTrip = uiState.preferences.currentTrip
                         NavigationDrawerItem(
                             label = {
-                                val activeTrip = uiState.preferences.currentTrip
-                                Text(if (activeTrip != null) "Trips ($activeTrip)" else "Trips")
+                                Text(
+                                    when {
+                                        feature == Feature.TRIPS && activeTrip != null -> "Trips ($activeTrip)"
+                                        else -> feature.title
+                                    },
+                                )
                             },
                             selected = false,
                             onClick = {
                                 scope.launch { drawerState.close() }
-                                onOpenTrips()
+                                when (feature) {
+                                    Feature.TRIPS -> onOpenTrips()
+                                    Feature.INVESTMENTS -> onOpenInvestments()
+                                    Feature.WISHLIST -> onOpenWishlist()
+                                    Feature.CHATS -> onOpenSavedChats()
+                                    Feature.SETTLE_UP -> onOpenSettleUp()
+                                    Feature.BILLS -> onOpenSubscriptions()
+                                    else -> onOpenSection(feature)
+                                }
                             },
-                            icon = { Icon(Icons.Rounded.FlightTakeoff, contentDescription = null) },
-                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
-                        )
-                    }
-                    if (uiState.preferences.shows(Feature.INVESTMENTS)) {
-                        NavigationDrawerItem(
-                            label = { Text("Investments") },
-                            selected = false,
-                            onClick = {
-                                scope.launch { drawerState.close() }
-                                onOpenInvestments()
-                            },
-                            icon = { Icon(Icons.AutoMirrored.Rounded.TrendingUp, contentDescription = null) },
-                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
-                        )
-                    }
-                    if (uiState.preferences.shows(Feature.WISHLIST)) {
-                        NavigationDrawerItem(
-                            label = { Text("Wishlist") },
-                            selected = false,
-                            onClick = {
-                                scope.launch { drawerState.close() }
-                                onOpenWishlist()
-                            },
-                            icon = { Icon(Icons.Rounded.BookmarkAdded, contentDescription = null) },
-                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
-                        )
-                    }
-                    if (uiState.preferences.shows(Feature.CHATS)) {
-                        NavigationDrawerItem(
-                            label = { Text("Saved chats") },
-                            selected = false,
-                            onClick = {
-                                scope.launch { drawerState.close() }
-                                onOpenSavedChats()
-                            },
-                            icon = { Icon(Icons.Rounded.Forum, contentDescription = null) },
-                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
-                        )
-                    }
-                    if (uiState.preferences.shows(Feature.SETTLE_UP)) {
-                        NavigationDrawerItem(
-                            label = { Text("Settle up") },
-                            selected = false,
-                            onClick = {
-                                scope.launch { drawerState.close() }
-                                onOpenSettleUp()
-                            },
-                            icon = { Icon(Icons.Rounded.Handshake, contentDescription = null) },
-                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
-                        )
-                    }
-                    if (uiState.preferences.shows(Feature.BILLS)) {
-                        NavigationDrawerItem(
-                            label = { Text("Bills & subscriptions") },
-                            selected = false,
-                            onClick = {
-                                scope.launch { drawerState.close() }
-                                onOpenSubscriptions()
-                            },
-                            icon = { Icon(Icons.Rounded.EventRepeat, contentDescription = null) },
-                            badge = if (dueSubscriptionsCount > 0) {
+                            icon = { Icon(feature.icon, contentDescription = null) },
+                            badge = if (feature == Feature.BILLS && dueSubscriptionsCount > 0) {
                                 {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                    ) {
+                                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
                                         Text(
                                             text = "$dueSubscriptionsCount",
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
@@ -730,15 +696,24 @@ fun HomeScreen(
                             modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                         )
                     }
-                    listOf(Feature.LISTS, Feature.CARDS, Feature.SIDE_INCOME, Feature.PLACES, Feature.WATCHLIST).filter { uiState.preferences.shows(it) }.forEach { feature ->
+                    val order = listOf(
+                        Feature.TRIPS, Feature.INVESTMENTS, Feature.WISHLIST, Feature.CHATS, Feature.SETTLE_UP, Feature.BILLS,
+                        Feature.LISTS, Feature.CARDS, Feature.SIDE_INCOME, Feature.PLACES, Feature.WATCHLIST,
+                    )
+                    if (order.any { uiState.preferences.shows(it) }) {
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+                        heading("TRACKERS")
+                        order.forEach { page(it) }
+                    }
+                    if (Feature.entries.any { it != Feature.TRENDS && it.onThisBuild && !uiState.preferences.shows(it) }) {
                         NavigationDrawerItem(
-                            label = { Text(feature.title) },
+                            label = { Text("More features") },
                             selected = false,
                             onClick = {
                                 scope.launch { drawerState.close() }
-                                onOpenSection(feature)
+                                onOpenFeatures()
                             },
-                            icon = { Icon(feature.icon, contentDescription = null) },
+                            icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
                             modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                         )
                     }
