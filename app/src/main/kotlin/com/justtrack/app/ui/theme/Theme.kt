@@ -1,5 +1,7 @@
 package com.justtrack.app.ui.theme
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
@@ -117,11 +119,18 @@ fun JustTrackTheme(
         LocalHapticsEnabled provides hapticsEnabled,
         LocalPrivacyBlur provides privacyBlurEnabled,
     ) {
-        MaterialTheme(
-            colorScheme = colorScheme,
-            typography = Typography,
-            content = content,
-        )
+        val look by Look.state.collectAsState()
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, density.fontScale * look.text.scale),
+        ) {
+            MaterialTheme(
+                colorScheme = colorScheme,
+                typography = Look.typography(Typography, look.face),
+                shapes = Look.shapes(look.corners),
+                content = content,
+            )
+        }
     }
 }
 

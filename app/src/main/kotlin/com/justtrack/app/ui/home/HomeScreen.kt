@@ -596,14 +596,7 @@ fun HomeScreen(
                                     onSelectAccount(acc.accountId)
                                 },
                                 icon = { Icon(CategoryIconCatalog.iconFor(acc.iconKey), contentDescription = null) },
-                                badge = {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        balanceText(acc.currentBalanceMinor, acc.currency)
-                                        IconButton(onClick = { scope.launch { drawerState.close() }; onOpenHistory(acc.accountId) }, modifier = Modifier.size(32.dp)) {
-                                            Icon(Icons.Rounded.ReceiptLong, contentDescription = "All entries for ${acc.name}", modifier = Modifier.size(18.dp))
-                                        }
-                                    }
-                                },
+                                badge = { balanceText(acc.currentBalanceMinor, acc.currency) },
                                 modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                             )
                         }
@@ -614,7 +607,7 @@ fun HomeScreen(
                                 selected = uiState.selectedAccountId == acc.accountId,
                                 onClick = {
                                     scope.launch { drawerState.close() }
-                                    onOpenHistory(acc.accountId)
+                                    if (uiState.preferences.shows(Feature.CARDS)) onOpenCard(acc.cardId!!) else onSelectAccount(acc.accountId)
                                 },
                                 icon = {
                                     CreditPicture(
@@ -622,17 +615,20 @@ fun HomeScreen(
                                         Modifier.size(width = 24.dp, height = 16.dp).clip(RoundedCornerShape(3.dp)),
                                     )
                                 },
-                                badge = {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        balanceText(acc.currentBalanceMinor, acc.currency)
-                                        IconButton(onClick = { scope.launch { drawerState.close() }; onOpenHistory(acc.accountId) }, modifier = Modifier.size(32.dp)) {
-                                            Icon(Icons.Rounded.ReceiptLong, contentDescription = "All entries for ${acc.name}", modifier = Modifier.size(18.dp))
-                                        }
-                                    }
-                                },
+                                badge = { balanceText(acc.currentBalanceMinor, acc.currency) },
                                 modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                             )
                         }
+                        NavigationDrawerItem(
+                            label = { Text("Account history") },
+                            selected = false,
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                onOpenHistory(uiState.selectedAccountId)
+                            },
+                            icon = { Icon(Icons.Rounded.ReceiptLong, contentDescription = null) },
+                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                        )
                         if (uiState.accounts.size >= 2) {
                             NavigationDrawerItem(
                                 label = { Text("Transfer") },
@@ -700,18 +696,14 @@ fun HomeScreen(
                             modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                         )
                     }
-                    val groups = listOf(
-                        "MONEY" to listOf(Feature.CARDS, Feature.BILLS, Feature.INVESTMENTS),
-                        "WITH PEOPLE" to listOf(Feature.TRIPS, Feature.SETTLE_UP),
-                        "PLANS" to listOf(Feature.WISHLIST, Feature.LISTS, Feature.WATCHLIST, Feature.PLACES),
-                        "MORE" to listOf(Feature.SIDE_INCOME, Feature.CHATS),
+                    val order = listOf(
+                        Feature.TRIPS, Feature.INVESTMENTS, Feature.WISHLIST, Feature.CHATS, Feature.SETTLE_UP, Feature.BILLS,
+                        Feature.LISTS, Feature.CARDS, Feature.SIDE_INCOME, Feature.PLACES, Feature.WATCHLIST,
                     )
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
-                    groups.forEach { (title, features) ->
-                        if (features.any { uiState.preferences.shows(it) }) {
-                            heading(title)
-                            features.forEach { page(it) }
-                        }
+                    if (order.any { uiState.preferences.shows(it) }) {
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+                        heading("TRACKERS")
+                        order.forEach { page(it) }
                     }
                     if (Feature.entries.any { it != Feature.TRENDS && it.onThisBuild && !uiState.preferences.shows(it) }) {
                         NavigationDrawerItem(

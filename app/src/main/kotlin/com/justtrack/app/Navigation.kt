@@ -422,7 +422,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 if (backStack.lastOrNull() != page) backStack.add(page)
                             },
                             onOpenHistory = { id -> backStack.add(AccountHistory(id)) },
-                            onOpenFeatures = { backStack.add(Settings) },
+                            onOpenFeatures = { com.justtrack.app.ui.settings.SettingsTarget.features = true; backStack.add(Settings) },
                             onOpenCard = { cardId ->
                                 showCard = cardId
                                 if (backStack.lastOrNull() != CardsAndCoupons) backStack.add(CardsAndCoupons)
