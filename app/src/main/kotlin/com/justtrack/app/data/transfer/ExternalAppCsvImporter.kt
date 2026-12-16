@@ -27,6 +27,11 @@ enum class MigrationSource(
         subtitle = "KTW Apps Budget Tracker CSV",
         packageHint = "Wallet Manager → Settings → Export CSV",
     ),
+    ;
+
+    /** A small badge in each app's own colour, so people spot their app at a glance. */
+    val badge: String get() = when (this) { MONEFY -> "M"; MONEY_MANAGER -> "MM"; WALLET_MANAGER -> "W" }
+    val badgeColor: Long get() = when (this) { MONEFY -> 0xFF2E9E5B; MONEY_MANAGER -> 0xFFF4574A; WALLET_MANAGER -> 0xFF3B6FD8 }
 }
 
 object ExternalAppCsvImporter {
