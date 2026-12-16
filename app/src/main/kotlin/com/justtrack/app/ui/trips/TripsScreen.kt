@@ -1,5 +1,8 @@
 package com.justtrack.app.ui.trips
 
+import android.nfc.NfcAdapter
+import androidx.compose.material.icons.rounded.Contactless
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -128,10 +131,14 @@ fun TripsScreen(
     onAddTripExpense: (String) -> Unit,
     onEditTransaction: (TransactionDetailRow) -> Unit,
     onImportTripFile: (android.net.Uri) -> Unit = {},
+    onReceiveTripJson: (String) -> Boolean = { false },
 ) {
     val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
     ) { uri -> uri?.let(onImportTripFile) }
+    val context = LocalContext.current
+    val hasNfc = remember(context) { runCatching { NfcAdapter.getDefaultAdapter(context) != null }.getOrDefault(false) }
+    var showTapReceiveSheet by remember { mutableStateOf(false) }
     val trackerColors = LocalTrackerColors.current
     val privacyBlur = LocalPrivacyBlur.current
     var editingTrip by remember { mutableStateOf<TripEntity?>(null) }
@@ -172,6 +179,16 @@ fun TripsScreen(
         )
     }
 
+    if (showTapReceiveSheet) {
+        TripTapSyncSheet(
+            tripName = null,
+            initialSenderName = "",
+            onBuildShare = { _, _, _ -> },
+            onReceivedJson = onReceiveTripJson,
+            onDismiss = { showTapReceiveSheet = false },
+        )
+    }
+
     var showTripsMenu by remember { mutableStateOf(false) }
     Scaffold(
         topBar = {
@@ -206,6 +223,16 @@ fun TripsScreen(
                                     importLauncher.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))
                                 },
                             )
+                            if (hasNfc) {
+                                DropdownMenuItem(
+                                    text = { Text("Receive by tap") },
+                                    leadingIcon = { Icon(Icons.Rounded.Contactless, contentDescription = null) },
+                                    onClick = {
+                                        showTripsMenu = false
+                                        showTapReceiveSheet = true
+                                    },
+                                )
+                            }
                         }
                     }
                 },
@@ -430,6 +457,9 @@ private fun TripCard(
     onToggleActive: () -> Unit,
     onEdit: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val hasNfc = remember(context) { runCatching { NfcAdapter.getDefaultAdapter(context) != null }.getOrDefault(false) }
+    var showTapReceiveSheet by remember { mutableStateOf(false) }
     val trackerColors = LocalTrackerColors.current
     val today = remember { LocalDate.now() }
     val fmt = remember { DateTimeFormatter.ofPattern("dd MMM") }
@@ -836,6 +866,9 @@ internal fun PastPaymentsPickerSheet(
     onDismiss: () -> Unit,
     onAssign: (List<Long>) -> Unit,
 ) {
+    val context = LocalContext.current
+    val hasNfc = remember(context) { runCatching { NfcAdapter.getDefaultAdapter(context) != null }.getOrDefault(false) }
+    var showTapReceiveSheet by remember { mutableStateOf(false) }
     val trackerColors = LocalTrackerColors.current
     val privacyBlur = LocalPrivacyBlur.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -974,6 +1007,9 @@ private fun ActiveTripHero(
     onOpen: () -> Unit,
     onEnd: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val hasNfc = remember(context) { runCatching { NfcAdapter.getDefaultAdapter(context) != null }.getOrDefault(false) }
+    var showTapReceiveSheet by remember { mutableStateOf(false) }
     val trackerColors = LocalTrackerColors.current
     val today = remember { LocalDate.now() }
     val fmt = remember { DateTimeFormatter.ofPattern("d MMM") }
