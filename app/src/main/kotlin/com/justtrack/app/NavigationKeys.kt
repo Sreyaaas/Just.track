@@ -36,4 +36,4 @@ data class TripDetail(
     val initialCategory: String? = null,
     val initialTab: Int = 0,
 ) : NavKey
-@Serializable data object AccountHistory : NavKey
+@Serializable data class AccountHistory(val accountId: Long? = null) : NavKey

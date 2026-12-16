@@ -71,7 +71,11 @@ enum class BackdropIntensity(val label: String, val factor: Float) {
     VIVID("Vivid", 1.5f),
 }
 
-private val startingOff: Set<Feature> = Feature.entries.filter { it.startsOff }.toSet()
+/** A new install starts with just these; the rest are a tap away in Settings → Features. */
+private val core: Set<Feature> = setOf(Feature.TRIPS, Feature.SETTLE_UP, Feature.CARDS, Feature.BILLS, Feature.TRENDS)
+private val startingOff: Set<Feature> = Feature.entries.toSet() - core
+/** What started off before the core-only change, so people who had the app keep what they saw. */
+private val startedOffBefore: Set<Feature> = Feature.entries.filter { it.startsOff }.toSet()
 
 data class UserPreferences(
     val themeStyle: AppThemeStyle = AppThemeStyle.JUST_TRACK_CORE,
@@ -176,6 +180,16 @@ class AppPreferences(context: Context) {
     val state: StateFlow<UserPreferences> = _state.asStateFlow()
 
     private fun load(): UserPreferences {
+        if (!prefs.contains("core_defaults_v2")) {
+            val existing = prefs.all.isNotEmpty()
+            val edit = prefs.edit().putBoolean("core_defaults_v2", true)
+            // Someone already using the app: everything that used to be on stays on.
+            if (existing || com.justtrack.app.Experiments.PERSONAL) {
+                val keepOn = (startingOff - startedOffBefore - features(KEY_HIDDEN_FEATURES)) + features(KEY_TURNED_ON_FEATURES)
+                edit.putStringSet(KEY_TURNED_ON_FEATURES, keepOn.map { it.name }.toSet())
+            }
+            edit.commit()
+        }
         val styleName = prefs.getString(KEY_THEME_STYLE, AppThemeStyle.JUST_TRACK_CORE.name)
         val modeName = prefs.getString(KEY_APPEARANCE_MODE, ThemeAppearanceMode.SYSTEM.name)
         val currency = prefs.getString(KEY_CURRENCY, "INR") ?: "INR"

@@ -71,7 +71,6 @@ import com.justtrack.app.ui.sideincome.SideIncomeScreen
 import com.justtrack.app.ui.watchlist.WatchlistScreen
 
 private fun pageOf(feature: Feature): androidx.navigation3.runtime.NavKey = when (feature) {
-    Feature.HISTORY -> AccountHistory
     Feature.TRIPS -> Trips
     Feature.SETTLE_UP -> SettleUp
     Feature.BILLS -> Subscriptions
@@ -422,6 +421,8 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 val page = pageOf(feature)
                                 if (backStack.lastOrNull() != page) backStack.add(page)
                             },
+                            onOpenHistory = { id -> backStack.add(AccountHistory(id)) },
+                            onOpenFeatures = { backStack.add(Settings) },
                             onOpenCard = { cardId ->
                                 showCard = cardId
                                 if (backStack.lastOrNull() != CardsAndCoupons) backStack.add(CardsAndCoupons)
@@ -664,11 +665,11 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             )
                         }
                     }
-                    entry<AccountHistory> {
+                    entry<AccountHistory> { key ->
                         com.justtrack.app.ui.history.AccountHistoryScreen(
                             accounts = uiState.accounts,
                             transactions = allTransactionsForAnalysis,
-                            startAccountId = uiState.selectedAccountId,
+                            startAccountId = key.accountId ?: uiState.selectedAccountId,
                             onBack = { backStack.removeLastOrNull() },
                             onOpen = { tx -> viewModel.openQuickEntry(editing = tx) },
                         )

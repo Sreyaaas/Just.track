@@ -30,6 +30,5 @@ internal val Feature.icon: ImageVector
         Feature.CHATS -> Icons.Rounded.Forum
         Feature.PLACES -> Icons.Rounded.Place
         Feature.WATCHLIST -> Icons.Rounded.LiveTv
-        Feature.HISTORY -> Icons.Rounded.AccountBalance
         Feature.TRENDS -> Icons.Rounded.BarChart
     }
