@@ -114,6 +114,8 @@ fun TransactionsLedgerList(
     onClearCategoryFilter: () -> Unit,
     onTransactionClick: (TransactionDetailRow) -> Unit,
     onOpenCategoryInsights: (CategoryEntity) -> Unit,
+    /** The "Trend & Heatmap" link, which can be turned off in Features. */
+    showTrends: Boolean = true,
     modifier: Modifier = Modifier,
     /** Which side of the money is listed, or null for both. */
     mode: CategoryType? = null,
@@ -317,6 +319,9 @@ fun TransactionsLedgerList(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(categoryGroups, key = { it.key }) { group ->
+                    // Tapping an app logo shows only what went through it; tapping again shows everything.
+                    var onlyApp by remember(group.categoryId, group.transactions) { mutableStateOf<String?>(null) }
+                    val shownTxs = onlyApp?.let { key -> group.transactions.filter { it.via == key } } ?: group.transactions
                     val isExpanded = (activeFilterCategory != null && activeFilterCategory.id == group.categoryId) ||
                         (expandedCategories[group.key] == true)
                     val catColor = Color(group.colorHex)
@@ -402,8 +407,8 @@ fun TransactionsLedgerList(
                                                 modifier = Modifier.fillMaxWidth(),
                                             ) {
                                                 // What went through each app (Swiggy, Zomato...), beside the trend link.
-                                                com.justtrack.app.ui.components.ViaPills(group.transactions, currency, privacyBlur, Modifier.weight(1f))
-                                                TextButton(
+                                                com.justtrack.app.ui.components.ViaPills(group.transactions, currency, privacyBlur, Modifier.weight(1f), picked = onlyApp, onPick = { onlyApp = it })
+                                                if (showTrends) TextButton(
                                                     onClick = { onOpenCategoryInsights(matchingCategory) },
                                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                                                 ) {
@@ -418,7 +423,7 @@ fun TransactionsLedgerList(
                                             }
                                         }
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                        group.transactions.forEachIndexed { idx, tx ->
+                                        shownTxs.forEachIndexed { idx, tx ->
                                             val d = LocalDate.ofEpochDay(tx.dateEpochDay)
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -451,7 +456,7 @@ fun TransactionsLedgerList(
                                                     color = amountColor,
                                                 )
                                             }
-                                            if (idx < group.transactions.lastIndex) {
+                                            if (idx < shownTxs.lastIndex) {
                                                 HorizontalDivider(
                                                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
                                                 )
@@ -471,8 +476,8 @@ fun TransactionsLedgerList(
                                             modifier = Modifier.fillMaxWidth(),
                                         ) {
                                             // What went through each app (Swiggy, Zomato...), beside the trend link.
-                                            com.justtrack.app.ui.components.ViaPills(group.transactions, currency, privacyBlur, Modifier.weight(1f))
-                                            TextButton(
+                                            com.justtrack.app.ui.components.ViaPills(group.transactions, currency, privacyBlur, Modifier.weight(1f), picked = onlyApp, onPick = { onlyApp = it })
+                                            if (showTrends) TextButton(
                                                 onClick = { onOpenCategoryInsights(matchingCategory) },
                                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                                             ) {
@@ -487,7 +492,7 @@ fun TransactionsLedgerList(
                                         }
                                     }
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                    group.transactions.forEachIndexed { idx, tx ->
+                                    shownTxs.forEachIndexed { idx, tx ->
                                         val d = LocalDate.ofEpochDay(tx.dateEpochDay)
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
@@ -520,7 +525,7 @@ fun TransactionsLedgerList(
                                                 color = amountColor,
                                             )
                                         }
-                                        if (idx < group.transactions.lastIndex) {
+                                        if (idx < shownTxs.lastIndex) {
                                             HorizontalDivider(
                                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
                                             )
@@ -646,7 +651,7 @@ fun TransactionRowCard(
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 val title = when (tx.type) {
-                    TransactionType.TRANSFER -> "${tx.accountName} → ${tx.transferAccountName ?: ""}"
+                    TransactionType.TRANSFER -> "${tx.accountName} → ${tx.transferAccountName ?: tx.description.ifBlank { "card" }}"
                     else -> tx.categoryName ?: "Uncategorized"
                 }
                 Text(

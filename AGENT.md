@@ -130,12 +130,13 @@ app/src/main/kotlin/com/justtrack/app/
     ├── cards/                   CardsScreen, CardOnExpense (the "Deduct from" box in the entry sheet), CreditCardsUi, CreditArt, CardSecretsUi
     │                            A credit card is a CardEntity joined to an account of its own: owed = that balance below zero.
     │                            Card numbers live only in lock/CardSafe.kt. Never put them in Room, backups or logs.
+    ├── places/, watchlist/, sideincome/
     ├── investments/InvestmentsScreen.kt
     ├── settings/SettingsAndImportScreen.kt  Tabs: Customize, Categories, Widget, Data
     └── theme/                   Color (16 schemes), Theme, Type, Haptics
 ```
 
-Routes in `Navigation.kt`: `Main`, `Analytics`, `Trips`, `TripDetail(…)`, `SettleUp`, `Subscriptions`, `Wishlist`, `SavedChats`, `Investments`, `CardsAndCoupons`, `Settings`.
+Routes in `Navigation.kt`: `Main`, `Analytics`, `Trips`, `TripDetail(…)`, `SettleUp`, `Subscriptions`, `Wishlist`, `SavedChats`, `Investments`, `CardsAndCoupons`, `SideIncome`, `PlacesPage`, `WatchlistPage`, `Settings`.
 
 Every section is a `Feature` (`data/local/Feature.kt`). New ones that aren't about money get `startsOff = true`, so they stay hidden until turned on.
 

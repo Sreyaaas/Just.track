@@ -7,14 +7,23 @@ import com.justtrack.app.data.TrackerRepository
 import com.justtrack.app.data.addCard
 import com.justtrack.app.data.cardBalance
 import com.justtrack.app.data.deleteCard
+import com.justtrack.app.data.deletePlace
+import com.justtrack.app.data.deleteSideJob
 import com.justtrack.app.data.deleteCreditCard
 import com.justtrack.app.data.payCreditCard
+import com.justtrack.app.data.removeCardMove
 import com.justtrack.app.data.saveCreditCard
 import com.justtrack.app.data.setCreditOwed
 import com.justtrack.app.data.local.CardEntity
 import com.justtrack.app.data.local.CardKind
 import com.justtrack.app.data.local.CardMoveEntity
 import com.justtrack.app.data.local.CouponEntity
+import com.justtrack.app.data.local.PlaceEntity
+import com.justtrack.app.data.local.PlaceVisitEntity
+import com.justtrack.app.data.local.SideJobEntity
+import com.justtrack.app.data.local.TodoItemEntity
+import com.justtrack.app.data.local.TodoListEntity
+import com.justtrack.app.data.local.WatchItemEntity
 import com.justtrack.app.data.setCardBalance
 import com.justtrack.app.data.topUpCard
 import com.justtrack.app.domain.Cards
@@ -24,6 +33,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -39,8 +49,14 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
 
     private fun act(said: String? = null, work: suspend () -> Unit) {
         viewModelScope.launch {
-            work()
-            if (said != null) message.value = said
+            // A failed write says so instead of taking the app down; nothing half-saved is reported as done.
+            runCatching { work() }
+                .onSuccess { if (said != null) message.value = said }
+                .onFailure { error ->
+                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    android.util.Log.w("Sections", "Couldn't save", error)
+                    message.value = "Couldn't save that. Try again"
+                }
         }
     }
 
@@ -68,20 +84,404 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
 
     fun deleteCard(card: CardEntity) = act("${card.name} removed") { repository.deleteCard(card.id) }
 
-    fun topUp(card: CardEntity, amountMinor: Long) = act {
-        repository.topUpCard(card.id, amountMinor)
+    fun topUp(card: CardEntity, amountMinor: Long, fromAccountId: Long?) = act {
+        repository.topUpCard(card.id, amountMinor, fromAccountId)
         val left = MoneyFormat.format(repository.cardBalance(card.id) ?: 0L, card.currency)
-        message.value = "${card.name} topped up, $left on it now"
+        val bank = fromAccountId?.let { id -> db.accountDao().findById(id)?.name }
+        runCatching { com.justtrack.app.notifications.SectionNotices.cardsNow(getApplication()) }
+        message.value = if (bank != null) "${card.name} topped up from $bank, $left on it now" else "${card.name} topped up, $left on it now"
     }
 
     fun correctBalance(card: CardEntity, balanceMinor: Long) = act("Balance corrected") { repository.setCardBalance(card.id, balanceMinor) }
 
-    fun removeMove(move: CardMoveEntity) = act { db.cardDao().deleteMove(move.id) }
+    fun removeMove(move: CardMoveEntity) = act { repository.removeCardMove(move) }
 
     fun saveCoupon(coupon: CouponEntity) = act("Saved") { db.cardDao().upsertCoupon(coupon) }
 
     fun useCoupon(coupon: CouponEntity, used: Boolean) =
         act { db.cardDao().upsertCoupon(coupon.copy(usedEpochDay = if (used) today() else null)) }
 
+    val places: StateFlow<List<PlaceEntity>> = db.placeDao().observeAll().held()
+    val placeVisits: StateFlow<List<PlaceVisitEntity>> = db.placeDao().observeVisits().held()
+
+    fun savePlace(place: PlaceEntity) = act(if (place.id != 0L) "Saved" else if (place.isBucket) "Added to your bucket list" else "Saved to Places") { db.placeDao().upsert(place) }
+
+    fun deletePlace(place: PlaceEntity) = act("${place.name} removed") { repository.deletePlace(place.id) }
+
+    fun visitPlace(place: PlaceEntity) = act {
+        db.placeDao().addVisit(PlaceVisitEntity(placeId = place.id, dateEpochDay = today()))
+        if (!place.isDone) db.placeDao().upsert(place.copy(isDone = true))
+    }
+
+    fun removeVisit(place: PlaceEntity, day: Long) = act { db.placeDao().deleteVisit(place.id, day) }
+
+    val watchlist: StateFlow<List<WatchItemEntity>> = db.watchDao().observeAll().held()
+
+    fun saveTitle(item: WatchItemEntity) = act(if (item.id == 0L) "Added to your watchlist" else null) { db.watchDao().upsert(item) }
+
+    val accounts: StateFlow<List<com.justtrack.app.data.local.AccountEntity>> = repository.observeAccounts().held()
+
+    private val outingLinks = MutableStateFlow(com.justtrack.app.data.local.OutingLinks.all(application))
+
+    /** Cinema outings per title (keyed as posters are), newest first. Deleted entries just drop out. */
+    val outings: StateFlow<Map<Long, List<com.justtrack.app.data.local.TransactionDetailRow>>> =
+        combine(repository.observeAllTransactions(null), outingLinks) { rows, links ->
+            val byId = rows.associateBy { it.id }
+            links.mapValues { (_, ids) -> ids.mapNotNull(byId::get).sortedByDescending { it.dateEpochDay } }.filterValues { it.isNotEmpty() }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** Everyone you've split with, for picking who came. */
+    val friendNames: StateFlow<List<String>> = repository.observeAllTransactions(null)
+        .let { flow -> combine(flow, db.watchDao().observeAll()) { rows, titles ->
+            (com.justtrack.app.domain.SettleUp.people(rows).map { it.personName } + titles.map { it.recommendedBy.trim() })
+                .filter { it.isNotBlank() }.distinctBy { it.lowercase() }
+        } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /**
+     * Records a cinema outing as one expense you paid, split with the friends who came, so their shares are in
+     * Settle up. Marks the title watched if asked.
+     */
+    fun recordOuting(
+        item: WatchItemEntity,
+        plan: com.justtrack.app.domain.MovieOuting.Plan,
+        platform: com.justtrack.app.domain.MovieOuting.Platform?,
+        theatre: String,
+        seats: Int,
+        dayEpoch: Long,
+        accountId: Long?,
+        markWatched: Boolean,
+        rating: Int,
+    ) {
+        val split = com.justtrack.app.domain.MovieOuting.split(plan)
+        if (plan.totalMinor <= 0L) return
+        act(
+            if (split.shares.isEmpty()) "Saved, all on you"
+            else "Split ${MoneyFormat.formatCompact(plan.totalMinor, "INR")} · ${split.shares.size} in Settle up",
+        ) {
+            val accounts = db.accountDao().getAll()
+            val account = accounts.firstOrNull { it.id == accountId } ?: accounts.firstOrNull()
+            val categories = db.categoryDao().getAll().filter { it.type == com.justtrack.app.data.local.CategoryType.EXPENSE }
+            val category = listOf("Movies", "Entertainment", "Fun", "Leisure", "Friends")
+                .firstNotNullOfOrNull { name -> categories.firstOrNull { it.name.equals(name, ignoreCase = true) } }
+            val where = listOfNotNull(theatre.trim().ifBlank { null }, platform?.takeIf { it != com.justtrack.app.domain.MovieOuting.Platform.COUNTER }?.let { "via ${it.label}" }).joinToString(" ")
+            val id = repository.saveTransaction(
+                accountId = account?.id ?: 1L,
+                categoryId = category?.id,
+                type = com.justtrack.app.data.local.TransactionType.EXPENSE,
+                amountMinor = plan.totalMinor,
+                currency = account?.currency ?: "INR",
+                dateEpochDay = dayEpoch,
+                description = com.justtrack.app.domain.MovieOuting.note(item.title, where, seats),
+                tripSplitWith = split.shares.keys.joinToString(",").ifEmpty { null },
+                tripOwedMinor = split.owedMinor,
+                tripSplitShares = split.shares.takeIf { it.isNotEmpty() }?.let { com.justtrack.app.domain.TripSplitCodec.encodeShares(it) },
+            )
+            com.justtrack.app.data.local.OutingLinks.add(getApplication(), item.createdAtMillis, id)
+            outingLinks.value = com.justtrack.app.data.local.OutingLinks.all(getApplication())
+            if (markWatched && item.status != com.justtrack.app.data.local.WatchStatus.FINISHED) {
+                db.watchDao().upsert(com.justtrack.app.domain.Watchlist.finish(item, rating, dayEpoch))
+            }
+        }
+    }
+
+    val expenseCategories: StateFlow<List<com.justtrack.app.data.local.CategoryEntity>> =
+        repository.observeActiveCategories().map { cats -> cats.filter { it.type == com.justtrack.app.data.local.CategoryType.EXPENSE } }.held()
+
+    // ---- Scan a bill: drafts wait here until approved. ----
+    private val draftsFile get() = java.io.File(java.io.File(getApplication<Application>().filesDir, "bills").apply { mkdirs() }, "drafts.json")
+    private val learnPrefs get() = getApplication<Application>().getSharedPreferences("bill_learn", android.content.Context.MODE_PRIVATE)
+    private val _billDrafts = MutableStateFlow(runCatching { com.justtrack.app.domain.BillDrafts.decode(draftsFile.readText()) }.getOrDefault(emptyList()))
+    val billDrafts: StateFlow<List<com.justtrack.app.domain.BillDraft>> = _billDrafts
+
+    private fun storeDrafts(list: List<com.justtrack.app.domain.BillDraft>) {
+        // Logged ones are kept for a while to spot a bill scanned twice; drafts are kept until you decide.
+        val kept = list.filter { !it.isLogged } + list.filter { it.isLogged }.sortedByDescending { it.loggedAtMillis ?: 0L }.take(40)
+        _billDrafts.value = kept.sortedByDescending { it.createdAtMillis }
+        runCatching {
+            val tmp = java.io.File(draftsFile.parentFile, "drafts.tmp")
+            tmp.writeText(com.justtrack.app.domain.BillDrafts.encode(_billDrafts.value))
+            tmp.renameTo(draftsFile)
+        }
+    }
+
+    /** The category you picked last time for an item with this name. */
+    fun learnedCategory(itemName: String): Long? = learnPrefs.getLong("item:" + itemName.trim().lowercase(), 0L).takeIf { it != 0L }
+    private fun learnedAccount(merchant: String): Long? = learnPrefs.getLong("shop:" + merchant.trim().lowercase(), 0L).takeIf { it != 0L }
+
+    /** Reads an AI answer into a new draft; returns its id, or what went wrong. */
+    fun addBillDraft(answer: String, guess: (name: String, ai: String) -> Long?): Result<Long> {
+        val today = today()
+        return when (val read = com.justtrack.app.domain.BillScan.read(answer, today)) {
+            is com.justtrack.app.domain.BillScan.Result.Problem -> {
+                // The last answer it couldn't read, kept on the phone only, to see what went wrong.
+                runCatching { java.io.File(draftsFile.parentFile, "last-rejected.txt").writeText(answer) }
+                Result.failure(IllegalArgumentException(read.why))
+            }
+            is com.justtrack.app.domain.BillScan.Result.Read -> {
+                val id = System.currentTimeMillis()
+                val draft = com.justtrack.app.domain.BillDrafts.from(read.bill, id, id, today, answer, learnedAccount(read.bill.merchant) ?: accounts.value.firstOrNull()?.id) { name, ai ->
+                    learnedCategory(name) ?: guess(name, ai)
+                }
+                storeDrafts(_billDrafts.value + draft)
+                Result.success(id)
+            }
+        }
+    }
+
+    init {
+        // A bill's entries deleted from Home: it forgets them, and goes back to waiting when none are left.
+        viewModelScope.launch {
+            repository.observeAllTransactions(null).collect { rows ->
+                val existing = rows.mapTo(HashSet()) { it.id }
+                val now = _billDrafts.value
+                val next = now.map { com.justtrack.app.domain.BillDrafts.follow(it, existing) }
+                if (next != now) storeDrafts(next)
+            }
+        }
+    }
+
+    // ---- Returns: things going back to the shop, inside Bills & subscriptions. ----
+    private val _returns = MutableStateFlow(com.justtrack.app.data.local.ReturnsStore.read(application))
+    val returns: StateFlow<List<com.justtrack.app.domain.ReturnItem>> = _returns
+
+    /** Spending from the last 90 days, to start a return from what you bought. */
+    val recentBuys: StateFlow<List<com.justtrack.app.data.local.TransactionDetailRow>> = repository.observeAllTransactions(null)
+        .map { rows -> val since = today() - 90; rows.filter { it.type == com.justtrack.app.data.local.TransactionType.EXPENSE && it.dateEpochDay >= since && it.tripPaidBy == null }.sortedByDescending { it.dateEpochDay }.take(80) }
+        .held()
+
+    private fun storeReturns(list: List<com.justtrack.app.domain.ReturnItem>) {
+        _returns.value = list.sortedByDescending { it.id }
+        com.justtrack.app.data.local.ReturnsStore.write(getApplication(), _returns.value)
+    }
+
+    fun startReturn(name: String, store: String, amountMinor: Long, currency: String, boughtEpochDay: Long, sourceTxId: Long?, accountId: Long?): Long {
+        val id = System.currentTimeMillis()
+        storeReturns(_returns.value + com.justtrack.app.domain.Returns.start(id, name, store, amountMinor, currency, boughtEpochDay, today(), _returns.value, sourceTxId, accountId))
+        message.value = "Added to Returns"
+        return id
+    }
+
+    fun updateReturn(item: com.justtrack.app.domain.ReturnItem) = storeReturns(_returns.value.map { if (it.id == item.id) item else it })
+
+    fun moveReturn(item: com.justtrack.app.domain.ReturnItem, stage: com.justtrack.app.domain.ReturnStage) {
+        updateReturn(com.justtrack.app.domain.Returns.move(item, stage, today()))
+        message.value = when (stage) {
+            com.justtrack.app.domain.ReturnStage.REQUESTED -> "Return asked for. Pick a pickup day if there is one"
+            com.justtrack.app.domain.ReturnStage.SENT -> "Sent back. Refund due by ${dayText(today() + item.refundDays)}"
+            com.justtrack.app.domain.ReturnStage.KEPT -> "Keeping ${item.name}"
+            com.justtrack.app.domain.ReturnStage.REJECTED -> "Marked as refused"
+            else -> "Updated"
+        }
+    }
+
+    fun deleteReturn(item: com.justtrack.app.domain.ReturnItem) = storeReturns(_returns.value.filterNot { it.id == item.id })
+
+    /**
+     * The money came back: [amountMinor] (less than paid if a fee was kept). Logged as income in a refund category
+     * to [accountId], unless it was store credit or [log] is off.
+     */
+    fun refundCame(item: com.justtrack.app.domain.ReturnItem, amountMinor: Long, accountId: Long?, log: Boolean) = act {
+        var txId: Long? = null
+        if (log && amountMinor > 0L) {
+            val accounts = db.accountDao().getAll()
+            val account = accounts.firstOrNull { it.id == accountId } ?: accounts.firstOrNull { it.id == item.accountId } ?: accounts.first()
+            val refundCategory = db.categoryDao().getAll().firstOrNull {
+                it.type == com.justtrack.app.data.local.CategoryType.INCOME && !it.isArchived && it.name.contains("refund", ignoreCase = true)
+            }
+            txId = repository.saveTransaction(
+                accountId = account.id, categoryId = refundCategory?.id, type = com.justtrack.app.data.local.TransactionType.INCOME,
+                amountMinor = amountMinor, currency = item.currency, dateEpochDay = today(),
+                description = "Refund: ${item.name}" + (item.store.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
+            )
+        }
+        updateReturn(com.justtrack.app.domain.Returns.move(item, com.justtrack.app.domain.ReturnStage.REFUNDED, today()).copy(refundedMinor = amountMinor, refundTxId = txId, accountId = accountId ?: item.accountId))
+        message.value = "Refund of ${MoneyFormat.formatCompact(amountMinor, item.currency)} noted" + if (amountMinor < item.amountMinor) " (${MoneyFormat.formatCompact(item.amountMinor - amountMinor, item.currency)} kept by the shop)" else ""
+    }
+
+    /** Back to waiting for the money; the refund entry it logged goes. */
+    fun undoRefundCame(item: com.justtrack.app.domain.ReturnItem) = act("Back to waiting for the refund") {
+        item.refundTxId?.let { repository.deleteTransaction(it) }
+        val back = item.history.dropLast(1)
+        updateReturn(item.copy(stage = back.lastOrNull()?.stage ?: com.justtrack.app.domain.ReturnStage.SENT, history = back, refundedMinor = 0L, refundTxId = null))
+    }
+
+    /** Undo: takes the bill's entries back out of your spending, and it waits for you again. */
+    fun unlogBillDraft(draft: com.justtrack.app.domain.BillDraft) = act("Taken back out. ${draft.merchant.ifBlank { "The bill" }} is waiting again") {
+        draft.loggedIds.forEach { repository.deleteTransaction(it) }
+        storeDrafts(_billDrafts.value.map { if (it.id == draft.id) it.copy(loggedIds = emptyList(), loggedAtMillis = null) else it })
+    }
+
+    fun updateBillDraft(draft: com.justtrack.app.domain.BillDraft) = storeDrafts(_billDrafts.value.map { if (it.id == draft.id) draft else it })
+
+    fun deleteBillDraft(id: Long) = storeDrafts(_billDrafts.value.filterNot { it.id == id })
+
+    /** Logs the draft: one expense per category, split with friends if picked; remembers your picks for next time. */
+    fun approveBillDraft(draft: com.justtrack.app.domain.BillDraft) {
+        val entries = com.justtrack.app.domain.BillDrafts.entries(draft)
+        if (entries.isEmpty() || draft.isLogged) return
+        act("Logged ${draft.merchant.ifBlank { "the bill" }}: ${entries.size} ${if (entries.size == 1) "entry" else "entries"}, ${MoneyFormat.formatCompact(entries.sumOf { it.amountMinor }, draft.currency)}") {
+            val accounts = db.accountDao().getAll()
+            val account = accounts.firstOrNull { it.id == draft.accountId } ?: accounts.first()
+            val ids = entries.map { entry ->
+                repository.saveTransaction(
+                    accountId = account.id,
+                    categoryId = entry.categoryId,
+                    type = com.justtrack.app.data.local.TransactionType.EXPENSE,
+                    amountMinor = entry.amountMinor,
+                    currency = draft.currency,
+                    dateEpochDay = draft.dateEpochDay,
+                    description = entry.note,
+                    tripTag = draft.tripTag,
+                    tripSplitWith = entry.shares.keys.joinToString(",").ifEmpty { null },
+                    tripOwedMinor = entry.shares.values.sum(),
+                    tripSplitShares = entry.shares.takeIf { it.isNotEmpty() }?.let { com.justtrack.app.domain.TripSplitCodec.encodeShares(it) },
+                )
+            }
+            learnPrefs.edit().apply {
+                draft.items.forEach { item -> item.categoryId?.let { putLong("item:" + item.name.trim().lowercase(), it) } }
+                if (draft.merchant.isNotBlank()) putLong("shop:" + draft.merchant.trim().lowercase(), account.id)
+            }.apply()
+            storeDrafts(_billDrafts.value.map { if (it.id == draft.id) it.copy(loggedIds = ids, loggedAtMillis = System.currentTimeMillis()) else it })
+        }
+    }
+
+    fun deleteTitle(item: WatchItemEntity) = act(null) { db.watchDao().deleteById(item.id) }
+
+    val sideJobs: StateFlow<List<SideJobEntity>> = db.sideJobDao().observeAll().held()
+
+    fun saveJob(job: SideJobEntity) = act(if (job.id == 0L) "Job added" else "Saved") { db.sideJobDao().upsert(job) }
+
+    fun deleteJob(job: SideJobEntity) = act("Job removed") { repository.deleteSideJob(job.id) }
+
+    init {
+        // The first time the app opens on a new day, habits untick.
+        val prefs = application.getSharedPreferences("just_track_lists", android.content.Context.MODE_PRIVATE)
+        val day = java.time.LocalDate.now()
+        if (prefs.getLong("habits_reset_day", 0L) < day.toEpochDay()) {
+            act {
+                val zone = java.time.ZoneId.systemDefault()
+                db.todoDao().resetHabits(
+                    todayStartMillis = day.atStartOfDay(zone).toInstant().toEpochMilli(),
+                    yesterdayStartMillis = day.minusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(),
+                )
+                prefs.edit().putLong("habits_reset_day", day.toEpochDay()).apply()
+            }
+        }
+    }
+
+    val todoLists: StateFlow<List<TodoListEntity>> = db.todoDao().observeLists().held()
+    val todoItems: StateFlow<List<TodoItemEntity>> = db.todoDao().observeItems().held()
+
+    /** Saves a list; for a new one, [onMade] gets its id. */
+    fun saveList(list: TodoListEntity, onMade: (Long) -> Unit = {}) = act {
+        val order = if (list.id == 0L) (todoLists.value.maxOfOrNull { it.sortOrder } ?: 0) + 1 else list.sortOrder
+        val id = db.todoDao().upsertList(list.copy(sortOrder = order))
+        if (list.id == 0L) onMade(id)
+        listsChanged()
+    }
+
+    fun deleteList(list: TodoListEntity) = act("${list.name} deleted") {
+        todoItems.value.filter { it.listId == list.id }.forEach { com.justtrack.app.notifications.ListReminders.cancel(app, it.id) }
+        db.todoDao().deleteItemsOf(list.id)
+        db.todoDao().deleteList(list.id)
+    }
+
+    /** Each line becomes an item; a line that's only a link keeps it as the link. */
+    fun addItems(listId: Long, text: String) = act {
+        var order = todoItems.value.filter { it.listId == listId }.maxOfOrNull { it.sortOrder } ?: 0
+        text.lines().map { it.trim().removePrefix("- ").removePrefix("• ").trim() }.filter { it.isNotEmpty() }.forEach { line ->
+            val link = Regex("""https?://\S+""").find(line)?.value
+            val words = link?.let { line.replace(it, "").trim() }.orEmpty()
+            val named = if (link == null) line else words.ifEmpty { linkTitle(link) }
+            val (text, price) = splitPrice(named)
+            db.todoDao().upsertItem(
+                TodoItemEntity(
+                    listId = listId,
+                    text = text,
+                    url = link.orEmpty(),
+                    priceMinor = price,
+                    sortOrder = ++order,
+                ),
+            )
+        }
+    }
+
+    private val app get() = getApplication<Application>()
+
+    /** The widget shows lists, so it follows every change. */
+    private fun listsChanged() = com.justtrack.app.widget.JustTrackWidgetUpdater.refreshAllAsync(app)
+
+    fun saveItem(item: TodoItemEntity) = act {
+        val old = db.todoDao().findItem(item.id)
+        // A new time means it should go off again.
+        val saved = if (old != null && old.remindAtMillis != item.remindAtMillis) item.copy(remindedAtMillis = null) else item
+        val id = db.todoDao().upsertItem(saved)
+        com.justtrack.app.notifications.ListReminders.sync(app, saved.copy(id = if (saved.id == 0L) id else saved.id))
+        listsChanged()
+    }
+
+    fun setDone(item: TodoItemEntity, done: Boolean) = act {
+        db.todoDao().setDone(item.id, done, if (done) System.currentTimeMillis() else null)
+        if (item.repeatDaily && done != item.isDone) db.todoDao().addToStreak(item.id, if (done) 1 else -1)
+        com.justtrack.app.notifications.ListReminders.sync(app, item.copy(isDone = done))
+        listsChanged()
+    }
+
+    /** Things shared from another app, to a list or a new one. */
+    fun addToListOrNew(listId: Long?, newName: String, things: List<String>) = act {
+        val id = listId ?: db.todoDao().upsertList(
+            TodoListEntity(name = newName.ifBlank { "New list" }, emoji = "📝", sortOrder = (todoLists.value.maxOfOrNull { it.sortOrder } ?: 0) + 1),
+        )
+        addItems(id, things.joinToString("\n"))
+        val name = if (listId == null) newName.ifBlank { "New list" } else todoLists.value.firstOrNull { it.id == listId }?.name.orEmpty()
+        message.value = "Added ${things.size} to $name"
+    }
+
+    /** A copy with everything unticked: a packing list for the next trip. */
+    fun duplicateList(list: TodoListEntity, onMade: (Long) -> Unit) = act("Copied ${list.name}") {
+        val id = db.todoDao().upsertList(
+            list.copy(id = 0L, name = "${list.name} (copy)", isPinned = false, isArchived = false, sortOrder = (todoLists.value.maxOfOrNull { it.sortOrder } ?: 0) + 1, createdAtMillis = System.currentTimeMillis()),
+        )
+        todoItems.value.filter { it.listId == list.id }.forEach {
+            db.todoDao().upsertItem(it.copy(id = 0L, listId = id, isDone = false, doneAtMillis = null, streak = 0, expenseTxId = null, remindAtMillis = null, remindedAtMillis = null))
+        }
+        onMade(id)
+    }
+
+    fun deleteItem(item: TodoItemEntity) = act {
+        db.todoDao().deleteItem(item.id)
+        com.justtrack.app.notifications.ListReminders.cancel(app, item.id)
+        listsChanged()
+    }
+
+    fun restoreItem(item: TodoItemEntity) = act {
+        db.todoDao().upsertItem(item)
+        com.justtrack.app.notifications.ListReminders.sync(app, item)
+        listsChanged()
+    }
+
+    fun clearDone(listId: Long) = act("Cleared") { db.todoDao().clearDone(listId) }
+
     fun deleteCoupon(coupon: CouponEntity) = act("${coupon.title} removed") { db.cardDao().deleteCoupon(coupon.id) }
+}
+
+/** "amazon.in" for a link, as a stand-in name. */
+internal fun linkTitle(url: String): String =
+    runCatching { java.net.URI(url).host.removePrefix("www.").removePrefix("m.") }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Link"
+
+/**
+ * "shoes 2500", "jacket ₹3,999", "mx master 9k": the text and the price in minor units. A number counts as
+ * a price only after the words, and only with ₹/rs, a k, or when it's 100 or more ("2 towels" stays as it is).
+ */
+internal fun splitPrice(text: String): Pair<String, Long?> {
+    val m = Regex("""^(.*?\S)\s*[-–:@]?\s*(?:(₹|rs\.?|inr)\s*)?(\d[\d,]*(?:\.\d{1,2})?)\s*(k)?\s*(?:/-|rs|rupees)?$""", RegexOption.IGNORE_CASE).find(text.trim())
+        ?: return text to null
+    val words = m.groupValues[1].trim()
+    if (words.none { it.isLetter() }) return text to null
+    val number = m.groupValues[3].replace(",", "").toDoubleOrNull() ?: return text to null
+    val marked = m.groupValues[2].isNotEmpty() || m.groupValues[4].isNotEmpty()
+    val rupees = if (m.groupValues[4].isNotEmpty()) number * 1000 else number
+    if (!marked && rupees < 100) return text to null
+    return words to Math.round(rupees * 100)
 }

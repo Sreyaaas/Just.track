@@ -6,6 +6,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.justtrack.app.data.CsvImportSummary
 import com.justtrack.app.CHAT_SHARE_SHORTCUT
+import com.justtrack.app.ShareTargets
+import com.justtrack.app.domain.SharedLinks
+import com.justtrack.app.ui.sections.SharedItem
 import com.justtrack.app.OpenChat
 import com.justtrack.app.data.TrackerRepository
 import com.justtrack.app.data.undo
@@ -183,7 +186,18 @@ data class EntrySheetRequest(
     val sourceRefund: RefundEntity? = null,
     /** The side job this is a payment or a cost for. */
     val jobId: Long? = null,
+    val initialEpochDay: Long? = null,
+    /** Set when this was filled in from something another app shared. */
+    val receipt: FromReceipt? = null,
     val requestNonce: Long = System.currentTimeMillis(),
+)
+
+/** What to say above an entry filled in from a screenshot or a message. */
+data class FromReceipt(
+    val note: String,
+    /** The other way the amount could be read. */
+    val otherAmountMinor: Long? = null,
+    val warning: Boolean = false,
 )
 
 data class TrackerUiState(
@@ -390,15 +404,39 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     private val _pendingSharedWishlist = MutableStateFlow<com.justtrack.app.domain.ParsedWishlistShare?>(null)
     val pendingSharedWishlist: StateFlow<com.justtrack.app.domain.ParsedWishlistShare?> = _pendingSharedWishlist.asStateFlow()
 
-    val settleUpPeople: StateFlow<List<SettleUpPerson>> = repository.observeAllTransactions(null)
-        .map { allTxs ->
-            com.justtrack.app.domain.SettleUp.people(allTxs)
-        }
+    private val _settleArchive = MutableStateFlow(com.justtrack.app.data.local.SettleArchiveStore.all(appContext))
+
+    val settleUpPeople: StateFlow<List<SettleUpPerson>> = combine(repository.observeAllTransactions(null), _settleArchive) { allTxs, archive ->
+        com.justtrack.app.domain.SettleArchive.visible(allTxs, archive)
+    }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = emptyList(),
         )
+
+    /** Friends put away from Settle up, as they stood then. */
+    val archivedFriends: StateFlow<List<SettleUpPerson>> = combine(repository.observeAllTransactions(null), _settleArchive) { allTxs, archive ->
+        com.justtrack.app.domain.SettleArchive.archived(allTxs, archive)
+    }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Puts [names] away from Settle up. Their entries stay; only ones added after this show again. */
+    fun archiveFriends(names: List<String>) {
+        if (names.isEmpty()) return
+        viewModelScope.launch {
+            val newest = repository.observeAllTransactions(null).first().maxOfOrNull { it.id } ?: 0L
+            com.justtrack.app.data.local.SettleArchiveStore.archive(appContext, names, newest)
+            _settleArchive.value = com.justtrack.app.data.local.SettleArchiveStore.all(appContext)
+            _statusMessage.value = if (names.size == 1) "${names[0]} archived" else "${names.size} friends archived"
+        }
+    }
+
+    fun unarchiveFriend(name: String) {
+        com.justtrack.app.data.local.SettleArchiveStore.unarchive(appContext, name)
+        _settleArchive.value = com.justtrack.app.data.local.SettleArchiveStore.all(appContext)
+        _statusMessage.value = "$name is back in Settle up"
+    }
 
     /** Gift pools, newest first. */
     val giftPools: StateFlow<List<com.justtrack.app.domain.GiftPool>> = repository.observeAllTransactions(null)
@@ -863,6 +901,11 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         } else {
             null
         }
+        if (stream != null && intent.action == Intent.ACTION_SEND && intent.type?.startsWith("image/") == true) {
+            openReceipt(stream)
+            intent.action = null
+            return
+        }
         if (stream != null) {
             openTripFile(stream)
             intent.action = null
@@ -885,8 +928,25 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 intent.action = null
                 return
             }
+            val pickedSection = intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID) != null
+            val receipt = if (pickedSection) null else com.justtrack.app.domain.ReceiptReader.readText(sharedText, LocalDate.now().toEpochDay())
+            if (receipt != null) {
+                viewModelScope.launch { openReceipt(receipt, "message") }
+                intent.action = null
+                return
+            }
             if (sharedText.isNotBlank() || !sharedSubject.isNullOrBlank()) {
-                _pendingSharedWishlist.value = com.justtrack.app.domain.WishlistShareParser.parse(sharedText, sharedSubject)
+                val picked = ShareTargets.sectionOf(intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID))
+                // A message with several things and no link is a list.
+                val looksLikeList = !sharedText.contains("http") && com.justtrack.app.domain.ListParser.parse(sharedText).size > 1
+                val fits = when (SharedLinks.sectionFor(sharedText)) {
+                    SharedLinks.Goes.PLACES -> Feature.PLACES
+                    SharedLinks.Goes.WATCHLIST -> Feature.WATCHLIST
+                    null -> if (looksLikeList) Feature.LISTS else Feature.WISHLIST
+                }
+                val to = picked ?: fits.takeIf { prefs.state.value.shows(it) } ?: Feature.WISHLIST
+                sharedItem = SharedItem(sharedText, sharedSubject, to)
+                saveSharedTo(to)
                 intent.action = null
             }
             return
@@ -917,6 +977,12 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
         if (data.scheme == "justtrack" && data.host == "bills") {
             _openBillsRequest.value = true
+            intent.data = null
+            return
+        }
+        if (data.scheme == "justtrack" && data.host == "list") {
+            _openListRequest.value = data.getQueryParameter("id")?.toLongOrNull()
+            _openPageRequest.value = Feature.LISTS
             intent.data = null
             return
         }
@@ -988,6 +1054,76 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         if (added > 0) _statusMessage.value = "Added $added ${if (added == 1) "entry" else "entries"}"
     }
 
+    internal var readPicture: suspend (android.net.Uri) -> com.justtrack.app.PictureText.Result = { com.justtrack.app.PictureText.read(appContext, it) }
+
+    /** Reads a payment screenshot and opens an entry with what it says. */
+    private fun openReceipt(uri: android.net.Uri) {
+        viewModelScope.launch {
+            val blank = when (val result = readPicture(uri)) {
+                is com.justtrack.app.PictureText.Result.Found -> {
+                    val receipt = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        com.justtrack.app.domain.ReceiptReader.read(result.lines, LocalDate.now().toEpochDay(), result.picture)
+                    }
+                    return@launch openReceipt(receipt, "screenshot")
+                }
+                com.justtrack.app.PictureText.Result.NotReady ->
+                    "Android is downloading its text reader, just this once. Type this one in, or share it again in a minute."
+                com.justtrack.app.PictureText.Result.Unavailable -> "Reading screenshots needs Google Play services, which this phone doesn't have."
+                com.justtrack.app.PictureText.Result.Unreadable -> "Couldn't open that picture."
+            }
+            openQuickEntry()
+            _entryRequest.value = _entryRequest.value?.copy(receipt = FromReceipt(blank))
+        }
+    }
+
+    private suspend fun openReceipt(receipt: com.justtrack.app.domain.Receipt, from: String) {
+        if (receipt.failed) {
+            _statusMessage.value = "That payment failed, so there's nothing to add"
+            return
+        }
+        repository.ensureSeeded()
+        val amount = receipt.amountMinor
+        val day = receipt.epochDay ?: LocalDate.now().toEpochDay()
+        val type = if (receipt.income) TransactionType.INCOME else TransactionType.EXPENSE
+        val already = amount != null && receipt.person.isNotEmpty() && repository.observeAllTransactions(null).first().any {
+            it.type == type && it.dateEpochDay == day && it.amountMinor + it.tripSettledMinor == amount && it.description.contains(receipt.person, ignoreCase = true)
+        }
+        openQuickEntry(type = type, initialAmountMinor = amount, initialDescription = receipt.description)
+        _entryRequest.value = _entryRequest.value?.copy(
+            initialEpochDay = day,
+            receipt = FromReceipt(
+                note = when {
+                    amount == null -> "Couldn't find an amount in that $from."
+                    already -> "You already have this one: same amount, name and day."
+                    else -> "Filled in from your $from. Check it before you add it."
+                },
+                otherAmountMinor = receipt.otherAmountMinor,
+                warning = already,
+            ),
+        )
+    }
+
+    private var sharedItem: SharedItem? = null
+    private val _pendingShare = MutableStateFlow<SharedItem?>(null)
+
+    /** Something shared that's about to be saved, unless it goes to the wishlist. */
+    val pendingShare: StateFlow<SharedItem?> = _pendingShare.asStateFlow()
+
+    /** Saves what was just shared to [feature] instead. */
+    fun saveSharedTo(feature: Feature) {
+        val item = sharedItem ?: return
+        if (feature == Feature.WISHLIST) {
+            _pendingShare.value = null
+            _pendingSharedWishlist.value = com.justtrack.app.domain.WishlistShareParser.parse(item.text, item.subject)
+        } else {
+            _pendingShare.value = item.copy(to = feature)
+        }
+    }
+
+    fun clearPendingShare() {
+        _pendingShare.value = null
+    }
+
     fun clearPendingSharedWishlist() {
         _pendingSharedWishlist.value = null
     }
@@ -1017,6 +1153,20 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     fun clearOpenSettleRequest() {
         _openSettleRequest.value = null
+    }
+
+    private val _openListRequest = MutableStateFlow<Long?>(null)
+
+    /** A list to open, from a reminder or the widget. Read once. */
+    val openListRequest: StateFlow<Long?> = _openListRequest.asStateFlow()
+
+    fun requestOpenList(id: Long) {
+        _openListRequest.value = id
+        _openPageRequest.value = Feature.LISTS
+    }
+
+    fun consumeOpenListRequest() {
+        _openListRequest.value = null
     }
 
     private val _openPageRequest = MutableStateFlow<Feature?>(null)
@@ -1140,7 +1290,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 tripPaidBy = tripPaidBy,
             )
             val card = cardId?.takeIf { type == TransactionType.EXPENSE }
-            repository.db.cardDao().payWith(savedId, card)
+            // A bank top-up is a transfer tagged with its card: editing it keeps the tag.
+            if (type != TransactionType.TRANSFER) repository.db.cardDao().payWith(savedId, card)
             // The first split on a credit card turns on its friends' shares.
             val onCredit = uiState.value.accounts.any { it.accountId == accountId && it.cardId != null }
             if (com.justtrack.app.Experiments.ON && onCredit && type == TransactionType.EXPENSE && !tripSplitWith.isNullOrBlank() && tripPaidBy.isNullOrBlank() && !prefs.cardSharesDecided) {
@@ -1195,6 +1346,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     private suspend fun afterPaying(cardId: Long): String {
         val card = repository.db.cardDao().findById(cardId) ?: return "Saved"
+        runCatching { com.justtrack.app.notifications.SectionNotices.cardsNow(getApplication()) }
         val held = com.justtrack.app.domain.Cards.WithBalance(card, repository.cardBalance(cardId) ?: 0L)
         val left = MoneyFormat.format(held.balanceMinor, card.currency, masked = uiState.value.preferences.privacyBlurEnabled)
         lowCardId = card.id.takeIf { held.isLow }
@@ -1988,8 +2140,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             )
             _statusMessage.value = when {
                 iOweThem -> "Recorded you owe $cleanName"
-                accountId != null -> "Paid back $cleanName"
-                else -> "Recorded $cleanName owes you"
+                else -> "Recorded $cleanName owes you ${MoneyFormat.formatCompact(amountMinor, currency)}"
             }
         }
     }

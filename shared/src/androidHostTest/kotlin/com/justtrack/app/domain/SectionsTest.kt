@@ -101,11 +101,61 @@ class SectionsTest {
             "https://www.netflix.com/title/81" to Goes.WATCHLIST,
             "https://www.imdb.com/title/tt1/" to Goes.WATCHLIST,
             "https://boxd.it/abc" to Goes.WATCHLIST,
+            "https://www.jiohotstar.com/in/movies/x/123" to Goes.WATCHLIST,
+            "https://netflix.app.link/AbC" to Goes.WATCHLIST,
+            "https://www.amazon.in/gp/video/detail/B0" to Goes.WATCHLIST,
+            "Inception (2010) https://share.google/AbC" to Goes.WATCHLIST,
+            "Dune trailer https://youtu.be/abc" to Goes.WATCHLIST,
+            "https://youtu.be/abc" to null,
+            "Movie screen protector film https://www.amazon.in/dp/B1" to null,
             "https://www.amazon.in/dp/B0" to null,
             "https://www.google.com/search?q=maps" to null,
             "https://notinstagram.com/x" to null,
             "just words" to null,
         ).forEach { (link, goes) -> assertEquals(link, goes, SharedLinks.sectionFor("Look $link")) }
+    }
+
+    @Test
+    fun `recommending a title says what you thought and keeps the link`() {
+        val film = WatchItemEntity(title = " Past  Lives ", kind = WatchKind.MOVIE, status = WatchStatus.FINISHED, rating = 5, whereTo = "Netflix", url = "https://www.netflix.com/title/81")
+        assertEquals("Watch Past Lives (Netflix), 5★ from me.\nhttps://www.netflix.com/title/81", Watchlist.recommendText(film))
+        assertEquals("Watch Past Lives. I finished it, worth it.", Watchlist.recommendText(film.copy(rating = 0, whereTo = "", url = "")))
+        val show = WatchItemEntity(title = "Severance", kind = WatchKind.SERIES, status = WatchStatus.STARTED, season = 2, episode = 4)
+        assertEquals("I'm watching Severance, on S2 E4. You should start it.", Watchlist.recommendText(show))
+        assertEquals("Read Dune, 4★ from me.", Watchlist.recommendText(WatchItemEntity(title = "Dune", kind = WatchKind.BOOK, status = WatchStatus.FINISHED, rating = 4)))
+    }
+
+    @Test
+    fun `every recommend tone names the title, keeps the link and never fails`() {
+        val film = WatchItemEntity(title = "Past Lives", kind = WatchKind.MOVIE, status = WatchStatus.FINISHED, rating = 5, whereTo = "Netflix", url = "https://nf.lx/1")
+        RecommendMessages.Tone.entries.forEach { tone ->
+            (-3..30).forEach { pick ->
+                val text = RecommendMessages.message(film, tone, pick)
+                assertTrue("$tone $pick", "Past Lives" in text)
+                assertTrue("$tone $pick", text.endsWith("\nhttps://nf.lx/1"))
+            }
+        }
+        assertEquals(Watchlist.recommendText(film), RecommendMessages.message(film, RecommendMessages.Tone.SIMPLE, 0))
+    }
+
+    @Test
+    fun `the same title twice is caught, whatever the spelling of spaces and case`() {
+        val dune = com.justtrack.app.data.local.WatchItemEntity(id = 4, title = "Dune: Part Two", kind = com.justtrack.app.data.local.WatchKind.MOVIE)
+        val list = listOf(dune)
+        assertEquals(dune, Watchlist.sameTitle(list, "  dune part   two ", com.justtrack.app.data.local.WatchKind.MOVIE))
+        assertEquals(null, Watchlist.sameTitle(list, "Dune Part Two", com.justtrack.app.data.local.WatchKind.SERIES))
+        assertEquals(null, Watchlist.sameTitle(list, "Dune: Part Two", com.justtrack.app.data.local.WatchKind.MOVIE, except = 4))
+        assertEquals(null, Watchlist.sameTitle(list, "  ", com.justtrack.app.data.local.WatchKind.MOVIE))
+        assertEquals("A B", Watchlist.cleanTitle("  A \n  B "))
+        assertEquals(120, Watchlist.cleanTitle("x".repeat(500)).length)
+    }
+
+    @Test
+    fun `a film shared from Google keeps a clean title and where it streams`() {
+        val got = SharedLinks.read("Inception (2010) - Google Search\nStreaming on Netflix\nhttps://share.google/AbC")
+        assertEquals("Inception", got.title)
+        assertEquals("Netflix", got.service)
+        assertEquals(com.justtrack.app.data.local.WatchKind.MOVIE, SharedLinks.read("Inception (2010 film) https://g.co/kgs/x").watchKind)
     }
 
     @Test

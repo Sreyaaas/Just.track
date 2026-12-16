@@ -2,4 +2,14 @@
 <resources>
 
     <style name="Theme.JustTrack" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <!-- Quick note: a sheet over whatever was on screen, with the home screen dimmed behind it. -->
+    <style name="Theme.JustTrack.QuickNote" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
 </resources>

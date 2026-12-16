@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -79,6 +80,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
+import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Timelapse
 import androidx.compose.material.icons.rounded.Visibility
@@ -214,10 +216,11 @@ fun HomeScreen(
     onOpenSubscriptions: () -> Unit = {},
     dueSubscriptionsCount: Int = 0,
     onOpenSettings: () -> Unit,
+    onTogglePrivacyBlur: (Boolean) -> Unit,
+    pinnedLists: List<com.justtrack.app.ui.todo.PinnedList> = emptyList(),
     /** IPOs whose result day has come and that haven't been marked yet. */
     dueIpos: List<com.justtrack.app.data.local.InvestmentEntity> = emptyList(),
     onIpoNotAllotted: (com.justtrack.app.data.local.InvestmentEntity) -> Unit = {},
-    onTogglePrivacyBlur: (Boolean) -> Unit,
 ) {
     val trackerColors = LocalTrackerColors.current
     val animationsEnabled = LocalAnimationsEnabled.current
@@ -628,7 +631,7 @@ fun HomeScreen(
                         }
                     }
 
-                    if (Feature.entries.any { uiState.preferences.shows(it) }) {
+                    if (Feature.entries.any { it != Feature.TRENDS && uiState.preferences.shows(it) }) {
                         HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
                         Text(
                             text = "TRACKERS",
@@ -727,7 +730,7 @@ fun HomeScreen(
                             modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                         )
                     }
-                    listOf(Feature.CARDS).filter { uiState.preferences.shows(it) }.forEach { feature ->
+                    listOf(Feature.LISTS, Feature.CARDS, Feature.SIDE_INCOME, Feature.PLACES, Feature.WATCHLIST).filter { uiState.preferences.shows(it) }.forEach { feature ->
                         NavigationDrawerItem(
                             label = { Text(feature.title) },
                             selected = false,
@@ -756,6 +759,19 @@ fun HomeScreen(
                         runCatching {
                             drawerContext.packageManager.getPackageInfo(drawerContext.packageName, 0).versionName
                         }.getOrNull()?.takeIf { it.isNotBlank() }
+                    }
+                    if (com.justtrack.app.Experiments.ON) {
+                        NavigationDrawerItem(
+                            label = { Text("Scan a bill") },
+                            badge = { Text("BETA", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary) },
+                            selected = false,
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                com.justtrack.app.ui.bills.BillScanTarget.open = true
+                            },
+                            icon = { Icon(Icons.Rounded.ReceiptLong, contentDescription = null) },
+                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                        )
                     }
                     NavigationDrawerItem(
                         label = { Text("Check for updates") },
@@ -992,6 +1008,7 @@ fun HomeScreen(
                         currency = activeCurrency,
                         onClick = { showMonthInsights = true },
                     )
+                    com.justtrack.app.ui.todo.PinnedListsStrip(pinnedLists) { onOpenSection(Feature.LISTS) }
                     com.justtrack.app.ui.investments.IpoResultCards(dueIpos, onGotIt = { onOpenSection(Feature.INVESTMENTS) }, onNotAllotted = onIpoNotAllotted)
                 }
             },
@@ -1164,6 +1181,7 @@ fun HomeScreen(
                             onClearCategoryFilter = onClearCategoryFilter,
                             onTransactionClick = onEditTransaction,
                             onOpenCategoryInsights = onOpenCategoryInsights,
+                            showTrends = uiState.preferences.shows(Feature.TRENDS),
                             modifier = Modifier.fillMaxSize(),
                         )
                     } else {
@@ -1563,17 +1581,28 @@ private fun PieCategoryDroplistCard(
             val byApp = remember(transactions) {
                 transactions.filter { it.via != null }
                     .groupBy { it.via!! }
-                    .mapNotNull { (key, rows) -> com.justtrack.app.ui.components.SpendVia.of(key)?.let { it to rows.sumOf { r -> r.mySpendMinor } } }
-                    .filter { it.second > 0L }
-                    .sortedByDescending { it.second }
+                    .mapNotNull { (key, rows) -> com.justtrack.app.ui.components.SpendVia.of(key)?.let { Triple(key, it, rows.sumOf { r -> r.mySpendMinor }) } }
+                    .filter { it.third > 0L }
+                    .sortedByDescending { it.third }
             }
+            // Tapping a logo shows only what went through that app; tapping it again shows everything.
+            var onlyApp by remember(category.id) { mutableStateOf<String?>(null) }
+            if (onlyApp != null && byApp.none { it.first == onlyApp }) onlyApp = null
+            val shown = if (onlyApp == null) transactions else transactions.filter { it.via == onlyApp }
             if (byApp.isNotEmpty()) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp),
                 ) {
-                    byApp.forEach { (via, total) ->
-                        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    byApp.forEach { (key, via, total) ->
+                        val picked = onlyApp == key
+                        Surface(
+                            onClick = { onlyApp = if (picked) null else key },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (picked) catColor.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = if (picked) androidx.compose.foundation.BorderStroke(1.5.dp, catColor) else null,
+                            modifier = Modifier.alpha(if (onlyApp == null || picked) 1f else 0.55f),
+                        ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1590,7 +1619,20 @@ private fun PieCategoryDroplistCard(
                 }
             }
 
-            if (transactions.isNotEmpty()) {
+            if (onlyApp != null) {
+                val app = byApp.firstOrNull { it.first == onlyApp }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                    Text(
+                        "Only ${app?.second?.label ?: "this app"} · ${shown.size} ${if (shown.size == 1) "entry" else "entries"} · " +
+                            MoneyFormat.format(app?.third ?: 0L, currency, masked = privacyBlur),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = catColor,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { onlyApp = null }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Show all") }
+                }
+            }
+            if (shown.isNotEmpty()) {
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                     modifier = Modifier.padding(vertical = 8.dp),
@@ -1602,7 +1644,7 @@ private fun PieCategoryDroplistCard(
                         .then(if (isFullScreen) Modifier.weight(1f) else Modifier.heightIn(max = 190.dp))
                         .verticalScroll(rememberScrollState()),
                 ) {
-                    transactions.forEach { tx ->
+                    shown.forEach { tx ->
                         val d = LocalDate.ofEpochDay(tx.dateEpochDay)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,

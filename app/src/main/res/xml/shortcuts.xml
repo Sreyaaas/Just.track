@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="quick_note"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_note"
+        android:shortcutShortLabel="@string/shortcut_quick_note"
+        android:shortcutLongLabel="@string/shortcut_quick_note_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.justtrack.app"
+            android:targetClass="com.justtrack.app.QuickNoteActivity" />
+    </shortcut>
     <share-target android:targetClass="com.justtrack.app.MainActivity">
         <data android:mimeType="text/plain" />
         <category android:name="com.justtrack.app.category.WISHLIST" />
@@ -7,5 +18,21 @@
     <share-target android:targetClass="com.justtrack.app.MainActivity">
         <data android:mimeType="text/plain" />
         <category android:name="com.justtrack.app.category.CHAT" />
+    </share-target>
+    <share-target android:targetClass="com.justtrack.app.MainActivity">
+        <data android:mimeType="text/plain" />
+        <category android:name="com.justtrack.app.category.PLACES" />
+    </share-target>
+    <share-target android:targetClass="com.justtrack.app.MainActivity">
+        <data android:mimeType="text/plain" />
+        <category android:name="com.justtrack.app.category.WATCHLIST" />
+    </share-target>
+    <share-target android:targetClass="com.justtrack.app.MainActivity">
+        <data android:mimeType="text/plain" />
+        <category android:name="com.justtrack.app.category.LISTS" />
+    </share-target>
+    <share-target android:targetClass="com.justtrack.app.MainActivity">
+        <data android:mimeType="image/*" />
+        <category android:name="com.justtrack.app.category.EXPENSE" />
     </share-target>
 </shortcuts>

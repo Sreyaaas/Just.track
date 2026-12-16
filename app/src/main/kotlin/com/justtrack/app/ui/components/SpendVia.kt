@@ -50,6 +50,8 @@ class Via(
     val icon: ImageVector? = null,
     /** For one with no logo: a letter on this colour. */
     val tile: Color? = null,
+    /** Its Android app: when it's on the phone, its own icon is drawn. */
+    val pkg: String? = null,
 )
 
 enum class ViaGroup(val label: String) {
@@ -67,7 +69,7 @@ private val food = listOf(
     Via("swiggy", "Swiggy", logo = BrandLogo(R.drawable.logo_swiggy, Color(0xFFFC8019))),
     Via("zomato", "Zomato", logo = BrandLogo(R.drawable.logo_zomato, Color(0xFFE23744))),
     Via("zeptocafe", "Zepto Café", listOf("zepto cafe", "zepto café", "zeptocafe"), logo = BrandLogo(R.drawable.logo_zepto)),
-    Via("swish", "Swish", tile = Color(0xFF6C2BD9)),
+    Via("swish", "Swish", tile = Color(0xFF6C2BD9), pkg = "com.swishapp"),
     Via("eatsure", "EatSure", logo = BrandLogo(R.drawable.logo_eatsure)),
     Via("hungerbox", "HungerBox", listOf("hungerbox", "hunger box"), logo = BrandLogo(R.drawable.logo_hungerbox)),
     // Snacks and drinks come from the quick-commerce apps too.
@@ -210,6 +212,7 @@ object SpendVia {
 /** A via's little picture: its logo, icon, or first letter on its colour. */
 @Composable
 fun ViaMark(via: Via, size: Dp, modifier: Modifier = Modifier) {
+    if (InstalledAppIcon(via.pkg, size, modifier)) return
     when {
         via.logo != null -> BrandLogoImage(via.logo, size, modifier)
         via.icon != null -> Box(

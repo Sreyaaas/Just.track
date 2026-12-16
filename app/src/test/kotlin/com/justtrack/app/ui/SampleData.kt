@@ -5,6 +5,15 @@ import com.justtrack.app.data.TrackerRepository
 import com.justtrack.app.data.local.JustTrackDatabase
 import com.justtrack.app.data.local.RecurringBillEntity
 import com.justtrack.app.data.local.RefundEntity
+import com.justtrack.app.data.local.AppPreferences
+import com.justtrack.app.data.local.Feature
+import com.justtrack.app.data.local.PlaceEntity
+import com.justtrack.app.data.local.SideJobEntity
+import com.justtrack.app.data.local.WatchItemEntity
+import com.justtrack.app.data.local.WatchKind
+import com.justtrack.app.data.local.WatchStatus
+import com.justtrack.app.data.local.PlaceKind
+import com.justtrack.app.data.local.PlaceVisitEntity
 import com.justtrack.app.data.local.CardEntity
 import com.justtrack.app.data.local.InvestmentEntity
 import com.justtrack.app.data.local.InvestmentKind
@@ -107,6 +116,36 @@ internal object SampleData {
         db.cardDao().upsert(CardEntity(name = "Amazon Pay ICICI", kind = CardKind.BANK, words = "amazon", tip = "5% back on Amazon"))
         db.cardDao().upsertCoupon(CouponEntity(title = "20% off shoes", store = "Myntra", code = "STEP20", expiryEpochDay = today.plusDays(2).toEpochDay()))
         db.cardDao().upsertCoupon(CouponEntity(title = "Birthday voucher", kind = CouponKind.VOUCHER, store = "Crossword", valueMinor = 500_00, expiryEpochDay = today.plusDays(40).toEpochDay()))
+
+        Feature.entries.forEach { AppPreferences(app).setFeatureShown(it, true) }
+        val cafe = db.placeDao().upsert(PlaceEntity(name = "Blue Tokai", kind = PlaceKind.CAFE, city = "Bengaluru", isDone = true, isFavourite = true, note = "Get the cold brew"))
+        listOf(4L, 11L, 25L).forEach { db.placeDao().addVisit(PlaceVisitEntity(placeId = cafe, dateEpochDay = today.minusDays(it).toEpochDay())) }
+        db.placeDao().upsert(PlaceEntity(name = "Naru Noodle Bar", kind = PlaceKind.FOOD, city = "Bengaluru", recommendedBy = "Asha", note = "Book on Monday at 8 pm"))
+        db.placeDao().upsert(PlaceEntity(name = "Key Monastery", city = "Spiti", url = "https://www.instagram.com/reel/abc"))
+        db.placeDao().upsert(PlaceEntity(name = "Cafe Piti", kind = PlaceKind.CAFE, city = "Spiti", isDone = true))
+        db.placeDao().upsert(PlaceEntity(name = "See the northern lights", kind = PlaceKind.THING, city = "Tromsø", isBucket = true))
+        db.placeDao().upsert(PlaceEntity(name = "Scuba dive", kind = PlaceKind.THING, city = "Havelock", isBucket = true, isDone = true))
+
+        val old = System.currentTimeMillis() - 90L * 86_400_000
+        fun ago(days: Long) = today.minusDays(days).toEpochDay()
+        listOf(
+            WatchItemEntity(title = "Past Lives", recommendedBy = "Meera", whereTo = "Prime Video"),
+            WatchItemEntity(title = "Project Hail Mary", kind = WatchKind.BOOK),
+            WatchItemEntity(title = "Severance", kind = WatchKind.SERIES, status = WatchStatus.STARTED, season = 2, episode = 4, whereTo = "Apple TV", touchedEpochDay = ago(1)),
+            WatchItemEntity(title = "Hades II", kind = WatchKind.GAME, status = WatchStatus.STARTED, whereTo = "Steam", touchedEpochDay = ago(6)),
+            WatchItemEntity(title = "Dune: Part Two", status = WatchStatus.FINISHED, rating = 5, whereTo = "Netflix", finishedEpochDay = ago(20), touchedEpochDay = ago(20), createdAtMillis = old),
+            WatchItemEntity(title = "Dark", kind = WatchKind.SERIES, status = WatchStatus.FINISHED, rating = 4, whereTo = "Netflix", finishedEpochDay = ago(40), touchedEpochDay = ago(40), createdAtMillis = old),
+        ).forEach { db.watchDao().upsert(it) }
+
+        val logo = db.sideJobDao().upsert(SideJobEntity(client = "Studio Kite", work = "Logo design", amountMinor = 18_000_00, dueEpochDay = ago(2), doneEpochDay = ago(9)))
+        db.sideJobDao().upsert(SideJobEntity(client = "Farah", work = "Wedding photos", amountMinor = 25_000_00, dueEpochDay = ago(-12)))
+        val website = db.sideJobDao().upsert(SideJobEntity(client = "Studio Kite", work = "Website text", amountMinor = 6_000_00, doneEpochDay = ago(30)))
+        suspend fun logged(type: TransactionType, amount: Long, note: String, day: Long, job: Long) = db.transactionDao().insert(
+            TransactionEntity(accountId = account, type = type, amountMinor = amount, currency = "INR", dateEpochDay = day, description = note, jobId = job),
+        )
+        logged(TransactionType.INCOME, 8_000_00, "Logo, first half", ago(9), logo)
+        logged(TransactionType.INCOME, 6_000_00, "Website text", ago(25), website)
+        logged(TransactionType.EXPENSE, 900_00, "Font licence", ago(14), logo)
 
         val repository = TrackerRepository(app)
         val fund = repository.startInvestment(

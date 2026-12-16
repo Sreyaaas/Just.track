@@ -39,7 +39,7 @@ object SideJobs {
             val mine = byJob[job.id].orEmpty().filter { it.currency.equals(job.currency, ignoreCase = true) }
             val payments = mine.filter { it.type == TransactionType.INCOME }
             val costs = mine.filter { it.type == TransactionType.EXPENSE }
-            SideJob(job, payments.sumOf { it.amountMinor }, costs.sumOf { it.amountMinor }, payments, costs)
+            SideJob(job, payments.sumOf { it.amountMinor }, costs.sumOf { it.mySpendMinor }, payments, costs)
         }
     }
 
@@ -57,7 +57,7 @@ object SideJobs {
             Earned(
                 year.toString(),
                 mine.filter { it.type == TransactionType.INCOME }.sumOf { it.amountMinor },
-                mine.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amountMinor },
+                mine.filter { it.type == TransactionType.EXPENSE }.sumOf { it.mySpendMinor },
             )
         }
     }

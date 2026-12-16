@@ -1605,6 +1605,8 @@ private fun SettingsPageContent(
                         Triple(NudgeStore.Extra.CARD_LOW, "Cards running low", "Once, when a balance drops below the limit you set"),
                         Triple(NudgeStore.Extra.CARD_DUE, "Credit cards", "Bills, limits and yearly fees. Pick which in Cards & coupons"),
                         Triple(NudgeStore.Extra.COUPON, "Coupons ending", "Three days before, and on the last day"),
+                        Triple(NudgeStore.Extra.JOB_LATE, "Late payments for side work", "Once, after the day a payment was due"),
+                        Triple(NudgeStore.Extra.UNUSED, "Subscriptions you don't use", "When nothing on one was watched in two months, going by your watchlist"),
                     ).forEach { (extra, title, subtitle) ->
                         var on by remember { mutableStateOf(NudgeStore.enabled(context, extra)) }
                         SettingSwitchRow(

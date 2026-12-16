@@ -23,6 +23,13 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object CardsAndCoupons : NavKey
 
+@Serializable data object PlacesPage : NavKey
+@Serializable data object ListsPage : NavKey
+
+@Serializable data object SideIncome : NavKey
+
+@Serializable data object WatchlistPage : NavKey
+
 @Serializable
 data class TripDetail(
     val tripName: String,

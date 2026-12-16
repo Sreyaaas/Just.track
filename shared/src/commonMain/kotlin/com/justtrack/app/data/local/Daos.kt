@@ -73,6 +73,14 @@ private const val PAYBACK_TO = """COALESCE(t.paybackAccountId, CASE WHEN t.accou
     THEN (SELECT b.id FROM accounts b WHERE b.id NOT IN ($CREDIT_ACCOUNTS) ORDER BY b.sortOrder ASC, b.id ASC LIMIT 1)
     ELSE t.accountId END)"""
 
+/**
+ * A ride paid with a prepaid card the bank already paid into: the bank gave the money when the card was topped up,
+ * so the ride doesn't come off it again. Only from the first such top-up on, so older rides stay as they were.
+ * Those top-ups are transfers out of the bank tagged with the card and going to no account.
+ */
+private const val CARD_FUNDED = """(t.cardId IS NOT NULL AND t.dateEpochDay >= COALESCE((SELECT MIN(f.dateEpochDay) FROM transactions f
+    WHERE f.type = 'TRANSFER' AND f.cardId = t.cardId AND f.transferAccountId IS NULL), 9999999))"""
+
 private const val ACCOUNT_BALANCES = """
     SELECT 
         a.id AS accountId,
@@ -85,7 +93,7 @@ private const val ACCOUNT_BALANCES = """
             SELECT SUM(
                 CASE
                     WHEN t.accountId = a.id AND t.type = 'INCOME' THEN t.amountMinor
-                    WHEN t.accountId = a.id AND t.type = 'EXPENSE' AND t.tripPaidBy IS NULL THEN -t.amountMinor
+                    WHEN t.accountId = a.id AND t.type = 'EXPENSE' AND t.tripPaidBy IS NULL AND NOT $CARD_FUNDED THEN -t.amountMinor
                     WHEN t.accountId = a.id AND t.type = 'TRANSFER' THEN -t.amountMinor
                     WHEN t.transferAccountId = a.id AND t.type = 'TRANSFER' THEN t.amountMinor
                     ELSE 0
@@ -96,7 +104,7 @@ private const val ACCOUNT_BALANCES = """
               AND t.dateEpochDay <= :maxEpochDay
         ), 0) + COALESCE((
             SELECT SUM(
-                (CASE WHEN t.accountId = a.id THEN -t.tripSettledMinor ELSE 0 END) +
+                (CASE WHEN t.accountId = a.id AND NOT $CARD_FUNDED THEN -t.tripSettledMinor ELSE 0 END) +
                 (CASE WHEN $PAYBACK_TO = a.id THEN t.tripSettledMinor ELSE 0 END)
             )
             FROM transactions t

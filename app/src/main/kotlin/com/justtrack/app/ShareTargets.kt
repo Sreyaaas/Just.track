@@ -6,7 +6,11 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -19,9 +23,23 @@ import com.justtrack.app.ui.drawOn
 /** Share-sheet entry that always saves to Saved chats, even for links from an AI app we don't know. */
 const val CHAT_SHARE_SHORTCUT = "chat_share"
 const val WISHLIST_SHARE_SHORTCUT = "wishlist_share"
+const val PLACES_SHARE_SHORTCUT = "places_share"
+const val WATCHLIST_SHARE_SHORTCUT = "watchlist_share"
+const val LISTS_SHARE_SHORTCUT = "lists_share"
 
-/** "Saved chats" and "Wishlist" in the system share sheet. */
+/** For payment screenshots. Android offers it only when a picture is shared. */
+const val EXPENSE_SHARE_SHORTCUT = "expense_share"
+
+/** The app's sections in the system share sheet. */
 object ShareTargets {
+    /** The section picked in the share sheet, unless it was Saved chats or the app itself. */
+    fun sectionOf(shortcutId: String?): Feature? = when (shortcutId) {
+        WISHLIST_SHARE_SHORTCUT -> Feature.WISHLIST
+        PLACES_SHARE_SHORTCUT -> Feature.PLACES
+        WATCHLIST_SHARE_SHORTCUT -> Feature.WATCHLIST
+        LISTS_SHARE_SHORTCUT -> Feature.LISTS
+        else -> null
+    }
 
     /**
      * Android doesn't say what is being shared, and when there's only room for one entry it shows the one
@@ -34,6 +52,10 @@ object ShareTargets {
             listOfNotNull(
                 target(context, CHAT_SHARE_SHORTCUT, "Saved chats", "Save this chat", "chats", "CHAT", Icons.Rounded.Forum, 0).takeIf { prefs.shows(Feature.CHATS) },
                 target(context, WISHLIST_SHARE_SHORTCUT, "Wishlist", "Add to wishlist", "wishlist", "WISHLIST", Icons.Rounded.ShoppingBag, 1).takeIf { prefs.shows(Feature.WISHLIST) },
+                target(context, PLACES_SHARE_SHORTCUT, "Places", "Save this place", "open?page=PLACES", "PLACES", Icons.Rounded.Place, 2).takeIf { prefs.shows(Feature.PLACES) },
+                target(context, WATCHLIST_SHARE_SHORTCUT, "Watchlist", "Add to watchlist", "open?page=WATCHLIST", "WATCHLIST", Icons.Rounded.LiveTv, 3).takeIf { prefs.shows(Feature.WATCHLIST) },
+                target(context, LISTS_SHARE_SHORTCUT, "Lists", "Add to a list", "open?page=LISTS", "LISTS", Icons.Rounded.Checklist, 4).takeIf { prefs.shows(Feature.LISTS) },
+                target(context, EXPENSE_SHARE_SHORTCUT, "New expense", "Add an expense", "entry?type=EXPENSE", "EXPENSE", Icons.Rounded.ReceiptLong, 5),
             ),
         )
     }

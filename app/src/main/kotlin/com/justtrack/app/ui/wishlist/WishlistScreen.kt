@@ -57,6 +57,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
+import com.justtrack.app.data.local.Feature
+import com.justtrack.app.ui.sections.SaveTo
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.WishlistItemEntity
 import com.justtrack.app.data.local.WishlistStatus
@@ -99,6 +101,9 @@ fun WishlistScreen(
     onLogItem: (WishlistItemEntity) -> Unit,
     onDeleteItem: (Long) -> Unit,
     transactions: List<TransactionDetailRow> = emptyList(),
+    /** Where something shared can go, the wishlist included. */
+    shareTo: List<Feature> = emptyList(),
+    onMoveShared: (Feature) -> Unit = {},
 ) {
     val habits = remember(transactions, currency, monthlyIncomeMinor) {
         WishlistHints.learn(transactions, todayLocal(), currency, monthlyIncomeMinor)
@@ -153,6 +158,8 @@ fun WishlistScreen(
         WishEditor(
             initial = editing, sharedPrefill = prefill, currency = currency, monthlyIncomeMinor = monthlyIncomeMinor, monthlyWorkHours = monthlyWorkHours,
             habits = habits,
+            shareTo = shareTo,
+            onMoveShared = { showEditor = false; prefill = null; onMoveShared(it) },
             onDismiss = { showEditor = false; prefill = null },
             onSave = { onSaveItem(it); showEditor = false; prefill = null },
             onDelete = { onDeleteItem(it); showEditor = false; prefill = null },
@@ -419,6 +426,8 @@ private fun WishEditor(
     monthlyIncomeMinor: Long,
     monthlyWorkHours: Int,
     habits: WishlistHints.Habits,
+    shareTo: List<Feature>,
+    onMoveShared: (Feature) -> Unit,
     onDismiss: () -> Unit,
     onSave: (WishlistItemEntity) -> Unit,
     onDelete: (Long) -> Unit,
@@ -458,6 +467,9 @@ private fun WishEditor(
         },
         onDelete = initial?.let { { onDelete(it.id) } },
     ) {
+        if (initial == null && sharedPrefill != null && (sharedPrefill.url.isNotBlank() || sharedPrefill.title.isNotBlank())) {
+            SaveTo(Feature.WISHLIST, shareTo, onMoveShared)
+        }
         if (initial == null && sharedPrefill?.url.isNullOrBlank()) {
             Field(pasteInput, { raw ->
                 pasteInput = raw

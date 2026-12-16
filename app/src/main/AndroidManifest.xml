@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Zero INTERNET permission: 100% local & private by design -->
+    <!-- The text reader asks for these two. It works without them, and can't report anything. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- For adding a card by tapping it. Only what kind of card it is gets read, never its number. -->
     <uses-permission android:name="android.permission.NFC" />
@@ -10,6 +14,19 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- Only to draw these apps' own icons next to entries made through them. -->
+    <queries>
+        <package android:name="com.swishapp" />
+        <package android:name="com.zerodha.coin" />
+        <package android:name="com.zerodha.kite3" />
+        <package android:name="com.nextbillion.groww" />
+        <package android:name="in.upstox.pro" />
+        <package android:name="com.msf.angelmobile" />
+        <package android:name="com.openai.chatgpt" />
+        <package android:name="com.anthropic.claude" />
+        <package android:name="com.google.android.apps.bard" />
+    </queries>
 
     <application
         android:name=".JustTrackApp"
@@ -44,6 +61,11 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+            <intent-filter android:label="Add to just.track">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
@@ -61,6 +83,35 @@
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
+
+        <!-- Has Google Play fetch the text reader when the app is installed, instead of on the first screenshot. -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="ocr" />
+
+        <!-- The text reader starts only when a picture is shared, and its reporting to Google is taken out. -->
+        <provider
+            android:name="com.google.mlkit.common.internal.MlKitInitProvider"
+            android:authorities="${applicationId}.mlkitinitprovider"
+            tools:node="remove" />
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="remove" />
+        <service
+            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService"
+            tools:node="remove" />
+        <receiver
+            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver"
+            tools:node="remove" />
+
+        <!-- Quick note from the app icon's long-press menu. -->
+        <activity
+            android:name=".QuickNoteActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity="com.justtrack.app.quicknote"
+            android:theme="@style/Theme.JustTrack.QuickNote"
+            android:windowSoftInputMode="adjustResize|stateVisible" />
 
         <!-- Opens a saved chat from its reminder, in the AI app when it's installed. -->
         <activity
@@ -141,6 +192,18 @@
         </receiver>
 
         <receiver
+            android:name=".widget.ListWidgetReceiver"
+            android:exported="true"
+            android:label="List">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/list_widget_info" />
+        </receiver>
+
+        <receiver
             android:name=".widget.ChatsWidgetReceiver"
             android:exported="true"
             android:label="Saved chats">
@@ -174,6 +237,10 @@
 
         <receiver
             android:name=".notifications.ChatReminderReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".notifications.ListReminderReceiver"
             android:exported="false" />
 
         <receiver

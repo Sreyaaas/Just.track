@@ -9,5 +9,5 @@ package com.justtrack.app
  * later loses nothing.
  */
 object Experiments {
-    val ON: Boolean = false
+    val ON: Boolean = true
 }

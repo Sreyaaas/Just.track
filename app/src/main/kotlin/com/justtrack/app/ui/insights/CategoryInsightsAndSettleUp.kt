@@ -51,6 +51,8 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Handshake
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -372,6 +374,14 @@ fun SettleUpScreen(
     /** Trips are settled inside each trip, so they're shown apart from everyday money, even with the same friend. */
     trips: List<com.justtrack.app.domain.TripSummary> = emptyList(),
     onOpenTrip: (String) -> Unit = {},
+    /** Accounts to pay from when you cover a friend; the first is picked unless [defaultAccountId] says otherwise. */
+    accounts: List<com.justtrack.app.data.local.AccountBalanceRow> = emptyList(),
+    defaultAccountId: Long? = null,
+    onPaidForFriend: (personName: String, amountMinor: Long, currency: String, note: String, accountId: Long) -> Unit = { _, _, _, _, _ -> },
+    /** Friends put away from Settle up; their entries stay in the records. */
+    archived: List<SettleUpPerson> = emptyList(),
+    onArchive: (List<String>) -> Unit = {},
+    onUnarchive: (String) -> Unit = {},
 ) {
     var tripsTab by remember { mutableStateOf(false) }
     val tripsOwed = trips.filter { trip -> trip.memberBalances.any { it.netOwedToYouMinor != 0L } }
@@ -540,56 +550,144 @@ fun SettleUpScreen(
         var nameDraft by remember { mutableStateOf("") }
         var amountDraft by remember { mutableStateOf("") }
         var noteDraft by remember { mutableStateOf("") }
-        var entryMode by remember { mutableStateOf(0) } // 0 = They owe me, 1 = I owe them, 2 = Received back
+        var entryMode by remember { mutableStateOf(0) } // 0 = I paid for them, 1 = I owe them, 2 = Settle a balance
         var repeatMonthly by remember { mutableStateOf(false) }
+        var payFrom by remember { mutableStateOf(defaultAccountId?.takeIf { id -> accounts.any { it.accountId == id } } ?: accounts.firstOrNull()?.accountId) }
         val todayDay = remember { java.time.LocalDate.now().dayOfMonth }
+        fun money(minor: Long) = MoneyFormat.format(minor, currency, masked = privacyBlur)
+        val minor = amountDraft.trim().replace(",", "").toBigDecimalOrNull()
+            ?.takeIf { it.signum() > 0 && it < BigDecimal(100_000_000) }
+            ?.multiply(BigDecimal(100))?.setScale(0, RoundingMode.HALF_UP)?.toLong() ?: 0L
+        // Repaid only makes sense against someone with a balance, so it's picked from them rather than typed.
+        val open = remember(people) { people.filter { it.netOwedToYouMinor != 0L }.sortedByDescending { kotlin.math.abs(it.netOwedToYouMinor) } }
+        val settling = open.firstOrNull { it.personName.equals(nameDraft.trim(), ignoreCase = true) }
+        val owed = settling?.let { kotlin.math.abs(it.netOwedToYouMinor) } ?: 0L
+        val tooMuch = entryMode == 2 && settling != null && minor > owed
+        val known = remember(people) { people.map { it.personName }.distinctBy { it.lowercase() } }
 
         AlertDialog(
             onDismissRequest = { showAddIouDialog = false },
-            title = { Text("Add an entry") },
+            title = { Text(if (entryMode == 2) "Settle a balance" else "Add an entry") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(
-                            selected = entryMode == 0,
-                            onClick = { entryMode = 0 },
-                            label = { Text("They owe") },
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+                        listOf("I paid for them", "I owe them", "Repaid").forEachIndexed { index, label ->
+                            FilterChip(
+                                selected = entryMode == index,
+                                onClick = {
+                                    entryMode = index
+                                    if (index == 2) {
+                                        // Start from someone who actually has a balance.
+                                        val pick = open.firstOrNull { it.personName.equals(nameDraft.trim(), ignoreCase = true) } ?: open.firstOrNull()
+                                        nameDraft = pick?.personName.orEmpty()
+                                        amountDraft = pick?.let { MoneyFormat.formatPlainNumber(kotlin.math.abs(it.netOwedToYouMinor)) }.orEmpty()
+                                    }
+                                },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                    if (entryMode == 2) {
+                        if (open.isEmpty()) {
+                            Text("Everyone's square. Nothing to settle.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else {
+                            Text("Who", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            open.forEach { person ->
+                                val net = person.netOwedToYouMinor
+                                val picked = person.personName.equals(nameDraft.trim(), ignoreCase = true)
+                                androidx.compose.material3.Surface(
+                                    onClick = { nameDraft = person.personName; amountDraft = MoneyFormat.formatPlainNumber(kotlin.math.abs(net)) },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (picked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                        androidx.compose.material3.RadioButton(selected = picked, onClick = null)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(person.personName, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1)
+                                        Text(
+                                            if (net > 0L) "owes you ${money(net)}" else "you owe ${money(-net)}",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = if (net > 0L) trackerColors.income else trackerColors.expense,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        OutlinedTextField(
+                            value = nameDraft,
+                            onValueChange = { nameDraft = it.take(40) },
+                            label = { Text("Friend") },
+                            placeholder = { Text("Name") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
                         )
-                        FilterChip(
-                            selected = entryMode == 1,
-                            onClick = { entryMode = 1 },
-                            label = { Text("I owe") },
-                        )
-                        FilterChip(
-                            selected = entryMode == 2,
-                            onClick = { entryMode = 2 },
-                            label = { Text("Repaid") },
+                        val suggestions = known.filter { name -> nameDraft.isBlank() || (name.contains(nameDraft.trim(), ignoreCase = true) && !name.equals(nameDraft.trim(), ignoreCase = true)) }.take(8)
+                        if (suggestions.isNotEmpty()) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+                                suggestions.forEach { name ->
+                                    androidx.compose.material3.AssistChip(onClick = { nameDraft = name }, label = { Text(name) })
+                                }
+                            }
+                        }
+                    }
+                    if (entryMode != 2 || open.isNotEmpty()) {
+                        OutlinedTextField(
+                            value = amountDraft,
+                            onValueChange = { amountDraft = it.take(12) },
+                            label = { Text("Amount (${MoneyFormat.symbolFor(currency)})") },
+                            isError = tooMuch,
+                            supportingText = if (entryMode == 2 && settling != null) {
+                                {
+                                    Text(
+                                        when {
+                                            minor <= 0L -> "Enter what was paid"
+                                            tooMuch -> "That's more than the ${money(owed)} on the books"
+                                            minor == owed -> "All square with ${settling.personName} after this"
+                                            settling.netOwedToYouMinor > 0L -> "${settling.personName} will still owe ${money(owed - minor)}"
+                                            else -> "You'll still owe ${settling.personName} ${money(owed - minor)}"
+                                        },
+                                    )
+                                }
+                            } else null,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    OutlinedTextField(
-                        value = nameDraft,
-                        onValueChange = { nameDraft = it },
-                        label = { Text("Friend") },
-                        placeholder = { Text("Name") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = amountDraft,
-                        onValueChange = { amountDraft = it },
-                        label = { Text("Amount (${MoneyFormat.symbolFor(currency)})") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = noteDraft,
-                        onValueChange = { noteDraft = it },
-                        label = { Text("Note (optional)") },
-                        placeholder = { Text(if (repeatMonthly) "Wi-Fi, rent, Netflix" else "") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    if (entryMode != 2 || (settling != null && settling.netOwedToYouMinor < 0L)) {
+                        OutlinedTextField(
+                            value = noteDraft,
+                            onValueChange = { noteDraft = it.take(80) },
+                            label = { Text("Note (optional)") },
+                            placeholder = { Text(if (repeatMonthly) "Wi-Fi, rent, Netflix" else "") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (entryMode == 0 && accounts.isNotEmpty()) {
+                        Text(
+                            "Paid from · goes in Friends, not your spend",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                        ) {
+                            accounts.forEach { acc ->
+                                FilterChip(
+                                    selected = payFrom == acc.accountId,
+                                    onClick = { payFrom = acc.accountId },
+                                    label = { Text(acc.name) },
+                                )
+                            }
+                        }
+                    }
                     if (entryMode != 2) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -608,26 +706,34 @@ fun SettleUpScreen(
                 }
             },
             confirmButton = {
-                val minor = amountDraft.trim().replace(",", "").toBigDecimalOrNull()
-                    ?.multiply(BigDecimal(100))?.setScale(0, RoundingMode.HALF_UP)?.toLong() ?: 0L
                 Button(
-                    enabled = nameDraft.trim().isNotEmpty() && minor > 0L,
+                    enabled = minor > 0L && !tooMuch && if (entryMode == 2) settling != null else nameDraft.trim().isNotEmpty(),
                     onClick = {
-                        if (repeatMonthly && entryMode != 2) {
-                            onAddRecurringIou(nameDraft.trim(), minor, currency, entryMode == 0, noteDraft)
-                        } else {
-                            onRecordFriendEntry(
-                                nameDraft.trim(),
-                                minor,
-                                currency,
-                                entryMode == 0,
-                                entryMode == 1,
-                                noteDraft,
-                            )
+                        val name = nameDraft.trim()
+                        when {
+                            entryMode == 2 && settling != null && settling.netOwedToYouMinor > 0L ->
+                                onSettlePersonExpense(settling.personName, minor, currency, null)
+                            entryMode == 2 && settling != null ->
+                                onPayFriendBack(settling.personName, minor, currency, noteDraft)
+                            entryMode == 0 && !repeatMonthly && payFrom != null ->
+                                onPaidForFriend(name, minor, currency, noteDraft, payFrom!!)
+                            repeatMonthly ->
+                                onAddRecurringIou(name, minor, currency, entryMode == 0, noteDraft)
+                            else ->
+                                onRecordFriendEntry(name, minor, currency, entryMode == 0, entryMode == 1, noteDraft)
                         }
                         showAddIouDialog = false
                     },
-                ) { Text("Save") }
+                ) {
+                    Text(
+                        when {
+                            entryMode != 2 -> "Save"
+                            settling != null && settling.netOwedToYouMinor > 0L -> "They paid me"
+                            settling != null -> "I paid them"
+                            else -> "Save"
+                        },
+                    )
+                }
             },
             dismissButton = {
                 TextButton(onClick = { showAddIouDialog = false }) { Text("Cancel") }
@@ -640,6 +746,58 @@ fun SettleUpScreen(
     var showRecurring by remember { mutableStateOf(false) }
     var showGiftPool by remember { mutableStateOf(false) }
     var showFinishedPools by remember { mutableStateOf(false) }
+    var showArchived by remember { mutableStateOf(false) }
+    var archiveAsk by remember { mutableStateOf<List<String>?>(null) }
+    archiveAsk?.let { names ->
+        AlertDialog(
+            onDismissRequest = { archiveAsk = null },
+            title = { Text(if (names.size == 1) "Archive ${names[0]}?" else "Archive all ${names.size} friends?") },
+            text = {
+                Text(
+                    "Their entries stay in your records and your spending doesn't change. They just leave Settle up. " +
+                        "Anything you add with them from now on shows here as usual. You can bring them back from Archived.",
+                )
+            },
+            confirmButton = { Button(onClick = { onArchive(names); archiveAsk = null }) { Text("Archive") } },
+            dismissButton = { TextButton(onClick = { archiveAsk = null }) { Text("Cancel") } },
+        )
+    }
+    if (showArchived) {
+        AlertDialog(
+            onDismissRequest = { showArchived = false },
+            title = { Text("Archived") },
+            text = {
+                if (archived.isEmpty()) {
+                    Text("Nobody's archived.")
+                } else {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                    ) {
+                        archived.forEach { person ->
+                            val net = person.netOwedToYouMinor
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(person.personName, style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        when {
+                                            net > 0L -> "Owed you ${MoneyFormat.format(net, currency, masked = privacyBlur)} then"
+                                            net < 0L -> "You owed ${MoneyFormat.format(-net, currency, masked = privacyBlur)} then"
+                                            else -> "Square"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                TextButton(onClick = { onUnarchive(person.personName) }) { Text("Bring back") }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showArchived = false }) { Text("Done") } },
+        )
+    }
     if (showGiftPool) {
         GiftPoolDialog(
             currency = currency,
@@ -750,6 +908,21 @@ fun SettleUpScreen(
                                 onClick = {
                                     showMoreMenu = false
                                     showGiftPool = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Archive everyone") },
+                                enabled = people.isNotEmpty(),
+                                onClick = {
+                                    showMoreMenu = false
+                                    archiveAsk = people.map { it.personName }
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (archived.isEmpty()) "Archived" else "Archived (${archived.size})") },
+                                onClick = {
+                                    showMoreMenu = false
+                                    showArchived = true
                                 },
                             )
                         }
@@ -954,6 +1127,7 @@ fun SettleUpScreen(
                                             tint = if (reminderAt != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
+
                                 }
                             }
 
@@ -965,8 +1139,20 @@ fun SettleUpScreen(
                                 ) {
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                                     Spacer(Modifier.height(6.dp))
+                                    var lastMonth: java.time.YearMonth? = null
                                     person.recentEntries.forEach { tx ->
                                         val d = LocalDate.ofEpochDay(tx.dateEpochDay)
+                                        // Entries under a heading per month, so older ones are easy to tell apart.
+                                        val month = java.time.YearMonth.from(d)
+                                        if (month != lastMonth) {
+                                            lastMonth = month
+                                            Text(
+                                                month.format(java.time.format.DateTimeFormatter.ofPattern(if (month.year == LocalDate.now().year) "MMMM" else "MMMM yyyy")).uppercase(),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp),
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                                            )
+                                        }
                                         val isLegacyBack = tx.type == TransactionType.INCOME
                                         val remainingShare = TripSettlementEngine.remainingMemberShares(
                                             type = tx.type,
@@ -1060,6 +1246,14 @@ fun SettleUpScreen(
                                                 }
                                             }
                                         }
+                                    }
+                                    // Kept out of the way: only there once a friend is opened.
+                                    TextButton(
+                                        onClick = { archiveAsk = listOf(person.personName) },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                        modifier = Modifier.align(Alignment.End),
+                                    ) {
+                                        Text("Archive", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }

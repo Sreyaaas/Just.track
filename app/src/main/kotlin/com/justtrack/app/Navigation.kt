@@ -61,7 +61,14 @@ import com.justtrack.app.ui.wishlist.WishlistScreen
 import kotlinx.coroutines.launch
 import com.justtrack.app.ui.cards.CardsForExpense
 import com.justtrack.app.ui.cards.CardsScreen
+import com.justtrack.app.ui.places.PlaceActions
+import com.justtrack.app.ui.places.PlacesScreen
+import com.justtrack.app.ui.sections.SHARE_TO
 import com.justtrack.app.ui.sections.SectionsViewModel
+import com.justtrack.app.ui.sections.SharedItemSheet
+import com.justtrack.app.ui.sideincome.SideIncomeActions
+import com.justtrack.app.ui.sideincome.SideIncomeScreen
+import com.justtrack.app.ui.watchlist.WatchlistScreen
 
 private fun pageOf(feature: Feature): androidx.navigation3.runtime.NavKey = when (feature) {
     Feature.TRIPS -> Trips
@@ -71,6 +78,11 @@ private fun pageOf(feature: Feature): androidx.navigation3.runtime.NavKey = when
     Feature.WISHLIST -> Wishlist
     Feature.INVESTMENTS -> Investments
     Feature.CHATS -> SavedChats
+    Feature.PLACES -> PlacesPage
+    Feature.LISTS -> ListsPage
+    Feature.SIDE_INCOME -> SideIncome
+    Feature.WATCHLIST -> WatchlistPage
+    Feature.TRENDS -> Main
 }
 
 @Composable
@@ -95,6 +107,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val recurringIous by viewModel.recurringIous.collectAsStateWithLifecycle()
     val giftPools by viewModel.giftPools.collectAsStateWithLifecycle()
     val settleUpPeople by viewModel.settleUpPeople.collectAsStateWithLifecycle()
+    val archivedFriends by viewModel.archivedFriends.collectAsStateWithLifecycle()
     val savedItemPresets by viewModel.savedItemPresets.collectAsStateWithLifecycle()
     val recurringBills by viewModel.recurringBills.collectAsStateWithLifecycle()
     val billPayments by viewModel.billPayments.collectAsStateWithLifecycle()
@@ -104,6 +117,56 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val cards by sections.cards.collectAsStateWithLifecycle()
     val cardMoves by sections.cardMoves.collectAsStateWithLifecycle()
     val coupons by sections.coupons.collectAsStateWithLifecycle()
+    val places by sections.places.collectAsStateWithLifecycle()
+    val todoLists by sections.todoLists.collectAsStateWithLifecycle()
+    val todoItems by sections.todoItems.collectAsStateWithLifecycle()
+    val placeVisits by sections.placeVisits.collectAsStateWithLifecycle()
+    val watchlist by sections.watchlist.collectAsStateWithLifecycle()
+    val watchOutings by sections.outings.collectAsStateWithLifecycle()
+    if (Experiments.ON) {
+        val billCategories by sections.expenseCategories.collectAsStateWithLifecycle()
+        val billAccounts by sections.accounts.collectAsStateWithLifecycle()
+        val billDrafts by sections.billDrafts.collectAsStateWithLifecycle()
+        val billFriends by sections.friendNames.collectAsStateWithLifecycle()
+        com.justtrack.app.ui.bills.BillScanPage(
+            drafts = billDrafts, accounts = billAccounts, categories = billCategories, friends = billFriends,
+            currentTrip = uiState.preferences.currentTrip,
+            actions = remember(sections) {
+                com.justtrack.app.ui.bills.BillScanActions(
+                    add = sections::addBillDraft, update = sections::updateBillDraft,
+                    delete = sections::deleteBillDraft, approve = sections::approveBillDraft, undo = sections::unlogBillDraft,
+                    returnItem = { name, shop, amount, cur, day, acc -> sections.startReturn(name, shop, amount, cur, day, null, acc) },
+                )
+            },
+        )
+    }
+    val returnItems by sections.returns.collectAsStateWithLifecycle()
+    if (Experiments.ON) {
+        val returnBuys by sections.recentBuys.collectAsStateWithLifecycle()
+        val returnAccounts by sections.accounts.collectAsStateWithLifecycle()
+        com.justtrack.app.ui.returns.ReturnsHost(
+            returnItems, returnAccounts, returnBuys,
+            remember(sections) {
+                com.justtrack.app.ui.returns.ReturnsActions(
+                    start = sections::startReturn, update = sections::updateReturn, move = sections::moveReturn,
+                    delete = sections::deleteReturn, refundCame = sections::refundCame, undoRefund = sections::undoRefundCame,
+                )
+            },
+        )
+    }
+    // Every top-up, from any screen, asks which bank paid for it.
+    var topUpAsk by remember { mutableStateOf<Pair<com.justtrack.app.data.local.CardEntity, Long>?>(null) }
+    topUpAsk?.let { (card, amount) ->
+        com.justtrack.app.ui.cards.TopUpFromDialog(
+            card = card, amountMinor = amount, accounts = uiState.accounts,
+            onDismiss = { topUpAsk = null },
+            onDone = { minor, from -> sections.topUp(card, minor, from); topUpAsk = null },
+        )
+    }
+    val watchFriends by sections.friendNames.collectAsStateWithLifecycle()
+    val sectionAccounts by sections.accounts.collectAsStateWithLifecycle()
+    val sideJobs by sections.sideJobs.collectAsStateWithLifecycle()
+    val pendingShare by viewModel.pendingShare.collectAsStateWithLifecycle()
     val sectionMessage by sections.message.collectAsStateWithLifecycle()
     val entryRequest by viewModel.entryRequest.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
@@ -179,6 +242,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
         if (openChatsRequest) viewModel.clearOpenChatsRequest()
     }
 
+    val openListRequest by viewModel.openListRequest.collectAsStateWithLifecycle()
     val openTripRequest by viewModel.openTripRequest.collectAsStateWithLifecycle()
     LaunchedEffect(openTripRequest) {
         val name = openTripRequest ?: return@LaunchedEffect
@@ -391,6 +455,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                     backStack.add(Settings)
                                 }
                             },
+                            pinnedLists = remember(todoLists, todoItems) { com.justtrack.app.ui.todo.PinnedList.of(todoLists, todoItems) },
                         )
                     }
                     entry<Settings> {
@@ -422,6 +487,10 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 Feature.SETTLE_UP to settleUpPeople.size,
                                 Feature.BILLS to recurringBills.size + refunds.size,
                                 Feature.CARDS to cards.size + coupons.size,
+                                Feature.PLACES to places.size,
+                                Feature.LISTS to todoItems.count { !it.isDone },
+                                Feature.SIDE_INCOME to sideJobs.size,
+                                Feature.WATCHLIST to watchlist.size,
                                 Feature.WISHLIST to wishlistItems.size,
                                 Feature.INVESTMENTS to investments.size,
                                 Feature.CHATS to savedChats.orEmpty().size,
@@ -514,6 +583,11 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             monthlyWorkHours = uiState.preferences.monthlyWorkHours,
                             onBack = { backStack.removeLastOrNull() },
                             onClearPendingShared = viewModel::clearPendingSharedWishlist,
+                            shareTo = SHARE_TO.filter { uiState.preferences.shows(it) },
+                            onMoveShared = { feature ->
+                                viewModel.saveSharedTo(feature)
+                                backStack.remove(Wishlist)
+                            },
                             onSaveItem = viewModel::saveWishlistItem,
                             onMoveItem = viewModel::moveWishlistItem,
                             onLogItem = viewModel::logWishlistItem,
@@ -543,6 +617,8 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             onDeleteRefund = viewModel::deleteRefund,
                             onRefundCame = viewModel::startRefundIncome,
                             onRefundCameDontLog = viewModel::refundCameWithoutLogging,
+                            returnsSection = if (Experiments.ON) ({ com.justtrack.app.ui.returns.ReturnsSection(returnItems, onAdd = { com.justtrack.app.ui.returns.ReturnsTarget.adding = true }) }) else null,
+                            onAddReturn = if (Experiments.ON) ({ com.justtrack.app.ui.returns.ReturnsTarget.adding = true }) else null,
                             recentActions = recentUndoables.filter { it.kind == UndoKind.BILL_PAYMENT || it.kind == UndoKind.BILL_SKIP || it.kind == UndoKind.REFUND },
                             onUndo = viewModel::undoAction,
                             payments = billPayments,
@@ -562,7 +638,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 onAddCard = sections::addCard,
                                 onUpdateCard = sections::updateCard,
                                 onDeleteCard = sections::deleteCard,
-                                onTopUp = sections::topUp,
+                                onTopUp = { card, amount -> topUpAsk = card to amount },
                                 onCorrect = sections::correctBalance,
                                 onRemoveMove = sections::removeMove,
                                 onSaveCoupon = sections::saveCoupon,
@@ -587,6 +663,91 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             )
                         }
                     }
+                    entry<WatchlistPage> {
+                        ReadableWidthPage {
+                            WatchlistScreen(
+                                items = watchlist,
+                                bills = if (uiState.preferences.shows(Feature.BILLS)) recurringBills else emptyList(),
+                                onBack = { backStack.removeLastOrNull() },
+                                onSave = sections::saveTitle,
+                                onDelete = sections::deleteTitle,
+                                onOpenBills = { backStack.add(Subscriptions) },
+                                outings = watchOutings,
+                                friendNames = watchFriends,
+                                accounts = sectionAccounts,
+                                onRecordOuting = { title, d -> sections.recordOuting(title, d.plan, d.platform, d.theatre, d.seats, d.dayEpoch, d.accountId, d.markWatched, d.rating) },
+                            )
+                        }
+                    }
+                    entry<SideIncome> {
+                        ReadableWidthPage {
+                            SideIncomeScreen(
+                                jobs = sideJobs,
+                                transactions = allTransactionsForAnalysis,
+                                currency = uiState.preferences.defaultCurrency,
+                                onBack = { backStack.removeLastOrNull() },
+                                actions = SideIncomeActions(
+                                    save = sections::saveJob,
+                                    delete = sections::deleteJob,
+                                    logPayment = { job ->
+                                        viewModel.openQuickEntry(
+                                            type = TransactionType.INCOME,
+                                            initialAmountMinor = job.leftMinor.takeIf { it > 0L },
+                                            initialDescription = listOf(job.job.work, job.job.client).filter { it.isNotBlank() }.joinToString(", "),
+                                            jobId = job.job.id,
+                                        )
+                                    },
+                                    logCost = { job -> viewModel.openQuickEntry(jobId = job.job.id) },
+                                    openEntry = { viewModel.openQuickEntry(editing = it) },
+                                ),
+                            )
+                        }
+                    }
+                    entry<ListsPage> {
+                        ReadableWidthPage {
+                            com.justtrack.app.ui.todo.ListsScreen(
+                                lists = todoLists,
+                                items = todoItems,
+                                onBack = { backStack.removeLastOrNull() },
+                                actions = com.justtrack.app.ui.todo.ListActions(
+                                    saveList = sections::saveList,
+                                    deleteList = sections::deleteList,
+                                    addItems = sections::addItems,
+                                    saveItem = sections::saveItem,
+                                    setDone = sections::setDone,
+                                    deleteItem = sections::deleteItem,
+                                    restoreItem = sections::restoreItem,
+                                    clearDone = sections::clearDone,
+                                    duplicateList = sections::duplicateList,
+                                    logExpense = { item, trip -> viewModel.openQuickEntry(initialDescription = item.text, initialAmountMinor = item.priceMinor, tripTag = trip) },
+                                ),
+                                trips = remember(trips) { trips.map { com.justtrack.app.ui.todo.TripChoice(it.tripName, it.tripEntity.startDateEpochDay, it.tripEntity.endDateEpochDay) } },
+                                openListId = openListRequest,
+                                onOpenedList = viewModel::consumeOpenListRequest,
+                                onOpenTrip = { name -> backStack.add(TripDetail(tripName = name)) },
+                                boughtForTrips = remember(allTransactionsForAnalysis) { allTransactionsForAnalysis.filter { it.boughtForTrip != null } },
+                                onOpenExpense = { tx -> viewModel.openQuickEntry(editing = tx) },
+                            )
+                        }
+                    }
+                    entry<PlacesPage> {
+                        ReadableWidthPage {
+                            PlacesScreen(
+                                places = places,
+                                visits = placeVisits,
+                                transactions = allTransactionsForAnalysis,
+                                currency = uiState.preferences.defaultCurrency,
+                                onBack = { backStack.removeLastOrNull() },
+                                actions = PlaceActions(
+                                    save = sections::savePlace,
+                                    delete = sections::deletePlace,
+                                    visit = sections::visitPlace,
+                                    removeVisit = sections::removeVisit,
+                                    logSpend = { viewModel.openQuickEntry(initialDescription = it.name) },
+                                ),
+                            )
+                        }
+                    }
                     entry<SettleUp> {
                         ReadableWidthPage {
                         androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.pruneUndoJournal() }
@@ -595,6 +756,12 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             currency = uiState.preferences.defaultCurrency,
                             onBack = { backStack.removeLastOrNull() },
                             onRecordFriendEntry = viewModel::recordFriendEntry,
+                            accounts = uiState.accounts,
+                            defaultAccountId = uiState.selectedAccountId,
+                            archived = archivedFriends,
+                            onArchive = viewModel::archiveFriends,
+                            onUnarchive = viewModel::unarchiveFriend,
+                            onPaidForFriend = { p, a, c, n, acc -> viewModel.recordFriendEntry(p, a, c, iPaidForThem = true, note = n, accountId = acc) },
                             onPayFriendBack = { p, a, c, n -> viewModel.payFriendBack(p, a, c, note = n) },
                             onSettlePersonExpense = viewModel::settleFriendMember,
                             onUndoPersonExpenseSettlement = viewModel::undoFriendExpenseSettlement,
@@ -692,6 +859,14 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             onSendTrip = viewModel::buildTripShare,
                             onReceiveTripJson = viewModel::openTripJson,
                             extras = tripExtras,
+                            savedPlaces = if (matchedTrip == null || !uiState.preferences.shows(Feature.PLACES)) emptyList() else remember(places, matchedTrip.tripEntity) {
+                                com.justtrack.app.domain.Places.forTrip(places, matchedTrip.tripName, matchedTrip.tripEntity.notes)
+                            },
+                            onOpenPlaces = { backStack.add(PlacesPage) },
+                            tripLists = if (matchedTrip == null) emptyList() else remember(todoLists, todoItems, matchedTrip.tripName) {
+                                com.justtrack.app.ui.todo.PinnedList.of(todoLists.filter { it.tripName.equals(matchedTrip.tripName, ignoreCase = true) && !it.isArchived }.map { it.copy(isPinned = true) }, todoItems)
+                            },
+                            onOpenList = { id -> viewModel.requestOpenList(id) },
                             settleActions = com.justtrack.app.ui.trips.TripSettleActions(
                                 onPaid = { from, to, minor ->
                                     viewModel.recordTripPayment(key.tripName, from, to, minor, uiState.preferences.defaultCurrency)
@@ -799,8 +974,32 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                 cards = cards,
                 coupons = coupons,
                 usedLastTime = { card -> com.justtrack.app.domain.Cards.usedLastTime(card, allTransactionsForAnalysis) },
-                onTopUp = sections::topUp,
+                onTopUp = { card, amount -> topUpAsk = card to amount },
             ),
+        )
+    }
+    pendingShare?.let { item ->
+        SharedItemSheet(
+            item = item,
+            options = SHARE_TO.filter { uiState.preferences.shows(it) },
+            places = places,
+            watchlist = watchlist,
+            subscriptions = recurringBills.filter { it.isActive }.map { it.name },
+            onMove = viewModel::saveSharedTo,
+            onDismiss = viewModel::clearPendingShare,
+            onSavePlace = {
+                sections.savePlace(it)
+                viewModel.clearPendingShare()
+            },
+            onSaveTitle = {
+                sections.saveTitle(it)
+                viewModel.clearPendingShare()
+            },
+            lists = todoLists.filter { !it.isArchived },
+            onAddToList = { listId, newName, things ->
+                sections.addToListOrNew(listId, newName, things)
+                viewModel.clearPendingShare()
+            },
         )
     }
     }

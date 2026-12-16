@@ -83,14 +83,12 @@ internal fun DeductFromCard(
     val card = held.card
     val masked = LocalPrivacyBlur.current
     var topUpMenu by remember(card.id) { mutableStateOf(false) }
-    var other by remember(card.id) { mutableStateOf(false) }
     val before = held.balanceMinor + alreadyTakenMinor
     val after = before - amountMinor
     val short = ticked && after < 0L
     fun money(minor: Long) = MoneyFormat.format(minor, card.currency, masked = masked)
     val colors = LocalTrackerColors.current
 
-    if (other) TopUpDialog(card, { other = false }) { onTopUp(it); other = false }
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = if (ticked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
@@ -144,7 +142,7 @@ internal fun DeductFromCard(
                     TOP_UPS.forEach { amount ->
                         DropdownMenuItem(text = { Text("Top up +${MoneyFormat.format(amount, card.currency)}") }, onClick = { onTopUp(amount); topUpMenu = false })
                     }
-                    DropdownMenuItem(text = { Text("Other amount") }, onClick = { other = true; topUpMenu = false })
+                    DropdownMenuItem(text = { Text("Other amount") }, onClick = { onTopUp(0L); topUpMenu = false })
                 }
             }
         }

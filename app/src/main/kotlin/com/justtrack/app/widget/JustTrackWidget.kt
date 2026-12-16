@@ -107,6 +107,7 @@ object JustTrackWidgetUpdater {
                     BudgetBarWidget(),
                     ChatsWidget(),
                     TripWidget(),
+                    ListWidget(),
                 )
                 widgets.forEach { widget ->
                     runCatching {
