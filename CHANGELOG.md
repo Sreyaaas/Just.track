@@ -29,7 +29,6 @@ All notable changes to just.track. Each version is on the [Releases page](https:
 - **A friend paid? Everyone's in.** When a friend pays a trip bill, everyone on the trip is ticked by default.
 - **Trip categories match yours.** Bills from a friend's trip land in your matching category, or a new one, instead of the wrong one.
 - **A clearer menu and Appearance page.** More features opens the Features page, and Appearance has a live preview.
-- **Lists: delete and undo.** Delete archived lists, and undo after deleting, archiving or clearing done items.
 - **A guide to everything.** Settings → Help explains every part of the app step by step.
 - **Settle up.** Archive a friend without deleting their entries, "I paid for them" with the account it came from, entries by month, and a rebuilt Repaid.
 - **Bills.** New bills ask if they're already paid, paid bills show as paid, and payments are linked to their bill.
