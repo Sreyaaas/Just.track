@@ -268,7 +268,19 @@ fun SettingsAndImportScreen(
     val csvPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? ->
-        if (uri != null) {
+        if (uri != null && selectedMigrationSource == MigrationSource.MONEY_MANAGER) {
+            val parsed = runCatching {
+                val tmp = java.io.File(context.cacheDir, "mm_import.sqlite")
+                context.contentResolver.openInputStream(uri)!!.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+                try { com.justtrack.app.data.transfer.MoneyManagerBackupReader.read(tmp) } finally { tmp.delete() }
+            }.getOrNull()
+            if (parsed != null) {
+                enableMultiAccountOnImport = parsed.accountsFound.size > 1 || parsed.transfersCount > 0
+                pendingCsvPreview = parsed
+            } else {
+                android.widget.Toast.makeText(context, "That isn't a Money Manager backup file", android.widget.Toast.LENGTH_LONG).show()
+            }
+        } else if (uri != null) {
             val content = context.contentResolver.openInputStream(uri)
                 ?.bufferedReader(Charsets.UTF_8)
                 ?.use { it.readText() }
@@ -471,7 +483,7 @@ fun SettingsAndImportScreen(
         val hasMultiWallets = preview.accountsFound.size > 1 || preview.transfersCount > 0
         AlertDialog(
             onDismissRequest = { pendingCsvPreview = null },
-            title = { Text("${preview.sourceName} CSV Ready") },
+            title = { Text("${preview.sourceName}: ready to import") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(

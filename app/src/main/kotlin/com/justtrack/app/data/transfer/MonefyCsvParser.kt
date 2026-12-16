@@ -31,6 +31,8 @@ data class MonefyCsvParseResult(
     val warnings: List<String>,
     val sourceName: String = "Monefy",
     val transfersCount: Int = 0,
+    /** Starting balance per account name, in minor units (Money Manager backups). */
+    val openingBalances: Map<String, Long> = emptyMap(),
 )
 
 object MonefyCsvParser {
