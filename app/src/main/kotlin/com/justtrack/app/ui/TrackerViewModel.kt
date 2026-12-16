@@ -267,6 +267,12 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     private val _paybackPrompt = MutableStateFlow<PaybackPrompt?>(null)
     val paybackPrompt: StateFlow<PaybackPrompt?> = _paybackPrompt
 
+    /** A card a ride just left running low, for a "Top up" on the message. */
+    var lowCardId: Long? = null
+        private set
+
+    fun forgetLowCard() { lowCardId = null }
+
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage
 
@@ -1331,6 +1337,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         runCatching { com.justtrack.app.notifications.SectionNotices.cardsNow(getApplication()) }
         val held = com.justtrack.app.domain.Cards.WithBalance(card, repository.cardBalance(cardId) ?: 0L)
         val left = MoneyFormat.format(held.balanceMinor, card.currency, masked = uiState.value.preferences.privacyBlurEnabled)
+        lowCardId = card.id.takeIf { held.isLow }
         return if (held.isLow) "Saved. ${card.name} is running low: $left left" else "Saved. $left left on ${card.name}"
     }
 

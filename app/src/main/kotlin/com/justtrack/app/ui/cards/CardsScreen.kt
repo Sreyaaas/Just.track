@@ -38,6 +38,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -142,6 +144,7 @@ fun CardsScreen(
     var editingCard by remember { mutableStateOf<CardEntity?>(null) }
     var openCardId by rememberSaveable { mutableStateOf<Long?>(null) }
     var editingCoupon by remember { mutableStateOf<CouponEntity?>(null) }
+    var payingQr by remember { mutableStateOf<CardEntity?>(null) }
     var pickingReminders by remember { mutableStateOf(false) }
     var payingBill by remember { mutableStateOf<Long?>(null) }
     androidx.compose.runtime.LaunchedEffect(showCard, cards) {
@@ -184,7 +187,7 @@ fun CardsScreen(
                 return@SectionPage
             }
             items(withMoney, key = { "card${it.card.id}" }) { held ->
-                BalanceCard(held, transactions, onOpen = { openCardId = held.card.id }, onTopUp = { onTopUp(held.card, it) }, onOther = { onTopUp(held.card, 0L) })
+                BalanceCard(held, transactions, onOpen = { openCardId = held.card.id }, onTopUp = { onTopUp(held.card, it) }, onOther = { onTopUp(held.card, 0L) }, onPayNow = { payingQr = held.card })
             }
             if (bank.isNotEmpty()) {
                 item { GroupTitle("Worth remembering") }
@@ -250,6 +253,8 @@ fun CardsScreen(
                 onEdit = { editingCard = open.card },
                 onCorrect = { onCorrect(open.card, it) },
                 onRemoveMove = onRemoveMove,
+                onSetTopUpLink = { onUpdateCard(open.card.copy(topUpLink = it)) },
+                onTopUp = { onTopUp(open.card, it) },
             )
         }
     }
@@ -257,6 +262,7 @@ fun CardsScreen(
         PayBillDialog(held, transactions, credit.accounts, { payingBill = null }) { from, amount -> credit.onPay(held.card, from, amount); payingBill = null }
     }
     if (pickingReminders) CardReminderSheet(cards.map { it.card }.filter { it.kind == CardKind.CREDIT }) { pickingReminders = false }
+    payingQr?.let { card -> PayTopUpDialog(card, { payingQr = null }) { onTopUp(card, it); payingQr = null } }
 }
 
 @Composable
@@ -277,7 +283,7 @@ private fun ridesLeft(held: Cards.WithBalance, transactions: List<TransactionDet
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BalanceCard(held: Cards.WithBalance, transactions: List<TransactionDetailRow>, onOpen: () -> Unit, onTopUp: (Long) -> Unit, onOther: () -> Unit) {
+private fun BalanceCard(held: Cards.WithBalance, transactions: List<TransactionDetailRow>, onOpen: () -> Unit, onTopUp: (Long) -> Unit, onOther: () -> Unit, onPayNow: () -> Unit = {}) {
     val card = held.card
     val colors = LocalTrackerColors.current
     val ink = if (held.isLow) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSecondaryContainer
@@ -321,6 +327,10 @@ private fun BalanceCard(held: Cards.WithBalance, transactions: List<TransactionD
             if (card.kind != CardKind.GIFT) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = inset.padding(top = 8.dp)) {
                     val padding = PaddingValues(horizontal = 12.dp)
+                    // Running low, with the card's QR saved: recharge it straight from a UPI app.
+                    if (held.isLow && card.topUpLink != null) {
+                        Button(onClick = onPayNow, contentPadding = padding) { Text("Pay now") }
+                    }
                     TOP_UPS.forEach { amount ->
                         OutlinedButton(onClick = { onTopUp(amount) }, contentPadding = padding) { Text("+${MoneyFormat.format(amount, card.currency)}", color = ink) }
                     }
@@ -399,6 +409,7 @@ private val CardKind.hasNumber: Boolean get() = this == CardKind.CREDIT || this 
 
 private class HistoryLine(val day: Long, val at: Long, val text: String, val amount: Long, val move: CardMoveEntity?)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CardSheet(
     held: Cards.WithBalance,
@@ -408,9 +419,18 @@ private fun CardSheet(
     onEdit: () -> Unit,
     onCorrect: (Long) -> Unit,
     onRemoveMove: (CardMoveEntity) -> Unit,
+    onSetTopUpLink: (String?) -> Unit = {},
+    onTopUp: (Long) -> Unit = {},
 ) {
     val masked = LocalPrivacyBlur.current
     var correcting by remember { mutableStateOf(false) }
+    var paying by remember { mutableStateOf(false) }
+    var qrNote by remember { mutableStateOf<String?>(null) }
+    val pickQr = rememberQrFromPhoto { read ->
+        if (read != null && com.justtrack.app.domain.UpiLink.payeeOf(read) != null) { onSetTopUpLink(read); qrNote = null }
+        else qrNote = if (read == null) "Couldn't find a QR in that photo. Try a closer, sharper one." else "That QR isn't a UPI payment QR."
+    }
+    if (paying) PayTopUpDialog(held.card, { paying = false }) { onTopUp(it); paying = false }
     fun money(minor: Long) = MoneyFormat.format(minor, held.card.currency, masked = masked)
 
     val history = remember(moves, spends) {
@@ -432,8 +452,35 @@ private fun CardSheet(
         if (design != null) MetroFace(design, held.card.name, money(held.balanceMinor), arrive = held.balanceMinor)
         else Text(money(held.balanceMinor), style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold))
         if (held.card.kind.hasNumber) SecretsPanel(held.card)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SmallButton("Correct the balance") { correcting = true }
+        if (held.card.kind.hasBalance) {
+            val link = held.card.topUpLink
+            if (link != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "Top-up QR: ${com.justtrack.app.domain.UpiLink.payeeOf(link) ?: "saved"}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = pickQr) { Text("Change") }
+                    TextButton(onClick = { onSetTopUpLink(null) }) { Text("Remove") }
+                }
+            } else {
+                Text(
+                    "Has a QR on the back for recharging? Add a photo of it to top up from here.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            qrNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (held.card.kind.hasBalance) {
+                if (held.card.topUpLink != null) SmallButton("Pay now") { paying = true }
+                else SmallButton("Add top-up QR") { pickQr() }
+            }
+            SmallButton("Correct the balance", filled = !held.card.kind.hasBalance) { correcting = true }
             SmallButton("Edit card", filled = false, onClick = onEdit)
         }
         Column {
