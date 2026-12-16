@@ -59,6 +59,8 @@ enum class ViaGroup(val label: String) {
     TRAVEL("Trips and stays"),
     SHOPPING("Shopping"),
     TECH("Gadgets and tech"),
+    MEDICINE("Medicines"),
+    TICKETS("Movies and events"),
 }
 
 private val food = listOf(
@@ -68,6 +70,11 @@ private val food = listOf(
     Via("swish", "Swish", tile = Color(0xFF6C2BD9)),
     Via("eatsure", "EatSure", logo = BrandLogo(R.drawable.logo_eatsure)),
     Via("hungerbox", "HungerBox", listOf("hungerbox", "hunger box"), logo = BrandLogo(R.drawable.logo_hungerbox)),
+    // Snacks and drinks come from the quick-commerce apps too.
+    Via("amazonnow", "Amazon Now", listOf("amazon now", "amazonnow", "amazon fresh"), logo = BrandLogo(R.drawable.logo_amazon)),
+    Via("blinkit", "Blinkit", logo = BrandLogo(R.drawable.logo_blinkit)),
+    Via("zepto", "Zepto", logo = BrandLogo(R.drawable.logo_zepto)),
+    Via("instamart", "Instamart", logo = BrandLogo(R.drawable.logo_instamart)),
 )
 
 private val groceries = listOf(
@@ -76,6 +83,7 @@ private val groceries = listOf(
     Via("instamart", "Instamart", logo = BrandLogo(R.drawable.logo_instamart)),
     Via("bigbasket", "BigBasket", listOf("bigbasket", "bb now"), logo = BrandLogo(R.drawable.logo_bigbasket, Color(0xFFA5CD39))),
     Via("jiomart", "JioMart", logo = BrandLogo(R.drawable.logo_jiomart)),
+    Via("amazonnow", "Amazon Now", listOf("amazon now", "amazonnow", "amazon fresh"), logo = BrandLogo(R.drawable.logo_amazon)),
     Via("store", "Store", listOf("store", "kirana", "shop"), icon = Icons.Rounded.Storefront),
 )
 
@@ -131,7 +139,24 @@ private val tech = listOf(
     Via("store", "Store", listOf("store", "shop"), icon = Icons.Rounded.Storefront),
 )
 
-private val all: Map<String, Via> = (food + groceries + transport + shopping + travel + tech).associateBy { it.key }
+private val medicine = listOf(
+    Via("tata1mg", "Tata 1mg", listOf("1mg", "tata 1mg"), tile = Color(0xFFFF6F61)),
+    Via("pharmeasy", "PharmEasy", listOf("pharmeasy", "pharm easy"), tile = Color(0xFF10847E)),
+    Via("apollo", "Apollo 24|7", listOf("apollo"), tile = Color(0xFF02475B)),
+    Via("netmeds", "Netmeds", tile = Color(0xFF24AEB1)),
+    Via("blinkit", "Blinkit", logo = BrandLogo(R.drawable.logo_blinkit)),
+    Via("zepto", "Zepto", logo = BrandLogo(R.drawable.logo_zepto)),
+    Via("store", "Store", listOf("store", "chemist", "pharmacy", "medical shop"), icon = Icons.Rounded.Storefront),
+)
+
+private val tickets = listOf(
+    Via("bookmyshow", "BookMyShow", listOf("bookmyshow", "bms"), logo = BrandLogo(R.drawable.logo_bookmyshow)),
+    Via("district", "District", listOf("district"), tile = Color(0xFF1B1B1B)),
+    Via("pvr", "PVR INOX", listOf("pvr", "inox"), tile = Color(0xFFD71920)),
+    Via("counter", "At the counter", listOf("counter", "box office"), icon = Icons.Rounded.Storefront),
+)
+
+private val all: Map<String, Via> = (food + groceries + transport + shopping + travel + tech + medicine + tickets).associateBy { it.key }
 
 object SpendVia {
     /** Which apps to offer for a category, from its name. Null: none. */
@@ -144,7 +169,9 @@ object SpendVia {
             listOf("accommodation", "accomodation", "hostel", "lodging", "long travel", "long trip", "trip", "flight", "hotel", "stay", "vacation", "holiday", "tour", "booking", "outstation").any { it in n } -> ViaGroup.TRAVEL
             listOf("tech", "electronic", "gadget", "mobile", "phone", "laptop", "computer").any { it in n } -> ViaGroup.TECH
             listOf("transport", "travel", "cab", "taxi", "commute", "ride", "auto").any { it in n } -> ViaGroup.TRANSPORT
-            listOf("shopping", "clothes", "clothing", "fashion", "gift", "present").any { it in n } -> ViaGroup.SHOPPING
+            listOf("medic", "pharma", "chemist").any { it in n } -> ViaGroup.MEDICINE
+            listOf("movie", "cinema", "film", "entertainment", "event", "concert", "show").any { it in n } -> ViaGroup.TICKETS
+            listOf("shopping", "clothes", "clothing", "fashion", "gift", "present", "beauty", "cosmetic", "skincare", "personal care", "household", "furniture", "decor", "book", "stationery", "toy").any { it in n } -> ViaGroup.SHOPPING
             else -> null
         }
     }
@@ -156,15 +183,17 @@ object SpendVia {
         ViaGroup.SHOPPING -> shopping
         ViaGroup.TRAVEL -> travel
         ViaGroup.TECH -> tech
+        ViaGroup.MEDICINE -> medicine
+        ViaGroup.TICKETS -> tickets
     }
 
     /** Ways that aren't an app: shown when "online" is off. */
-    val OFFLINE = setOf("store", "auto", "bus", "metro", "dinein")
+    val OFFLINE = setOf("store", "auto", "bus", "metro", "dinein", "counter")
 
     fun onlineLabel(group: ViaGroup): String = when (group) {
-        ViaGroup.FOOD, ViaGroup.GROCERIES -> "Ordered online"
+        ViaGroup.FOOD, ViaGroup.GROCERIES, ViaGroup.MEDICINE -> "Ordered online"
         ViaGroup.TRANSPORT -> "Booked on an app"
-        ViaGroup.TRAVEL -> "Booked online"
+        ViaGroup.TRAVEL, ViaGroup.TICKETS -> "Booked online"
         ViaGroup.SHOPPING, ViaGroup.TECH -> "Bought online"
     }
 
