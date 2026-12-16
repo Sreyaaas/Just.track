@@ -31,6 +31,12 @@ enum class MigrationSource(
 
     /** A small badge in each app's own colour, so people spot their app at a glance. */
     val badge: String get() = when (this) { MONEFY -> "M"; MONEY_MANAGER -> "MM"; WALLET_MANAGER -> "W" }
+    /** Package names of the app, so its own icon can be shown when it's installed. */
+    val packages: List<String> get() = when (this) {
+        MONEFY -> listOf("com.monefy.app.lite", "com.monefy.app.pro")
+        MONEY_MANAGER -> listOf("com.realbyteapps.moneymanagerfree", "com.realbyteapps.moneymanager")
+        WALLET_MANAGER -> listOf("com.ktwapps.walletmanager")
+    }
     val badgeColor: Long get() = when (this) { MONEFY -> 0xFF2E9E5B; MONEY_MANAGER -> 0xFFF4574A; WALLET_MANAGER -> 0xFF3B6FD8 }
 }
 

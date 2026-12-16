@@ -127,6 +127,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -2200,9 +2201,23 @@ private fun DataAndAccountsTab(
         item {
             SectionCard(
                 title = "Migrate From Another App",
-                subtitle = "Import a CSV export from your previous budget app",
+                subtitle = "Bring your history from your previous budget app",
                 icon = Icons.Rounded.FileUpload,
             ) {
+                var movingGuide by remember { mutableStateOf(false) }
+                if (movingGuide) GuidePage(startAt = MOVING_CHAPTER) { movingGuide = false }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { movingGuide = true }
+                        .padding(vertical = 6.dp),
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = "How to move from another app", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("How to export from your old app", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     MigrationSource.entries.forEach { source ->
                         Surface(
@@ -2224,7 +2239,22 @@ private fun DataAndAccountsTab(
                                         .clip(CircleShape)
                                         .background(androidx.compose.ui.graphics.Color(source.badgeColor)),
                                 ) {
-                                    Text(
+                                    val ctx = LocalContext.current
+                                    val appIcon = remember(source) {
+                                        source.packages.firstNotNullOfOrNull { pkg ->
+                                            runCatching { ctx.packageManager.getApplicationIcon(pkg) }.getOrNull()
+                                        }?.let { d ->
+                                            val bmp = android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888)
+                                            val cv = android.graphics.Canvas(bmp)
+                                            d.setBounds(0, 0, 96, 96); d.draw(cv)
+                                            bmp.asImageBitmap()
+                                        }
+                                    }
+                                    if (appIcon != null) androidx.compose.foundation.Image(
+                                        bitmap = appIcon,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(38.dp).clip(CircleShape),
+                                    ) else Text(
                                         text = source.badge,
                                         color = androidx.compose.ui.graphics.Color.White,
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Black),
