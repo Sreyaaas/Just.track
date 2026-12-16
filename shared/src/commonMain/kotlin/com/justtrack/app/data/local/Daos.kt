@@ -40,6 +40,7 @@ data class TransactionDetailRow(
     val jobId: Long? = null,
     val via: String? = null,
     val paybackAccountId: Long? = null,
+    val boughtForTrip: String? = null,
 )
 
 data class NoteCategoryCount(val note: String, val categoryId: Long, val n: Int)
@@ -210,7 +211,8 @@ interface TransactionDao {
             t.cardId AS cardId,
             t.jobId AS jobId,
             t.via AS via,
-            t.paybackAccountId AS paybackAccountId
+            t.paybackAccountId AS paybackAccountId,
+            t.boughtForTrip AS boughtForTrip
         FROM transactions t
         INNER JOIN accounts a ON t.accountId = a.id
         LEFT JOIN categories c ON t.categoryId = c.id
@@ -255,7 +257,8 @@ interface TransactionDao {
             t.cardId AS cardId,
             t.jobId AS jobId,
             t.via AS via,
-            t.paybackAccountId AS paybackAccountId
+            t.paybackAccountId AS paybackAccountId,
+            t.boughtForTrip AS boughtForTrip
         FROM transactions t
         INNER JOIN accounts a ON t.accountId = a.id
         LEFT JOIN categories c ON t.categoryId = c.id
@@ -277,6 +280,9 @@ interface TransactionDao {
 
     @Query("UPDATE transactions SET via = :via WHERE id = :id")
     suspend fun setVia(id: Long, via: String?)
+
+    @Query("UPDATE transactions SET boughtForTrip = :trip WHERE id = :id")
+    suspend fun setBoughtForTrip(id: Long, trip: String?)
 
     /** The app last picked for a category, to pick it again. */
     @Query("SELECT via FROM transactions WHERE categoryId = :categoryId AND via IS NOT NULL ORDER BY dateEpochDay DESC, id DESC LIMIT 1")

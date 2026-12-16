@@ -1097,6 +1097,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         tripPaidBy: String? = null,
         cardId: Long? = null,
         via: String? = null,
+        boughtForTrip: String? = null,
     ) {
         AppLog.i("Do", "Saved an entry")
         val jobId = _entryRequest.value?.jobId
@@ -1129,6 +1130,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 _statusMessage.value = "Turned on 'Friends' shares' for your cards. You can turn it off in Settings."
             }
             if (type == TransactionType.EXPENSE) repository.db.transactionDao().setVia(savedId, via)
+            repository.db.transactionDao().setBoughtForTrip(savedId, boughtForTrip?.trim()?.takeIf { it.isNotEmpty() && type == TransactionType.EXPENSE && tripTag.isNullOrBlank() })
             repository.db.sideJobDao().linkTo(savedId, jobId.takeIf { type != TransactionType.TRANSFER })
             _entryRequest.value = null
             if (paidBill != null) {

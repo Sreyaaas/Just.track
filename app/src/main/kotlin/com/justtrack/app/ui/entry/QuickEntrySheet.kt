@@ -159,6 +159,7 @@ import com.justtrack.app.ui.components.SpendVia
 import com.justtrack.app.ui.components.ViaChip
 import com.justtrack.app.ui.components.ViaToggle
 import com.justtrack.app.ui.components.ViaGroup
+import com.justtrack.app.data.local.CardKind
 import com.justtrack.app.ui.cards.WorthUsing
 
 private const val SPLIT_ME = "\u0000me"
@@ -222,6 +223,7 @@ fun QuickEntrySheet(
         tripPaidBy: String?,
         cardId: Long?,
         via: String?,
+        boughtForTrip: String?,
     ) -> Unit,
     onDelete: (Long) -> Unit,
     /** Names already in Friend Settle-Up, offered as one-tap chips when splitting. */
@@ -295,6 +297,8 @@ fun QuickEntrySheet(
             editing?.tripTag ?: if (editing == null && txType == TransactionType.EXPENSE) request.tripTag ?: activeTripTag else null,
         )
     }
+    // Bought for a trip (trekking shoes for Himachal): your own spending, only tagged to the trip.
+    var boughtFor by remember(request.requestNonce) { mutableStateOf(editing?.boughtForTrip) }
     var excludeFromBudget by remember(request.requestNonce) {
         mutableStateOf(
             editing?.excludeFromBudget ?: (tripTag != null),
@@ -614,13 +618,25 @@ fun QuickEntrySheet(
 
 
     if (showTripDialog) {
-        var tripDraft by remember { mutableStateOf(tripTag ?: "") }
+        var tripDraft by remember { mutableStateOf(tripTag ?: boughtFor ?: "") }
         var excludeDraft by remember { mutableStateOf(if (tripTag != null) excludeFromBudget else true) }
+        var forDraft by remember { mutableStateOf(tripTag == null && boughtFor != null) }
         AlertDialog(
             onDismissRequest = { showTripDialog = false },
             title = { Text("Trip Tag") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = !forDraft, onClick = { forDraft = false }, label = { Text("Part of the trip") })
+                        FilterChip(selected = forDraft, onClick = { forDraft = true }, label = { Text("Bought for it") })
+                    }
+                    if (forDraft) {
+                        Text(
+                            "Like trekking shoes for the trip: your own spending, not in the trip's total or split. The trip lists it.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     OutlinedTextField(
                         value = tripDraft,
                         onValueChange = { tripDraft = it },
@@ -643,7 +659,7 @@ fun QuickEntrySheet(
                             }
                         }
                     }
-                    Row(
+                    if (!forDraft) Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -664,17 +680,19 @@ fun QuickEntrySheet(
                 Button(
                     onClick = {
                         val cleaned = tripDraft.trim().takeIf { it.isNotEmpty() }
-                        tripTag = cleaned
-                        excludeFromBudget = if (cleaned != null) excludeDraft else false
+                        tripTag = cleaned?.takeIf { !forDraft }
+                        boughtFor = cleaned?.takeIf { forDraft }
+                        excludeFromBudget = if (tripTag != null) excludeDraft else false
                         showTripDialog = false
                     },
                 ) { Text("Apply") }
             },
             dismissButton = {
                 Row {
-                    if (tripTag != null) {
+                    if (tripTag != null || boughtFor != null) {
                         TextButton(onClick = {
                             tripTag = null
+                            boughtFor = null
                             excludeFromBudget = false
                             showTripDialog = false
                         }) { Text("Clear") }
@@ -686,15 +704,6 @@ fun QuickEntrySheet(
     }
 
     // Taller Category Picker Popup
-    // The card it was paid with stays on offer while editing, even if the note no longer matches.
-    val cardOnOffer = if (txType != TransactionType.EXPENSE) null else {
-        cards.cards.firstOrNull { it.card.id == editing?.cardId }
-            ?: Cards.toPayWith(cards.cards, description, selectedCategoryId, defaultCurrency)
-    }
-    var cardTicked by remember(request.requestNonce) { mutableStateOf<Boolean?>(null) }
-    val paysWithCard = cardOnOffer != null &&
-        (cardTicked ?: if (editing != null) editing.cardId == cardOnOffer.card.id else remember(cardOnOffer.card.id) { cards.usedLastTime(cardOnOffer.card) })
-
     /** When cards are hidden, the card already on an entry is left as it is. */
     // Which app it went through (Swiggy, Rapido...), offered for food, groceries, rides and shopping.
     val viaGroup = if (txType != TransactionType.EXPENSE) null else
@@ -709,6 +718,19 @@ fun QuickEntrySheet(
     var onlineTapped by remember(request.requestNonce) { mutableStateOf<Boolean?>(null) }
     val online = onlineTapped ?: (via != null && via !in SpendVia.OFFLINE)
     fun viaToSave(): String? = via?.takeIf { key -> viaGroup != null && SpendVia.options(viaGroup).any { it.key == key } }
+
+    // The card it was paid with stays on offer while editing, even if the note no longer matches.
+    val cardOnOffer = if (txType != TransactionType.EXPENSE) null else {
+        cards.cards.firstOrNull { it.card.id == editing?.cardId }
+            ?: Cards.toPayWith(cards.cards, description, selectedCategoryId, defaultCurrency)
+            // A bus or metro ride may go on the metro card: offer it, not ticked.
+            ?: cards.cards.firstOrNull { it.card.kind == CardKind.METRO }?.takeIf { viaGroup == ViaGroup.TRANSPORT && via in RIDES_ON_CARD }
+    }
+    val offeredByRide = cardOnOffer != null && editing?.cardId != cardOnOffer.card.id &&
+        Cards.toPayWith(cards.cards, description, selectedCategoryId, defaultCurrency) == null
+    var cardTicked by remember(request.requestNonce) { mutableStateOf<Boolean?>(null) }
+    val paysWithCard = cardOnOffer != null &&
+        (cardTicked ?: if (editing != null) editing.cardId == cardOnOffer.card.id else (!offeredByRide && remember(cardOnOffer.card.id) { cards.usedLastTime(cardOnOffer.card) }))
 
     fun payWithCardId(): Long? = if (cardOnOffer != null) cardOnOffer.card.id.takeIf { paysWithCard } else editing?.cardId
 
@@ -783,6 +805,7 @@ fun QuickEntrySheet(
                                             payload.paidBy,
                                             payWithCardId(),
                                             viaToSave(),
+                                            boughtFor,
                                         )
                                     }
                                 }
@@ -1007,9 +1030,9 @@ fun QuickEntrySheet(
                         }
                     }
 
-                    if (txType == TransactionType.EXPENSE && (tripsShown || tripTag != null)) {
+                    if (txType == TransactionType.EXPENSE && (tripsShown || tripTag != null || boughtFor != null)) {
                         FilterChip(
-                            selected = tripTag != null,
+                            selected = tripTag != null || boughtFor != null,
                             onClick = {
                                 focusManager.clearFocus()
                                 showTripDialog = true
@@ -1017,7 +1040,7 @@ fun QuickEntrySheet(
                             leadingIcon = {
                                 Icon(Icons.Rounded.FlightTakeoff, contentDescription = null, modifier = Modifier.size(16.dp))
                             },
-                            label = { Text(tripTag ?: "Trip Tag") },
+                            label = { Text(tripTag ?: boughtFor?.let { "For $it" } ?: "Trip Tag") },
                         )
                         if (tripTag != null) {
                             FilterChip(
@@ -1820,7 +1843,7 @@ fun QuickEntrySheet(
                             }
                         }
                         viaGroup?.let { group ->
-                            SpendVia.options(group).filter { (if (metroRide) it.key == "metro" else (it.key in SpendVia.OFFLINE) != online) && "${group.name}:${it.key}" !in hiddenVia }.forEach { option ->
+                            SpendVia.options(group).filter { (if (metroRide) it.key in RIDES_ON_CARD else (it.key in SpendVia.OFFLINE) != online) && "${group.name}:${it.key}" !in hiddenVia }.forEach { option ->
                                 ViaChip(option, selected = via == option.key) {
                                     haptics.tick()
                                     focusManager.clearFocus()
@@ -1914,6 +1937,7 @@ fun QuickEntrySheet(
                                 null,
                                 null,
                                 null,
+                                null,
                             )
                         },
                         enabled = hasValidAmount && fromId != toId,
@@ -1982,6 +2006,7 @@ fun QuickEntrySheet(
                                     payload.paidBy,
                                     payWithCardId(),
                                     viaToSave(),
+                                    boughtFor,
                                 )
                             },
                             enabled = hasValidAmount && computeTripSplitPayload(computeEffectiveMinor(evaluatedMinor ?: 0L)).isValid,
@@ -2497,3 +2522,6 @@ private fun RefundPicker(
         confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
+
+/** The rides a metro card can pay for. */
+private val RIDES_ON_CARD = setOf("bus", "metro")
