@@ -1,5 +1,7 @@
 package com.justtrack.app.ui.trips
 
+import android.nfc.NfcAdapter
+import androidx.compose.material.icons.rounded.Contactless
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -140,6 +142,7 @@ fun TripDetailScreen(
     onAddSavings: (TripEntity, Long) -> Unit = { _, _ -> },
     onSetSavingsGoal: (TripEntity, Long?, Long, Long?) -> Unit = { _, _, _, _ -> },
     onSendTrip: (tripName: String, senderName: String, onReady: (String, String) -> Unit) -> Unit = { _, _, _ -> },
+    onReceiveTripJson: (String) -> Boolean = { false },
     extras: TripExtras = TripExtras(),
     settleActions: TripSettleActions = TripSettleActions(),
     savedPlaces: List<com.justtrack.app.data.local.PlaceEntity> = emptyList(),
@@ -254,6 +257,8 @@ fun TripDetailScreen(
         )
     }
     var showSendTripDialog by remember { mutableStateOf(false) }
+    var showTapSyncSheet by remember { mutableStateOf(false) }
+    val hasNfc = remember(context) { runCatching { NfcAdapter.getDefaultAdapter(context) != null }.getOrDefault(false) }
 
     val isActive = trip.tripName.equals(activeTripTag, ignoreCase = true)
     val dateFmt = DateTimeFormatter.ofPattern("dd MMM yy")
@@ -338,6 +343,16 @@ fun TripDetailScreen(
         )
     }
 
+    if (showTapSyncSheet) {
+        TripTapSyncSheet(
+            tripName = trip.tripName,
+            initialSenderName = remember { com.justtrack.app.data.local.PaymentStore.selfName(context).orEmpty() },
+            onBuildShare = onSendTrip,
+            onReceivedJson = onReceiveTripJson,
+            onDismiss = { showTapSyncSheet = false },
+        )
+    }
+
     settleTarget?.let { transfer ->
         MarkPaidDialog(
             transfer = transfer,
@@ -412,6 +427,16 @@ fun TripDetailScreen(
                                     showSendTripDialog = true
                                 },
                             )
+                            if (hasNfc) {
+                                DropdownMenuItem(
+                                    text = { Text("Tap to sync") },
+                                    leadingIcon = { Icon(Icons.Rounded.Contactless, contentDescription = null) },
+                                    onClick = {
+                                        showShareMenu = false
+                                        showTapSyncSheet = true
+                                    },
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text("Share summary") },
                                 onClick = {

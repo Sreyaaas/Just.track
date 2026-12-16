@@ -829,17 +829,25 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }.getOrNull()
             }
-            val file = text?.let { com.justtrack.app.domain.TripShare.decodeOrNull(it) }
-            if (file == null) {
-                _statusMessage.value = "That file isn't a just.track trip"
-                return@launch
-            }
+            openTripJson(text)
+        }
+    }
+
+    /** Opens a shared trip JSON payload (from a file or NFC tap) for preview. */
+    fun openTripJson(text: String?): Boolean {
+        val file = text?.let { com.justtrack.app.domain.TripShare.decodeOrNull(it) }
+        if (file == null) {
+            _statusMessage.value = "That file isn't a just.track trip"
+            return false
+        }
+        viewModelScope.launch {
             val choices = com.justtrack.app.domain.TripShare.receiverChoices(file)
             val saved = com.justtrack.app.data.local.PaymentStore.selfName(appContext)
             val me = choices.firstOrNull { saved != null && it.equals(saved, ignoreCase = true) }
                 ?: choices.singleOrNull()
             _pendingTripImport.value = TripImportState(file, choices, me, me?.let { repository.planTripImport(file, it) }.orEmpty())
         }
+        return true
     }
 
     fun chooseTripImportSelf(name: String) {

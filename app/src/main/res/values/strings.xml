@@ -11,4 +11,6 @@
     <string name="shortcut_quick_note">Quick note</string>
     <string name="shortcut_quick_note_long">Log a spend, like chai 20</string>
     <color name="shortcut_green">#FF1F8A5B</color>
+    <string name="trip_nfc_service_description">Trip sync over NFC</string>
+    <string name="trip_nfc_aid_description">just.track trip sync</string>
 </resources>

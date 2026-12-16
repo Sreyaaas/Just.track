@@ -823,6 +823,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             },
                             onEditTransaction = { tx -> viewModel.openQuickEntry(editing = tx) },
                             onImportTripFile = viewModel::openTripFile,
+                            onReceiveTripJson = viewModel::openTripJson,
                         )
                         }
                     }
@@ -856,6 +857,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             onAddSavings = viewModel::addTripSavings,
                             onSetSavingsGoal = viewModel::setTripSavingsGoal,
                             onSendTrip = viewModel::buildTripShare,
+                            onReceiveTripJson = viewModel::openTripJson,
                             extras = tripExtras,
                             savedPlaces = if (matchedTrip == null || !uiState.preferences.shows(Feature.PLACES)) emptyList() else remember(places, matchedTrip.tripEntity) {
                                 com.justtrack.app.domain.Places.forTrip(places, matchedTrip.tripName, matchedTrip.tripEntity.notes)
