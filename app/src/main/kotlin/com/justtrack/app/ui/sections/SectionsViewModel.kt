@@ -461,6 +461,15 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
         listsChanged()
     }
 
+    fun restoreList(list: TodoListEntity, items: List<TodoItemEntity>) = act("${list.name} is back") {
+        db.todoDao().upsertList(list)
+        items.forEach {
+            db.todoDao().upsertItem(it)
+            com.justtrack.app.notifications.ListReminders.sync(app, it)
+        }
+        listsChanged()
+    }
+
     fun clearDone(listId: Long) = act("Cleared") { db.todoDao().clearDone(listId) }
 
     fun deleteCoupon(coupon: CouponEntity) = act("${coupon.title} removed") { db.cardDao().deleteCoupon(coupon.id) }

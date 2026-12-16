@@ -119,6 +119,7 @@ import com.justtrack.app.ui.wishlist.ShopBadge
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.Unarchive
 import com.justtrack.app.domain.ListParser
 import kotlinx.coroutines.launch
 
@@ -134,6 +135,8 @@ class ListActions(
     val duplicateList: (TodoListEntity, (Long) -> Unit) -> Unit,
     /** Opens a new expense for something bought off a list, on the list's trip if it has one. */
     val logExpense: (TodoItemEntity, String?) -> Unit,
+    /** Puts back a deleted list with its items, for undo. */
+    val restoreList: (TodoListEntity, List<TodoItemEntity>) -> Unit = { _, _ -> },
 )
 
 /** A trip a list can be for. */
@@ -215,6 +218,29 @@ fun ListsScreen(
     }
     var editing by remember { mutableStateOf<TodoListEntity?>(null) }
     var showArchived by rememberSaveable { mutableStateOf(false) }
+    val homeSnackbar = remember { SnackbarHostState() }
+    val homeScope = androidx.compose.runtime.rememberCoroutineScope()
+    var confirmDelete by remember { mutableStateOf<TodoListEntity?>(null) }
+    val undoable: (String, () -> Unit) -> Unit = { said, undo ->
+        homeScope.launch {
+            homeSnackbar.currentSnackbarData?.dismiss()
+            if (homeSnackbar.showSnackbar(said, actionLabel = "Undo", duration = androidx.compose.material3.SnackbarDuration.Long) == SnackbarResult.ActionPerformed) undo()
+        }
+    }
+    val deleteWithUndo: (TodoListEntity) -> Unit = { list ->
+        val kept = items.filter { it.listId == list.id }
+        actions.deleteList(list)
+        undoable("Deleted ${list.name}") { actions.restoreList(list, kept) }
+    }
+    confirmDelete?.let { list ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text("Delete ${list.name}?") },
+            text = { Text("The list and its ${items.count { it.listId == list.id }} things go. You can undo for a few seconds.") },
+            confirmButton = { TextButton(onClick = { deleteWithUndo(list); confirmDelete = null }) { Text("Delete", color = Color(0xFFE5484D)) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
+        )
+    }
     val open = lists.firstOrNull { it.id == openId }
     val archived = lists.filter { it.isArchived }
     val shown = lists.filter { !it.isArchived }.sortedByDescending { it.isPinned }
@@ -229,7 +255,7 @@ fun ListsScreen(
                 editing = null
             },
             onDelete = if (list.id == 0L) null else ({
-                actions.deleteList(list)
+                deleteWithUndo(list)
                 editing = null
                 openId = null
             }),
@@ -253,6 +279,8 @@ fun ListsScreen(
                 boughtForTrips.filter { it.boughtForTrip.equals(name, ignoreCase = true) && it.id !in logged }.sortedByDescending { it.dateEpochDay }
             }.orEmpty(),
             onOpenExpense = onOpenExpense,
+            onUndoable = undoable,
+            onDelete = { confirmDelete = open },
         )
         return
     }
@@ -276,6 +304,7 @@ fun ListsScreen(
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") } },
             )
         },
+        snackbarHost = { SnackbarHost(homeSnackbar) },
     ) { padding ->
         LazyVerticalGrid(
             columns = GridCells.Adaptive(160.dp),
@@ -313,8 +342,19 @@ fun ListsScreen(
                 }
                 if (showArchived) {
                     items(archived, key = { it.id }) { list ->
-                        Box(Modifier.graphicsLayer { alpha = 0.6f }) {
-                            ListCard(list, items.filter { it.listId == list.id }) { openId = list.id }
+                        Box {
+                            Box(Modifier.graphicsLayer { alpha = 0.6f }) {
+                                ListCard(list, items.filter { it.listId == list.id }) { openId = list.id }
+                            }
+                            Row(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
+                                IconButton(onClick = {
+                                    actions.saveList(list.copy(isArchived = false)) {}
+                                    undoable("${list.name} is back") { actions.saveList(list) {} }
+                                }) { Icon(Icons.Rounded.Unarchive, contentDescription = "Bring back ${list.name}") }
+                                IconButton(onClick = { confirmDelete = list }) {
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete ${list.name}", tint = Color(0xFFE5484D))
+                                }
+                            }
                         }
                     }
                 }
@@ -421,6 +461,8 @@ private fun ListPage(
     onOpenTrip: (String) -> Unit = {},
     boughtOff: List<com.justtrack.app.data.local.TransactionDetailRow> = emptyList(),
     onOpenExpense: (com.justtrack.app.data.local.TransactionDetailRow) -> Unit = {},
+    onUndoable: (String, () -> Unit) -> Unit = { _, _ -> },
+    onDelete: () -> Unit = {},
 ) {
     val accent = accentOf(list)
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -540,7 +582,15 @@ private fun ListPage(
                                         runCatching { context.startActivity(android.content.Intent.createChooser(send, "Share ${list.name}")) }
                                     },
                                 )
-                                if (done.isNotEmpty()) DropdownMenuItem(text = { Text("Clear ${done.size} done") }, onClick = { menu = false; actions.clearDone(list.id) })
+                                if (done.isNotEmpty()) DropdownMenuItem(text = { Text("Clear ${done.size} done") }, onClick = {
+                                    menu = false
+                                    val cleared = done.toList()
+                                    actions.clearDone(list.id)
+                                    scope.launch {
+                                        snackbar.currentSnackbarData?.dismiss()
+                                        if (snackbar.showSnackbar("Cleared ${cleared.size} done", actionLabel = "Undo", duration = androidx.compose.material3.SnackbarDuration.Long) == SnackbarResult.ActionPerformed) cleared.forEach { actions.restoreItem(it) }
+                                    }
+                                })
                                 if (todo.isNotEmpty()) DropdownMenuItem(text = { Text("Tick everything") }, onClick = { menu = false; todo.forEach { toggle(it) } })
                                 DropdownMenuItem(text = { Text(if (list.isPinned) "Unpin from Home" else "Pin to Home") }, onClick = { menu = false; actions.saveList(list.copy(isPinned = !list.isPinned)) {} })
                                 DropdownMenuItem(text = { Text("Duplicate (reuse as a template)") }, onClick = { menu = false; onDuplicate() })
@@ -549,9 +599,13 @@ private fun ListPage(
                                     onClick = {
                                         menu = false
                                         actions.saveList(list.copy(isArchived = !list.isArchived, isPinned = false)) {}
-                                        if (!list.isArchived) onBack()
+                                        if (!list.isArchived) {
+                                            onUndoable("Archived ${list.name}") { actions.saveList(list) {} }
+                                            onBack()
+                                        }
                                     },
                                 )
+                                DropdownMenuItem(text = { Text("Delete list", color = Color(0xFFE5484D)) }, onClick = { menu = false; onDelete() })
                             }
                         }
                     },
