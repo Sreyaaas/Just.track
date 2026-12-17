@@ -11,6 +11,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
@@ -102,7 +104,13 @@ class MainActivity : FragmentActivity() {
                 modifier = Modifier.fillMaxSize(),
                 color = MaterialTheme.colorScheme.background,
             ) {
-                if (locked) {
+                var picking by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(viewModel.needsFeaturePick()) }
+                if (picking) {
+                    com.justtrack.app.ui.start.FeaturePicker(startingOn = viewModel.coreFeatures()) { on ->
+                        viewModel.pickFeatures(on)
+                        picking = false
+                    }
+                } else if (locked) {
                     LockScreen()
                 } else {
                     screens.SaveableStateProvider("app") { MainNavigation(viewModel = viewModel, sections = sections) }
