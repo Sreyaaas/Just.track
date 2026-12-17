@@ -115,12 +115,26 @@ def hide_keyboard():
         time.sleep(1.5)
 
 
+def system_freeze():
+    """A slow emulator sometimes shows "Pixel Launcher isn't responding" over everything. That's
+    the emulator, not this app, so wait it out instead of failing every step after it."""
+    wait = find("Wait", exact=True)
+    if wait and find("responding") is not None:
+        print("emulator showed a not-responding box; pressed Wait", flush=True)
+        shell(f"input tap {wait[0]} {wait[1]}")
+        time.sleep(2)
+        return True
+    return False
+
+
 def press(label, exact=False, required=True, wait=1.5):
+    system_freeze()
     spot = find(label, exact)
     for _ in range(3 if required else 0):
         if spot is not None:
             break
         time.sleep(2)
+        system_freeze()
         spot = find(label, exact)
     if spot is None:
         if required:
