@@ -20,6 +20,7 @@ import com.justtrack.app.data.local.AppThemeStyle
 import com.justtrack.app.data.local.CategoryEntity
 import com.justtrack.app.data.local.CategoryType
 import com.justtrack.app.data.local.Feature
+import com.justtrack.app.ui.tickets.unlinkTrip
 import com.justtrack.app.data.local.InvestmentEntity
 import com.justtrack.app.data.local.InvestmentKind
 import com.justtrack.app.data.local.RecurringBillEntity
@@ -903,6 +904,12 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         } else {
             null
         }
+        // A PDF e-ticket, shared or opened from a mail attachment.
+        if (stream != null && (intent.type == "application/pdf" || stream.toString().endsWith(".pdf", true)) && prefs.state.value.shows(Feature.TICKETS)) {
+            openTicketFile(stream)
+            intent.action = null
+            return
+        }
         if (stream != null && intent.action == Intent.ACTION_SEND && intent.type?.startsWith("image/") == true) {
             openReceipt(stream)
             intent.action = null
@@ -1064,11 +1071,32 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     internal var readPicture: suspend (android.net.Uri) -> com.justtrack.app.PictureText.Result = { com.justtrack.app.PictureText.read(appContext, it) }
 
+    /** Reads a PDF ticket on the phone and opens it in the tickets wallet. */
+    private fun openTicketFile(uri: android.net.Uri) {
+        viewModelScope.launch {
+            val (text, problem) = com.justtrack.app.PictureText.textOf(appContext, uri)
+            if (text != null) com.justtrack.app.ui.tickets.TicketsTarget.incoming = text
+            else _statusMessage.value = when (problem) {
+                com.justtrack.app.PictureText.Result.NotReady -> "Android is downloading its text reader, just this once. Share the ticket again in a minute."
+                com.justtrack.app.PictureText.Result.Unavailable -> "Reading PDFs needs Google Play services, which this phone doesn't have."
+                else -> "Couldn't open that file."
+            }
+        }
+    }
+
     /** Reads a payment screenshot and opens an entry with what it says. */
     private fun openReceipt(uri: android.net.Uri) {
         viewModelScope.launch {
             val blank = when (val result = readPicture(uri)) {
                 is com.justtrack.app.PictureText.Result.Found -> {
+                    // A screenshot of a ticket or booking goes to the tickets wallet, not a new expense.
+                    if (prefs.state.value.shows(Feature.TICKETS)) {
+                        val text = com.justtrack.app.PictureText.rows(result.lines)
+                        if (com.justtrack.app.domain.Tickets.looksLikeTicket(text)) {
+                            com.justtrack.app.ui.tickets.TicketsTarget.incoming = text
+                            return@launch
+                        }
+                    }
                     val receipt = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                         com.justtrack.app.domain.ReceiptReader.read(result.lines, LocalDate.now().toEpochDay(), result.picture)
                     }
@@ -2092,6 +2120,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     fun deleteTrip(trip: TripEntity) {
         viewModelScope.launch {
             repository.deleteTrip(trip)
+            com.justtrack.app.ui.tickets.TicketStore.unlinkTrip(appContext, trip.id)
             if (prefs.state.value.activeTripTag.equals(trip.name, ignoreCase = true)) {
                 prefs.setActiveTripTag(null)
             }

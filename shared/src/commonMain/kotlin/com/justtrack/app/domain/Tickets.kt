@@ -40,6 +40,8 @@ data class Ticket(
     /** The text it was read from, kept so nothing is lost. */
     val raw: String = "",
     val createdAtMillis: Long = 0L,
+    /** The trip it belongs to, by the trip's id so a rename keeps the link. */
+    val tripId: Long? = null,
 ) {
     /** Still to come, or happening now. */
     fun upcoming(today: Long): Boolean = (endDay ?: startDay ?: Long.MAX_VALUE) >= today
@@ -155,7 +157,7 @@ Paste the booking text or attach the screenshot or PDF after this.
         val t = text.lowercase()
         fun has(vararg w: String) = w.count { it in t }
         val scores = mapOf(
-            TicketKind.TRAIN to has("irctc", "train no", "train name", "berth", "coach", "pnr", "sleeper", "3a", "2a", "chair car", "railway", "boarding station", "rac", "cnf/"),
+            TicketKind.TRAIN to has("irctc", "train", "date of journey", "train no", "train name", "berth", "coach", "pnr", "sleeper", "3a", "2a", "chair car", "railway", "boarding station", "rac", "cnf/"),
             TicketKind.FLIGHT to has("flight", "indigo", "air india", "akasa", "spicejet", "vistara", "airport", "terminal", "boarding pass", "web check-in", "gate", "baggage", "cabin") +
                 (if (Regex("""\b(6E|AI|UK|SG|QP|IX|I5|G8|EK|QR|SQ)[\s-]?\d{2,4}\b""").containsMatchIn(text)) 2 else 0),
             TicketKind.BUS to has("redbus", "abhibus", "bus", "boarding point", "dropping point", "ksrtc", "volvo", "operator", "travels"),
@@ -166,17 +168,59 @@ Paste the booking text or attach the screenshot or PDF after this.
         return if (best.value >= 2) best.key else TicketKind.OTHER
     }
 
-    fun looksLikeTicket(text: String): Boolean {
-        if (text.length < 40) return false
+    fun looksLikeTicket(raw: String): Boolean {
+        if (raw.length < 40) return false
+        val text = tidy(raw)
         val kind = kindOf(text)
         if (kind == TicketKind.OTHER) return false
         val hasRef = Regex("""\b(PNR|Booking ID|Booking Id|Booking reference|Confirmation|Ticket No|Ticket Number|Itinerary)\b""", RegexOption.IGNORE_CASE).containsMatchIn(text)
         return hasRef && dates(text).isNotEmpty()
     }
 
+    private val labelWords = listOf(
+        "PNR", "PNR No", "PNR Number", "Booking ID", "Booking Id", "Booking Reference", "Confirmation Number", "Confirmation Code", "Ticket No", "Ticket Number",
+        "Train", "Train No", "Train Name", "Train No./Name", "Flight", "Flight No", "From", "To", "Departure", "Arrival", "Date of Journey", "Journey Date",
+        "Date", "Time", "Seat", "Seats", "Seat No", "Berth", "Coach", "Class", "Quota", "Booking Status", "Current Status", "Passenger", "Passenger Name",
+        "Check-in", "Check-out", "Check in", "Check out", "Hotel", "Room", "Room Type", "Guest", "Guests", "Boarding Point", "Dropping Point", "Operator",
+        "Total", "Total Fare", "Total Amount", "Amount Paid", "Grand Total", "Showtime", "Show Time", "Screen", "Venue", "Movie", "Event", "Terminal", "Gate",
+        "Boarding Station", "Reservation Upto", "Scheduled Departure", "Scheduled Arrival",
+    ).map { it.lowercase() }.toSet()
+
+    private fun isLabel(cell: String) = cell.trim().trimEnd(':', '*', ' ').lowercase() in labelWords
+
+    /**
+     * Mail apps copy bookings in odd shapes: a label on one line and its value on the next, or a table whose
+     * header row is followed by a row of values. Both are turned into "Label: value" lines first.
+     */
+    fun tidy(text: String): String {
+        val lines = text.replace('\u00a0', ' ').replace("\r", "").replace("\t", "  ").lines().map { it.trimEnd() }.filter { it.isNotBlank() }
+        val out = mutableListOf<String>()
+        val cells = { l: String -> l.trim().split(Regex("""\s{2,}""")).filter { it.isNotBlank() } }
+        var i = 0
+        while (i < lines.size) {
+            val line = lines[i]
+            val next = lines.getOrNull(i + 1)
+            val head = cells(line)
+            if (next != null && head.size >= 2 && head.all(::isLabel)) {
+                val values = cells(next)
+                if (values.size == head.size && values.none(::isLabel)) {
+                    head.zip(values).forEach { (h, v) -> out += "${h.trim().trimEnd(':', '*')}: $v" }
+                    i += 2; continue
+                }
+            }
+            if (next != null && head.size == 1 && isLabel(line) && !isLabel(next)) {
+                out += "${line.trim().trimEnd(':', '*')}: ${next.trim()}"
+                i += 2; continue
+            }
+            out += line
+            i++
+        }
+        return out.joinToString("\n")
+    }
+
     /** Reads a booking mail or SMS. Anything it can't find stays empty, to fill in on the card. */
     fun read(text: String, id: Long, nowMillis: Long): Ticket {
-        val clean = text.replace(' ', ' ').replace("\r", "")
+        val clean = tidy(text)
         val kind = kindOf(clean)
         val allDates = dates(clean)
         val allTimes = times(clean)

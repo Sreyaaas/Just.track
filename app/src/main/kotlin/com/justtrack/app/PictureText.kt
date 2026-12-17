@@ -51,6 +51,11 @@ object PictureText {
         } catch (e: OutOfMemoryError) {
             null
         } ?: return@withContext Result.Unreadable
+        readBitmap(context, bitmap)
+    }
+
+    /** Reads an already open picture, like a page of a PDF. */
+    suspend fun readBitmap(context: Context, bitmap: Bitmap): Result = withContext(Dispatchers.IO) {
         if (GoogleApiAvailabilityLight.getInstance().isGooglePlayServicesAvailable(context) != ConnectionResult.SUCCESS) {
             return@withContext Result.Unavailable
         }
@@ -74,6 +79,59 @@ object PictureText {
         } catch (e: Exception) {
             AppLog.w("Picture", "Couldn't read a shared picture", e)
             Result.NotReady
+        }
+    }
+
+    /**
+     * The text of a picture or PDF as plain lines, top to bottom, with pieces on the same row joined by two
+     * spaces, the way the booking was laid out. PDFs are drawn page by page (the first few) and read the same way.
+     */
+    suspend fun textOf(context: Context, uri: Uri): Pair<String?, Result?> = withContext(Dispatchers.IO) {
+        val type = context.contentResolver.getType(uri).orEmpty()
+        if (type == "application/pdf" || uri.toString().endsWith(".pdf", true)) {
+            val pages = runCatching { pdfPages(context, uri) }.getOrNull() ?: return@withContext null to Result.Unreadable
+            if (pages.isEmpty()) return@withContext null to Result.Unreadable
+            val texts = mutableListOf<String>()
+            for (page in pages) {
+                when (val r = readBitmap(context, page)) {
+                    is Result.Found -> texts += rows(r.lines)
+                    else -> return@withContext null to r
+                }
+            }
+            return@withContext texts.joinToString("\n") to null
+        }
+        when (val r = read(context, uri)) {
+            is Result.Found -> rows(r.lines) to null
+            else -> null to r
+        }
+    }
+
+    fun rows(lines: List<SeenLine>): String {
+        val sorted = lines.sortedBy { it.top }
+        val out = mutableListOf<MutableList<SeenLine>>()
+        for (l in sorted) {
+            val row = out.lastOrNull()
+            val mid = (l.top + l.bottom) / 2
+            if (row != null && row.any { mid in it.top..it.bottom }) row += l else out += mutableListOf(l)
+        }
+        return out.joinToString("\n") { r -> r.sortedBy { it.left }.joinToString("  ") { it.text } }
+    }
+
+    private fun pdfPages(context: Context, uri: Uri): List<Bitmap> {
+        val fd = context.contentResolver.openFileDescriptor(uri, "r") ?: return emptyList()
+        return fd.use { pfd ->
+            android.graphics.pdf.PdfRenderer(pfd).use { pdf ->
+                (0 until minOf(pdf.pageCount, 3)).map { i ->
+                    pdf.openPage(i).use { page ->
+                        // About 200 dpi: sharp enough for small print, small enough for memory.
+                        val scale = 200f / 72f
+                        val bmp = Bitmap.createBitmap((page.width * scale).toInt(), (page.height * scale).toInt(), Bitmap.Config.ARGB_8888)
+                        bmp.eraseColor(android.graphics.Color.WHITE)
+                        page.render(bmp, null, Matrix().apply { setScale(scale, scale) }, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        bmp
+                    }
+                }
+            }
         }
     }
 

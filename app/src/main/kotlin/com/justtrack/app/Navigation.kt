@@ -686,7 +686,13 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                         )
                     }
                     entry<TicketsPage> {
-                        ReadableWidthPage { com.justtrack.app.ui.tickets.TicketsScreen(onBack = { backStack.removeLastOrNull() }) }
+                        ReadableWidthPage {
+                            com.justtrack.app.ui.tickets.TicketsScreen(
+                                trips = remember(trips) { trips.map { com.justtrack.app.ui.tickets.TicketTrip(it.tripEntity.id, it.tripName, it.tripEntity.startDateEpochDay, it.tripEntity.endDateEpochDay) } },
+                                onOpenTrip = { name -> backStack.add(TripDetail(tripName = name)) },
+                                onBack = { backStack.removeLastOrNull() },
+                            )
+                        }
                     }
                     entry<WatchlistPage> {
                         ReadableWidthPage {
@@ -893,6 +899,12 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 com.justtrack.app.ui.todo.PinnedList.of(todoLists.filter { it.tripName.equals(matchedTrip.tripName, ignoreCase = true) && !it.isArchived }.map { it.copy(isPinned = true) }, todoItems)
                             },
                             onOpenList = { id -> viewModel.requestOpenList(id) },
+                            ticketsCard = if (matchedTrip == null || !uiState.preferences.shows(Feature.TICKETS)) null else ({
+                                com.justtrack.app.ui.tickets.TripTicketsCard(matchedTrip.tripEntity.id) { id ->
+                                    com.justtrack.app.ui.tickets.TicketsTarget.openId = id
+                                    backStack.add(TicketsPage)
+                                }
+                            }),
                             settleActions = com.justtrack.app.ui.trips.TripSettleActions(
                                 onPaid = { from, to, minor ->
                                     viewModel.recordTripPayment(key.tripName, from, to, minor, uiState.preferences.defaultCurrency)

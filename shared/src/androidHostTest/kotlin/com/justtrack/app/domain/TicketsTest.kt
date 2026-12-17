@@ -119,4 +119,45 @@ class TicketsTest {
         assertEquals(1L, Tickets.duplicateOf(a.copy(id = 9, ref = "p1"), listOf(a, b))?.id)
         assertEquals("07:05", Tickets.time(425))
     }
+
+    @Test
+    fun `gmail copy with labels and values on separate lines`() {
+        val text = "Your trip is confirmed!\n\nPNR\n4521837690\n\nTrain\n12627 / KARNATAKA EXP\n\nFrom\nKSR BENGALURU (SBC)\n\nTo\nNEW DELHI (NDLS)\n\nDate of Journey\n15-Jan-2027\n\nDeparture\n19:20\n\nSeat\nS5 / 32"
+        assertTrue(Tickets.looksLikeTicket(text))
+        val t = Tickets.read(text, 1, 0)
+        assertEquals(TicketKind.TRAIN, t.kind)
+        assertEquals("4521837690", t.ref)
+        assertEquals("SBC", t.fromCode); assertEquals("NDLS", t.toCode)
+        assertEquals(day(2027, 1, 15), t.startDay)
+        assertEquals(19 * 60 + 20, t.startMinute)
+        assertEquals("S5 / 32", t.seat)
+    }
+
+    @Test
+    fun `gmail copy of a table, header row then values`() {
+        val text = "IndiGo e-ticket\nPNR\tFlight\tSeat\nQ8XZ2K\t6E 512\t22F\nDeparture\tArrival\n03 Mar 2027 21:10\t03 Mar 2027 23:55\nBLR → BOM"
+        val t = Tickets.read(text, 2, 0)
+        assertEquals(TicketKind.FLIGHT, t.kind)
+        assertEquals("Q8XZ2K", t.ref)
+        assertEquals("22F", t.seat)
+        assertEquals(day(2027, 3, 3), t.startDay)
+        assertEquals(21 * 60 + 10, t.startMinute)
+        assertEquals(23 * 60 + 55, t.endMinute)
+        assertEquals("BLR", t.fromCode)
+    }
+
+    @Test
+    fun `screenshot text, label and value on one row two spaces apart`() {
+        // What the picture reader gives for a two-column booking screen.
+        val text = "IndiGo\nYour booking is confirmed\nPNR  K7WQ2M\nFlight  6E 2134\nFrom  Bengaluru (BLR)\nTo  Goa (GOX)\nDate  14 Feb 2027\nDeparture  06:15\nArrival  07:25\nSeat  14C\nPassenger  Rohan R"
+        assertTrue(Tickets.looksLikeTicket(text))
+        val t = Tickets.read(text, 3, 0)
+        assertEquals(TicketKind.FLIGHT, t.kind)
+        assertEquals("K7WQ2M", t.ref)
+        assertEquals("BLR", t.fromCode); assertEquals("GOX", t.toCode)
+        assertEquals(day(2027, 2, 14), t.startDay)
+        assertEquals(6 * 60 + 15, t.startMinute)
+        assertEquals(7 * 60 + 25, t.endMinute)
+        assertEquals("14C", t.seat)
+    }
 }

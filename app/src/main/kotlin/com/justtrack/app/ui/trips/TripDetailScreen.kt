@@ -149,6 +149,7 @@ fun TripDetailScreen(
     onOpenPlaces: () -> Unit = {},
     tripLists: List<com.justtrack.app.ui.todo.PinnedList> = emptyList(),
     onOpenList: (Long) -> Unit = {},
+    ticketsCard: (@Composable () -> Unit)? = null,
 ) {
     if (trip == null) {
         Scaffold(
@@ -530,6 +531,7 @@ fun TripDetailScreen(
                     onOpenPlaces = onOpenPlaces,
                     tripLists = tripLists,
                     onOpenList = onOpenList,
+                    ticketsCard = ticketsCard,
                     trip = trip,
                     currency = currency,
                     privacyBlur = privacyBlur,
@@ -603,6 +605,7 @@ private fun TripOverviewTab(
     tripLists: List<com.justtrack.app.ui.todo.PinnedList> = emptyList(),
     onOpenList: (Long) -> Unit = {},
     boughtFor: List<TransactionDetailRow> = emptyList(),
+    ticketsCard: (@Composable () -> Unit)? = null,
 ) {
     val trackerColors = LocalTrackerColors.current
     val expandedCategories = remember(trip.tripName) { mutableStateMapOf<String, Boolean>() }
@@ -699,6 +702,7 @@ private fun TripOverviewTab(
             )
         }
 
+        if (ticketsCard != null) item { ticketsCard() }
         if (tripLists.isNotEmpty()) {
             item { com.justtrack.app.ui.todo.TripListsCard(tripLists, onOpenList) }
         }
