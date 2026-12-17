@@ -93,6 +93,18 @@ private fun kindStyle(kind: TicketKind): Triple<ImageVector, Color, Color> = whe
     TicketKind.OTHER -> Triple(Icons.Rounded.ConfirmationNumber, Color(0xFF37474F), Color(0xFF607D8B))
 }
 
+/** The app or company a booking came from, when we have its logo: IndiGo, redBus, IRCTC, Booking.com, BookMyShow… */
+private fun brandOf(t: Ticket): com.justtrack.app.ui.components.Via? {
+    val text = t.title + "\n" + t.raw
+    val groups = if (t.kind == TicketKind.EVENT) listOf(com.justtrack.app.ui.components.ViaGroup.TICKETS)
+    else listOf(com.justtrack.app.ui.components.ViaGroup.TRAVEL, com.justtrack.app.ui.components.ViaGroup.TRANSPORT)
+    return groups.firstNotNullOfOrNull { g ->
+        com.justtrack.app.ui.components.SpendVia.options(g).filter { it.icon == null }.firstOrNull { via ->
+            via.words.any { w -> Regex("\\b${Regex.escape(w)}\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) }
+        }
+    }
+}
+
 private val dayFmt = DateTimeFormatter.ofPattern("EEE, d MMM")
 private val dayYearFmt = DateTimeFormatter.ofPattern("EEE, d MMM yyyy")
 
@@ -253,15 +265,23 @@ private fun TicketCard(t: Ticket, today: Long, big: Boolean, faded: Boolean = fa
     val brush = Brush.linearGradient(if (faded) listOf(a.copy(alpha = 0.55f), b.copy(alpha = 0.55f)) else listOf(a, b))
     val white = Color.White
     val soft = Color.White.copy(alpha = 0.75f)
+    val brand = remember(t.id, t.title, t.raw) { brandOf(t) }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(brush).clickable(onClick = onClick)) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(32.dp).clip(CircleShape).background(white.copy(alpha = 0.18f))) {
-                    Icon(icon, contentDescription = null, tint = white, modifier = Modifier.size(18.dp))
+                if (brand != null) {
+                    // Its own logo on a white tile, like a wallet pass.
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(white)) {
+                        com.justtrack.app.ui.components.ViaMark(brand, 30.dp)
+                    }
+                } else {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(32.dp).clip(CircleShape).background(white.copy(alpha = 0.18f))) {
+                        Icon(icon, contentDescription = null, tint = white, modifier = Modifier.size(18.dp))
+                    }
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(t.kind.label.uppercase(), color = soft, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold))
+                    Text((brand?.let { "${t.kind.label} · ${it.label}" } ?: t.kind.label).uppercase(), color = soft, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold))
                     Text(t.title.ifBlank { t.kind.label }, color = white, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 countdown(t, today)?.takeIf { !faded }?.let {
