@@ -60,6 +60,7 @@ class NoticesTest {
     fun allow() = runBlocking {
         shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         repository.ensureSeeded()
+        com.justtrack.app.data.local.AppPreferences(context).setFeatureShown(com.justtrack.app.data.local.Feature.CHATS, true)
     }
 
     private fun only(): Notification = shown.allNotifications.single()

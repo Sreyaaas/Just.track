@@ -45,7 +45,14 @@ class SavedChatsTest {
     private val dao get() = JustTrackDatabase.getInstance(context).savedChatDao()
 
     @Before
-    fun noChatsYet() = runBlocking { dao.deleteAll() }
+    fun noChatsYet() {
+        runBlocking { dao.deleteAll() }
+        // New installs start with these off; these tests are about them.
+        com.justtrack.app.data.local.AppPreferences(context).apply {
+            setFeatureShown(com.justtrack.app.data.local.Feature.CHATS, true)
+            setFeatureShown(com.justtrack.app.data.local.Feature.WISHLIST, true)
+        }
+    }
 
     private fun share(text: String, subject: String? = null, from: String? = null) = ActivityScenario.launch<MainActivity>(
         Intent(context, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain")
