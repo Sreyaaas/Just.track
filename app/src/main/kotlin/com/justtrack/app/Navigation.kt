@@ -537,7 +537,6 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             onToggleKeypadCalculator = viewModel::setKeypadCalculatorLayout,
                             onToggleShowMonthStrip = viewModel::setShowMonthStrip,
                             onSetViaShown = viewModel::setViaShown,
-                            onCustomVia = viewModel::setCustomVia,
                             onSetCardShares = viewModel::setShowCardShares,
                             onSetEntryHints = viewModel::setEntryHints,
                             onResetHints = viewModel::resetHints,
