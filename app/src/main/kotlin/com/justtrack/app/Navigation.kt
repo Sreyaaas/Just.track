@@ -93,6 +93,11 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val autoBackupLocked by viewModel.autoBackupLocked.collectAsStateWithLifecycle()
     val globalSearchResults by viewModel.globalSearchResults.collectAsStateWithLifecycle()
     val allTransactionsForAnalysis by viewModel.allTransactionsForAnalysis.collectAsStateWithLifecycle()
+    LaunchedEffect(uiState.preferences.customVia) {
+        com.justtrack.app.ui.components.SpendVia.custom = uiState.preferences.customVia
+            .mapNotNull { id -> id.split("|", limit = 2).takeIf { it.size == 2 }?.let { (g, n) -> com.justtrack.app.ui.components.ViaGroup.entries.firstOrNull { it.name == g }?.let { it to n } } }
+            .groupBy({ it.first }, { it.second })
+    }
     val trips by viewModel.trips.collectAsStateWithLifecycle()
     val tripExtras by viewModel.tripExtras.collectAsStateWithLifecycle()
     val monthlyPace by viewModel.monthlyPace.collectAsStateWithLifecycle()
@@ -537,6 +542,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             onToggleKeypadCalculator = viewModel::setKeypadCalculatorLayout,
                             onToggleShowMonthStrip = viewModel::setShowMonthStrip,
                             onSetViaShown = viewModel::setViaShown,
+                            onCustomVia = viewModel::setCustomVia,
                             onSetCardShares = viewModel::setShowCardShares,
                             onSetEntryHints = viewModel::setEntryHints,
                             onResetHints = viewModel::resetHints,
@@ -981,7 +987,21 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
             onLastViaFor = { categoryId -> viewModel.lastViaFor(categoryId) },
             hiddenVia = uiState.preferences.hiddenVia,
             onDelete = viewModel::deleteTransaction,
-            friendSuggestions = settleUpPeople.map { it.personName },
+            // Most-split-with first: each time someone is on a split counts, recent ones count more.
+            friendSuggestions = remember(settleUpPeople, allTransactionsForAnalysis) {
+                val now = java.time.LocalDate.now().toEpochDay()
+                val score = HashMap<String, Double>()
+                val spelling = HashMap<String, String>()
+                allTransactionsForAnalysis.forEach { tx ->
+                    val names = tx.tripSplitWith.orEmpty().split(",") + listOfNotNull(tx.tripPaidBy)
+                    val weight = 1.0 / (1 + (now - tx.dateEpochDay).coerceAtLeast(0) / 30.0)
+                    names.map { it.trim() }.filter { it.isNotEmpty() }.forEach { n ->
+                        val k = n.lowercase(); spelling.putIfAbsent(k, n); score[k] = (score[k] ?: 0.0) + weight
+                    }
+                }
+                settleUpPeople.forEach { spelling.putIfAbsent(it.personName.lowercase(), it.personName) }
+                spelling.keys.sortedByDescending { score[it] ?: 0.0 }.map { spelling.getValue(it) }
+            },
             cards = if (!uiState.preferences.shows(Feature.CARDS)) CardsForExpense() else CardsForExpense(
                 cards = cards,
                 coupons = coupons,

@@ -1520,7 +1520,8 @@ fun QuickEntrySheet(
                             LaunchedEffect(amt, splitKeys, tripSplitMode) { rebalance() }
                             fun typeShare(key: String, value: String) {
                                 customShareInputs[key] = value
-                                if (value.isBlank()) splitTouched.remove(key) else if (key !in splitTouched) splitTouched.add(key)
+                                if (key !in splitTouched) splitTouched.add(key)
+                                if (splitKeys.all { customShareInputs[it].isNullOrBlank() }) splitTouched.clear()
                                 rebalance()
                             }
                             val payload = computeTripSplitPayload(amt)
@@ -2386,6 +2387,21 @@ private fun FriendSplitPanel(
 ) {
     val masked = LocalPrivacyBlur.current
     val people = friends.size + 1
+    var showAllFriends by remember { mutableStateOf(false) }
+    // Custom amounts: type the ones you know; the rest share what's left of the bill.
+    val typed = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    val rows = if (paidBy == null) listOf(SPLIT_ME) + friends else listOf(SPLIT_ME)
+    fun rebalance() {
+        if (!custom || totalMinor <= 0L || paidBy != null) return
+        typed.retainAll(rows)
+        val free = rows.filter { it !in typed }
+        if (free.isEmpty()) return
+        val leftOver = (totalMinor - typed.sumOf { parseMinor(customInputs[it]) }).coerceAtLeast(0L)
+        val each = leftOver / free.size
+        var extra = leftOver - each * free.size
+        free.forEach { k -> customInputs[k] = MoneyFormat.formatPlainNumber(each + if (extra > 0) { extra--; 1 } else 0) }
+    }
+    LaunchedEffect(totalMinor, rows, custom, paidBy) { rebalance() }
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
@@ -2414,16 +2430,24 @@ private fun FriendSplitPanel(
                     )
                 }
                 val query = nameDraft.trim()
-                suggestions
+                val left = suggestions
                     .filter { s -> friends.none { it.equals(s, ignoreCase = true) } }
                     .filter { query.isEmpty() || it.contains(query, ignoreCase = true) }
-                    .take(8)
-                    .forEach { name ->
-                        AssistChip(
-                            onClick = { onAddFriend(name) },
-                            label = { Text(name) },
-                        )
-                    }
+                // The people you split with most come first; the rest wait behind "More" so a long
+                // friend list doesn't fill the sheet. Typing a name searches everyone.
+                val shown = if (query.isNotEmpty() || showAllFriends) left.take(30) else left.take(5)
+                shown.forEach { name ->
+                    AssistChip(
+                        onClick = { onAddFriend(name) },
+                        label = { Text(name) },
+                    )
+                }
+                if (query.isEmpty() && left.size > 5) {
+                    AssistChip(
+                        onClick = { showAllFriends = !showAllFriends },
+                        label = { Text(if (showAllFriends) "Fewer" else "More (${left.size - 5})") },
+                    )
+                }
             }
 
             OutlinedTextField(
@@ -2475,7 +2499,7 @@ private fun FriendSplitPanel(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 } else {
-                    val rows = if (paidBy == null) listOf(SPLIT_ME) + friends else listOf(SPLIT_ME)
+                    if (paidBy == null) Text("Type only what you know. The rest is shared out by itself.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     rows.forEach { key ->
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                             Text(
@@ -2485,9 +2509,16 @@ private fun FriendSplitPanel(
                             )
                             OutlinedTextField(
                                 value = customInputs[key].orEmpty(),
-                                onValueChange = { customInputs[key] = it },
+                                onValueChange = {
+                                    customInputs[key] = it
+                                    // A box you clear stays empty (₹0) instead of refilling; clear them all to start over.
+                                    if (key !in typed) typed.add(key)
+                                    if (rows.all { r -> customInputs[r].isNullOrBlank() }) typed.clear()
+                                    rebalance()
+                                },
                                 singleLine = true,
                                 prefix = { Text(MoneyFormat.symbolFor(currency).trim()) },
+                                supportingText = if (paidBy == null && key !in typed) ({ Text("Auto") }) else null,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 modifier = Modifier.width(140.dp),
                             )
