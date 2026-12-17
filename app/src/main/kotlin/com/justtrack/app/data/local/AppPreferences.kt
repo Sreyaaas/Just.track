@@ -73,7 +73,8 @@ enum class BackdropIntensity(val label: String, val factor: Float) {
 
 /** A new install starts with just these; the rest are a tap away in Settings → Features. */
 private val core: Set<Feature> = setOf(Feature.TRIPS, Feature.SETTLE_UP, Feature.CARDS, Feature.BILLS, Feature.TRENDS)
-private val startingOff: Set<Feature> = Feature.entries.toSet() - core
+/** What a new install starts with switched off: everything but the core. */
+internal val startingOff: Set<Feature> = Feature.entries.toSet() - core
 /** What started off before the core-only change, so people who had the app keep what they saw. */
 private val startedOffBefore: Set<Feature> = Feature.entries.filter { it.startsOff }.toSet()
 
