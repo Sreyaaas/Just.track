@@ -367,6 +367,39 @@ object SpendAnalysis {
         }
     }
 
+    /** A category that costs more per day on weekends than on weekdays. */
+    data class WeekendJump(val category: String, val weekendPerDayMinor: Long, val weekdayPerDayMinor: Long)
+
+    data class WeekendVsWeekday(
+        val weekendDays: Int,
+        val weekdayDays: Int,
+        val weekendMinor: Long,
+        val weekdayMinor: Long,
+        val jumps: List<WeekendJump>,
+    ) {
+        val weekendPerDayMinor: Long get() = if (weekendDays == 0) 0L else weekendMinor / weekendDays
+        val weekdayPerDayMinor: Long get() = if (weekdayDays == 0) 0L else weekdayMinor / weekdayDays
+        /** How many weekdays one weekend day costs: 2.0 means twice. Null when there's nothing to compare. */
+        val ratio: Double? get() = if (weekdayPerDayMinor <= 0L || weekendPerDayMinor <= 0L) null else weekendPerDayMinor.toDouble() / weekdayPerDayMinor
+    }
+
+    /** Per day, so a month with five weekends isn't unfair to weekdays. Saturday and Sunday are the weekend. */
+    fun weekendVsWeekday(current: List<TransactionDetailRow>, period: Period, today: LocalDate): WeekendVsWeekday {
+        fun weekend(d: LocalDate) = d.dayOfWeek == DayOfWeek.SATURDAY || d.dayOfWeek == DayOfWeek.SUNDAY
+        val end = period.countedEnd(today)
+        var we = 0; var wd = 0
+        var d = period.start
+        while (!d.isAfter(end)) { if (weekend(d)) we++ else wd++; d = d.plusDays(1) }
+        val (weRows, wdRows) = current.partition { weekend(dateOfEpochDay(it.dateEpochDay)) }
+        val weBy = weRows.groupBy { it.categoryName ?: "Other" }.mapValues { (_, r) -> r.sumOf { it.mySpendMinor } }
+        val wdBy = wdRows.groupBy { it.categoryName ?: "Other" }.mapValues { (_, r) -> r.sumOf { it.mySpendMinor } }
+        val jumps = if (we == 0 || wd == 0) emptyList() else weBy.map { (cat, total) -> WeekendJump(cat, total / we, (wdBy[cat] ?: 0L) / wd) }
+            .filter { it.weekendPerDayMinor > it.weekdayPerDayMinor }
+            .sortedByDescending { it.weekendPerDayMinor - it.weekdayPerDayMinor }
+            .take(3)
+        return WeekendVsWeekday(we, wd, weRows.sumOf { it.mySpendMinor }, wdRows.sumOf { it.mySpendMinor }, jumps)
+    }
+
     fun biggest(current: List<TransactionDetailRow>, limit: Int = 5): List<TransactionDetailRow> =
         current.sortedByDescending { it.mySpendMinor }.take(limit)
 

@@ -346,6 +346,44 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** A bill split by who had what: you paid → the whole bill, with what each friend owes you; a friend paid → your share, owed to them. */
+    fun approveBillSplit(draft: com.justtrack.app.domain.BillDraft, result: com.justtrack.app.domain.BillSplit.Result) {
+        val plan = draft.split ?: return
+        if (draft.isLogged) return
+        val me = com.justtrack.app.domain.DraftItem.ME
+        val mine = result.of(me)?.totalMinor ?: 0L
+        val payer = plan.paidBy
+        val clean = { n: String -> n.replace(",", " ").replace(";", " ").replace("=", " ").trim() }
+        act("Logged ${draft.merchant.ifBlank { "the bill" }}: your share ${MoneyFormat.formatCompact(mine, draft.currency)}") {
+            val accounts = db.accountDao().getAll()
+            val account = accounts.firstOrNull { it.id == draft.accountId } ?: accounts.first()
+            val myLines = result.of(me)?.lines.orEmpty()
+            val category = myLines.maxByOrNull { it.amountMinor }?.let { l -> draft.items.firstOrNull { it.id == l.itemId }?.categoryId }
+                ?: draft.items.firstNotNullOfOrNull { it.categoryId }
+            val note = "${draft.merchant.ifBlank { "Bill" }} · split ${plan.people.size} ways" +
+                myLines.joinToString(", ", prefix = ": ") { it.name }.takeIf { myLines.isNotEmpty() }.orEmpty()
+            val id = if (payer == me) {
+                val owed = result.owedTo(me).mapKeys { clean(it.key) }.filterKeys { it.isNotEmpty() }
+                repository.saveTransaction(
+                    accountId = account.id, categoryId = category, type = com.justtrack.app.data.local.TransactionType.EXPENSE,
+                    amountMinor = result.totalMinor, currency = draft.currency, dateEpochDay = draft.dateEpochDay, description = note.take(240),
+                    tripTag = draft.tripTag,
+                    tripSplitWith = owed.keys.joinToString(",").ifEmpty { null },
+                    tripOwedMinor = owed.values.sum(),
+                    tripSplitShares = owed.takeIf { it.isNotEmpty() }?.let { com.justtrack.app.domain.TripSplitCodec.encodeShares(it) },
+                )
+            } else {
+                val who = clean(payer)
+                repository.saveTransaction(
+                    accountId = account.id, categoryId = category, type = com.justtrack.app.data.local.TransactionType.EXPENSE,
+                    amountMinor = mine, currency = draft.currency, dateEpochDay = draft.dateEpochDay, description = note.take(240),
+                    tripTag = draft.tripTag, tripSplitWith = who, tripOwedMinor = mine, tripPaidBy = who,
+                )
+            }
+            storeDrafts(_billDrafts.value.map { if (it.id == draft.id) it.copy(loggedIds = listOf(id), loggedAtMillis = System.currentTimeMillis()) else it })
+        }
+    }
+
     fun deleteTitle(item: WatchItemEntity) = act(null) { db.watchDao().deleteById(item.id) }
 
     val sideJobs: StateFlow<List<SideJobEntity>> = db.sideJobDao().observeAll().held()

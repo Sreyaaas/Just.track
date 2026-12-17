@@ -103,6 +103,8 @@ class BillScanActions(
     val undo: (BillDraft) -> Unit,
     /** Starts a return for an item: name, shop, amount, currency, day bought, account. */
     val returnItem: ((String, String, Long, String, Long, Long?) -> Unit)? = null,
+    /** Logs a bill split by who had what: your share, and what the others owe. */
+    val approveSplit: ((BillDraft, com.justtrack.app.domain.BillSplit.Result) -> Unit)? = null,
 )
 
 private enum class Assistant(val label: String, val pkg: String, val web: String?) {
@@ -165,15 +167,19 @@ fun BillScanPage(
 ) {
     if (!BillScanTarget.open) return
     var openId by remember { mutableStateOf<Long?>(null) }
+    var splitId by remember { mutableStateOf<Long?>(null) }
     Dialog(
         onDismissRequest = { BillScanTarget.open = false },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
             val open = drafts.firstOrNull { it.id == openId }
-            if (open == null) {
+            val splitting = drafts.firstOrNull { it.id == splitId }
+            if (splitting != null) {
+                SplitBillPage(splitting, friends, onUpdate = actions.update, onLog = { d, r -> actions.approveSplit?.invoke(d, r) }, onBack = { splitId = null })
+            } else if (open == null) {
                 BackHandler { BillScanTarget.open = false }
-                DraftList(drafts, categories, actions, onBack = { BillScanTarget.open = false }, onOpen = { openId = it })
+                DraftList(drafts, categories, actions, onBack = { BillScanTarget.open = false }, onOpen = { openId = it }, onSplit = { splitId = it })
             } else {
                 BackHandler { openId = null }
                 Review(open, drafts, accounts, categories, friends, currentTrip, actions, onBack = { openId = null })
@@ -193,7 +199,8 @@ private fun TopBar(title: String, onBack: () -> Unit, trailing: @Composable () -
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DraftList(drafts: List<BillDraft>, categories: List<CategoryEntity>, actions: BillScanActions, onBack: () -> Unit, onOpen: (Long) -> Unit) {
+private fun DraftList(drafts: List<BillDraft>, categories: List<CategoryEntity>, actions: BillScanActions, onBack: () -> Unit, onOpen: (Long) -> Unit, onSplit: (Long) -> Unit = {}) {
+    var splitTab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val masked = LocalPrivacyBlur.current
     var pasted by remember { mutableStateOf("") }
@@ -204,13 +211,21 @@ private fun DraftList(drafts: List<BillDraft>, categories: List<CategoryEntity>,
     fun take(text: String) {
         if (text.isBlank() || text == BillScan.prompt) { problem = "Copy the AI's answer first, then tap Paste."; return }
         actions.add(text) { _, ai -> matchCategory(ai, categories)?.id }
-            .onSuccess { id -> problem = null; pasted = ""; onOpen(id) }
+            .onSuccess { id -> problem = null; pasted = ""; if (splitTab) onSplit(id) else onOpen(id) }
             .onFailure { problem = it.message }
     }
 
     Column(Modifier.fillMaxSize()) {
         TopBar("Scan a bill", onBack) {
             Text("BETA", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 16.dp))
+        }
+        androidx.compose.material3.PrimaryTabRow(selectedTabIndex = if (splitTab) 1 else 0) {
+            androidx.compose.material3.Tab(selected = !splitTab, onClick = { splitTab = false }, text = { Text("Log a bill") })
+            androidx.compose.material3.Tab(selected = splitTab, onClick = { splitTab = true }, text = { Text("Split with friends") })
+        }
+        if (splitTab) {
+            SplitList(drafts, masked, onSplit, onPaste = { take(clipboard(context)) }, onAi = { openAssistant(context, it) }, problem = problem)
+            return@Column
         }
         LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.navigationBarsPadding()) {
             item {
@@ -261,6 +276,55 @@ private fun DraftList(drafts: List<BillDraft>, categories: List<CategoryEntity>,
                     )
                 }
             }
+        }
+    }
+}
+
+/** The Split tab: scan a new bill, or pick one already scanned, then split it by who had what. */
+@Composable
+private fun SplitList(drafts: List<BillDraft>, masked: Boolean, onSplit: (Long) -> Unit, onPaste: () -> Unit, onAi: (Assistant) -> Unit, problem: String?) {
+    LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.navigationBarsPadding()) {
+        item {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)).padding(18.dp),
+            ) {
+                Text("Split a bill by who had what", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                Text("Scan the bill, add everyone, tick what each person had. Tax, service charge and tip are shared fairly, to the paisa, and each person gets a QR for their share.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Step("1", "Read the bill with an AI", "Attach the photo there and send.")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Assistant.entries.forEach { ai -> OutlinedButton(onClick = { onAi(ai) }) { Text(ai.label) } } }
+                Step("2", "Copy its answer, then paste", "The split opens straight away.")
+                Button(onClick = onPaste, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                    Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Paste and split")
+                }
+                problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+            }
+        }
+        val splits = drafts.filter { it.split != null }
+        val others = drafts.filter { it.split == null && !it.isLogged }
+        if (splits.isNotEmpty()) {
+            item { Header("Splits") }
+            items(splits, key = { it.id }) { d ->
+                val plan = d.split ?: return@items
+                val r = remember(d) { com.justtrack.app.domain.BillSplit.split(d, plan) }
+                val owing = r.shares.count { it.person != plan.paidBy && it.totalMinor > 0L }
+                val paid = r.shares.count { it.person != plan.paidBy && it.totalMinor > 0L && it.person in plan.settled }
+                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable { onSplit(d.id) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(14.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(d.merchant.ifBlank { "Bill" }, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
+                            Text("${plan.people.size} people · ${dayText(d.dateEpochDay)}" + if (owing > 0) " · $paid of $owing paid" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text(MoneyFormat.format(r.totalMinor, d.currency, masked = masked), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                    }
+                }
+            }
+        }
+        if (others.isNotEmpty()) {
+            item { Header("Scanned bills you can split") }
+            items(others, key = { it.id }) { d -> DraftCard(d, masked) { onSplit(d.id) } }
         }
     }
 }

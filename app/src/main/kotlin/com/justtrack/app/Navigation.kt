@@ -82,6 +82,7 @@ private fun pageOf(feature: Feature): androidx.navigation3.runtime.NavKey = when
     Feature.LISTS -> ListsPage
     Feature.SIDE_INCOME -> SideIncome
     Feature.WATCHLIST -> WatchlistPage
+    Feature.TICKETS -> TicketsPage
     Feature.TRENDS -> Main
 }
 
@@ -93,6 +94,10 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val autoBackupLocked by viewModel.autoBackupLocked.collectAsStateWithLifecycle()
     val globalSearchResults by viewModel.globalSearchResults.collectAsStateWithLifecycle()
     val allTransactionsForAnalysis by viewModel.allTransactionsForAnalysis.collectAsStateWithLifecycle()
+    // A booking mail shared to the app opens the tickets wallet.
+    LaunchedEffect(com.justtrack.app.ui.tickets.TicketsTarget.incoming) {
+        if (com.justtrack.app.ui.tickets.TicketsTarget.incoming != null && backStack.lastOrNull() != TicketsPage) backStack.add(TicketsPage)
+    }
     LaunchedEffect(uiState.preferences.customVia) {
         com.justtrack.app.ui.components.SpendVia.custom = uiState.preferences.customVia
             .mapNotNull { id -> id.split("|", limit = 2).takeIf { it.size == 2 }?.let { (g, n) -> com.justtrack.app.ui.components.ViaGroup.entries.firstOrNull { it.name == g }?.let { it to n } } }
@@ -139,7 +144,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
             actions = remember(sections) {
                 com.justtrack.app.ui.bills.BillScanActions(
                     add = sections::addBillDraft, update = sections::updateBillDraft,
-                    delete = sections::deleteBillDraft, approve = sections::approveBillDraft, undo = sections::unlogBillDraft,
+                    delete = sections::deleteBillDraft, approve = sections::approveBillDraft, undo = sections::unlogBillDraft, approveSplit = sections::approveBillSplit,
                     returnItem = { name, shop, amount, cur, day, acc -> sections.startReturn(name, shop, amount, cur, day, null, acc) },
                 )
             },
@@ -679,6 +684,9 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             onBack = { backStack.removeLastOrNull() },
                             onOpen = { tx -> viewModel.openQuickEntry(editing = tx) },
                         )
+                    }
+                    entry<TicketsPage> {
+                        ReadableWidthPage { com.justtrack.app.ui.tickets.TicketsScreen(onBack = { backStack.removeLastOrNull() }) }
                     }
                     entry<WatchlistPage> {
                         ReadableWidthPage {

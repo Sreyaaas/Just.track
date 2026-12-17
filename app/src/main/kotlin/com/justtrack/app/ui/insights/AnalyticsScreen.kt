@@ -175,6 +175,7 @@ fun AnalyticsScreen(
     val calendar = remember(current, range, pickedMonth) {
         if (range == AnalysisRange.MONTH) SpendAnalysis.calendar(current, pickedMonth.toKotlinYearMonth()) else emptyList()
     }
+    val weekendSplit = remember(current, period) { SpendAnalysis.weekendVsWeekday(current, period, kToday) }
     val weekdays = remember(current, period, weekStart) {
         SpendAnalysis.weekdayAverages(current, period, kToday, weekStart.toKotlinDayOfWeek())
     }
@@ -669,6 +670,51 @@ fun AnalyticsScreen(
                             )
                         }
                         WeekdayBars(weekdays = weekdays, format = ::compact)
+                    }
+                }
+            }
+
+            if (weekendSplit.weekendDays > 0 && weekendSplit.weekdayDays > 0 && weekendSplit.weekendMinor + weekendSplit.weekdayMinor > 0L) {
+                item {
+                    val w = weekendSplit
+                    val ratio = w.ratio
+                    Section(
+                        title = "Weekend vs weekday",
+                        subtitle = when {
+                            ratio == null -> "Per day, so it's fair to both"
+                            ratio >= 1.15 -> "A weekend day costs ${"%.1f".format(ratio)}× a weekday"
+                            ratio <= 0.87 -> "Weekdays cost more: a weekend day is ${"%.1f".format(ratio)}× a weekday"
+                            else -> "About the same every day"
+                        },
+                    ) {
+                        val top = maxOf(w.weekendPerDayMinor, w.weekdayPerDayMinor).coerceAtLeast(1L)
+                        listOf(
+                            Triple("Weekend", w.weekendPerDayMinor, "${w.weekendDays} days · ${compact(w.weekendMinor)}"),
+                            Triple("Weekday", w.weekdayPerDayMinor, "${w.weekdayDays} days · ${compact(w.weekdayMinor)}"),
+                        ).forEachIndexed { i, (label, perDay, detail) ->
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(verticalAlignment = Alignment.Bottom) {
+                                    Text(label, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f))
+                                    Text("${compact(perDay)} a day", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold))
+                                }
+                                Box(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+                                    Box(
+                                        Modifier.fillMaxWidth((perDay.toFloat() / top).coerceIn(0.02f, 1f)).fillMaxHeight().clip(RoundedCornerShape(6.dp))
+                                            .background(if (i == 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary),
+                                    )
+                                }
+                                Text(detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        if (w.jumps.isNotEmpty()) {
+                            Text("What goes up on weekends", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                            w.jumps.forEach { j ->
+                                Row {
+                                    Text(j.category, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                    Text("${compact(j.weekdayPerDayMinor)} → ${compact(j.weekendPerDayMinor)} a day", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium))
+                                }
+                            }
+                        }
                     }
                 }
             }

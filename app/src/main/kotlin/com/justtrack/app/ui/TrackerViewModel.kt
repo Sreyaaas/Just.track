@@ -931,6 +931,12 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 return
             }
             val pickedSection = intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID) != null
+            // A booking mail or SMS goes to the tickets wallet.
+            if (!pickedSection && prefs.state.value.shows(Feature.TICKETS) && com.justtrack.app.domain.Tickets.looksLikeTicket(listOfNotNull(sharedSubject, sharedText).joinToString("\n"))) {
+                com.justtrack.app.ui.tickets.TicketsTarget.incoming = listOfNotNull(sharedSubject?.takeIf { !sharedText.contains(it) }, sharedText).joinToString("\n")
+                intent.action = null
+                return
+            }
             val receipt = if (pickedSection) null else com.justtrack.app.domain.ReceiptReader.readText(sharedText, LocalDate.now().toEpochDay())
             if (receipt != null) {
                 viewModelScope.launch { openReceipt(receipt, "message") }

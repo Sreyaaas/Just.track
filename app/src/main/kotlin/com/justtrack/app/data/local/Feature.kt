@@ -17,5 +17,6 @@ enum class Feature(val title: String, val about: String, val startsOff: Boolean 
     CHATS("Saved chats", "AI chats to come back to"),
     PLACES("Places", "Where you want to go, where you've been, and your bucket list", startsOff = true),
     WATCHLIST("Watchlist", "Films, series, books and games, and whether each subscription is worth it", startsOff = true),
+    TICKETS("Tickets", "Train, flight and bus tickets, stays and shows, like a wallet"),
     TRENDS("Trend & Heatmap", "A category's spending over time and by day, from By category"),
 }

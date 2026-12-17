@@ -1,0 +1,507 @@
+package com.justtrack.app.ui.tickets
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.justtrack.app.domain.MoneyFormat
+import com.justtrack.app.domain.Ticket
+import com.justtrack.app.domain.TicketKind
+import com.justtrack.app.domain.Tickets
+import com.justtrack.app.ui.theme.LocalPrivacyBlur
+import java.io.File
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+
+/** Tickets live in one small file on the phone, like scanned bills. */
+object TicketStore {
+    private val state = MutableStateFlow<List<Ticket>?>(null)
+    private fun file(context: Context) = File(context.filesDir, "tickets.json")
+
+    fun flow(context: Context): StateFlow<List<Ticket>?> {
+        if (state.value == null) state.value = runCatching { Tickets.decode(file(context).readText()) }.getOrDefault(emptyList())
+        return state
+    }
+
+    fun save(context: Context, list: List<Ticket>) {
+        state.value = list
+        val f = file(context)
+        val tmp = File(f.parentFile, f.name + ".tmp")
+        runCatching { tmp.writeText(Tickets.encode(list)); if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) } }
+    }
+
+    fun put(context: Context, t: Ticket) {
+        val now = flow(context).value.orEmpty()
+        save(context, if (now.any { it.id == t.id }) now.map { if (it.id == t.id) t else it } else now + t)
+    }
+
+    fun remove(context: Context, id: Long) = save(context, flow(context).value.orEmpty().filterNot { it.id == id })
+}
+
+/** Text shared from a mail or SMS that looks like a booking, waiting for the tickets page to open. */
+object TicketsTarget {
+    var incoming by mutableStateOf<String?>(null)
+}
+
+private fun kindStyle(kind: TicketKind): Triple<ImageVector, Color, Color> = when (kind) {
+    TicketKind.TRAIN -> Triple(Icons.Rounded.Train, Color(0xFF1A3A8F), Color(0xFF2F6BD8))
+    TicketKind.FLIGHT -> Triple(Icons.Rounded.Flight, Color(0xFF3B1E8C), Color(0xFF7C4DFF))
+    TicketKind.BUS -> Triple(Icons.Rounded.DirectionsBus, Color(0xFFB3261E), Color(0xFFF2711C))
+    TicketKind.STAY -> Triple(Icons.Rounded.Hotel, Color(0xFF00695C), Color(0xFF26A69A))
+    TicketKind.EVENT -> Triple(Icons.Rounded.LocalActivity, Color(0xFF8E1F5C), Color(0xFFE5488A))
+    TicketKind.OTHER -> Triple(Icons.Rounded.ConfirmationNumber, Color(0xFF37474F), Color(0xFF607D8B))
+}
+
+private val dayFmt = DateTimeFormatter.ofPattern("EEE, d MMM")
+private val dayYearFmt = DateTimeFormatter.ofPattern("EEE, d MMM yyyy")
+
+private fun dayText(day: Long?, today: Long): String {
+    if (day == null) return ""
+    val d = LocalDate.ofEpochDay(day)
+    return if (d.year == LocalDate.ofEpochDay(today).year) d.format(dayFmt) else d.format(dayYearFmt)
+}
+
+private fun countdown(t: Ticket, today: Long): String? {
+    val start = t.startDay ?: return null
+    val diff = start - today
+    return when {
+        diff > 1 -> "In $diff days"
+        diff == 1L -> "Tomorrow"
+        diff == 0L -> "Today"
+        t.endDay != null && t.endDay!! >= today -> "Now"
+        else -> null
+    }
+}
+
+private fun copy(context: Context, text: String, label: String) {
+    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(label, text))
+    Toast.makeText(context, "$label copied", Toast.LENGTH_SHORT).show()
+}
+
+private fun clipboard(context: Context): String =
+    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
+        ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+
+/**
+ * The tickets wallet: train, flight and bus tickets, stays and shows, as cards. Share a booking mail or SMS to
+ * just.track, or paste it here, and it's read on the phone; a messy one can go through an AI app instead.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TicketsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val all by TicketStore.flow(context).collectAsState()
+    val list = all.orEmpty()
+    val today = remember { LocalDate.now().toEpochDay() }
+    val (upcoming, past) = remember(list) { Tickets.sorted(list, today) }
+    var openId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var editing by remember { mutableStateOf<Ticket?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    var showPast by rememberSaveable { mutableStateOf(false) }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    fun take(text: String) {
+        if (text.isBlank()) { Toast.makeText(context, "Copy the booking mail or SMS first", Toast.LENGTH_SHORT).show(); return }
+        val id = System.currentTimeMillis()
+        val t = Tickets.fromAi(text, id, id) ?: Tickets.read(text, id, id)
+        val dup = Tickets.duplicateOf(t, list)
+        if (dup != null) {
+            Toast.makeText(context, "Already in your tickets", Toast.LENGTH_SHORT).show()
+            openId = dup.id
+            return
+        }
+        adding = false
+        editing = t // check what was read before keeping it
+    }
+
+    LaunchedEffect(TicketsTarget.incoming) {
+        TicketsTarget.incoming?.let { take(it); TicketsTarget.incoming = null }
+    }
+
+    val open = list.firstOrNull { it.id == openId }
+    if (open != null) {
+        BackHandler { openId = null }
+        TicketDetail(open, today, onBack = { openId = null }, onEdit = { editing = open }, onDelete = {
+            TicketStore.remove(context, open.id)
+            openId = null
+            scope.launch {
+                if (snackbar.showSnackbar("Ticket deleted", actionLabel = "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) TicketStore.put(context, open)
+            }
+        })
+    } else {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text("Tickets", fontWeight = FontWeight.Bold) },
+                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") } },
+                )
+            },
+            floatingActionButton = {
+                ExtendedFloatingActionButton(onClick = { adding = true }, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("Add a ticket") })
+            },
+            snackbarHost = { SnackbarHost(snackbar) },
+        ) { pad ->
+            LazyColumn(
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding() + 96.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                if (list.isEmpty()) item { EmptyWallet(onPaste = { take(clipboard(context)) }) }
+                if (upcoming.isNotEmpty()) {
+                    item { Label("Coming up") }
+                    items(upcoming, key = { it.id }) { t -> TicketCard(t, today, big = t == upcoming.first()) { openId = t.id } }
+                }
+                if (past.isNotEmpty()) {
+                    item {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { showPast = !showPast }.padding(vertical = 6.dp)) {
+                            Label("Past · ${past.size}", Modifier.weight(1f))
+                            Icon(if (showPast) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = if (showPast) "Hide past" else "Show past")
+                        }
+                    }
+                    if (showPast) items(past, key = { it.id }) { t -> TicketCard(t, today, big = false, faded = true) { openId = t.id } }
+                }
+            }
+        }
+    }
+
+    if (adding) AddTicketSheet(onPaste = { take(clipboard(context)) }, onText = ::take, onManual = {
+        adding = false
+        val id = System.currentTimeMillis()
+        editing = Ticket(id, TicketKind.TRAIN, createdAtMillis = id)
+    }, onDismiss = { adding = false })
+
+    editing?.let { t ->
+        TicketEditor(t, onDismiss = { editing = null }, onSave = { saved ->
+            TicketStore.put(context, saved)
+            editing = null
+            openId = saved.id
+        })
+    }
+}
+
+@Composable
+private fun Label(text: String, modifier: Modifier = Modifier) =
+    Text(text, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary, modifier = modifier.padding(start = 4.dp, top = 4.dp))
+
+@Composable
+private fun EmptyWallet(onPaste: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(top = 40.dp, start = 12.dp, end = 12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy((-14).dp)) {
+            listOf(TicketKind.TRAIN, TicketKind.FLIGHT, TicketKind.STAY).forEach { k ->
+                val (icon, a, b) = kindStyle(k)
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(Brush.linearGradient(listOf(a, b)))) {
+                    Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
+                }
+            }
+        }
+        Text("All your bookings in one place", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), textAlign = TextAlign.Center)
+        Text(
+            "Share a booking mail or SMS to just.track from Gmail or Messages, or copy it and paste here. Trains, flights, buses, stays and shows. It's read on your phone; nothing goes online.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+        )
+        Button(onClick = onPaste, shape = RoundedCornerShape(14.dp)) {
+            Icon(Icons.Rounded.ContentPaste, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Paste a booking")
+        }
+    }
+}
+
+/** A wallet pass: gradient by kind, the route big, then the stub with day, seat and reference. */
+@Composable
+private fun TicketCard(t: Ticket, today: Long, big: Boolean, faded: Boolean = false, onClick: () -> Unit) {
+    val (icon, a, b) = kindStyle(t.kind)
+    val brush = Brush.linearGradient(if (faded) listOf(a.copy(alpha = 0.55f), b.copy(alpha = 0.55f)) else listOf(a, b))
+    val white = Color.White
+    val soft = Color.White.copy(alpha = 0.75f)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(brush).clickable(onClick = onClick)) {
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(32.dp).clip(CircleShape).background(white.copy(alpha = 0.18f))) {
+                    Icon(icon, contentDescription = null, tint = white, modifier = Modifier.size(18.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(t.kind.label.uppercase(), color = soft, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold))
+                    Text(t.title.ifBlank { t.kind.label }, color = white, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                countdown(t, today)?.takeIf { !faded }?.let {
+                    Text(it, color = a, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(white).padding(horizontal = 10.dp, vertical = 4.dp))
+                }
+            }
+            if (t.kind == TicketKind.STAY || t.kind == TicketKind.EVENT || (t.fromCode.isBlank() && t.from.isBlank())) {
+                Text(
+                    if (t.kind == TicketKind.STAY) "${dayText(t.startDay, today)} → ${dayText(t.endDay, today)}".trim(' ', '→') else (t.to.ifBlank { t.from }.ifBlank { t.note }),
+                    color = white, style = (if (big) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge).copy(fontWeight = FontWeight.Bold),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                if (t.kind == TicketKind.STAY && t.startDay != null && t.endDay != null) Text("${t.endDay!! - t.startDay!!} nights" + if (t.startMinute != null) " · check-in ${Tickets.time(t.startMinute)}" else "", color = soft, style = MaterialTheme.typography.bodySmall)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Place(t.fromCode.ifBlank { t.from.take(3).uppercase() }, t.from, Tickets.time(t.startMinute), big, Alignment.Start, Modifier.weight(1f))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 6.dp)) {
+                        Icon(icon, contentDescription = null, tint = white, modifier = Modifier.size(20.dp))
+                        Canvas(Modifier.width(64.dp).height(2.dp)) {
+                            drawLine(Color.White.copy(alpha = 0.6f), Offset(0f, 1f), Offset(size.width, 1f), strokeWidth = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
+                        }
+                    }
+                    Place(t.toCode.ifBlank { t.to.take(3).uppercase() }, t.to, Tickets.time(t.endMinute), big, Alignment.End, Modifier.weight(1f))
+                }
+            }
+        }
+        // The tear line, with notches like a paper ticket.
+        Box(Modifier.fillMaxWidth().height(16.dp)) {
+            Canvas(Modifier.fillMaxSize()) {
+                val y = size.height / 2
+                drawLine(Color.White.copy(alpha = 0.45f), Offset(24f, y), Offset(size.width - 24f, y), strokeWidth = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
+            }
+            Box(Modifier.align(Alignment.CenterStart).offset(x = (-8).dp).size(16.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface))
+            Box(Modifier.align(Alignment.CenterEnd).offset(x = 8.dp).size(16.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface))
+        }
+        Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Stub("Date", dayText(t.startDay, today).ifBlank { "–" } + if (t.kind == TicketKind.EVENT && t.startMinute != null) " · ${Tickets.time(t.startMinute)}" else "", Modifier.weight(1.3f))
+            if (t.seat.isNotBlank()) Stub(if (t.kind == TicketKind.STAY) "Room" else "Seat", t.seat, Modifier.weight(1f))
+            if (t.ref.isNotBlank()) Stub(t.refLabel.ifBlank { "Ref" }, t.ref, Modifier.weight(1.1f), mono = true)
+        }
+    }
+}
+
+@Composable
+private fun Place(code: String, name: String, time: String, big: Boolean, align: Alignment.Horizontal, modifier: Modifier) {
+    Column(horizontalAlignment = align, modifier = modifier) {
+        Text(code.ifBlank { "—" }, color = Color.White, fontWeight = FontWeight.Black, fontSize = if (big) 34.sp else 26.sp, maxLines = 1)
+        if (name.isNotBlank() && !name.equals(code, true)) Text(name, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (time.isNotBlank()) Text(time, color = Color.White, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+    }
+}
+
+@Composable
+private fun Stub(label: String, value: String, modifier: Modifier, mono: Boolean = false) {
+    Column(modifier) {
+        Text(label.uppercase(), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp))
+        Text(value, color = Color.White, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold, fontFamily = if (mono) FontFamily.Monospace else null), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** The pass large, everything read from the booking, and the actions. */
+@Composable
+private fun TicketDetail(t: Ticket, today: Long, onBack: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+    val context = LocalContext.current
+    val masked = LocalPrivacyBlur.current
+    var showRaw by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(4.dp)) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = {
+                val text = buildString {
+                    append(t.kind.label).append(": ").append(t.title.ifBlank { t.kind.label })
+                    if (t.from.isNotBlank() || t.fromCode.isNotBlank()) append("\n").append(t.from.ifBlank { t.fromCode }).append(" → ").append(t.to.ifBlank { t.toCode })
+                    t.startDay?.let { append("\n").append(dayText(it, today)); if (t.startMinute != null) append(" ").append(Tickets.time(t.startMinute)) }
+                    if (t.seat.isNotBlank()) append("\nSeat: ").append(t.seat)
+                    if (t.ref.isNotBlank()) append("\n").append(t.refLabel.ifBlank { "Ref" }).append(": ").append(t.ref)
+                }
+                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Share ticket"))
+            }) { Icon(Icons.Rounded.Share, contentDescription = "Share") }
+            IconButton(onClick = onEdit) { Icon(Icons.Rounded.Edit, contentDescription = "Edit") }
+            IconButton(onClick = { confirm = true }) { Icon(Icons.Rounded.Delete, contentDescription = "Delete") }
+        }
+        Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            TicketCard(t, today, big = true) {}
+            if (t.ref.isNotBlank()) {
+                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable { copy(context, t.ref, t.refLabel.ifBlank { "Reference" }) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(16.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(t.refLabel.ifBlank { "Reference" }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(t.ref, style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, letterSpacing = 2.sp))
+                        }
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy")
+                    }
+                }
+            }
+            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (t.startDay != null) Line(if (t.kind == TicketKind.STAY) "Check-in" else if (t.kind == TicketKind.EVENT) "Starts" else "Leaves", "${dayText(t.startDay, today)} ${Tickets.time(t.startMinute)}".trim())
+                    if (t.endDay != null || t.endMinute != null) Line(if (t.kind == TicketKind.STAY) "Check-out" else "Arrives", "${dayText(t.endDay, today)} ${Tickets.time(t.endMinute)}".trim())
+                    if (t.from.isNotBlank()) Line("From", t.from + if (t.fromCode.isNotBlank()) " (${t.fromCode})" else "")
+                    if (t.to.isNotBlank()) Line("To", t.to + if (t.toCode.isNotBlank()) " (${t.toCode})" else "")
+                    if (t.seat.isNotBlank()) Line(if (t.kind == TicketKind.STAY) "Room" else "Seat", t.seat)
+                    if (t.travelClass.isNotBlank()) Line("Class", t.travelClass)
+                    if (t.passengers.isNotEmpty()) Line(if (t.kind == TicketKind.STAY) "Guests" else "Passengers", t.passengers.joinToString(", "))
+                    if (t.amountMinor > 0L) Line("Paid", MoneyFormat.format(t.amountMinor, "INR", masked = masked))
+                    if (t.note.isNotBlank()) Line("Note", t.note)
+                }
+            }
+            val place = t.from.ifBlank { t.title }.takeIf { t.kind == TicketKind.STAY || t.kind == TicketKind.EVENT }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!place.isNullOrBlank()) OutlinedButton(onClick = {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(place)))) }
+                }) { Icon(Icons.Rounded.Map, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Map") }
+                if (t.raw.isNotBlank()) OutlinedButton(onClick = { showRaw = !showRaw }) { Text(if (showRaw) "Hide the original" else "See the original") }
+            }
+            AnimatedVisibility(showRaw) {
+                Text(t.raw, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(14.dp))
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+    if (confirm) AlertDialog(
+        onDismissRequest = { confirm = false },
+        title = { Text("Delete this ticket?") },
+        text = { Text("Only from just.track. Your booking isn't cancelled.") },
+        confirmButton = { TextButton(onClick = { confirm = false; onDelete() }) { Text("Delete") } },
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Keep") } },
+    )
+}
+
+@Composable
+private fun Line(label: String, value: String) = Row {
+    Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(96.dp))
+    Text(value, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f))
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddTicketSheet(onPaste: () -> Unit, onText: (String) -> Unit, onManual: () -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var text by remember { mutableStateOf("") }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Add a ticket", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+            Text("Copy the booking mail or SMS (or share it to just.track straight from Gmail), then paste.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(onClick = onPaste, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                Icon(Icons.Rounded.ContentPaste, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Paste the booking")
+            }
+            OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("Or paste it here") }, minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth())
+            if (text.isNotBlank()) TextButton(onClick = { onText(text) }) { Text("Read it") }
+            HorizontalDivider()
+            Text("A PDF or a screenshot? Let an AI read it, then copy its answer and paste it above.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    copy(context, Tickets.prompt, "Prompt")
+                    runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Tickets.prompt), "Open an AI app")) }
+                }) { Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Ask an AI") }
+                TextButton(onClick = onManual) { Text("Fill in myself") }
+            }
+        }
+    }
+}
+
+/** Check and fix what was read before it's kept. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun TicketEditor(start: Ticket, onDismiss: () -> Unit, onSave: (Ticket) -> Unit) {
+    var t by remember(start.id) { mutableStateOf(start) }
+    var pickStart by remember { mutableStateOf(false) }
+    var pickEnd by remember { mutableStateOf(false) }
+    val today = remember { LocalDate.now().toEpochDay() }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(if (start.raw.isNotBlank()) "Check the ticket" else "New ticket", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                TicketKind.entries.forEach { k -> FilterChip(selected = t.kind == k, onClick = { t = t.copy(kind = k) }, label = { Text(k.label) }, leadingIcon = { Icon(kindStyle(k).first, null, Modifier.size(16.dp)) }) }
+            }
+            Field(when (t.kind) { TicketKind.TRAIN -> "Train"; TicketKind.FLIGHT -> "Airline and flight"; TicketKind.BUS -> "Bus operator"; TicketKind.STAY -> "Hotel or place"; TicketKind.EVENT -> "Show or event"; else -> "What" }, t.title) { t = t.copy(title = it) }
+            if (t.kind != TicketKind.STAY && t.kind != TicketKind.EVENT) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Field("From", t.from, Modifier.weight(1f)) { t = t.copy(from = it) }
+                    Field("Code", t.fromCode, Modifier.width(88.dp), caps = true) { t = t.copy(fromCode = it.uppercase().take(5)) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Field("To", t.to, Modifier.weight(1f)) { t = t.copy(to = it) }
+                    Field("Code", t.toCode, Modifier.width(88.dp), caps = true) { t = t.copy(toCode = it.uppercase().take(5)) }
+                }
+            } else {
+                Field(if (t.kind == TicketKind.STAY) "Address or area" else "Venue", t.from) { t = t.copy(from = it) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { pickStart = true }, modifier = Modifier.weight(1f)) { Text(t.startDay?.let { dayText(it, today) } ?: if (t.kind == TicketKind.STAY) "Check-in day" else "Day") }
+                Field("Time", Tickets.time(t.startMinute), Modifier.width(100.dp), number = true) { t = t.copy(startMinute = parseTime(it) ?: t.startMinute.takeIf { _ -> it.isNotBlank() }) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { pickEnd = true }, modifier = Modifier.weight(1f)) { Text(t.endDay?.let { dayText(it, today) } ?: if (t.kind == TicketKind.STAY) "Check-out day" else "Arrives (day)") }
+                Field("Time", Tickets.time(t.endMinute), Modifier.width(100.dp), number = true) { t = t.copy(endMinute = parseTime(it) ?: t.endMinute.takeIf { _ -> it.isNotBlank() }) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Field(t.refLabel.ifBlank { "PNR / booking ID" }, t.ref, Modifier.weight(1f), caps = true) { t = t.copy(ref = it.uppercase().trim()) }
+                Field(if (t.kind == TicketKind.STAY) "Room" else "Seat", t.seat, Modifier.weight(1f)) { t = t.copy(seat = it) }
+            }
+            Field("Class", t.travelClass) { t = t.copy(travelClass = it) }
+            Field("Note", t.note) { t = t.copy(note = it) }
+            Button(onClick = { onSave(t) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("Save to tickets") }
+        }
+    }
+    if (pickStart || pickEnd) {
+        val state = rememberDatePickerState(initialSelectedDateMillis = ((if (pickStart) t.startDay else t.endDay ?: t.startDay) ?: today) * 86_400_000L)
+        DatePickerDialog(
+            onDismissRequest = { pickStart = false; pickEnd = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let { ms -> val d = ms / 86_400_000L; t = if (pickStart) t.copy(startDay = d) else t.copy(endDay = d) }
+                    pickStart = false; pickEnd = false
+                }) { Text("OK") }
+            },
+        ) { DatePicker(state) }
+    }
+}
+
+private fun parseTime(s: String): Int? = Regex("""^(\d{1,2})[:.]?(\d{2})$""").find(s.trim())?.let { m ->
+    val h = m.groupValues[1].toInt(); val mi = m.groupValues[2].toInt()
+    if (h in 0..23 && mi in 0..59) h * 60 + mi else null
+}
+
+@Composable
+private fun Field(label: String, value: String, modifier: Modifier = Modifier.fillMaxWidth(), caps: Boolean = false, number: Boolean = false, onChange: (String) -> Unit) {
+    var text by remember(value) { mutableStateOf(value) }
+    OutlinedTextField(
+        value = text, onValueChange = { text = it; if (!number) onChange(it) },
+        label = { Text(label) }, singleLine = true, modifier = modifier.then(if (number) Modifier.onFocusLeave { onChange(text) } else Modifier),
+        keyboardOptions = KeyboardOptions(capitalization = if (caps) KeyboardCapitalization.Characters else KeyboardCapitalization.Sentences),
+        placeholder = if (number) ({ Text("19:20") }) else null,
+    )
+}
+
+/** Runs [block] when the field loses focus, so a half-typed time isn't read early. */
+private fun Modifier.onFocusLeave(block: () -> Unit): Modifier = this.then(
+    Modifier.onFocusChanged { if (!it.isFocused) block() },
+)
