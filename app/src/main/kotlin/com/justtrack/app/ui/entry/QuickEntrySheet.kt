@@ -340,6 +340,7 @@ fun QuickEntrySheet(
             },
         )
     }
+    val splitTouched = remember(request.requestNonce) { androidx.compose.runtime.mutableStateListOf<String>() }
     val customShareInputs = remember(request.requestNonce) {
         mutableStateMapOf<String, String>().apply {
             initialExplicitShares.forEach { (k, v) ->
@@ -1501,16 +1502,43 @@ fun QuickEntrySheet(
                                 }
                             }
                             val amt = computeEffectiveMinor(evaluatedMinor ?: 0L)
+                            // Custom split: type only what you know; everyone you haven't typed shares what's left.
+                            val splitKeys = (if (tripPaidBy == null || tripMeIn) listOf(SPLIT_ME) else emptyList()) + selectedTripMembers
+                            fun rebalance() {
+                                if (tripSplitMode != TripSplitMode.CUSTOM || amt <= 0L) return
+                                val typed = splitKeys.filter { it in splitTouched }
+                                val free = splitKeys - typed.toSet()
+                                if (free.isEmpty()) return
+                                val left = (amt - typed.sumOf { parseMinor(customShareInputs[it]) ?: 0L }).coerceAtLeast(0L)
+                                val each = left / free.size
+                                var extra = left - each * free.size
+                                free.forEach { k ->
+                                    val v = each + if (extra > 0) { extra--; 1 } else 0
+                                    customShareInputs[k] = MoneyFormat.formatPlainNumber(v)
+                                }
+                            }
+                            LaunchedEffect(amt, splitKeys, tripSplitMode) { rebalance() }
+                            fun typeShare(key: String, value: String) {
+                                customShareInputs[key] = value
+                                if (value.isBlank()) splitTouched.remove(key) else if (key !in splitTouched) splitTouched.add(key)
+                                rebalance()
+                            }
                             val payload = computeTripSplitPayload(amt)
                             AnimatedVisibility(visible = tripSplitMode == TripSplitMode.CUSTOM && (tripPaidBy != null || selectedTripMembers.isNotEmpty())) {
                                 Column(
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    if (tripPaidBy != null && tripMeIn) {
+                                    Text(
+                                        "Type only the amounts you know. The rest is shared out by itself.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    if (tripPaidBy == null || tripMeIn) {
                                         OutlinedTextField(
                                             value = customShareInputs[SPLIT_ME] ?: "",
-                                            onValueChange = { customShareInputs[SPLIT_ME] = it },
+                                            onValueChange = { typeShare(SPLIT_ME, it) },
+                                            supportingText = if (SPLIT_ME !in splitTouched) ({ Text("Worked out for you") }) else null,
                                             label = { Text("Your share (${MoneyFormat.symbolFor(activeCurrency)})") },
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                             singleLine = true,
@@ -1520,7 +1548,8 @@ fun QuickEntrySheet(
                                     selectedTripMembers.forEach { member ->
                                         OutlinedTextField(
                                             value = customShareInputs[member] ?: "",
-                                            onValueChange = { customShareInputs[member] = it },
+                                            onValueChange = { typeShare(member, it) },
+                                            supportingText = if (member !in splitTouched) ({ Text("Worked out for you") }) else null,
                                             label = { Text("$member ${if (tripPaidBy == null) "owes" else "shared"} (${MoneyFormat.symbolFor(activeCurrency)})") },
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                             singleLine = true,

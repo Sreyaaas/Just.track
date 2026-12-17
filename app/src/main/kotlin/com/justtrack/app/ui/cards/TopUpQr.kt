@@ -117,6 +117,7 @@ internal fun PayTopUpDialog(card: CardEntity, onDismiss: () -> Unit, onPaid: (Lo
                     }
                 }
                 Field(text, { text = it; failed = false }, "Amount", number = true)
+                Text("If the payment doesn't go through, open your UPI app, tap Scan, and pick the photo of the card's QR from your gallery.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (failed) Text("No UPI app opened it. Is a UPI app installed?", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
         },
