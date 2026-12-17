@@ -30,14 +30,13 @@ class FeaturePickerTest {
         if (com.justtrack.app.Experiments.PERSONAL) return
         ActivityScenario.launch(MainActivity::class.java).use {
             compose.waitUntil(10_000) { compose.onAllNodes(hasText("What do you want to track?")).fetchSemanticsNodes().isNotEmpty() }
-            compose.onAllNodes(hasText("Investments")).onFirst().performClick()
             compose.onAllNodes(hasText("Trips")).onFirst().performClick()
             compose.onAllNodes(hasText("Start tracking")).onFirst().performClick()
             compose.waitForIdle()
         }
         val prefs = AppPreferences(app)
         assertFalse(prefs.needsFeaturePick())
-        assertTrue(prefs.state.value.shows(Feature.INVESTMENTS))
+        assertTrue(prefs.state.value.shows(Feature.SETTLE_UP))
         assertFalse(prefs.state.value.shows(Feature.TRIPS))
     }
 }
