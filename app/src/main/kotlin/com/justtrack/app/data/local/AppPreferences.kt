@@ -76,6 +76,8 @@ private val core: Set<Feature> = setOf(Feature.TRIPS, Feature.SETTLE_UP, Feature
 /** What a new install starts with switched off: everything but the core. */
 internal val startingOff: Set<Feature> = Feature.entries.toSet() - core
 /** What started off before the core-only change, so people who had the app keep what they saw. */
+private const val KEY_FEATURES_PICKED = "features_picked"
+
 private val startedOffBefore: Set<Feature> = Feature.entries.filter { it.startsOff }.toSet()
 
 data class UserPreferences(
@@ -184,6 +186,8 @@ class AppPreferences(context: Context) {
         if (!prefs.contains("core_defaults_v2")) {
             val existing = prefs.all.isNotEmpty()
             val edit = prefs.edit().putBoolean("core_defaults_v2", true)
+            // Only a brand-new install is asked what it wants to track.
+            if (existing || com.justtrack.app.Experiments.PERSONAL) edit.putBoolean(KEY_FEATURES_PICKED, true)
             // Someone already using the app: everything that used to be on stays on.
             if (existing || com.justtrack.app.Experiments.PERSONAL) {
                 val keepOn = (startingOff - startedOffBefore - features(KEY_HIDDEN_FEATURES)) + features(KEY_TURNED_ON_FEATURES)
@@ -468,6 +472,15 @@ class AppPreferences(context: Context) {
 
     private fun features(key: String): Set<Feature> =
         prefs.getStringSet(key, null).orEmpty().mapNotNull { name -> Feature.entries.firstOrNull { it.name == name } }.toSet()
+
+    /** True until a new install has answered "What do you want to track?". */
+    fun needsFeaturePick(): Boolean = !prefs.getBoolean(KEY_FEATURES_PICKED, false)
+
+    /** Saves the first-launch choice: [on] is shown, every other part is hidden. */
+    fun pickFeatures(on: Set<Feature>) {
+        Feature.entries.filter { it != Feature.TRENDS }.forEach { setFeatureShown(it, it in on) }
+        prefs.edit().putBoolean(KEY_FEATURES_PICKED, true).commit()
+    }
 
     fun setFeatureShown(feature: Feature, shown: Boolean) {
         if (feature == Feature.BILLS) return setSubscriptionsAndRecurringEnabled(shown)

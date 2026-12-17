@@ -1744,6 +1744,12 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** Hiding only takes a part of the app out of sight; its reminders wait until it's back. */
+    fun needsFeaturePick(): Boolean = prefs.needsFeaturePick()
+
+    fun coreFeatures(): Set<Feature> = Feature.entries.toSet() - com.justtrack.app.data.local.startingOff
+
+    fun pickFeatures(on: Set<Feature>) = prefs.pickFeatures(on)
+
     fun setFeatureShown(feature: Feature, shown: Boolean) {
         prefs.setFeatureShown(feature, shown)
         com.justtrack.app.notifications.ReminderScheduler.sync(appContext, prefs.state.value)
