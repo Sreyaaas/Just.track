@@ -2,6 +2,12 @@
 
 All notable changes to just.track. Each version is on the [Releases page](https://github.com/Sreyaaas/Just.track/releases), with the APK attached.
 
+## Unreleased
+
+### Fixed
+- **Metro card top-up failing.** Paying from the card's QR could fail in the UPI app, because just.track changed the merchant QR (added its own note). The QR is now passed exactly as printed, with only the amount filled in.
+- **Custom split needed manual maths.** Type only the amounts you know; everyone you haven't typed shares what's left, so the shares always add up to the bill.
+
 ## v1.5.0
 
 ### New
