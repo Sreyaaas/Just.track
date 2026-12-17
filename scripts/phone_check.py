@@ -170,6 +170,9 @@ def main():
     adb("logcat", "-c", "-b", "all")
     launch()
     crashed("opening the app")
+    # A new install first asks what you want to track.
+    screenshot("what to track")
+    press("Skip, use the usual set", required=False, wait=2)
     screenshot("home empty")
 
     press("records", wait=2)
