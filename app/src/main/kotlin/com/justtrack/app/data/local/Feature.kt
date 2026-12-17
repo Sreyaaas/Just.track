@@ -19,4 +19,18 @@ enum class Feature(val title: String, val about: String, val startsOff: Boolean 
     WATCHLIST("Watchlist", "Films, series, books and games, and whether each subscription is worth it", startsOff = true),
     TICKETS("Tickets", "Train, flight and bus tickets, stays and shows, like a wallet"),
     TRENDS("Trend & Heatmap", "A category's spending over time and by day, from By category"),
+
+    ;
+
+    companion object {
+        /** Features that are a tool inside another page, not a page of their own in the menu. */
+        private val notPages = setOf(TRENDS)
+
+        /** The order they're liked in; anything not named here still shows, after these, so a new section is never left out. */
+        private val preferred = listOf(TRIPS, INVESTMENTS, WISHLIST, CHATS, SETTLE_UP, BILLS, LISTS, CARDS, TICKETS, SIDE_INCOME, PLACES, WATCHLIST)
+
+        /** Every page, for the side menu. Built from all entries, never a hand-kept list. */
+        val inMenu: List<Feature> = entries.filter { it !in notPages }
+            .sortedBy { preferred.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }
+    }
 }

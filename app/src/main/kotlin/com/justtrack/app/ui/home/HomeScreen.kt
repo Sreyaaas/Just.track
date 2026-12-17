@@ -696,10 +696,7 @@ fun HomeScreen(
                             modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                         )
                     }
-                    val order = listOf(
-                        Feature.TRIPS, Feature.INVESTMENTS, Feature.WISHLIST, Feature.CHATS, Feature.SETTLE_UP, Feature.BILLS,
-                        Feature.LISTS, Feature.CARDS, Feature.SIDE_INCOME, Feature.PLACES, Feature.WATCHLIST,
-                    )
+                    val order = Feature.inMenu
                     if (order.any { uiState.preferences.shows(it) }) {
                         HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
                         heading("TRACKERS")

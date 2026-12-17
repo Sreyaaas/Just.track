@@ -74,7 +74,8 @@ enum class BackdropIntensity(val label: String, val factor: Float) {
 /** A new install starts with just these; the rest are a tap away in Settings → Features. */
 private val core: Set<Feature> = setOf(Feature.TRIPS, Feature.SETTLE_UP, Feature.CARDS, Feature.BILLS, Feature.TRENDS)
 /** What a new install starts with switched off: everything but the core. */
-internal val startingOff: Set<Feature> = Feature.entries.toSet() - core
+// The personal build shows every section, new ones included, without turning each on.
+internal val startingOff: Set<Feature> = if (com.justtrack.app.Experiments.PERSONAL) emptySet() else Feature.entries.toSet() - core
 /** What started off before the core-only change, so people who had the app keep what they saw. */
 private const val KEY_FEATURES_PICKED = "features_picked"
 
