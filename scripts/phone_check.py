@@ -260,7 +260,8 @@ def main():
         back("leaving widgets")
         back("leaving settings")
 
-    sidebar = ["Trips", "Investments", "Wishlist", "Saved chats", "Settle up", "Settings"]
+    # A new install starts with only the core features in the menu; the rest are under More features.
+    sidebar = ["Trips", "Settle up", "Bills & subscriptions", "Cards & coupons", "Settings"]
     if len(sys.argv) > 3:
         sidebar = sys.argv[3].split(",")
     for place in sidebar:
