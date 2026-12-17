@@ -33,18 +33,18 @@ object UpiLink {
      * The QR on a metro card's back, with [amountMinor] filled in, ready to open in a UPI app.
      * Null when the QR isn't a UPI payment link.
      */
-    fun withAmount(qr: String, amountMinor: Long, note: String = ""): String? {
+    fun withAmount(qr: String, amountMinor: Long, @Suppress("UNUSED_PARAMETER") note: String = ""): String? {
         val raw = qr.trim()
         if (!raw.lowercase().startsWith("upi://pay?") || amountMinor <= 0L) return null
+        // Keep the QR exactly as printed: merchant QRs (Pine Labs, metro cards) are checked by the
+        // UPI app, and a changed note or payee makes the payment fail. Only the amount is filled in,
+        // and values are encoded properly (some QRs carry raw spaces).
         val params = raw.substringAfter('?').split('&').filter { it.isNotBlank() }
-            .filterNot { it.substringBefore('=').lowercase() in setOf("am", "cu", "mam") || (note.isNotBlank() && it.substringBefore('=').lowercase() == "tn") }
+            .filterNot { it.substringBefore('=').lowercase() in setOf("am", "mam") }
+            .map { p -> val k = p.substringBefore('='); val v = p.substringAfter('=', ""); "$k=${encode(decode(v))}" }
         if (params.none { it.substringBefore('=').lowercase() == "pa" }) return null
-        val extra = buildList {
-            add("am=${amountText(amountMinor)}")
-            add("cu=INR")
-            if (note.isNotBlank()) add("tn=${encode(note.take(50))}")
-        }
-        return "upi://pay?" + (params + extra).joinToString("&")
+        val hasCurrency = params.any { it.substringBefore('=').lowercase() == "cu" }
+        return "upi://pay?" + (params + listOfNotNull("am=${amountText(amountMinor)}", if (hasCurrency) null else "cu=INR")).joinToString("&")
     }
 
     /** Who a top-up QR pays, for showing: its name, or else its UPI ID. */
