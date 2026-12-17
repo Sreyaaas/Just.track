@@ -1,5 +1,7 @@
 package com.justtrack.app.ui.components
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -72,11 +74,8 @@ private val food = listOf(
     Via("swish", "Swish", tile = Color(0xFF6C2BD9), pkg = "com.swishapp"),
     Via("eatsure", "EatSure", logo = BrandLogo(R.drawable.logo_eatsure)),
     Via("hungerbox", "HungerBox", listOf("hungerbox", "hunger box"), logo = BrandLogo(R.drawable.logo_hungerbox)),
-    // Snacks and drinks come from the quick-commerce apps too.
-    Via("amazonnow", "Amazon Now", listOf("amazon now", "amazonnow", "amazon fresh"), logo = BrandLogo(R.drawable.logo_amazon)),
-    Via("blinkit", "Blinkit", logo = BrandLogo(R.drawable.logo_blinkit)),
-    Via("zepto", "Zepto", logo = BrandLogo(R.drawable.logo_zepto)),
-    Via("instamart", "Instamart", logo = BrandLogo(R.drawable.logo_instamart)),
+    // Only food-delivery apps here. Blinkit, Zepto and the like sit under Groceries; anyone who
+    // orders snacks from them can add them to this list in Settings → Apps on expenses.
 )
 
 private val groceries = listOf(
@@ -178,7 +177,16 @@ object SpendVia {
         }
     }
 
-    fun options(group: ViaGroup): List<Via> = when (group) {
+    /** Apps people added themselves, by group (Settings → Apps on expenses). */
+    var custom by androidx.compose.runtime.mutableStateOf<Map<ViaGroup, List<String>>>(emptyMap())
+
+    fun customKey(name: String) = "c_" + name.trim().lowercase().replace(Regex("[^a-z0-9]+"), "")
+
+    private fun customVia(name: String) = Via(customKey(name), name.trim(), listOf(name.trim().lowercase()), tile = Color(0xFF4E6B5E))
+
+    fun options(group: ViaGroup): List<Via> = builtIn(group) + custom[group].orEmpty().map(::customVia)
+
+    fun builtIn(group: ViaGroup): List<Via> = when (group) {
         ViaGroup.FOOD -> food
         ViaGroup.GROCERIES -> groceries
         ViaGroup.TRANSPORT -> transport
@@ -199,7 +207,7 @@ object SpendVia {
         ViaGroup.SHOPPING, ViaGroup.TECH -> "Bought online"
     }
 
-    fun of(key: String?): Via? = if (!com.justtrack.app.Experiments.ON) null else key?.let { all[it] }
+    fun of(key: String?): Via? = if (!com.justtrack.app.Experiments.ON) null else key?.let { k -> all[k] ?: custom.values.flatten().firstOrNull { customKey(it) == k }?.let(::customVia) }
 
     /** The option a note names, like "rapido to office". */
     fun guess(group: ViaGroup, note: String): Via? {

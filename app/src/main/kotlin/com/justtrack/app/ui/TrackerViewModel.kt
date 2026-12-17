@@ -1834,6 +1834,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     fun setShowMonthStrip(enabled: Boolean) = prefs.setShowMonthStrip(enabled)
 
     fun setViaShown(id: String, shown: Boolean) = prefs.setViaShown(id, shown)
+    fun setCustomVia(group: String, name: String, add: Boolean) = prefs.setCustomVia(group, name, add)
     fun setShowCardShares(on: Boolean) = prefs.setShowCardShares(on)
     fun setEntryHints(on: Boolean) = prefs.setEntryHints(on)
     fun closeHint(kind: String) = prefs.closeHint(kind)
