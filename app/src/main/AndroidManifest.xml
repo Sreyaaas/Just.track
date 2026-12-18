@@ -17,6 +17,10 @@
 
     <!-- Only to draw these apps' own icons next to entries made through them. -->
     <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="upi" />
+        </intent>
         <package android:name="com.monefy.app.lite" />
         <package android:name="com.monefy.app.pro" />
         <package android:name="com.realbyteapps.moneymanagerfree" />
