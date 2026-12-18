@@ -74,39 +74,53 @@ private fun readQr(context: Context, uri: Uri): String? = runCatching {
 }.getOrNull()
 
 /**
- * Top up from the card's QR: pick an amount, the UPI app opens with it filled in, and back here
- * it asks if it went through before adding it to the card. The app never moves money itself.
+ * Top up from the card's QR: the UPI app opens with the QR exactly as scanned, and you type the amount
+ * there. Nothing is added to the QR, since metro and other merchant QRs are signed and a changed one
+ * fails. Back here it asks how much went through before adding it to the card. The app never moves money.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PayTopUpDialog(card: CardEntity, onDismiss: () -> Unit, onPaid: (Long) -> Unit) {
     val context = LocalContext.current
     var text by remember { mutableStateOf("") }
-    var sent by remember { mutableStateOf<Long?>(null) }
+    var opened by remember { mutableStateOf(false) }
     var back by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val amount = parseAmount(text)
     // Coming back from the UPI app: ask, since the app can't see the payment.
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (sent != null) back = true }
-    val paying = sent
-    if (paying != null && back) {
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (opened) back = true }
+    if (!back) {
         AlertDialog(
             onDismissRequest = onDismiss,
-            title = { Text("Did it go through?") },
-            text = { Text("Add ${MoneyFormat.format(paying, card.currency)} to ${card.name}?") },
-            confirmButton = { Button(onClick = { onPaid(paying) }) { Text("Yes, add it") } },
-            dismissButton = { TextButton(onClick = onDismiss) { Text("No") } },
+            title = { Text("Top up ${card.name}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    UpiLink.payeeOf(card.topUpLink.orEmpty())?.let {
+                        Text("Pays $it, from the QR on your card", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Text("Your UPI app opens with the card's QR. Type the amount there and pay, then come back here to add it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (failed) Text("No UPI app opened it. Open your UPI app, tap Scan, and pick the photo of the card's QR from your gallery.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    try {
+                        context.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, Uri.parse(card.topUpLink.orEmpty().trim())), "Pay with"))
+                        opened = true
+                    } catch (_: Exception) {
+                        failed = true
+                    }
+                }) { Text("Open UPI app") }
+            },
+            dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
         )
         return
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Top up ${card.name}") },
+        title = { Text("How much did you top up?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                UpiLink.payeeOf(card.topUpLink.orEmpty())?.let {
-                    Text("Pays $it, from the QR on your card", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TOP_UPS.forEach { minor ->
                         FilterChip(
@@ -116,26 +130,11 @@ internal fun PayTopUpDialog(card: CardEntity, onDismiss: () -> Unit, onPaid: (Lo
                         )
                     }
                 }
-                Field(text, { text = it; failed = false }, "Amount", number = true)
-                Text("If the payment doesn't go through, open your UPI app, tap Scan, and pick the photo of the card's QR from your gallery.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (failed) Text("No UPI app opened it. Is a UPI app installed?", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                Field(text, { text = it }, "Amount", number = true)
             }
         },
-        confirmButton = {
-            Button(
-                enabled = amount != null,
-                onClick = {
-                    val link = amount?.let { UpiLink.withAmount(card.topUpLink.orEmpty(), it, "${card.name} top-up") } ?: return@Button
-                    try {
-                        context.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, Uri.parse(link)), "Pay with"))
-                        sent = amount
-                    } catch (_: ActivityNotFoundException) {
-                        failed = true
-                    }
-                },
-            ) { Text("Pay with UPI") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { Button(enabled = amount != null, onClick = { amount?.let(onPaid) }) { Text("Add to ${card.name}") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("It didn't go through") } },
     )
 }
 
