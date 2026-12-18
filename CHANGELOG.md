@@ -6,7 +6,7 @@ All notable changes to just.track. Each version is on the [Releases page](https:
 
 ### Fixed
 - Split with friends, custom amounts: the people you haven't typed for now share what's left, and a box you clear stays empty so you can retype it. Friends you split with most come first, with the rest behind More.
-- **Metro card top-up failing.** Paying from the card's QR could fail in the UPI app, because just.track changed the merchant QR (added its own note). Adding the amount still changed signed QRs, so now the QR opens untouched: type the amount in your UPI app, and back in just.track say how much went through.
+- **Metro card top-up failing.** UPI apps refuse many merchant payments (like metro cards) when another app opens them. Top up now saves the card's QR to your gallery and opens your UPI app: tap Scan, pick the QR from the gallery, type the amount and pay. Back in just.track, say how much went through.
 - **Custom split needed manual maths.** Type only the amounts you know; everyone you haven't typed shares what's left, so the shares always add up to the bill.
 
 ## v1.5.0
