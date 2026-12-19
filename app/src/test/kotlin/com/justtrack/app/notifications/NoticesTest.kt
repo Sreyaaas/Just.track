@@ -378,6 +378,7 @@ class NoticesTest {
         val long = System.currentTimeMillis() - 100L * 86_400_000
         db.recurringBillDao().upsert(RecurringBillEntity(name = "Netflix", amountMinor = 64_900, nextDueEpochDay = today + 9, createdAtMillis = long))
         db.watchDao().upsert(WatchItemEntity(title = "Dark", whereTo = "Netflix", touchedEpochDay = today - 70, createdAtMillis = long))
+        AppPreferences(context).setFeatureShown(Feature.WATCHLIST, false) // the personal build starts with it on
         SectionNotices.check(context)
         assertEquals(0, shown.size())
         AppPreferences(context).setFeatureShown(Feature.WATCHLIST, true)
