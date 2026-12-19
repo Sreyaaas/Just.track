@@ -66,4 +66,29 @@ class RefundSplitTest {
         val id = repository.saveTransaction(accountId = bank, categoryId = null, type = TransactionType.INCOME, amountMinor = 5_000, dateEpochDay = 20_000, description = "Salary")
         assertNull(repository.refundExpense(id, 1_000))
     }
+
+    @Test
+    fun `a refund after one friend settled shrinks the others, not back up`() = runBlocking {
+        val id = order()
+        repository.settleFriendExpenseReduction("Asha", 30_000)
+        val settled = db.transactionDao().findById(id)!!
+        assertEquals(60_000L, settled.amountMinor)
+        assertEquals(30_000L, settled.tripOwedMinor)
+        repository.refundExpense(id, 30_000) // a ₹900 bill becomes ₹600: everyone's share ₹200
+        val tx = db.transactionDao().findById(id)!!
+        assertEquals(30_000L, tx.amountMinor)
+        assertEquals("Ravi owes ₹200; Asha already paid her ₹200 and more", 20_000L, tx.tripOwedMinor)
+        assertEquals(mapOf("Asha" to 20_000L, "Ravi" to 20_000L), TripSplitCodec.decodeShares(tx.tripSplitShares))
+    }
+
+    @Test
+    fun `a refund never makes anyone owe more`() = runBlocking {
+        val id = order()
+        repository.settleFriendExpenseReduction("Asha", 30_000)
+        repository.settleFriendExpenseReduction("Ravi", 20_000)
+        repository.refundExpense(id, 40_000)
+        val tx = db.transactionDao().findById(id)!!
+        assertEquals(0L, tx.amountMinor)
+        assertEquals(0L, tx.tripOwedMinor)
+    }
 }
