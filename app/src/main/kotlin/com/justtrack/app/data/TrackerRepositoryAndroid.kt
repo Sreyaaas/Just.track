@@ -191,11 +191,15 @@ suspend fun TrackerRepository.importMonefyCsv(
         }
 
         // Money Manager: starting balances (and balance corrections) per account.
+        // Replacing sets each account's start to the backup's (importing the same file twice gives the same
+        // balance); adding to what's here keeps the account's own start and adds the backup's on top.
         for ((name, minor) in parseResult.openingBalances) {
-            if (minor == 0L) continue
+            if (minor == 0L && !replaceExisting) continue
+            val key = name.trim().lowercase()
+            if (minor == 0L && accountCache[key] == null) continue
             val acc = getOrCreateAccount(name, parseResult.rows.firstOrNull { it.accountName == name }?.currency ?: "INR")
             val fresh = db.accountDao().findById(acc.id) ?: acc
-            db.accountDao().update(fresh.copy(initialBalanceMinor = fresh.initialBalanceMinor + minor))
+            db.accountDao().update(fresh.copy(initialBalanceMinor = if (replaceExisting) minor else fresh.initialBalanceMinor + minor))
         }
 
         db.transactionDao().insertAll(toInsert)
