@@ -1158,16 +1158,30 @@ class TrackerRepository(
         val note = tx.description.trim().let { if (it.isEmpty()) it else "$it · " } +
             "refunded " + com.justtrack.app.domain.MoneyFormat.format(back, tx.currency)
         val left = tx.amountMinor - back
-        // A split bill shrinks for everyone: what friends owe (or what you owe the friend who paid) goes down by
-        // the same share, so a cancelled order leaves nobody owing for it. Never below what's already been settled.
-        val owed = if (tx.tripOwedMinor > 0L) scaled(tx.tripOwedMinor, left, tx.amountMinor).coerceAtLeast(tx.tripSettledMinor) else tx.tripOwedMinor
+        // A split bill shrinks for everyone by the same share. Settling takes money off the expense, so the bill as
+        // it was is what's left plus what's been settled (when you paid); [tripSplitShares] are everyone's shares
+        // of that whole bill. Each share shrinks alike, and what's still owed is the new share less what each
+        // already paid, never below nothing.
+        val youPaid = tx.tripPaidBy.isNullOrBlank()
+        val wholeBefore = tx.amountMinor + if (youPaid) tx.tripSettledMinor else 0L
+        val wholeAfter = wholeBefore - back
         val old = com.justtrack.app.domain.TripSplitCodec.decodeShares(tx.tripSplitShares)
-        val shares = if (old.isEmpty()) tx.tripSplitShares else run {
-            val total = old.values.sum()
+        val newShares = if (old.isEmpty()) null else {
             val names = old.keys.toList()
-            val parts = names.map { scaled(old.getValue(it), owed, total) }.toMutableList()
-            if (parts.isNotEmpty()) parts[0] += owed - parts.sum()
-            com.justtrack.app.domain.TripSplitCodec.encodeShares(names.zip(parts).toMap())
+            val parts = names.map { scaled(old.getValue(it), wholeAfter, wholeBefore) }.toMutableList()
+            // Odd paise go to the biggest share, so the shares add up to the whole, shrunk alike.
+            val target = scaled(old.values.sum(), wholeAfter, wholeBefore)
+            if (parts.isNotEmpty()) { val big = parts.indices.maxBy { parts[it] }; parts[big] += target - parts.sum() }
+            names.zip(parts).toMap()
+        }
+        val shares = if (newShares == null) tx.tripSplitShares else com.justtrack.app.domain.TripSplitCodec.encodeShares(newShares)
+        val owed = when {
+            tx.tripOwedMinor <= 0L && tx.tripSettledMinor <= 0L -> tx.tripOwedMinor
+            newShares != null && youPaid -> com.justtrack.app.domain.TripSettlementEngine.remainingMemberShares(
+                type = tx.type, tripOwedMinor = 0L, tripSettledMinor = tx.tripSettledMinor, tripSplitWith = tx.tripSplitWith,
+                tripSplitShares = shares, tripPaidBy = tx.tripPaidBy, tripSettledShares = tx.tripSettledShares,
+            ).values.sum()
+            else -> (scaled(tx.tripOwedMinor + tx.tripSettledMinor, wholeAfter, wholeBefore) - tx.tripSettledMinor).coerceAtLeast(0L)
         }
         val updated = tx.copy(amountMinor = left, description = note, tripOwedMinor = owed, tripSplitShares = shares)
         transactionDao.update(updated)
@@ -1175,9 +1189,8 @@ class TrackerRepository(
         EntryChange(back, listOf(SettledTxState.withNote(tx)), listOf(SettledTxState.withNote(updated)), emptyList(), tx.currency)
     }
 
-    /** [part] of [whole], taken as a share of [of], rounded down; exact for any money this app sees. */
-    private fun scaled(part: Long, whole: Long, of: Long): Long =
-        if (of <= 0L) 0L else (part.toBigInteger() * whole.toBigInteger() / of.toBigInteger()).toLong()
+    /** [part] times [whole] over [of], rounded down, for amounts of zero or more. Works on every platform. */
+    private fun scaled(part: Long, whole: Long, of: Long): Long = com.justtrack.app.domain.MulDiv.of(part, whole, of)
 
     /** The amount and note of an expense, read back, to put a refund off it back on undo. */
     suspend fun amountAndNote(txId: Long): Pair<Long, String>? = transactionDao.findById(txId)?.let { it.amountMinor to it.description }

@@ -23,3 +23,14 @@ class WordMatchTest {
         assertEquals(listOf(QuickNote.Item("chai", 2000), QuickNote.Item("auto", 6000)), QuickNote.parse("chai 20,₹60 auto"))
     }
 }
+
+class MulDivTest {
+    @org.junit.Test
+    fun `exact for money and safe for huge numbers`() {
+        org.junit.Assert.assertEquals(20_000L, MulDiv.of(30_000, 60_000, 90_000))
+        org.junit.Assert.assertEquals(33L, MulDiv.of(100, 1, 3))
+        org.junit.Assert.assertEquals(0L, MulDiv.of(5, 7, 0))
+        org.junit.Assert.assertEquals(5_000_000_000_000L, MulDiv.of(10_000_000_000_000L, 5_000_000_000L, 10_000_000_000L))
+        org.junit.Assert.assertEquals(Long.MAX_VALUE / 2, MulDiv.of(Long.MAX_VALUE, 1L, 2L))
+    }
+}
