@@ -77,4 +77,25 @@ class BillDraftTest {
         assertNull(BillDrafts.alreadyLogged(draft.copy(totalMinor = 1), back))
         assertTrue(BillDrafts.decode("garbage").isEmpty())
     }
+
+    @Test
+    fun `a coupon line comes off the items instead of being dropped`() {
+        // ₹100 of food, a ₹20 coupon line, ₹80 paid.
+        val d = draft.copy(totalMinor = 8000, items = listOf(
+            draft.items[0].copy(amountMinor = 6000), draft.items[1].copy(amountMinor = 4000),
+            draft.items[2].copy(name = "Coupon", amountMinor = -2000),
+        ))
+        val entries = BillDrafts.entries(d)
+        assertEquals(8000L, entries.sumOf { it.amountMinor })
+        assertEquals(listOf(4800L, 3200L, 0L), BillDrafts.spread(d))
+    }
+
+    @Test
+    fun `per category keeps yours apart from what's shared`() {
+        val d = draft.copy(perItem = false, splitWith = listOf("Rahul"), items = draft.items.mapIndexed { i, it -> if (i == 0) it.copy(forWhom = DraftItem.ME) else it })
+        val groceries = BillDrafts.entries(d).filter { it.categoryId == 1L }
+        assertEquals(2, groceries.size)
+        assertTrue(groceries.single { it.items.single().name == "Milk" }.shares.isEmpty())
+        assertTrue(groceries.single { it.items.single().name == "Bread" }.shares.containsKey("Rahul"))
+    }
 }

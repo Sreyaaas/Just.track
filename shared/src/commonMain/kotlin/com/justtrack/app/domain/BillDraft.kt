@@ -108,20 +108,24 @@ object BillDrafts {
                 Entry(item.categoryId, amount, listOf(item), "${item.name}$qty · $head".take(240), sharesFor(item.forWhom, amount, draft.splitWith))
             }
         } else {
-            // Per category; an item for one friend stays on its own so it can go to them.
-            kept.groupBy { (item, _) -> item.categoryId to item.forWhom?.takeIf { it != DraftItem.ME } }.map { (key, rows) ->
+            // Per category; an item for one friend, or kept yours alone, stays apart from what's shared like the bill.
+            kept.groupBy { (item, _) -> item.categoryId to item.forWhom }.map { (key, rows) ->
                 val amount = rows.sumOf { it.second }
                 val items = rows.map { it.first }
                 val names = items.joinToString(", ") { it.name }
                 Entry(key.first, amount, items, "$head: $names".let { if (it.length <= 240) it else it.take(239) + "…" },
-                    sharesFor(key.second ?: items.first().forWhom, amount, draft.splitWith))
+                    sharesFor(key.second, amount, draft.splitWith))
             }.sortedByDescending { it.amountMinor }
         }
     }
 
-    /** Each item's amount with its share of tax, charges, discount and any gap; odd paise go to the biggest. */
+    /**
+     * Each item's amount with its share of tax, charges, discount and any gap; odd paise go to the biggest.
+     * A coupon or discount line (a minus amount) isn't an item: it comes off the others by their size, like a
+     * discount on the whole bill, and is 0 itself.
+     */
     fun spread(draft: BillDraft): List<Long> {
-        val base = draft.items.map { it.amountMinor }
+        val base = draft.items.map { it.amountMinor.coerceAtLeast(0L) }
         val sum = base.sum()
         val extra = draft.totalMinor - sum
         val out = base.map { amount -> amount + if (sum > 0L) extra * amount / sum else extra / base.size }.toMutableList()

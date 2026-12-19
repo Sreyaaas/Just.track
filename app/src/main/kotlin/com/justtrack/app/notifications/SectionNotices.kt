@@ -26,8 +26,8 @@ import kotlinx.datetime.LocalDate
 
 /** Evening notifications from Cards & coupons, Side income and the Watchlist. */
 internal object SectionNotices {
-    fun cardNoticeId(cardId: Long) = 6_000_000 + (cardId % 1_000_000).toInt()
-    private fun couponNoticeId(couponId: Long) = 7_000_000 + (couponId % 1_000_000).toInt()
+    fun cardNoticeId(cardId: Long) = NoticeIds.of(NoticeIds.CARD, cardId)
+    private fun couponNoticeId(couponId: Long) = NoticeIds.of(NoticeIds.COUPON, couponId)
 
     /** Opens the page of [feature]. */
     fun pageLink(feature: Feature) = link("justtrack://open", "page" to feature.name)
@@ -80,7 +80,7 @@ internal object SectionNotices {
             val key = "${nudge.item.id}:${nudge.kind}"
             if (told.getLong(key, -1L) == day) return@forEach
             val shown = Notices.post(
-                context, Notices.Channel.BILLS, 8_000_000 + (nudge.item.id % 1_000_000).toInt(),
+                context, Notices.Channel.BILLS, NoticeIds.of(NoticeIds.RETURN, nudge.item.id),
                 Notices.builder(context, Notices.Channel.BILLS, nudge.text, "${nudge.item.store.ifBlank { "Returns" }} · tap to update it", "A return needs you")
                     .setContentIntent(Notices.open(context, pageLink(Feature.BILLS)))
                     .build(),
@@ -102,7 +102,7 @@ internal object SectionNotices {
             val notice = NoticeText.lateJob(job, dayText(due), masked)
             val open = Notices.open(context, pageLink(Feature.SIDE_INCOME))
             val shown = Notices.post(
-                context, Notices.Channel.JOBS, 9_000_000 + (job.job.id % 1_000_000).toInt(),
+                context, Notices.Channel.JOBS, NoticeIds.of(NoticeIds.JOB, job.job.id),
                 Notices.builder(context, Notices.Channel.JOBS, notice.title, notice.text, "A payment is late")
                     .setContentIntent(open)
                     .addAction(Notices.openAction("Ask for it", open))
@@ -121,7 +121,7 @@ internal object SectionNotices {
             .firstOrNull { it.isIdle && key(it) !in told } ?: return
         val notice = NoticeText.unused(service, masked)
         val shown = Notices.post(
-            context, Notices.Channel.BILLS, 8_000_000 + (service.billId % 1_000_000).toInt(),
+            context, Notices.Channel.BILLS, NoticeIds.of(NoticeIds.UNUSED, service.billId),
             Notices.builder(context, Notices.Channel.BILLS, notice.title, notice.text, "A subscription you may not be using")
                 .setContentIntent(Notices.open(context, pageLink(Feature.BILLS)))
                 .build(),
@@ -152,7 +152,7 @@ internal object SectionNotices {
                 val builder = Notices.builder(context, Notices.Channel.CARDS, notice.title, notice.text, "A credit card reminder").setContentIntent(open)
                 if (kind == Kind.DUE || kind == Kind.UNPAID) builder.addAction(Notices.openAction("Note a payment", open))
                 // Bill, limit and fee reminders can be up at the same time.
-                val id = if (kind == Kind.LIMIT || kind == Kind.FEE) 60_000_000 + kind.ordinal * 1_000_000 + (card.id % 1_000_000).toInt() else cardNoticeId(card.id)
+                val id = if (kind == Kind.LIMIT || kind == Kind.FEE) NoticeIds.of(NoticeIds.CARD_KINDS + kind.ordinal * 1_000_000, card.id) else cardNoticeId(card.id)
                 if (Notices.post(context, Notices.Channel.CARDS, id, builder.build())) CardReminderStore.setTold(context, card, kind, key)
             }
         }

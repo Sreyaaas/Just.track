@@ -112,7 +112,7 @@ object SettleUpReminders {
         Notices.post(context, Notices.Channel.SETTLE, notificationId(name), builder.build())
     }
 
-    internal fun notificationId(name: String) = 3_000_000 + (name.trim().lowercase().hashCode() and 0xFFFFF)
+    internal fun notificationId(name: String) = NoticeIds.of(NoticeIds.SETTLE_UP, (name.trim().lowercase().hashCode() and 0x7FFFFFFF).toLong())
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
