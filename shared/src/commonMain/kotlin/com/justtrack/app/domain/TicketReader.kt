@@ -3,7 +3,7 @@ package com.justtrack.app.domain
 import kotlinx.datetime.LocalDate
 
 /** The parts of a ticket that can be read, and so marked as read for certain or only guessed. */
-enum class TicketField { KIND, TITLE, FROM, TO, START, END, REF, SEAT, CLASS, PASSENGERS, AMOUNT }
+enum class TicketField { KIND, TITLE, FROM, TO, START, END, REF, SEAT, CLASS, PASSENGERS, AMOUNT, ADDRESS, PHONE }
 
 /**
  * A ticket as read. [sure] are the parts read for certain, from its barcode or a labelled line like
@@ -105,6 +105,7 @@ object TicketReader {
         REF, TRAIN, TRAIN_NO, TRAIN_NAME, FLIGHT, OPERATOR, HOTEL, EVENT, VENUE,
         FROM, TO, START, START_DATE, START_TIME, END, END_DATE, END_TIME,
         SEAT, COACH, STATUS, CLASS, PASSENGER, AMOUNT, GATE, TERMINAL, PLATFORM, SCREEN,
+        ADDRESS, PHONE, COUNT, ROOMS,
     }
 
     /** Labels for each slot, the more telling first: "Boarding At" beats "Booked From" for where you get on. */
@@ -139,6 +140,15 @@ object TicketReader {
         Slot.TERMINAL to listOf("Terminal"),
         Slot.PLATFORM to listOf("Platform"),
         Slot.SCREEN to listOf("Screen", "Audi", "Auditorium"),
+        Slot.ADDRESS to listOf("Hotel Address", "Property Address", "Venue Address", "Boarding Address", "Boarding Point Address", "Pickup Address",
+            "Address", "Location", "Locality", "Area", "Landmark"),
+        Slot.PHONE to listOf("Hotel Phone", "Hotel Contact", "Hotel Contact Number", "Property Contact", "Property Phone", "Operator Contact",
+            "Bus Contact", "Bus Contact Number", "Conductor Number", "Conductor Contact", "Driver Number", "Driver Contact", "Contact Number",
+            "Contact No", "Contact", "Helpline", "Reception", "Phone", "Phone Number", "Tel", "Telephone"),
+        Slot.COUNT to listOf("No. of Passengers", "Number of Passengers", "Total Passengers", "Passengers", "No. of Seats", "Number of Seats",
+            "Total Seats", "No. of Tickets", "Number of Tickets", "Tickets", "Quantity", "Qty", "No. of Guests", "Number of Guests", "Guests",
+            "Travellers", "No. of Travellers", "Pax", "Adults"),
+        Slot.ROOMS to listOf("No. of Rooms", "Number of Rooms", "Rooms", "Room(s)"),
     )
 
     private fun key(label: String) = label.lowercase().filter { it.isLetterOrDigit() }
@@ -209,6 +219,10 @@ object TicketReader {
         for ((label, value) in pairs(text)) {
             val (slot, rank) = slotOf(label) ?: continue
             if (slot == Slot.PASSENGER) { person(value)?.let { if (it !in passengers) passengers += it }; continue }
+            // "Passengers: Asha Rao, Ravi Kumar" names them; "Passengers: 4" counts them.
+            if (slot == Slot.COUNT && value.trim().firstOrNull()?.isLetter() == true) {
+                value.split(',', ';', '&').mapNotNull { person(it) }.forEach { if (it !in passengers) passengers += it }; continue
+            }
             every.getOrPut(slot) { mutableListOf() } += value
             val before = found[slot]
             if (before == null || rank < before.first) found[slot] = rank to value
@@ -279,14 +293,30 @@ object TicketReader {
             .mapNotNull { (l, s) -> v(s).takeIf { it.isNotBlank() }?.let { "$l ${it.take(20)}" } }.joinToString(" · ")
 
         val placeIsVenue = kind == TicketKind.STAY || kind == TicketKind.EVENT
+        // A show's venue is where it is; a stay's "From" is rarely printed, so its address goes on its own line.
+        val address = listOf(venue, v(Slot.ADDRESS)).map { it.trim().trimEnd(',') }.filter { it.isNotBlank() }.distinct()
+            .fold(listOf<String>()) { acc, s -> if (acc.any { s in it }) acc else acc.filterNot { it in s } + s }.joinToString(", ").take(160)
+        if (address.isNotBlank()) sure += TicketField.ADDRESS
+        val phone = phoneIn(v(Slot.PHONE)) ?: v(Slot.PHONE).takeIf { it.count(Char::isDigit) in 6..15 }?.take(20).orEmpty()
+        if (phone.isNotBlank()) sure += TicketField.PHONE
+        val count = Regex("""\d{1,2}""").find(v(Slot.COUNT))?.value?.toInt()?.takeIf { it in 1..12 } ?: 0
+        val rooms = Regex("""\d{1,2}""").find(v(Slot.ROOMS))?.value?.toInt()?.takeIf { it in 1..20 } ?: 0
+        // Seats in a row ("L4, L5, L6") go one each to the people named, in order.
+        val seats = splitSeats(seat)
+        val travellers = when {
+            passengers.size > 1 && seats.size == passengers.size -> passengers.zip(seats) { n, s -> Traveller(n, s) }
+            passengers.isEmpty() && seats.size > 1 -> seats.map { Traveller(seat = it) }
+            else -> passengers.map { Traveller(it) }
+        }.let { pad(it, count, seats) }
+        if (travellers.size > 1) sure += TicketField.PASSENGERS
         val ticket = Ticket(
             id = 0L, kind = kind ?: TicketKind.OTHER, title = title,
-            from = if (placeIsVenue && from.isBlank()) venue.take(60) else from, fromCode = fromCode, to = to, toCode = toCode,
+            from = from, fromCode = fromCode, to = to, toCode = toCode,
             startDay = startDay, startMinute = startTime, endDay = endDay, endMinute = endTime,
-            ref = ref, refLabel = refLabel, seat = seat, travelClass = travelClass, passengers = passengers.take(9),
-            amountMinor = amount, note = note,
+            ref = ref, refLabel = refLabel, seat = seat, travelClass = travelClass, passengers = passengers.take(12),
+            amountMinor = amount, note = note, travellers = travellers.take(12), address = if (placeIsVenue || kind == TicketKind.BUS) address else "",
+            phone = phone, rooms = rooms,
         )
-        if (placeIsVenue && venue.isNotBlank()) sure += TicketField.FROM
         return TicketRead(ticket, sure, source?.let { "the ${it.name} ticket" } ?: "the ticket's labels")
     }
 
@@ -331,6 +361,51 @@ object TicketReader {
         return listOf(coach.trim(), seat.trim()).filter { it.isNotBlank() }.distinct().joinToString(" · ").take(30)
     }
 
+    /** "L4, L5, L6" or "L4/L5" → each seat; one seat, or a train berth like "S5 · 41 · Middle", stays whole. */
+    internal fun splitSeats(seat: String): List<String> {
+        if ('·' in seat) return listOfNotNull(seat.trim().takeIf { it.isNotEmpty() })
+        val parts = seat.split(Regex("""\s*[,;&]\s*|\s+and\s+|\s*/\s*(?=[A-Z]{0,2}\d)""")).map { it.trim() }.filter { it.isNotEmpty() }
+        return if (parts.size > 1 && parts.all { it.length <= 8 }) parts else listOfNotNull(seat.trim().takeIf { it.isNotEmpty() })
+    }
+
+    /** Fills up to [count] people when the booking says how many but names fewer, with any seats not yet given out. */
+    private fun pad(people: List<Traveller>, count: Int, seats: List<String>): List<Traveller> {
+        if (count <= people.size) return people
+        val spare = seats.drop(people.size)
+        return people + (people.size until count).map { i -> Traveller(seat = spare.getOrNull(i - people.size).orEmpty()) }
+    }
+
+    private val phoneRx = Regex("""(?<![\d])(?:\+?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?![\d])|(?<![\d])0\d{2,4}[\s-]?\d{6,8}(?![\d])|(?<![\d])1800[\s-]?\d{3}[\s-]?\d{3,4}(?![\d])""")
+
+    private fun phoneIn(raw: String): String? = phoneRx.find(raw)?.value?.trim()
+
+    private val genderRx = "(M|F|Male|Female|Other|T|Transgender)"
+    private val seatToken = Regex("""^(?:Seat\s*(?:No\.?)?\s*[:\-]?\s*)?([A-Z]{0,2}\d{1,3}[A-Z]?)\b""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Rows of people as tickets print them: IRCTC's "1. ASHA RAO 28 F CNF/S5/41/LOWER", a bus app's
+     * "Asha Rao  28  F  L4", or "Asha Rao (28, F) - Seat L4". Each with their own seat and status.
+     */
+    internal fun travellerRows(text: String): List<Traveller> {
+        val row = Regex("""^\s*(?:\d{1,2}[.)]?\s+|Passenger\s*\d{1,2}\s*[:\-]?\s*)?([A-Za-z][A-Za-z .']{1,40}?)\s*[,|]?\s+(\d{1,3})\s*(?:yrs?|years)?\s*[,/|]?\s*$genderRx\b[\s,|]*(.*)$""", RegexOption.IGNORE_CASE)
+        val paren = Regex("""^\s*(?:\d{1,2}[.)]\s*)?([A-Za-z][A-Za-z .']{1,40}?)\s*\(\s*(\d{1,3})\s*(?:yrs?)?\s*[,/]\s*$genderRx\s*\)\s*[-–:,|]?\s*(.*)$""", RegexOption.IGNORE_CASE)
+        return text.lines().map { it.replace('\t', ' ').replace(Regex("""\s{2,}"""), "  ").trim() }.mapNotNull { line ->
+            val m = paren.find(line) ?: row.find(line) ?: return@mapNotNull null
+            val name = person(m.groupValues[1]) ?: return@mapNotNull null
+            if (isKnownLabel(m.groupValues[1]) || name.split(' ').any { it.lowercase() in setOf("total", "seat", "age", "date", "fare") }) return@mapNotNull null
+            val age = m.groupValues[2]; val gender = m.groupValues[3].first().uppercase()
+            val rest = m.groupValues[4].trim()
+            // IRCTC prints the booking status, then the current one: the last says where they are now.
+            val statuses = Regex("""\b(?:CNF|RAC|WL|RLWL|PQWL|GNWL|TQWL|CAN|Confirmed)\b[^\s]*(?:\s*/\s*[^\s]+)*""", RegexOption.IGNORE_CASE).findAll(rest).map { it.value }.toList()
+            val now = statuses.lastOrNull().orEmpty()
+            val seat = if (now.isNotBlank()) seatOf(now, "", "") else seatToken.find(rest)?.groupValues?.get(1)?.uppercase().orEmpty()
+            val status = now.substringBefore('/').trim().uppercase().let { s ->
+                when { s.isBlank() -> ""; s == "CONFIRMED" || s == "CNF" -> "Confirmed"; "WL" in s -> "Waitlist"; s == "RAC" -> "RAC"; s == "CAN" -> "Cancelled"; else -> s }
+            }
+            Traveller(name, seat.removePrefix("Waitlist ").let { if (status == "Waitlist") "" else seat }, listOf("$age $gender", status, if (status == "Waitlist") seat else "").filter { it.isNotBlank() }.joinToString(" · "))
+        }.distinctBy { it.name }.take(12)
+    }
+
     /** A passenger line: "RAHUL KUMAR, 28, M" → "Rahul Kumar". */
     private fun person(value: String): String? {
         val name = value.split(',', '|', '(').first().replace(Regex("""\b\d+\b.*$"""), "").trim()
@@ -367,7 +442,16 @@ object TicketReader {
             ticket = over(ticket, l.ticket, l.sure)
             sure += l.sure
             if (l.sure.isNotEmpty()) from += l.source
-            ticket = unlabelled(ticket, text)
+            ticket = unlabelled(ticket, text, today)
+            // Rows of people with age and gender are as sure as labels: they're only printed for the people on it.
+            val rows = travellerRows(text)
+            if (rows.isNotEmpty() && rows.size >= ticket.people.size) {
+                val seats = splitSeats(ticket.seat)
+                val seated = if (rows.all { it.seat.isBlank() } && seats.size == rows.size) rows.zip(seats) { r, s -> r.copy(seat = s) } else rows
+                ticket = ticket.copy(travellers = seated)
+                sure += TicketField.PASSENGERS
+                if (seated.any { it.seat.isNotBlank() }) sure += TicketField.SEAT
+            }
         }
         // Codes last, so they win: a boarding pass's barcode is the airline's own record.
         val read = codes.mapNotNull { (code, format) -> fromCode(code, today)?.let { Triple(code, format, it) } }
@@ -382,7 +466,7 @@ object TicketReader {
         val source = from.distinct().let { s ->
             if (s.isEmpty()) "the words on it" else s.joinToString(" and ")
         }
-        return TicketRead(ticket.copy(id = id, createdAtMillis = nowMillis, raw = text.ifBlank { keep?.first.orEmpty() }), sure, source)
+        return TicketRead(Tickets.settle(ticket.copy(id = id, createdAtMillis = nowMillis, raw = text.ifBlank { keep?.first.orEmpty() })), sure, source)
     }
 
     private val busType = Regex("""\b(?:a/?c|non[\s-]?a/?c|sleeper|seater|semi[\s-]?sleeper|volvo|multi[\s-]?axle|scania|bharat\s?benz)\b|\(\d\s?\+\s?\d\)""", RegexOption.IGNORE_CASE)
@@ -394,7 +478,78 @@ object TicketReader {
      * Bus and hostel screenshots name the operator or the place on a line of its own with no label: "SRS Travels",
      * "Zostel Goa (Anjuna)". The kind of bus ("A/C Sleeper (2+1)") is its class, not its name.
      */
-    internal fun unlabelled(t: Ticket, text: String): Ticket {
+    internal fun unlabelled(t: Ticket, text: String, today: Long = 0L): Ticket = bare(more(bare(t, text), text, today), text)
+
+    private val addressWords = Regex("""\b(?:road|rd|street|st|nagar|layout|colony|sector|block|cross|main|lane|marg|near|opp|behind|beach|village|taluk|district|mall|complex|tower|floor|phase|stage|circle|chowk|bazaar|market|highway|nh\s?\d+)\b\.?""", RegexOption.IGNORE_CASE)
+    private val pin = Regex("""\b[1-9]\d{2}\s?\d{3}\b""")
+    private const val MONTHS = "(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*"
+
+    /**
+     * What screenshots leave unlabelled: the address under a hotel's name, its phone, how many people
+     * ("2 Adults, 1 Child", "4 seats"), rooms, and days printed without a year ("Sat, 14 Mar").
+     */
+    private fun more(t: Ticket, text: String, today: Long): Ticket {
+        var out = t
+        val lines = text.lines().map { it.trim() }.filter { it.isNotBlank() }
+        // A seat or room has a number in it; words there are a room type at best ("Deluxe Double"), or the next line ("Pay at hotel").
+        if (out.seat.isNotBlank() && out.seat.none(Char::isDigit) && !out.seat.startsWith("Waitlist") && out.travellers.isEmpty()) {
+            val roomType = out.kind == TicketKind.STAY && Regex("""room|suite|dorm|bed|deluxe|standard|twin|double|single|king|queen|villa|cottage|tent|private""", RegexOption.IGNORE_CASE).containsMatchIn(out.seat)
+            out = out.copy(seat = "", travelClass = if (roomType && out.travelClass.isBlank()) out.seat else out.travelClass)
+        }
+        // The address: a line with a PIN code or street words, joined to the line before it when that one is part of it too.
+        if (out.place.isBlank() && (out.kind == TicketKind.STAY || out.kind == TicketKind.EVENT)) {
+            val i = lines.indexOfFirst { l ->
+                val bare = l.substringAfter(':').trim()
+                (pin.containsMatchIn(bare) || (addressWords.containsMatchIn(bare) && ',' in bare)) && Tickets.dates(bare).isEmpty() &&
+                    !Regex("""₹|Rs\.?\s?\d|INR|PNR|booking|ticket|\d{1,2}:\d{2}""", RegexOption.IGNORE_CASE).containsMatchIn(bare) && phoneRx.find(bare)?.value?.length != bare.length
+            }
+            if (i >= 0) {
+                // Addresses run over two or three lines: take the lines around it that read like one too.
+                fun part(l: String?) = l != null && l.trim() != out.title && ':' !in l && Tickets.dates(l).isEmpty() && l.length <= 80 &&
+                    !Regex("""₹|Rs\.?\s?\d|INR|PNR|booking|ticket|check|call|\d{1,2}:\d{2}|adults?|guests?""", RegexOption.IGNORE_CASE).containsMatchIn(l) &&
+                    (pin.containsMatchIn(l) || addressWords.containsMatchIn(l) || ',' in l)
+                var address = lines[i].let { if (':' in it && isKnownLabel(it.substringBefore(':'))) it.substringAfter(':') else it }.trim()
+                if (part(lines.getOrNull(i - 1))) address = "${lines[i - 1].trim()}, $address"
+                var j = i + 1
+                while (j <= i + 2 && part(lines.getOrNull(j))) { address = "$address, ${lines[j].trim()}"; j++ }
+                out = out.copy(address = address.replace(Regex("""(?:\s*,)+\s*"""), ", ").trim(' ', ',').take(160))
+            }
+        }
+        // A phone printed beside "call", "contact" or "reception", never the traveller's own "mobile".
+        if (out.phone.isBlank() && out.kind != TicketKind.FLIGHT && out.kind != TicketKind.TRAIN) {
+            lines.firstOrNull { Regex("""call|contact|phone|tel\b|reception|helpline|whatsapp|conductor|driver""", RegexOption.IGNORE_CASE).containsMatchIn(it) &&
+                !Regex("""your|registered|customer|mobile no|email""", RegexOption.IGNORE_CASE).containsMatchIn(it) }
+                ?.let { phoneIn(it) }?.let { out = out.copy(phone = it) }
+        }
+        // How many: "2 Adults, 1 Child", "4 seats", "x4 tickets".
+        val kids = Regex("""\b(\d{1,2})\s*(adults?|child(?:ren)?|kids?|infants?)\b""", RegexOption.IGNORE_CASE).findAll(text).sumOf { it.groupValues[1].toInt() }
+        val heads = kids.takeIf { it > 0 } ?: Regex("""\b(\d{1,2})\s*(?:passengers?|travell?ers?|seats?|tickets?|guests?|pax|people|persons?)\b|\b(?:x|×)\s?(\d{1,2})\s*tickets?\b""", RegexOption.IGNORE_CASE)
+            .find(text)?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }?.toInt() ?: 0
+        if (heads in 2..12 && out.people.size < heads) out = out.copy(travellers = pad(out.people, heads, splitSeats(out.seat)))
+        if (out.rooms == 0) Regex("""\b(\d{1,2})\s*rooms?\b""", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.toInt()?.takeIf { it in 1..20 }?.let { out = out.copy(rooms = it) }
+        if (out.kind == TicketKind.STAY && Regex("""pay\s+at\s+(?:the\s+)?(?:hotel|property|hostel|check-?in)""", RegexOption.IGNORE_CASE).containsMatchIn(text) && "Pay at" !in out.note) {
+            out = out.copy(note = listOf(out.note, "Pay at the property").filter { it.isNotBlank() }.joinToString(" · "))
+        }
+        // Days without a year: the nearest one that isn't long gone.
+        if (today > 0 && (out.startDay == null || (out.kind == TicketKind.STAY && out.endDay == null))) {
+            val year = LocalDate.fromEpochDays(today.toInt()).year
+            val bare = Regex("""\b(\d{1,2})(?:st|nd|rd|th)?\s+$MONTHS\b(?![\s,'\-/.]*\d{2,4}\b)|\b$MONTHS\s+(\d{1,2})(?:st|nd|rd|th)?\b(?![\s,]*\d{4}\b)""", RegexOption.IGNORE_CASE)
+            val days = bare.findAll(text).mapNotNull { m ->
+                val g = m.groupValues
+                val (d, mon) = if (g[1].isNotEmpty()) g[1].toInt() to g[2] else g[4].toInt() to g[3]
+                val mo = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec").indexOf(mon.take(3).lowercase()) + 1
+                if (mo == 0) null else (year - 1..year + 1).mapNotNull { y -> runCatching { LocalDate(y, mo, d).toEpochDays().toLong() }.getOrNull() }
+                    .filter { it >= today - 60 }.minOrNull()
+            }.toList()
+            if (out.startDay == null) days.firstOrNull()?.let { out = out.copy(startDay = it) }
+            if (out.kind == TicketKind.STAY && out.endDay == null) out.startDay?.let { s -> days.firstOrNull { it > s }?.let { out = out.copy(endDay = it) } }
+        }
+        return out
+    }
+
+    private fun bare(t0: Ticket, text: String): Ticket {
+        // A phone number or a booking number is never a name.
+        val t = if (t0.title.count(Char::isDigit) * 2 > t0.title.count { !it.isWhitespace() } && t0.kind != TicketKind.TRAIN && t0.kind != TicketKind.FLIGHT) t0.copy(title = "") else t0
         val lines = text.lines().map { it.trim() }.filter { it.isNotBlank() && ':' !in it && it.length <= 50 && !notAName.containsMatchIn(it) && Tickets.dates(it).isEmpty() }
         var out = t
         when (t.kind) {
@@ -434,10 +589,13 @@ object TicketReader {
             TicketField.REF -> t.copy(ref = top.ref, refLabel = top.refLabel.ifBlank { t.refLabel })
             TicketField.SEAT -> t.copy(seat = top.seat)
             TicketField.CLASS -> t.copy(travelClass = top.travelClass)
-            TicketField.PASSENGERS -> t.copy(passengers = top.passengers)
+            TicketField.PASSENGERS -> t.copy(passengers = top.passengers, travellers = top.travellers)
+            TicketField.ADDRESS -> t.copy(address = top.address)
+            TicketField.PHONE -> t.copy(phone = top.phone)
             TicketField.AMOUNT -> t.copy(amountMinor = top.amountMinor)
         }
         if (top.note.isNotBlank() && top.note !in t.note) t = t.copy(note = listOf(t.note, top.note).filter { it.isNotBlank() }.joinToString(" · "))
+        if (top.rooms > 0) t = t.copy(rooms = top.rooms)
         return t
     }
 
@@ -452,8 +610,10 @@ object TicketReader {
         if (t.ref.isNotBlank()) add(TicketField.REF)
         if (t.seat.isNotBlank()) add(TicketField.SEAT)
         if (t.travelClass.isNotBlank()) add(TicketField.CLASS)
-        if (t.passengers.isNotEmpty()) add(TicketField.PASSENGERS)
+        if (t.people.isNotEmpty()) add(TicketField.PASSENGERS)
         if (t.amountMinor > 0L) add(TicketField.AMOUNT)
+        if (t.place.isNotBlank()) add(TicketField.ADDRESS)
+        if (t.phone.isNotBlank()) add(TicketField.PHONE)
     }
 
     // ---------- catching what can't be right ----------
@@ -468,6 +628,15 @@ object TicketReader {
         val start = t.startDay?.let { it * 1440 + (t.startMinute ?: 0) }
         val end = t.endDay?.let { it * 1440 + (t.endMinute ?: 1439) }
         if (start != null && end != null && end < start) put(TicketField.END, if (t.kind == TicketKind.STAY) "Check-out is before check-in" else "Arrives before it leaves")
+        else if (t.kind == TicketKind.STAY && t.endDay == null && t.startDay != null) put(TicketField.END, "Add the check-out day")
+        else if (t.kind == TicketKind.STAY && t.endDay != null && t.startDay != null && t.endDay - t.startDay > 60) put(TicketField.END, "That's over two months: check the days")
+        // Each person has a seat, or none do: "4 people but 3 seats" means one was missed.
+        val people = t.people
+        val seats = people.count { it.seat.isNotBlank() }.let { n -> if (n == 0 && people.size > 1) splitSeats(t.seat).size.takeIf { it > 1 } ?: 0 else n }
+        if (people.size > 1 && seats > 0 && seats != people.size && t.kind != TicketKind.STAY) put(TicketField.PASSENGERS, "${people.size} people but $seats seats")
+        val seatList = people.map { it.seat.trim().uppercase() }.filter { it.isNotEmpty() && '·' !in it }
+        if (seatList.size != seatList.distinct().size) put(TicketField.SEAT, "Two people have the same seat")
+        if (t.phone.isNotBlank() && t.phone.count(Char::isDigit) !in 8..13) put(TicketField.PHONE, "This number looks short")
         if (t.ref.isBlank()) put(TicketField.REF, "Add the ${t.refLabel.ifBlank { if (t.kind == TicketKind.TRAIN || t.kind == TicketKind.FLIGHT) "PNR" else "booking ID" }}")
         else when {
             t.kind == TicketKind.TRAIN && t.refLabel == "PNR" && !Regex("""^\d{10}$""").matches(t.ref) -> put(TicketField.REF, "A train PNR is 10 digits")

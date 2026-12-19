@@ -58,6 +58,7 @@ import com.justtrack.app.domain.Tickets
 import com.justtrack.app.domain.TicketField
 import com.justtrack.app.domain.TicketRead
 import com.justtrack.app.domain.TicketReader
+import com.justtrack.app.domain.Traveller
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -414,17 +415,24 @@ private fun TicketCard(t: Ticket, today: Long, big: Boolean, faded: Boolean = fa
                     color = white, style = (if (big) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge).copy(fontWeight = FontWeight.Bold),
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
-                if (t.kind == TicketKind.STAY && t.startDay != null && t.endDay != null) Text("${t.endDay!! - t.startDay!!} nights" + if (t.startMinute != null) " · check-in ${Tickets.time(t.startMinute)}" else "", color = soft, style = MaterialTheme.typography.bodySmall)
+                if (t.kind == TicketKind.STAY) {
+                    val nights = if (t.startDay != null && t.endDay != null) (t.endDay!! - t.startDay!!).let { n -> "$n night${if (n == 1L) "" else "s"}" } else null
+                    val guests = t.people.size.takeIf { it > 0 }?.let { "$it guest${if (it == 1) "" else "s"}" }
+                    val rooms = t.rooms.takeIf { it > 0 }?.let { "$it room${if (it == 1) "" else "s"}" }
+                    val line = listOfNotNull(nights, t.startMinute?.let { "check-in ${Tickets.time(it)}" }, guests, rooms).joinToString(" · ")
+                    if (line.isNotBlank()) Text(line, color = soft, style = MaterialTheme.typography.bodySmall)
+                    if (t.place.isNotBlank()) Text(t.place, color = soft, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Place(t.fromCode.ifBlank { t.from.take(3).uppercase() }, t.from, Tickets.time(t.startMinute), big, Alignment.Start, Modifier.weight(1f))
+                    Place(t.fromCode, t.from, Tickets.time(t.startMinute), big, Alignment.Start, Modifier.weight(1f))
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 6.dp)) {
                         Icon(icon, contentDescription = null, tint = white, modifier = Modifier.size(20.dp))
                         Canvas(Modifier.width(64.dp).height(2.dp)) {
                             drawLine(Color.White.copy(alpha = 0.6f), Offset(0f, 1f), Offset(size.width, 1f), strokeWidth = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
                         }
                     }
-                    Place(t.toCode.ifBlank { t.to.take(3).uppercase() }, t.to, Tickets.time(t.endMinute), big, Alignment.End, Modifier.weight(1f))
+                    Place(t.toCode, t.to, Tickets.time(t.endMinute), big, Alignment.End, Modifier.weight(1f))
                 }
             }
         }
@@ -439,7 +447,9 @@ private fun TicketCard(t: Ticket, today: Long, big: Boolean, faded: Boolean = fa
         }
         Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Stub("Date", dayText(t.startDay, today).ifBlank { "–" } + if (t.kind == TicketKind.EVENT && t.startMinute != null) " · ${Tickets.time(t.startMinute)}" else "", Modifier.weight(1.3f))
-            if (t.seat.isNotBlank()) Stub(if (t.kind == TicketKind.STAY) "Room" else "Seat", t.seat, Modifier.weight(1f))
+            val count = t.people.size
+            if (t.seat.isNotBlank()) Stub(if (t.kind == TicketKind.STAY) "Room" else if (count > 1) "$count seats" else "Seat", t.seat, Modifier.weight(1f))
+            else if (count > 1) Stub(if (t.kind == TicketKind.STAY) "Guests" else "People", count.toString(), Modifier.weight(0.8f))
             if (t.ref.isNotBlank()) Stub(t.refLabel.ifBlank { "Ref" }, t.ref, Modifier.weight(1.1f), mono = true)
         }
         if (trip != null) {
@@ -455,8 +465,10 @@ private fun TicketCard(t: Ticket, today: Long, big: Boolean, faded: Boolean = fa
 @Composable
 private fun Place(code: String, name: String, time: String, big: Boolean, align: Alignment.Horizontal, modifier: Modifier) {
     Column(horizontalAlignment = align, modifier = modifier) {
-        Text(code.ifBlank { "—" }, color = Color.White, fontWeight = FontWeight.Black, fontSize = if (big) 34.sp else 26.sp, maxLines = 1)
-        if (name.isNotBlank() && !name.equals(code, true)) Text(name, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // No code (a bus stop, a city): the name itself, a little smaller, rather than three made-up letters.
+        if (code.isBlank()) Text(name.ifBlank { "—" }, color = Color.White, fontWeight = FontWeight.Black, fontSize = if (big) 24.sp else 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = if (big) 26.sp else 22.sp, textAlign = if (align == Alignment.End) androidx.compose.ui.text.style.TextAlign.End else null)
+        else Text(code, color = Color.White, fontWeight = FontWeight.Black, fontSize = if (big) 34.sp else 26.sp, maxLines = 1)
+        if (code.isNotBlank() && name.isNotBlank() && !name.equals(code, true)) Text(name, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (time.isNotBlank()) Text(time, color = Color.White, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
     }
 }
@@ -487,7 +499,11 @@ private fun TicketDetail(t: Ticket, today: Long, trip: String?, onOpenTrip: (Str
                     append(t.kind.label).append(": ").append(t.title.ifBlank { t.kind.label })
                     if (t.from.isNotBlank() || t.fromCode.isNotBlank()) append("\n").append(t.from.ifBlank { t.fromCode }).append(" → ").append(t.to.ifBlank { t.toCode })
                     t.startDay?.let { append("\n").append(dayText(it, today)); if (t.startMinute != null) append(" ").append(Tickets.time(t.startMinute)) }
-                    if (t.seat.isNotBlank()) append("\nSeat: ").append(t.seat)
+                    val people = t.people
+                    if (people.size > 1) people.forEachIndexed { i, p -> append("\n").append(p.name.ifBlank { "Person ${i + 1}" }).append(if (p.seat.isNotBlank()) " · ${p.seat}" else "") }
+                    else if (t.seat.isNotBlank()) append("\nSeat: ").append(t.seat)
+                    if (t.place.isNotBlank()) append("\n").append(t.place)
+                    if (t.phone.isNotBlank()) append("\nPhone: ").append(t.phone)
                     if (t.ref.isNotBlank()) append("\n").append(t.refLabel.ifBlank { "Ref" }).append(": ").append(t.ref)
                 }
                 context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Share ticket"))
@@ -528,14 +544,32 @@ private fun TicketDetail(t: Ticket, today: Long, trip: String?, onOpenTrip: (Str
                     if (t.endDay != null || t.endMinute != null) Line(if (t.kind == TicketKind.STAY) "Check-out" else "Arrives", "${dayText(t.endDay, today)} ${Tickets.time(t.endMinute)}".trim())
                     if (t.from.isNotBlank()) Line("From", t.from + if (t.fromCode.isNotBlank()) " (${t.fromCode})" else "")
                     if (t.to.isNotBlank()) Line("To", t.to + if (t.toCode.isNotBlank()) " (${t.toCode})" else "")
-                    if (t.seat.isNotBlank()) Line(if (t.kind == TicketKind.STAY) "Room" else "Seat", t.seat)
-                    if (t.travelClass.isNotBlank()) Line("Class", t.travelClass)
-                    if (t.passengers.isNotEmpty()) Line(if (t.kind == TicketKind.STAY) "Guests" else "Passengers", t.passengers.joinToString(", "))
+                    val people = t.people
+                    if (t.seat.isNotBlank() && (people.size <= 1 || t.kind == TicketKind.STAY)) Line(if (t.kind == TicketKind.STAY) "Room" else "Seat", t.seat)
+                    if (t.travelClass.isNotBlank()) Line(when (t.kind) { TicketKind.STAY -> "Room type"; TicketKind.BUS -> "Bus type"; else -> "Class" }, t.travelClass)
+                    if (t.rooms > 0) Line("Rooms", t.rooms.toString())
+                    if (people.size == 1 && people[0].name.isNotBlank()) Line(if (t.kind == TicketKind.STAY) "Guest" else "Passenger", listOf(people[0].name, people[0].detail).filter { it.isNotBlank() }.joinToString(" · "))
+                    if (t.place.isNotBlank()) Line(if (t.kind == TicketKind.BUS) "Boarding at" else "Address", t.place)
                     if (t.amountMinor > 0L) Line("Paid", MoneyFormat.format(t.amountMinor, "INR", masked = masked))
                     if (t.note.isNotBlank()) Line("Note", t.note)
                 }
             }
-            val place = t.from.ifBlank { t.title }.takeIf { t.kind == TicketKind.STAY || t.kind == TicketKind.EVENT }
+            if (t.people.size > 1 && t.people.any { it.name.isNotBlank() || it.seat.isNotBlank() }) PeopleCard(t)
+            if (t.phone.isNotBlank()) {
+                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable {
+                    // Opens the dialer with the number in; nothing is called without you.
+                    runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + t.phone.filter { it.isDigit() || it == '+' }))) }
+                }) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(16.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(when (t.kind) { TicketKind.STAY -> "Property"; TicketKind.EVENT -> "Venue"; TicketKind.BUS -> "Bus or operator"; else -> "Phone" }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(t.phone, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+                        }
+                        Icon(Icons.Rounded.Call, contentDescription = "Call")
+                    }
+                }
+            }
+            val place = (if (t.kind == TicketKind.STAY || t.kind == TicketKind.EVENT) listOf(t.title, t.place).filter { it.isNotBlank() }.joinToString(", ") else if (t.kind == TicketKind.BUS) t.place.ifBlank { t.from } else "").takeIf { it.isNotBlank() }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!place.isNullOrBlank()) OutlinedButton(onClick = {
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(place)))) }
@@ -655,7 +689,13 @@ private fun AddTicketSheet(onPaste: () -> Unit, onFile: () -> Unit, onText: (Str
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun TicketEditor(start: TicketRead, trips: List<TicketTrip>, onDismiss: () -> Unit, onSave: (Ticket) -> Unit) {
-    var t by remember(start.ticket.id) { mutableStateOf(start.ticket) }
+    var t by remember(start.ticket.id) {
+        mutableStateOf(start.ticket.let { s ->
+            // Older stays and shows kept their address in From.
+            val moved = if ((s.kind == TicketKind.STAY || s.kind == TicketKind.EVENT) && s.address.isBlank() && s.from.isNotBlank()) s.copy(address = s.from, from = "") else s
+            moved.copy(travellers = moved.people.ifEmpty { if (moved.seat.isNotBlank() && moved.kind != TicketKind.STAY) listOf(Traveller(seat = moved.seat)) else emptyList() })
+        })
+    }
     var touched by remember(start.ticket.id) { mutableStateOf(setOf<TicketField>()) }
     var pickStart by remember { mutableStateOf(false) }
     var pickEnd by remember { mutableStateOf(false) }
@@ -684,8 +724,10 @@ private fun TicketEditor(start: TicketRead, trips: List<TicketTrip>, onDismiss: 
                     Field("To", t.to, Modifier.weight(1f), flag = flag(TicketField.TO), bad = TicketField.TO in problems) { v -> edit(TicketField.TO) { it.copy(to = v) } }
                     Field("Code", t.toCode, Modifier.width(88.dp), caps = true, bad = TicketField.TO in problems) { v -> edit(TicketField.TO) { it.copy(toCode = v.uppercase().take(5)) } }
                 }
-            } else {
-                Field(if (t.kind == TicketKind.STAY) "Address or area" else "Venue", t.from, flag = flag(TicketField.FROM)) { v -> edit(TicketField.FROM) { it.copy(from = v) } }
+            }
+            if (t.kind == TicketKind.STAY || t.kind == TicketKind.EVENT || t.kind == TicketKind.BUS) {
+                Field(when (t.kind) { TicketKind.STAY -> "Address and area"; TicketKind.EVENT -> "Venue and address"; else -> "Boarding address or landmark" }, t.address, flag = flag(TicketField.ADDRESS)) { v -> edit(TicketField.ADDRESS) { it.copy(address = v) } }
+                Field(when (t.kind) { TicketKind.STAY -> "Property's phone"; TicketKind.EVENT -> "Venue's phone"; else -> "Bus or operator's phone" }, t.phone, flag = flag(TicketField.PHONE), bad = TicketField.PHONE in problems, phone = true) { v -> edit(TicketField.PHONE) { it.copy(phone = v.trim()) } }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(onClick = { pickStart = true }, modifier = Modifier.weight(1f)) { Text(t.startDay?.let { dayText(it, today) } ?: if (t.kind == TicketKind.STAY) "Check-in day" else "Day") }
@@ -697,13 +739,16 @@ private fun TicketEditor(start: TicketRead, trips: List<TicketTrip>, onDismiss: 
                 Field("Time", Tickets.time(t.endMinute), Modifier.width(100.dp), number = true) { v -> edit(TicketField.END) { it.copy(endMinute = parseTime(v) ?: it.endMinute.takeIf { _ -> v.isNotBlank() }) } }
             }
             FieldNote(flag(TicketField.END), TicketField.END in problems)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Field(t.refLabel.ifBlank { "PNR / booking ID" }, t.ref, Modifier.weight(1f), caps = true, flag = flag(TicketField.REF), bad = TicketField.REF in problems) { v -> edit(TicketField.REF) { it.copy(ref = v.uppercase().trim()) } }
-                Field(if (t.kind == TicketKind.STAY) "Room" else "Seat", t.seat, Modifier.weight(1f), flag = flag(TicketField.SEAT)) { v -> edit(TicketField.SEAT) { it.copy(seat = v) } }
+            Field(t.refLabel.ifBlank { "PNR / booking ID" }, t.ref, caps = true, flag = flag(TicketField.REF), bad = TicketField.REF in problems) { v -> edit(TicketField.REF) { it.copy(ref = v.uppercase().trim()) } }
+            Field(when (t.kind) { TicketKind.STAY -> "Room type"; TicketKind.BUS -> "Bus type"; else -> "Class" }, t.travelClass, flag = flag(TicketField.CLASS)) { v -> edit(TicketField.CLASS) { it.copy(travelClass = v) } }
+            if (t.kind == TicketKind.STAY) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Field("Room or bed no.", t.seat, Modifier.weight(1f), flag = flag(TicketField.SEAT)) { v -> edit(TicketField.SEAT) { it.copy(seat = v) } }
+                    Field("Rooms", if (t.rooms > 0) t.rooms.toString() else "", Modifier.width(100.dp), number = true) { v -> t = t.copy(rooms = v.trim().toIntOrNull()?.coerceIn(0, 50) ?: 0) }
+                }
             }
-            Field("Class", t.travelClass, flag = flag(TicketField.CLASS)) { v -> edit(TicketField.CLASS) { it.copy(travelClass = v) } }
-            Field(if (t.kind == TicketKind.STAY) "Guests" else "Passengers", t.passengers.joinToString(", "), flag = flag(TicketField.PASSENGERS)) { v ->
-                edit(TicketField.PASSENGERS) { it.copy(passengers = v.split(',').map { n -> n.trim() }.filter { n -> n.isNotEmpty() }) }
+            People(t, flag(TicketField.PASSENGERS) ?: flag(TicketField.SEAT), TicketField.PASSENGERS in problems || TicketField.SEAT in problems) { list ->
+                edit(TicketField.PASSENGERS) { it.copy(travellers = list) }
             }
             Field("Paid (₹)", if (t.amountMinor > 0L) (t.amountMinor / 100.0).let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() } else "", number = true, flag = flag(TicketField.AMOUNT)) { v ->
                 edit(TicketField.AMOUNT) { it.copy(amountMinor = v.replace(",", "").toDoubleOrNull()?.let { a -> kotlin.math.round(a * 100).toLong() } ?: 0L) }
@@ -723,7 +768,7 @@ private fun TicketEditor(start: TicketRead, trips: List<TicketTrip>, onDismiss: 
                 }
             }
             if (t.code.isNotBlank()) Text("Its ${if (t.codeFormat == "QR_CODE") "QR code" else "barcode"} is kept, to show at the gate.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(onClick = { onSave(t) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(50.dp)) {
+            Button(onClick = { onSave(Tickets.settle(t)) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(50.dp)) {
                 Text(if (problems.isEmpty()) "Save to tickets" else "Save anyway")
             }
         }
@@ -739,6 +784,57 @@ private fun TicketEditor(start: TicketRead, trips: List<TicketTrip>, onDismiss: 
                 }) { Text("OK") }
             },
         ) { DatePicker(state) }
+    }
+}
+
+/**
+ * Everyone on the booking, one row each with their own seat: four on a bus is four rows. A name can stay
+ * empty ("Person 3") when only the seat is known.
+ */
+@Composable
+private fun People(t: Ticket, flag: String?, bad: Boolean, onChange: (List<Traveller>) -> Unit) {
+    val stay = t.kind == TicketKind.STAY
+    val list = t.travellers
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (stay) "Guests" else "People", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+            if (list.isNotEmpty()) Text("${list.size} ${if (list.size == 1) "person" else "people"}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        list.forEachIndexed { i, p ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Field("Name", p.name, Modifier.weight(1f)) { v -> onChange(list.toMutableList().also { it[i] = p.copy(name = v) }) }
+                if (!stay) Field(if (t.kind == TicketKind.TRAIN) "Berth" else "Seat", p.seat, Modifier.width(110.dp), caps = true) { v -> onChange(list.toMutableList().also { it[i] = p.copy(seat = v) }) }
+                IconButton(onClick = { onChange(list.toMutableList().also { it.removeAt(i) }) }) { Icon(Icons.Rounded.Close, contentDescription = "Remove person ${i + 1}") }
+            }
+            if (p.detail.isNotBlank()) Text(p.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
+        }
+        FieldNote(flag, bad)
+        TextButton(onClick = { onChange(list + Traveller()) }) {
+            Icon(Icons.Rounded.PersonAdd, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(if (stay) "Add a guest" else "Add a person")
+        }
+    }
+}
+
+/** Everyone on it, each with their seat and status. */
+@Composable
+private fun PeopleCard(t: Ticket) {
+    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("${t.people.size} ${if (t.kind == TicketKind.STAY) "guests" else "people"}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            t.people.forEachIndexed { i, p ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(30.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer)) {
+                        Text(p.name.firstOrNull()?.uppercase() ?: "${i + 1}", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(p.name.ifBlank { "Person ${i + 1}" }, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), color = if (p.name.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified)
+                        if (p.detail.isNotBlank()) Text(p.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (p.seat.isNotBlank()) Text(p.seat, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                }
+            }
+        }
     }
 }
 
@@ -781,13 +877,13 @@ private fun parseTime(s: String): Int? = Regex("""^(\d{1,2})[:.]?(\d{2})$""").fi
 }
 
 @Composable
-private fun Field(label: String, value: String, modifier: Modifier = Modifier.fillMaxWidth(), caps: Boolean = false, number: Boolean = false, flag: String? = null, bad: Boolean = false, onChange: (String) -> Unit) {
+private fun Field(label: String, value: String, modifier: Modifier = Modifier.fillMaxWidth(), caps: Boolean = false, number: Boolean = false, flag: String? = null, bad: Boolean = false, phone: Boolean = false, onChange: (String) -> Unit) {
     var text by remember(value) { mutableStateOf(value) }
     val guessColor = guessed()
     OutlinedTextField(
         value = text, onValueChange = { text = it; if (!number) onChange(it) },
         label = { Text(label) }, singleLine = true, modifier = modifier.then(if (number) Modifier.onFocusLeave { onChange(text) } else Modifier),
-        keyboardOptions = KeyboardOptions(capitalization = if (caps) KeyboardCapitalization.Characters else KeyboardCapitalization.Sentences),
+        keyboardOptions = if (phone) KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone) else KeyboardOptions(capitalization = if (caps) KeyboardCapitalization.Characters else KeyboardCapitalization.Words.takeIf { label.contains("name", true) } ?: KeyboardCapitalization.Sentences),
         placeholder = if (number && label == "Time") ({ Text("19:20") }) else null,
         isError = bad,
         supportingText = flag?.let { { Text(it, color = if (bad) MaterialTheme.colorScheme.error else guessColor) } },

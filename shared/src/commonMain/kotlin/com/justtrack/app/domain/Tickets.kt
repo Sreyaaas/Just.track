@@ -14,6 +14,10 @@ enum class TicketKind(val label: String) {
     TRAIN("Train"), FLIGHT("Flight"), BUS("Bus"), STAY("Stay"), EVENT("Event"), OTHER("Booking"),
 }
 
+/** One person on a booking, with their own seat or berth and anything else printed for them (age, status). */
+@Serializable
+data class Traveller(val name: String = "", val seat: String = "", val detail: String = "")
+
 /** A booking kept in the tickets wallet. Times are local: a day (epoch day) and minutes after midnight. */
 @Serializable
 data class Ticket(
@@ -47,7 +51,29 @@ data class Ticket(
     val codeFormat: String = "",
     /** The screenshot or PDF it came from, kept on the phone (a file name in the tickets folder). */
     val original: String = "",
+    /** Everyone on it, each with their seat. [passengers] and [seat] are kept in step as a summary. */
+    val travellers: List<Traveller> = emptyList(),
+    /** Where a stay or show is: the street and area, to find it on the map. */
+    val address: String = "",
+    /** The hotel's, operator's or venue's number. */
+    val phone: String = "",
+    /** Rooms on a stay. */
+    val rooms: Int = 0,
 ) {
+    /** Everyone on it, from older tickets too that only had names and one seat line. */
+    val people: List<Traveller> get() = travellers.ifEmpty {
+        val seats = seat.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        when {
+            passengers.isEmpty() -> emptyList()
+            seats.size == passengers.size && passengers.size > 1 -> passengers.zip(seats) { n, s -> Traveller(n, s) }
+            passengers.size == 1 -> listOf(Traveller(passengers[0], seat))
+            else -> passengers.map { Traveller(it) }
+        }
+    }
+
+    /** Where it is, for stays and shows; older tickets kept it in [from]. */
+    val place: String get() = address.ifBlank { if (kind == TicketKind.STAY || kind == TicketKind.EVENT) from else "" }
+
     /** Still to come, or happening now. */
     fun upcoming(today: Long): Boolean = (endDay ?: startDay ?: Long.MAX_VALUE) >= today
 }
@@ -64,6 +90,22 @@ object Tickets {
             past.sortedWith(compareByDescending<Ticket> { it.startDay ?: 0L }.thenByDescending { it.startMinute ?: 0 })
     }
 
+    /**
+     * [t] with [Ticket.travellers] filled from the names and seat line when only those were read, and the
+     * summary ([Ticket.passengers], [Ticket.seat]) brought in step with the travellers.
+     */
+    fun settle(t: Ticket): Ticket {
+        // People with no name still count: "4 seats" is four people even when the booking names one.
+        val people = t.people.map { it.copy(name = it.name.trim(), seat = it.seat.trim(), detail = it.detail.trim()) }.take(20)
+        if (people.isEmpty()) return t.copy(travellers = emptyList())
+        val seats = people.map { it.seat.trim() }.filter { it.isNotEmpty() }
+        return t.copy(
+            travellers = people,
+            passengers = people.map { it.name.trim() }.filter { it.isNotEmpty() },
+            seat = if (seats.isEmpty()) t.seat else seats.joinToString(", "),
+        )
+    }
+
     fun time(minute: Int?): String = minute?.let { "${(it / 60).toString().padStart(2, '0')}:${(it % 60).toString().padStart(2, '0')}" } ?: ""
 
     /** The same booking again: same reference, or same kind, day and route. */
@@ -74,15 +116,20 @@ object Tickets {
 
     /** For an AI app, when a mail is too messy to read here. */
     val prompt: String = """
-Read this booking (train, flight, bus, hotel or event ticket) and reply with ONLY this JSON, no other words:
+Read this booking (train, flight, bus, hotel, hostel or event ticket) and reply with ONLY this JSON, no other words.
+Leave out what isn't on it; never guess.
 {"kind": "train | flight | bus | stay | event | other",
- "title": "train number and name, airline and flight number, bus operator, hotel name or event name",
- "from": "place it leaves from", "from_code": "station or airport code, or empty",
- "to": "place it goes to", "to_code": "station or airport code, or empty",
- "start": "YYYY-MM-DD HH:MM departure, check-in or show time", "end": "YYYY-MM-DD HH:MM arrival or check-out, or empty",
- "ref": "PNR, booking ID or confirmation code", "ref_label": "PNR / Booking ID / ...",
- "seat": "seat, berth, coach or room", "class": "class or room type", "passengers": ["names"],
- "amount": 0.00, "note": "anything else useful, like platform, gate or address"}
+ "title": "train number and name / airline and flight number / bus operator / hotel or hostel name / show name",
+ "from": "station, airport or boarding point it leaves from", "from_code": "station or airport code",
+ "to": "station, airport or dropping point it goes to", "to_code": "station or airport code",
+ "start": "YYYY-MM-DD HH:MM (24-hour) leaving, check-in or show time", "end": "YYYY-MM-DD HH:MM arrival or check-out",
+ "ref": "PNR, booking ID or confirmation code", "ref_label": "PNR / Booking ID / Ticket no. / Confirmation",
+ "class": "class, cabin, bus type or room type",
+ "travellers": [{"name": "full name", "seat": "seat, berth, coach/berth or room/bed", "detail": "age, gender, status like CNF or WL 5"}],
+ "address": "full address and area of the hotel, venue or boarding point", "phone": "hotel, operator or venue phone",
+ "rooms": 0, "amount": 0.00,
+ "note": "anything else useful: platform, terminal, gate, screen, baggage, pay at hotel, reporting time"}
+One person per entry in travellers, even when names aren't printed (then only the seat).
 Paste the booking text or attach the screenshot or PDF after this.
 """.trim()
 
@@ -104,11 +151,23 @@ Paste the booking text or attach the screenshot or PDF after this.
         val (sd, sm) = when_(s("start")); val (ed, em) = when_(s("end"))
         val amount = (o["amount"] as? JsonPrimitive)?.contentOrNull?.replace(",", "")?.toDoubleOrNull()?.let { kotlin.math.round(it * 100).toLong() } ?: 0L
         val people = (o["passengers"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { n -> n.isNotEmpty() } }.orEmpty()
+        val travellers = (o["travellers"] as? JsonArray)?.mapNotNull { e ->
+            when (e) {
+                is JsonObject -> {
+                    fun f(k: String) = (e[k] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it != "null" }.orEmpty()
+                    Traveller(f("name"), f("seat"), f("detail")).takeIf { it.name.isNotEmpty() || it.seat.isNotEmpty() }
+                }
+                is JsonPrimitive -> e.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }?.let { Traveller(it) }
+                else -> null
+            }
+        }.orEmpty()
+        val rooms = (o["rooms"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toInt()?.coerceIn(0, 50) ?: 0
         val t = Ticket(
             id, kind, s("title"), s("from"), s("from_code").uppercase(), s("to"), s("to_code").uppercase(), sd, sm, ed, em,
             s("ref").uppercase(), s("ref_label"), s("seat"), s("class"), people, amount, s("note"), answer, nowMillis,
+            travellers = travellers, address = s("address"), phone = s("phone"), rooms = rooms,
         )
-        return t.takeIf { it.title.isNotBlank() || it.ref.isNotBlank() || it.startDay != null }
+        return t.takeIf { it.title.isNotBlank() || it.ref.isNotBlank() || it.startDay != null }?.let(::settle)
     }
 
     // ---------- reading a booking mail or SMS on the phone ----------

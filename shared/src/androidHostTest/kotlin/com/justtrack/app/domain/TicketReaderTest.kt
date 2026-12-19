@@ -141,7 +141,7 @@ class TicketReaderTest {
         assertEquals(TicketKind.EVENT, t.kind)
         assertEquals("WZ8K4Q2", t.ref)
         assertEquals("Dune Part Three (UA) - English", t.title)
-        assertEquals("PVR Forum Mall, Koramangala", t.from)
+        assertEquals("PVR Forum Mall, Koramangala", t.place)
         assertEquals(day(2026, 3, 14) to 19 * 60 + 15, t.startDay to t.startMinute)
         assertEquals("J12, J13", t.seat)
         assertTrue(t.note.contains("Screen"))
