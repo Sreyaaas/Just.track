@@ -683,7 +683,9 @@ fun HomeScreen(
                                 }
                             },
                             icon = { Icon(feature.icon, contentDescription = null) },
-                            badge = if (feature == Feature.BILLS && dueSubscriptionsCount > 0) {
+                            badge = if (feature.beta) {
+                                { Text("BETA", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary) }
+                            } else if (feature == Feature.BILLS && dueSubscriptionsCount > 0) {
                                 {
                                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
                                         Text(

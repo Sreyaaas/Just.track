@@ -5,7 +5,8 @@ package com.justtrack.app.data.local
  * and stops its notifications; nothing it holds is changed or deleted. [startsOff] marks the ones that
  * aren't about money, which stay out of the way until they're turned on.
  */
-enum class Feature(val title: String, val about: String, val startsOff: Boolean = false) {
+/** [beta]: still being worked out. Off until turned on in Settings → Features → Beta, and marked BETA in the menu. */
+enum class Feature(val title: String, val about: String, val startsOff: Boolean = false, val beta: Boolean = false) {
     TRIPS("Trips", "Group spending, splits and settling up after"),
     SETTLE_UP("Settle up", "Who owes whom, outside trips"),
     BILLS("Bills & subscriptions", "What's due, free trials and refunds to come"),
@@ -17,7 +18,7 @@ enum class Feature(val title: String, val about: String, val startsOff: Boolean 
     CHATS("Saved chats", "AI chats to come back to"),
     PLACES("Places", "Where you want to go, where you've been, and your bucket list", startsOff = true),
     WATCHLIST("Watchlist", "Films, series, books and games, and whether each subscription is worth it", startsOff = true),
-    TICKETS("Tickets", "Train, flight and bus tickets, stays and shows, like a wallet"),
+    TICKETS("Tickets", "Train, flight and bus tickets, stays and shows, like a wallet", beta = true),
     TRENDS("Trend & Heatmap", "A category's spending over time and by day, from By category"),
 
     ;

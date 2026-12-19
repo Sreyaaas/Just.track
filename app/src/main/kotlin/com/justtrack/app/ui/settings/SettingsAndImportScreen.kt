@@ -1697,14 +1697,27 @@ private fun SettingsPageContent(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Feature.entries.filter { !it.startsOff && it.onThisBuild }.forEach { feature ->
+                    Feature.entries.filter { !it.startsOff && !it.beta && it.onThisBuild }.forEach { feature ->
                         FeatureRow(feature, prefs.shows(feature), kept[feature] ?: 0, { onShowFeature(feature, it) })
                     }
                 }
-                val extra = Feature.entries.filter { it.startsOff && it.onThisBuild }
+                val extra = Feature.entries.filter { it.startsOff && !it.beta && it.onThisBuild }
                 if (extra.isNotEmpty()) {
                     SettingsGroup("Beyond money") {
                         extra.forEach { feature ->
+                            FeatureRow(feature, prefs.shows(feature), kept[feature] ?: 0, { onShowFeature(feature, it) })
+                        }
+                    }
+                }
+                val beta = Feature.entries.filter { it.beta && it.onThisBuild }
+                if (beta.isNotEmpty()) {
+                    SettingsGroup("Beta") {
+                        Text(
+                            "Still being worked out, so they may change. Off until you turn them on; anything you put in is kept.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        beta.forEach { feature ->
                             FeatureRow(feature, prefs.shows(feature), kept[feature] ?: 0, { onShowFeature(feature, it) })
                         }
                     }
