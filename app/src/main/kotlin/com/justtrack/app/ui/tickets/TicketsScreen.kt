@@ -162,9 +162,11 @@ private fun kindStyle(kind: TicketKind): Triple<ImageVector, Color, Color> = whe
 }
 
 /** The app or company a booking came from, when we have its logo: IndiGo, redBus, IRCTC, Booking.com, BookMyShow… */
-private fun brandOf(t: Ticket): com.justtrack.app.ui.components.Via? {
-    val text = t.title + "\n" + t.raw
-    val groups = if (t.kind == TicketKind.EVENT) listOf(com.justtrack.app.ui.components.ViaGroup.TICKETS)
+/** Its title first: an AI's answer for several bookings names every brand in its text. */
+private fun brandOf(t: Ticket): com.justtrack.app.ui.components.Via? = brandIn(t.title, t.kind) ?: brandIn(t.title + "\n" + t.raw, t.kind)
+
+private fun brandIn(text: String, kind: TicketKind): com.justtrack.app.ui.components.Via? {
+    val groups = if (kind == TicketKind.EVENT) listOf(com.justtrack.app.ui.components.ViaGroup.TICKETS)
     else listOf(com.justtrack.app.ui.components.ViaGroup.TRAVEL, com.justtrack.app.ui.components.ViaGroup.TRANSPORT)
     return groups.firstNotNullOfOrNull { g ->
         com.justtrack.app.ui.components.SpendVia.options(g).filter { it.icon == null }.firstOrNull { via ->
@@ -225,23 +227,44 @@ fun TicketsScreen(trips: List<TicketTrip> = emptyList(), onOpenTrip: (String) ->
     val scope = rememberCoroutineScope()
     var reading by remember { mutableStateOf(false) }
 
-    fun check(read: TicketRead, file: Pair<Uri, Boolean>? = null) {
-        val dup = Tickets.duplicateOf(read.ticket, list)
-        if (dup != null) {
-            Toast.makeText(context, "Already in your tickets", Toast.LENGTH_SHORT).show()
-            openId = dup.id
+    // The other journeys on the same booking, checked one after another.
+    var waiting by remember { mutableStateOf<List<TicketRead>>(emptyList()) }
+    var savedNow by remember { mutableStateOf<List<Long>>(emptyList()) }
+
+    /** Opens the next journey to check, skipping any already in the wallet. */
+    fun next(file: Pair<Uri, Boolean>?, current: List<Ticket>) {
+        while (waiting.isNotEmpty()) {
+            val read = waiting.first()
+            waiting = waiting.drop(1)
+            val dup = Tickets.duplicateOf(read.ticket, current)
+            if (dup != null) {
+                Toast.makeText(context, if (read.legs > 1) "Journey ${read.leg + 1} is already in your tickets" else "Already in your tickets", Toast.LENGTH_SHORT).show()
+                if (read.legs == 1) openId = dup.id
+                continue
+            }
+            pendingFile = file
+            // Nothing is kept until it's been checked.
+            editing = read.copy(ticket = read.ticket.copy(tripId = suggestTrip(read.ticket, trips)))
             return
         }
+        editing = null
+        pendingFile = null
+        savedNow.lastOrNull()?.let { openId = savedNow.first() }
+        if (savedNow.size > 1) Toast.makeText(context, "Saved ${savedNow.size} tickets", Toast.LENGTH_SHORT).show()
+        savedNow = emptyList()
+    }
+
+    fun check(reads: List<TicketRead>, file: Pair<Uri, Boolean>? = null) {
         adding = false
-        pendingFile = file
-        // Nothing is kept until it's been checked.
-        editing = read.copy(ticket = read.ticket.copy(tripId = suggestTrip(read.ticket, trips)))
+        savedNow = emptyList()
+        waiting = reads
+        next(file, list)
     }
 
     fun take(text: String) {
         if (text.isBlank()) { Toast.makeText(context, "Copy the booking mail or SMS first", Toast.LENGTH_SHORT).show(); return }
         val id = System.currentTimeMillis()
-        check(TicketReader.read(text, emptyList(), id, id, today))
+        check(TicketReader.readAll(text, emptyList(), id, id, today))
     }
 
     /** A screenshot or PDF: its barcodes and QR codes first (exact), then its words. */
@@ -262,7 +285,7 @@ fun TicketsScreen(trips: List<TicketTrip> = emptyList(), onOpenTrip: (String) ->
             return
         }
         val id = System.currentTimeMillis()
-        check(TicketReader.read(text.orEmpty(), codes, id, id, today), uri to pdf)
+        check(TicketReader.readAll(text.orEmpty(), codes, id, id, today), uri to pdf)
     }
 
     LaunchedEffect(TicketsTarget.openId) {
@@ -341,16 +364,34 @@ fun TicketsScreen(trips: List<TicketTrip> = emptyList(), onOpenTrip: (String) ->
         editing = TicketRead(Ticket(id, TicketKind.TRAIN, createdAtMillis = id), emptySet(), "")
     }, onDismiss = { adding = false })
 
-    editing?.let { r ->
-        TicketEditor(r, trips, onDismiss = { editing = null; pendingFile = null }, onSave = { saved ->
-            val kept = pendingFile?.let { (uri, pdf) -> TicketFiles.keep(context, uri, saved.id, pdf) }
+    editing?.let { r -> androidx.compose.runtime.key(r.ticket.id) {
+        // Closing one journey without saving moves on to the next; the others aren't lost.
+        // Keyed by ticket, so the next one gets a sheet of its own rather than the one just closing.
+        TicketEditor(r, trips, onDismiss = { val file = pendingFile; editing = null; next(file, list) }, onSave = { saved ->
+            val file = pendingFile
+            val kept = file?.let { (uri, pdf) -> TicketFiles.keep(context, uri, saved.id, pdf) }
             val final = if (kept != null) saved.copy(original = kept) else saved
             TicketStore.put(context, final)
+            savedNow = savedNow + final.id
             editing = null
-            pendingFile = null
-            openId = final.id
+            next(file, list + final)
+        }, onSaveAll = { saved ->
+            // The rest saved without a look, each with its trip guessed; ones already in the wallet are skipped.
+            val file = pendingFile
+            var current = list
+            for (t in listOf(saved) + waiting.map { it.ticket.copy(tripId = suggestTrip(it.ticket, trips)) }) {
+                if (t.id != saved.id && Tickets.duplicateOf(t, current) != null) continue
+                val kept = file?.let { (uri, pdf) -> TicketFiles.keep(context, uri, t.id, pdf) }
+                val final = Tickets.settle(if (kept != null) t.copy(original = kept) else t)
+                TicketStore.put(context, final)
+                current = current + final
+                savedNow = savedNow + final.id
+            }
+            waiting = emptyList()
+            editing = null
+            next(file, current)
         })
-    }
+    } }
 }
 
 @Composable
@@ -652,7 +693,7 @@ private fun Line(label: String, value: String) = Row {
     Text(value, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f))
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun AddTicketSheet(onPaste: () -> Unit, onFile: () -> Unit, onText: (String) -> Unit, onManual: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
@@ -670,12 +711,17 @@ private fun AddTicketSheet(onPaste: () -> Unit, onFile: () -> Unit, onText: (Str
             OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("Or paste it here") }, minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth())
             if (text.isNotBlank()) TextButton(onClick = { onText(text) }) { Text("Read it") }
             HorizontalDivider()
-            Text("Something it reads wrong? Let an AI read it, then copy its answer and paste it above.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = {
-                    copy(context, Tickets.prompt, "Prompt")
-                    runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Tickets.prompt), "Open an AI app")) }
-                }) { Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Ask an AI") }
+            Text(
+                "Something it reads wrong, or a pile of bookings? Let an AI read them: the prompt is copied, open your AI app, paste it and attach the tickets. Then copy its whole answer and paste it above: each ticket in it opens to check.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            fun ask(prompt: String) {
+                copy(context, prompt, "Prompt")
+                runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, prompt), "Open an AI app")) }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedButton(onClick = { ask(Tickets.prompt) }) { Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Ask an AI") }
+                OutlinedButton(onClick = { ask(Tickets.promptMany) }) { Icon(Icons.Rounded.Collections, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Several at once") }
                 TextButton(onClick = onManual) { Text("Fill in myself") }
             }
         }
@@ -688,7 +734,7 @@ private fun AddTicketSheet(onPaste: () -> Unit, onFile: () -> Unit, onText: (Str
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun TicketEditor(start: TicketRead, trips: List<TicketTrip>, onDismiss: () -> Unit, onSave: (Ticket) -> Unit) {
+private fun TicketEditor(start: TicketRead, trips: List<TicketTrip>, onDismiss: () -> Unit, onSave: (Ticket) -> Unit, onSaveAll: ((Ticket) -> Unit)? = null) {
     var t by remember(start.ticket.id) {
         mutableStateOf(start.ticket.let { s ->
             // Older stays and shows kept their address in From.
@@ -708,6 +754,11 @@ private fun TicketEditor(start: TicketRead, trips: List<TicketTrip>, onDismiss: 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(if (wasRead) "Check the ticket" else if (start.ticket.raw.isBlank() && start.ticket.title.isBlank()) "New ticket" else "Edit the ticket", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+            val word = if ("AI" in start.source) "Ticket" else "Journey"
+            if (start.legs > 1) Text(
+                "$word ${start.leg + 1} of ${start.legs}: each is saved as its own ticket" + if (start.leg + 1 < start.legs) ". The next one opens after this." else ".",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
+            )
             if (wasRead) ReadSummary(start.source, start.sure.size, guessed.size, problems.size)
             // How it will look in the wallet, changing as you fix things.
             TicketCard(t, today, big = true, trip = t.tripId?.let { id -> trips.firstOrNull { it.id == id }?.name }) {}
@@ -769,7 +820,11 @@ private fun TicketEditor(start: TicketRead, trips: List<TicketTrip>, onDismiss: 
             }
             if (t.code.isNotBlank()) Text("Its ${if (t.codeFormat == "QR_CODE") "QR code" else "barcode"} is kept, to show at the gate.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(onClick = { onSave(Tickets.settle(t)) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(50.dp)) {
-                Text(if (problems.isEmpty()) "Save to tickets" else "Save anyway")
+                Text((if (problems.isEmpty()) "Save to tickets" else "Save anyway") + if (start.legs > 1 && start.leg + 1 < start.legs) " · next journey" else "")
+            }
+            val left = start.legs - start.leg - 1
+            if (onSaveAll != null && left > 0) OutlinedButton(onClick = { onSaveAll(Tickets.settle(t)) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                Text("Save this and the other $left as they are")
             }
         }
     }

@@ -9,7 +9,7 @@ enum class TicketField { KIND, TITLE, FROM, TO, START, END, REF, SEAT, CLASS, PA
  * A ticket as read. [sure] are the parts read for certain, from its barcode or a labelled line like
  * "PNR: 4512345678"; everything else on it was guessed and needs a look. [source] says what it was read from.
  */
-data class TicketRead(val ticket: Ticket, val sure: Set<TicketField>, val source: String) {
+data class TicketRead(val ticket: Ticket, val sure: Set<TicketField>, val source: String, val leg: Int = 0, val legs: Int = 1) {
     /** Parts that have something in them but were only guessed. */
     val guessed: Set<TicketField> get() = TicketReader.filled(ticket) - sure
 }
@@ -24,32 +24,34 @@ object TicketReader {
     // ---------- the boarding pass barcode (IATA's layout, on every airline's pass) ----------
 
     /** A boarding pass's barcode text, or null if it isn't one. The first flight; any others go in the note. */
-    fun boardingPass(code: String, today: Long): Ticket? {
-        if (code.length < 60 || code[0] != 'M' || !code[1].isDigit()) return null
-        val legs = code[1].digitToInt().coerceAtLeast(1)
+    fun boardingPass(code: String, today: Long): Ticket? = boardingPassLegs(code, today).let { legs ->
+        val first = legs.firstOrNull() ?: return null
+        val others = legs.drop(1).joinToString("; ") { "${it.title.split(' ').takeLast(2).joinToString(" ")} ${it.fromCode} → ${it.toCode}" }
+        if (others.isEmpty()) first else first.copy(note = "Then $others")
+    }
+
+    /** Every flight on a boarding pass's barcode: a pass for a connection carries each leg. */
+    fun boardingPassLegs(code: String, today: Long): List<Ticket> {
+        if (code.length < 60 || code[0] != 'M' || !code[1].isDigit()) return emptyList()
         val name = passName(code.substring(2, 22))
         val read = mutableListOf<Leg>()
         var at = 23
-        repeat(legs) {
+        repeat(code[1].digitToInt().coerceAtLeast(1)) {
             if (at + 37 > code.length) return@repeat
-            val leg = leg(code, at, today) ?: return null
+            val leg = leg(code, at, today) ?: return if (read.isEmpty()) emptyList() else read.map { legTicket(it, name) }
             read += leg
-            val extra = code.substring(at + 35, at + 37).toIntOrNull(16) ?: 0
-            at += 37 + extra
+            at += 37 + (code.substring(at + 35, at + 37).toIntOrNull(16) ?: 0)
         }
-        val first = read.firstOrNull() ?: return null
-        val airline = TravelCodes.airlines[first.carrier].orEmpty()
-        val others = read.drop(1).joinToString("; ") { "${it.carrier} ${it.flight} ${it.from} → ${it.to}" }
-        return Ticket(
-            id = 0L, kind = TicketKind.FLIGHT,
-            title = listOf(airline, "${first.carrier} ${first.flight}").filter { it.isNotBlank() }.joinToString(" "),
-            from = TravelCodes.airports[first.from].orEmpty(), fromCode = first.from,
-            to = TravelCodes.airports[first.to].orEmpty(), toCode = first.to,
-            startDay = first.day, ref = first.pnr, refLabel = "PNR", seat = first.seat,
-            travelClass = TravelCodes.cabin(first.cabin), passengers = listOfNotNull(name.takeIf { it.isNotBlank() }),
-            note = if (others.isEmpty()) "" else "Then $others",
-        )
+        return read.map { legTicket(it, name) }
     }
+
+    private fun legTicket(l: Leg, name: String) = Ticket(
+        id = 0L, kind = TicketKind.FLIGHT,
+        title = listOf(TravelCodes.airlines[l.carrier].orEmpty(), "${l.carrier} ${l.flight}").filter { it.isNotBlank() }.joinToString(" "),
+        from = TravelCodes.airports[l.from].orEmpty(), fromCode = l.from, to = TravelCodes.airports[l.to].orEmpty(), toCode = l.to,
+        startDay = l.day, ref = l.pnr, refLabel = "PNR", seat = l.seat, travelClass = TravelCodes.cabin(l.cabin),
+        passengers = listOfNotNull(name.takeIf { it.isNotBlank() }),
+    )
 
     private data class Leg(val pnr: String, val from: String, val to: String, val carrier: String, val flight: String, val day: Long?, val cabin: Char, val seat: String)
 
@@ -574,6 +576,117 @@ object TicketReader {
             out = out.copy(endDay = out.startDay!! + if (out.endMinute!! < (out.startMinute ?: 0)) 1 else 0)
         }
         return out
+    }
+
+    // ---------- several journeys on one booking ----------
+
+    private val legFields = setOf(TicketField.TITLE, TicketField.FROM, TicketField.TO, TicketField.START, TicketField.END)
+
+    /**
+     * One ticket per journey: a return trip, a connection, or a boarding pass for two flights each become
+     * their own ticket, sharing what the booking says once (PNR, people, the amount). One journey reads as [read].
+     */
+    fun readAll(text: String, codes: List<Pair<String, String>>, id: Long, nowMillis: Long, today: Long): List<TicketRead> {
+        Tickets.fromAiAll(text, id, nowMillis).takeIf { it.size > 1 }?.let { all ->
+            return all.mapIndexed { i, t -> TicketRead(t.copy(createdAtMillis = nowMillis), filled(t), "an AI's answer", i, all.size) }
+        }
+        val base = read(text, codes, id, nowMillis, today)
+        // A boarding pass for a connection: each flight from the barcode, the rest from the booking.
+        codes.firstNotNullOfOrNull { (code, _) -> boardingPassLegs(code, today).takeIf { it.size > 1 } }?.let { legs ->
+            return legs.mapIndexed { i, l ->
+                val t = base.ticket.copy(
+                    id = id + i, title = l.title, from = l.from, fromCode = l.fromCode, to = l.to, toCode = l.toCode, startDay = l.startDay,
+                    startMinute = base.ticket.startMinute.takeIf { i == 0 }, endDay = null, endMinute = null, seat = l.seat,
+                    travellers = base.ticket.people.map { it.copy(seat = l.seat.takeIf { base.ticket.people.size == 1 }.orEmpty()) },
+                    note = base.ticket.note.substringBefore("Then ").trim(' ', '·'), amountMinor = if (i == 0) base.ticket.amountMinor else 0L,
+                )
+                TicketRead(Tickets.settle(withShare(t, i, legs.size, base.ticket.amountMinor)), base.sure, base.source, i, legs.size)
+            }
+        }
+        val parts = journeys(text)
+        if (parts.size < 2) return listOf(base)
+        val legs = parts.map { read(it, emptyList(), id, nowMillis, today) }
+        // Each part has to be a journey of its own: somewhere to go or a day to go on.
+        if (legs.count { it.ticket.startDay != null || it.ticket.fromCode.isNotBlank() || it.ticket.from.isNotBlank() } < 2) return listOf(base)
+        var lastDay: Long? = null
+        return legs.mapIndexed { i, r ->
+            // A connection's next flight often prints no date: it's the day of the flight before, else the booking's.
+            val day = r.ticket.startDay ?: lastDay ?: base.ticket.startDay
+            val s = codesFor(times(r.copy(ticket = r.ticket.copy(startDay = day)), parts[i]))
+            lastDay = s.endDay ?: s.startDay
+            // Only what the part's own labels or rows said counts as sure; the rest of it was guessed.
+            val own = r.sure.filter { it in legFields }
+            var t = base.ticket.copy(
+                id = id + i, title = s.title.ifBlank { base.ticket.title }, kind = if (s.kind != TicketKind.OTHER) s.kind else base.ticket.kind,
+                from = s.from, fromCode = s.fromCode, to = s.to, toCode = s.toCode,
+                startDay = s.startDay, startMinute = s.startMinute, endDay = s.endDay, endMinute = s.endMinute,
+                amountMinor = if (i == 0) base.ticket.amountMinor else 0L,
+            )
+            // A part with its own PNR, seats or fare (a return train booked separately) keeps them.
+            if (TicketField.REF in r.sure) t = t.copy(ref = s.ref, refLabel = s.refLabel)
+            if (TicketField.SEAT in r.sure || (TicketField.PASSENGERS in r.sure && s.people.isNotEmpty())) t = t.copy(seat = s.seat, travellers = s.travellers.ifEmpty { t.travellers })
+            if (TicketField.AMOUNT in r.sure) t = t.copy(amountMinor = s.amountMinor)
+            val sure = (base.sure - legFields) + own + r.sure.filter { it == TicketField.REF || it == TicketField.SEAT || it == TicketField.AMOUNT }
+            TicketRead(Tickets.settle(if (TicketField.AMOUNT in r.sure) t else withShare(t, i, parts.size, base.ticket.amountMinor)), sure.toSet(), base.source, i, parts.size)
+        }
+    }
+
+    /** The whole booking's amount stays on the first journey, and says so. */
+    private fun withShare(t: Ticket, i: Int, n: Int, total: Long): Ticket =
+        if (i != 0 || total <= 0L) t else t.copy(note = listOf(t.note, "Paid for all $n journeys").filter { it.isNotBlank() }.joinToString(" · "))
+
+    /** "BLR → BOM" read as names: airport codes are codes. */
+    private fun codesFor(t: Ticket): Ticket {
+        var out = t
+        if (out.fromCode.isBlank() && Regex("""^[A-Z]{3}$""").matches(out.from) && out.from in TravelCodes.airports) out = out.copy(fromCode = out.from, from = TravelCodes.airports.getValue(out.from))
+        if (out.toCode.isBlank() && Regex("""^[A-Z]{3}$""").matches(out.to) && out.to in TravelCodes.airports) out = out.copy(toCode = out.to, to = TravelCodes.airports.getValue(out.to))
+        return out
+    }
+
+    /** "06:15 BLR → BOM 08:05": with no "arrives" label, the second time on a journey is when it gets in. */
+    private fun times(r: TicketRead, part: String): Ticket {
+        val t = r.ticket
+        if (t.endMinute != null || t.startDay == null) return t
+        val all = Tickets.times(part.replace(Regex("""\b\d{1,4}[/\-.]\d{1,2}[/\-.]\d{1,4}\b"""), " ")).map { it.second }.distinct()
+        if (all.size < 2) return t
+        val start = t.startMinute ?: all[0]
+        val end = all.firstOrNull { it != start } ?: return t
+        return t.copy(startMinute = start, endMinute = end, endDay = t.endDay ?: (t.startDay + if (end < start) 1 else 0))
+    }
+
+    private val journeyHead = Regex(
+        """^\W{0,3}(?:onward|outbound|return|inbound|going|coming back|depart(?:ing|ure)?\s+(?:flight|journey|trip)|(?:journey|leg|segment|sector|trip|flight)\s*\d)\b(?!\s*(?:policy|date|ticket price|fare|:\s*\d))[^\n]{0,50}$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val tail = Regex("""^\W{0,3}(?:passenger|traveller|fare|total|payment|baggage|cancellation|terms|booked on|booking date|important|contact|price|amount|grand total|guest)""", RegexOption.IGNORE_CASE)
+
+    /**
+     * The journeys in a booking: parts headed "Onward" and "Return" (or "Flight 1", "Leg 2"), else one part
+     * per flight number when two or more different flights are on it. Fewer than two means one journey.
+     */
+    internal fun journeys(text: String): List<String> {
+        val lines = text.lines()
+        fun cut(starts: List<Int>): List<String> = starts.mapIndexed { k, s ->
+            var end = starts.getOrNull(k + 1) ?: lines.size
+            if (k == starts.lastIndex) (s + 1 until end).firstOrNull { tail.containsMatchIn(lines[it].trim()) }?.let { end = it }
+            lines.subList(s, end).joinToString("\n")
+        }
+        val heads = lines.indices.filter { journeyHead.containsMatchIn(lines[it].trim()) && !lines[it].contains(Regex("""(?i)refund|cancel|policy|baggage""")) }
+        if (heads.size >= 2) return cut(heads)
+        // Flights by number: "6E 2134" then "6E 5021"; a route line just above a flight number belongs to it.
+        val flightRx = Regex("""\b([A-Z0-9]{2})[\s-]?(\d{2,4})\b""")
+        val flightAt = lines.indices.mapNotNull { i ->
+            flightRx.findAll(lines[i]).firstOrNull { m -> m.groupValues[1] in TravelCodes.airlines && m.groupValues[1].any(Char::isLetter) }
+                ?.let { m -> i to "${m.groupValues[1]}${m.groupValues[2].trimStart('0')}" }
+        }.distinctBy { it.second }
+        if (flightAt.size < 2) return emptyList()
+        val route = Regex("""\b[A-Z]{3}\b\s*(?:→|->|–|-|to)\s*\b[A-Z]{3}\b""")
+        val starts = flightAt.map { (i, _) ->
+            var s = i
+            while (s > 0 && i - s < 2 && route.containsMatchIn(lines[s - 1]) && !flightRx.findAll(lines[s - 1]).any { it.groupValues[1] in TravelCodes.airlines }) s--
+            s
+        }
+        return cut(starts)
     }
 
     /** [base] with the [fields] of [top] laid over it. */

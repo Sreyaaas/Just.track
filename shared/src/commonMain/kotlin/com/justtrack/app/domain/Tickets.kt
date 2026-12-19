@@ -110,14 +110,17 @@ object Tickets {
 
     /** The same booking again: same reference, or same kind, day and route. */
     fun duplicateOf(t: Ticket, all: List<Ticket>): Ticket? = all.firstOrNull { o ->
-        o.id != t.id && ((t.ref.isNotBlank() && o.ref.equals(t.ref, ignoreCase = true)) ||
+        // One booking ID can cover a return trip or a connection: the same ID is the same ticket only on the same journey.
+        fun same(a: String, b: String) = a.isBlank() || b.isBlank() || a.equals(b, ignoreCase = true)
+        val sameJourney = (o.startDay == null || t.startDay == null || o.startDay == t.startDay) &&
+            same(o.fromCode.ifBlank { o.from }, t.fromCode.ifBlank { t.from }) && same(o.toCode.ifBlank { o.to }, t.toCode.ifBlank { t.to })
+        o.id != t.id && ((t.ref.isNotBlank() && o.ref.equals(t.ref, ignoreCase = true) && sameJourney) ||
             (o.kind == t.kind && o.startDay == t.startDay && t.startDay != null && o.fromCode == t.fromCode && o.toCode == t.toCode && o.title == t.title))
     }
 
     /** For an AI app, when a mail is too messy to read here. */
-    val prompt: String = """
-Read this booking (train, flight, bus, hotel, hostel or event ticket) and reply with ONLY this JSON, no other words.
-Leave out what isn't on it; never guess.
+    /** What each ticket in the AI's answer holds. */
+    private val aiFields = """
 {"kind": "train | flight | bus | stay | event | other",
  "title": "train number and name / airline and flight number / bus operator / hotel or hostel name / show name",
  "from": "station, airport or boarding point it leaves from", "from_code": "station or airport code",
@@ -129,15 +132,59 @@ Leave out what isn't on it; never guess.
  "address": "full address and area of the hotel, venue or boarding point", "phone": "hotel, operator or venue phone",
  "rooms": 0, "amount": 0.00,
  "note": "anything else useful: platform, terminal, gate, screen, baggage, pay at hotel, reporting time"}
-One person per entry in travellers, even when names aren't printed (then only the seat).
+""".trim()
+
+    private val aiRules = """
+Rules:
+- One object per journey. A return trip, a connecting flight or a round trip is one object for each journey, each with its own from, to, start, end and seats.
+- Repeat what the booking says once (ref, travellers, address, phone) in every object it applies to.
+- amount is what was paid for that object; when one payment covers several journeys, put it on the first and 0 on the others.
+- One object per person only when they are on separate bookings; people on the same booking go together in travellers, one entry each, even when only their seats are printed.
+- Leave out what isn't on it; never guess. Dates as YYYY-MM-DD with the year; times 24-hour.
+""".trim()
+
+    /** For one booking (which may still hold a return trip or a connection). */
+    val prompt: String = """
+Read this booking (train, flight, bus, hotel, hostel or event ticket) and reply with ONLY JSON, no other words:
+a JSON array with one object per journey, each like this:
+$aiFields
+$aiRules
 Paste the booking text or attach the screenshot or PDF after this.
 """.trim()
 
+    /** For several bookings at once: every ticket in one answer. */
+    val promptMany: String = """
+I'm going to give you several bookings at once (train, flight, bus, hotel, hostel or event tickets: screenshots, PDFs or pasted text).
+Read ALL of them and reply with ONLY one JSON array, no other words, with one object per ticket, each like this:
+$aiFields
+$aiRules
+- Don't skip any booking, and don't merge two different bookings into one object.
+- Keep the array in the order the trips happen.
+Attach or paste all the bookings after this.
+""".trim()
+
     /** Reads the AI's JSON answer, even with fences or words around it. */
-    fun fromAi(answer: String, id: Long, nowMillis: Long): Ticket? {
-        val start = answer.indexOf('{'); val end = answer.lastIndexOf('}')
-        if (start < 0 || end <= start) return null
-        val o = runCatching { json.parseToJsonElement(answer.substring(start, end + 1)) as? JsonObject }.getOrNull() ?: return null
+    fun fromAi(answer: String, id: Long, nowMillis: Long): Ticket? = fromAiAll(answer, id, nowMillis).firstOrNull()
+
+    /** Every journey in the AI's answer: a list, {"tickets": [...]}, or one ticket. Ids count up from [id]. */
+    fun fromAiAll(answer: String, id: Long, nowMillis: Long): List<Ticket> {
+        val starts = listOf(answer.indexOf('['), answer.indexOf('{')).filter { it >= 0 }
+        if (starts.isEmpty()) return emptyList()
+        val start = starts.min()
+        val end = if (answer[start] == '[') answer.lastIndexOf(']') else answer.lastIndexOf('}')
+        if (end <= start) return emptyList()
+        val root = runCatching { json.parseToJsonElement(answer.substring(start, end + 1)) }.getOrNull() ?: return emptyList()
+        val objects = when (root) {
+            is JsonArray -> root.mapNotNull { it as? JsonObject }
+            is JsonObject -> listOf("tickets", "journeys", "legs", "segments").firstNotNullOfOrNull { k -> (root[k] as? JsonArray)?.mapNotNull { it as? JsonObject } }
+                ?.takeIf { it.isNotEmpty() }?.map { leg -> JsonObject(root.filterKeys { it !in setOf("tickets", "journeys", "legs", "segments") } + leg) }
+                ?: listOf(root)
+            else -> emptyList()
+        }
+        return objects.mapIndexedNotNull { i, o -> aiTicket(o, id + i, nowMillis, if (objects.size > 1) o.toString() else answer) }
+    }
+
+    private fun aiTicket(o: JsonObject, id: Long, nowMillis: Long, answer: String): Ticket? {
         fun s(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() && it != "null" }.orEmpty()
         val kind = when (s("kind").lowercase()) {
             "train" -> TicketKind.TRAIN; "flight" -> TicketKind.FLIGHT; "bus" -> TicketKind.BUS
