@@ -149,9 +149,9 @@ object ReminderScheduler {
 internal object BillNotices {
     const val LINK = "justtrack://bills"
 
-    fun notificationId(billId: Long) = 2_000_000 + (billId % 1_000_000).toInt()
+    fun notificationId(billId: Long) = NoticeIds.of(NoticeIds.BILL, billId)
 
-    fun refundNoticeId(refundId: Long) = 5_000_000 + (refundId % 1_000_000).toInt()
+    fun refundNoticeId(refundId: Long) = NoticeIds.of(NoticeIds.REFUND, refundId)
 
     /** On the expected day, then every third day until it's marked as received. */
     suspend fun showRefunds(context: Context) {

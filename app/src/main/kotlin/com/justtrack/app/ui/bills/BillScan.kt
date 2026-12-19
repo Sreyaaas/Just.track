@@ -503,7 +503,7 @@ private fun Review(
                                     val tags = listOfNotNull(
                                         "left out".takeIf { item.skipped },
                                         when (item.forWhom) { null -> null; DraftItem.ME -> "just you"; else -> "for ${item.forWhom}" },
-                                        logsAs[item.id]?.takeIf { !item.skipped && draft.perItem && it != item.amountMinor }?.let { "logs as ${money(it)}" },
+                                        if (item.amountMinor < 0L) "taken off the items" else logsAs[item.id]?.takeIf { !item.skipped && draft.perItem && it != item.amountMinor }?.let { "logs as ${money(it)}" },
                                     )
                                     if (tags.isNotEmpty()) Text(tags.joinToString(" · "), style = MaterialTheme.typography.labelSmall,
                                         color = if (item.forWhom != null && item.forWhom != DraftItem.ME) colors.income else MaterialTheme.colorScheme.onSurfaceVariant)

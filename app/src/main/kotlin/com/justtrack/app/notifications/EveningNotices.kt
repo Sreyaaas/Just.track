@@ -28,7 +28,7 @@ internal object EveningNotices {
     private const val BUDGET_ID = 4310
     private const val MONTH_ID = 4311
     private const val TRIP_DAY_ID = 4312
-    private const val TRIP_OVER_ID = 4_000_000
+    private const val TRIP_OVER_ID = NoticeIds.TRIP_OVER
 
     suspend fun check(context: Context, today: LocalDate = todayLocal()) {
         budget(context, today)

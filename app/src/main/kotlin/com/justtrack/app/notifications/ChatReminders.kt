@@ -107,7 +107,7 @@ object ChatReminders {
     }
 
     // Well clear of the fixed ids the other notifications use.
-    private fun notificationId(id: Long) = 1_000_000 + (id % 1_000_000).toInt()
+    private fun notificationId(id: Long) = NoticeIds.of(NoticeIds.CHAT, id)
 
     private fun alarmManager(context: Context) =
         context.applicationContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager

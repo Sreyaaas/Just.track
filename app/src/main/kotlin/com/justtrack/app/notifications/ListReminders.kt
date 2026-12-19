@@ -101,7 +101,7 @@ object ListReminders {
     }
 
     // Clear of the ids the other notifications use.
-    private fun notificationId(id: Long) = 2_000_000 + (id % 1_000_000).toInt()
+    private fun notificationId(id: Long) = NoticeIds.of(NoticeIds.LIST, id)
 
     private fun alarmManager(context: Context) =
         context.applicationContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
