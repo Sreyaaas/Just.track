@@ -1647,6 +1647,9 @@ private fun SettingsPageContent(
                         )
                     }
                 }
+                if (prefs.shows(Feature.TICKETS)) SettingsGroup("Tickets") {
+                    com.justtrack.app.notifications.TicketReminderSettings(::withNotificationPermission)
+                }
                 SettingsGroup("In the evening") {
                     var quietOn by remember { mutableStateOf(NudgeStore.enabled(context)) }
                     SettingSwitchRow(
@@ -1664,6 +1667,7 @@ private fun SettingsPageContent(
                     listOf(
                         Triple(NudgeStore.Extra.BUDGET, "Budget running out", "Once a month, when 80% of it is used"),
                         Triple(NudgeStore.Extra.TRIP_DAY, "On a trip", "What you spent that day, each evening between the trip's dates"),
+                        Triple(NudgeStore.Extra.PACKING, "Packing", "The evening before a trip, what's still to pack"),
                         Triple(NudgeStore.Extra.TRIP_OVER, "After a trip", "Who still owes you, the day after it ends"),
                         Triple(NudgeStore.Extra.MONTH, "Last month", "What you spent, on the 1st"),
                         Triple(NudgeStore.Extra.CARD_LOW, "Cards running low", "Once, when a balance drops below the limit you set"),

@@ -913,7 +913,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         if (intent.component?.className?.endsWith(".AddToTickets") == true && intent.action == Intent.ACTION_SEND) {
             val text = listOfNotNull(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getStringExtra(Intent.EXTRA_TEXT)).filter { it.isNotBlank() }.distinct().joinToString("\n")
             when {
-                stream != null -> openTicketFile(stream)
+                stream != null -> { com.justtrack.app.ui.tickets.TicketsTarget.incomingFileText = text.ifBlank { null }; openTicketFile(stream) }
                 text.isNotBlank() -> com.justtrack.app.ui.tickets.TicketsTarget.incoming = text
                 else -> _statusMessage.value = "Nothing came with that share"
             }
@@ -1014,6 +1014,13 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         if (data.scheme == "justtrack" && data.host == "list") {
             _openListRequest.value = data.getQueryParameter("id")?.toLongOrNull()
             _openPageRequest.value = Feature.LISTS
+            intent.data = null
+            return
+        }
+        if (data.scheme == "justtrack" && data.host == "ticket") {
+            // From a ticket reminder: straight to that ticket and its QR.
+            data.getQueryParameter("id")?.toLongOrNull()?.takeIf { it != 0L }?.let { com.justtrack.app.ui.tickets.TicketsTarget.openId = it }
+            _openPageRequest.value = Feature.TICKETS
             intent.data = null
             return
         }

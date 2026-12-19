@@ -608,7 +608,7 @@ private fun SeriesCard(
                 if (poster != null) {
                     Image(poster, contentDescription = "Poster", contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                     Text(
-                        if (item.episode > 0) "S${item.season} E${item.episode}" else "S${item.season}",
+                        Watchlist.progress(item),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = Color.White,
                         modifier = Modifier.align(Alignment.BottomCenter).padding(6.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.65f)).padding(horizontal = 8.dp, vertical = 3.dp),
@@ -620,6 +620,7 @@ private fun SeriesCard(
                             if (item.episode > 0) "E${item.episode}" else "—",
                             style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Black), color = Color.White,
                         )
+                        if (Watchlist.lengthOf(item) > 0) Text("of ${Watchlist.lengthOf(item)}", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f))
                     }
                 }
                 brandLogoFor(item.whereTo, item.url)?.let { BrandLogoImage(it, 22.dp, Modifier.align(Alignment.TopStart).padding(6.dp)) }
@@ -1165,6 +1166,7 @@ internal fun WatchEditor(
     var status by remember { mutableStateOf(start.status) }
     var season by remember { mutableStateOf(start.season.toString()) }
     var episode by remember { mutableStateOf(if (start.episode == 0) "" else start.episode.toString()) }
+    val seasonLengths = remember { androidx.compose.runtime.mutableStateListOf<String>().apply { addAll(Watchlist.lengths(start).map { if (it > 0) it.toString() else "" }) } }
     var rating by remember { mutableIntStateOf(start.rating) }
     var where by remember { mutableStateOf(start.whereTo) }
     var who by remember { mutableStateOf(start.recommendedBy) }
@@ -1204,7 +1206,7 @@ internal fun WatchEditor(
                 else java.time.LocalDate.ofEpochDay(saidOn).atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(),
                 season = season.trim().toIntOrNull()?.coerceIn(1, 999) ?: 1,
                 episode = if (kind == WatchKind.SERIES) episode.trim().toIntOrNull()?.coerceIn(0, 99_999) ?: 0 else 0,
-            )
+            ).let { e -> if (kind == WatchKind.SERIES) Watchlist.withLengths(e, seasonLengths.map { it.toIntOrNull() ?: 0 }) else e.copy(seasonLengths = "") }
                 .let { if (start.id != 0L && (it.season != start.season || it.episode != start.episode)) it.copy(touchedEpochDay = today()) else it }
             savedIt = true
             Posters.move(posterContext, posterKey, edited.createdAtMillis)
@@ -1242,11 +1244,15 @@ internal fun WatchEditor(
             onRemove = { Posters.delete(posterContext, posterKey) },
         )
         Choices(WatchStatus.entries, status, { it.label }) { status = it }
-        if (kind == WatchKind.SERIES && status == WatchStatus.STARTED) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Field(season, { season = it }, "Season", number = true, modifier = Modifier.weight(1f))
-                Field(episode, { episode = it }, "Last episode seen", number = true, modifier = Modifier.weight(1f))
-            }
+        if (kind == WatchKind.SERIES) {
+            SeasonsEditor(
+                lengths = seasonLengths,
+                current = season.toIntOrNull()?.coerceAtLeast(1) ?: 1,
+                onCurrent = { n -> if (n != season.toIntOrNull()) { season = n.toString(); episode = "" } },
+                episode = episode,
+                onEpisode = { episode = it },
+                watching = status == WatchStatus.STARTED,
+            )
         }
         if (status == WatchStatus.FINISHED) {
             Column {

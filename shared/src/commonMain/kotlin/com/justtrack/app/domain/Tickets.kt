@@ -106,6 +106,16 @@ object Tickets {
         )
     }
 
+    /**
+     * What fits of a long place: "Kempegowda Bus Station (Majestic), Platform 14, Near Gate 2, Bengaluru"
+     * reads as "Kempegowda Bus Station". The whole of it stays on the ticket's own page.
+     */
+    fun short(s: String): String {
+        var head = s.trim().split(',', ';', '\n').first().split(" - ", " – ", " | ").first().trim()
+        if (head.length > 22) head = head.replace(Regex("""\s*\([^)]*\)"""), "").trim()
+        return head.ifBlank { s.trim() }
+    }
+
     fun time(minute: Int?): String = minute?.let { "${(it / 60).toString().padStart(2, '0')}:${(it % 60).toString().padStart(2, '0')}" } ?: ""
 
     /** The same booking again: same reference, or same kind, day and route with nothing telling them apart. */
@@ -226,7 +236,8 @@ Attach or paste all the bookings after this.
     private val months = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
     private const val MON = "(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*"
     private val datePatterns = listOf(
-        Regex("""\b(\d{1,2})(?:st|nd|rd|th)?[\s\-/.,]+$MON[\s\-/.,']+(\d{2,4})\b""", RegexOption.IGNORE_CASE) to "dmy",
+        // "3 Aug 10:10 PM" is the 3rd of August at ten past ten, not the year 2010.
+        Regex("""\b(\d{1,2})(?:st|nd|rd|th)?[\s\-/.,]+$MON[\s\-/.,']+(\d{2,4})\b(?![:.]\d)""", RegexOption.IGNORE_CASE) to "dmy",
         Regex("""\b$MON\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b""", RegexOption.IGNORE_CASE) to "mdy",
         Regex("""\b(\d{4})-(\d{1,2})-(\d{1,2})\b""") to "iso",
         Regex("""\b(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})\b""") to "num",

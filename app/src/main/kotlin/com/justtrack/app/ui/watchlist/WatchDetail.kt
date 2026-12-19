@@ -84,7 +84,11 @@ internal fun recommend(@Suppress("UNUSED_PARAMETER") context: Context, item: Wat
     RecommendTarget.item = item
 }
 
-private fun send(context: Context, text: String, whatsApp: Boolean) {
+private fun send(context: Context, text: String, whatsApp: Boolean, card: WatchItemEntity? = null) {
+    if (card != null) {
+        val picture = runCatching { WatchPicture.draw(context, card) }.getOrNull()
+        if (picture != null) return com.justtrack.app.ui.ShareCards.share(context, picture, "recommend", caption = text, title = "Recommend", pkg = if (whatsApp) "com.whatsapp" else null)
+    }
     val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
     val opened = whatsApp && runCatching { context.startActivity(Intent(intent).setPackage("com.whatsapp")) }.isSuccess
     if (!opened) runCatching { context.startActivity(Intent.createChooser(intent, "Recommend")) }
@@ -105,6 +109,7 @@ internal fun RecommendHost() {
     var pick by remember(item.id) { mutableIntStateOf(Random.nextInt(100)) }
     var typed by remember(item.id) { mutableStateOf<String?>(null) }
     var editing by remember(item.id) { mutableStateOf(false) }
+    var withCard by remember { mutableStateOf(true) }
     val message = typed ?: RecommendMessages.message(item, tone, pick)
     val close = { RecommendTarget.item = null }
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -201,8 +206,15 @@ internal fun RecommendHost() {
                 }
             }
 
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(1f)) {
+                    Text("With a picture card", style = MaterialTheme.typography.bodyLarge)
+                    Text("The poster, where it's on and your stars", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                androidx.compose.material3.Switch(checked = withCard, onCheckedChange = { withCard = it })
+            }
             Button(
-                onClick = { send(context, message, whatsApp = true); close() },
+                onClick = { send(context, message, whatsApp = true, card = item.takeIf { withCard }); close() },
                 colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366), contentColor = Color.White),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth().height(52.dp),
@@ -212,7 +224,7 @@ internal fun RecommendHost() {
                 Text("Send on WhatsApp", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
             }
             OutlinedButton(
-                onClick = { send(context, message, whatsApp = false); close() },
+                onClick = { send(context, message, whatsApp = false, card = item.takeIf { withCard }); close() },
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth().height(48.dp),
             ) {
@@ -308,11 +320,32 @@ internal fun WatchDetail(
             if (item.notes.isNotBlank()) {
                 Text("“${item.notes.trim()}”", style = MaterialTheme.typography.bodyLarge.copy(fontStyle = FontStyle.Italic))
             }
+            if (item.kind == WatchKind.SERIES && item.status == WatchStatus.STARTED) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.weight(1f)) {
+                        Text(Watchlist.progress(item), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                        val len = Watchlist.lengthOf(item)
+                        val all = Watchlist.overall(item)
+                        Text(
+                            when {
+                                Watchlist.caughtUp(item) -> "All caught up · ${Watchlist.seasonCount(item)} seasons"
+                                Watchlist.seasonDone(item) -> "Season ${item.season} done"
+                                len > 0 -> "${len - item.episode} left this season" + (all?.let { " · ${it.first} of ${it.second} in all" } ?: "")
+                                else -> "Add each season's episodes in Edit, and +1 moves on by itself"
+                            },
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    androidx.compose.material3.TextButton(onClick = { onSave(Watchlist.nextSeason(item, today())) }) { Text("Next season") }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 when (item.status) {
                     WatchStatus.WAITING -> Button(onClick = { onSave(Watchlist.start(item, today())); onDismiss() }, modifier = Modifier.weight(1f)) { Text("Start") }
                     WatchStatus.STARTED -> {
-                        if (item.kind == WatchKind.SERIES) Button(onClick = { onSave(Watchlist.nextEpisode(item, today())) }, modifier = Modifier.weight(1f)) { Text("+1 episode") }
+                        if (item.kind == WatchKind.SERIES) Button(onClick = { onSave(Watchlist.nextEpisode(item, today())) }, modifier = Modifier.weight(1f)) {
+                            Text(if (Watchlist.seasonDone(item) && !Watchlist.caughtUp(item)) "+1 · season ${item.season + 1}" else "+1 episode")
+                        }
                         FilledTonalButton(onClick = onFinish, modifier = Modifier.weight(1f)) { Text("Finished") }
                     }
                     WatchStatus.FINISHED -> Button(onClick = { recommend(context, item) }, modifier = Modifier.weight(1f)) {

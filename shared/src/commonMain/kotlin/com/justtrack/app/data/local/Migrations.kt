@@ -5,7 +5,7 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
 /** Upgrades used by both the Android and the iPhone app. Older, Android-only ones are in JustTrackDatabaseBuilder. */
-val SHARED_MIGRATIONS: Array<Migration> get() = arrayOf(MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32)
+val SHARED_MIGRATIONS: Array<Migration> get() = arrayOf(MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34)
 
 /** Free trials and refunds. Adds a column and a table. */
 internal val MIGRATION_14_15 = object : Migration(14, 15) {
@@ -316,6 +316,29 @@ internal val MIGRATION_29_30 = object : Migration(29, 30) {
 internal val MIGRATION_30_31 = object : Migration(30, 31) {
     override fun migrate(connection: SQLiteConnection) {
         connection.execSQL("ALTER TABLE `transactions` ADD COLUMN `boughtForTrip` TEXT")
+    }
+}
+
+/** How many episodes each season of a series has, so +1 episode can go on to the next. Adds a column. */
+internal val MIGRATION_32_33 = object : Migration(32, 33) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `watch_items` ADD COLUMN `seasonLengths` TEXT NOT NULL DEFAULT ''")
+    }
+}
+
+/**
+ * Only for a test build that had one number for the season's length (`seasonEpisodes`) at version 33: it becomes
+ * that season's entry in `seasonLengths`. Anywhere else this finds the table already right and does nothing.
+ */
+internal val MIGRATION_33_34 = object : Migration(33, 34) {
+    override fun migrate(connection: SQLiteConnection) {
+        val columns = mutableListOf<String>()
+        connection.prepare("PRAGMA table_info(`watch_items`)").use { while (it.step()) columns += it.getText(1) }
+        if ("seasonEpisodes" !in columns) return
+        connection.execSQL("ALTER TABLE `watch_items` ADD COLUMN `seasonLengths` TEXT NOT NULL DEFAULT ''")
+        // "10" for a first season of ten; ",,12" for a third of twelve.
+        connection.execSQL("UPDATE `watch_items` SET `seasonLengths` = substr(',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,', 1, `season` - 1) || `seasonEpisodes` WHERE `seasonEpisodes` > 0 AND `season` BETWEEN 1 AND 50")
+        connection.execSQL("ALTER TABLE `watch_items` DROP COLUMN `seasonEpisodes`")
     }
 }
 

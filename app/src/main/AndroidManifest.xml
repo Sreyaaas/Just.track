@@ -273,6 +273,9 @@
             android:exported="false" />
 
         <receiver
+            android:name=".notifications.TicketReminderReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".notifications.ListReminderReceiver"
             android:exported="false" />
 

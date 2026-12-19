@@ -151,6 +151,8 @@ data class WatchItemEntity(
     val season: Int = 1,
     /** The last episode seen; 0 before the first. */
     val episode: Int = 0,
+    /** Episodes in each season, first season first: "10,8,12". 0 or nothing for one not known. */
+    @ColumnInfo(defaultValue = "") val seasonLengths: String = "",
     /** 1 to 5, or 0 when not rated. */
     val rating: Int = 0,
     val recommendedBy: String = "",

@@ -903,8 +903,18 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 com.justtrack.app.ui.todo.PinnedList.of(todoLists.filter { it.tripName.equals(matchedTrip.tripName, ignoreCase = true) && !it.isArchived }.map { it.copy(isPinned = true) }, todoItems)
                             },
                             onOpenList = { id -> viewModel.requestOpenList(id) },
+                            onMakePacking = if (matchedTrip == null || !uiState.preferences.shows(Feature.LISTS)) null else ({
+                                val trip = matchedTrip.tripEntity
+                                val mine = com.justtrack.app.ui.tickets.TicketStore.flow(appContext).value.orEmpty().filter { it.tripId == trip.id }
+                                val nights = trip.startDateEpochDay?.let { s -> trip.endDateEpochDay?.let { (it - s).toInt() } }
+                                val items = com.justtrack.app.domain.Packing.starter(mine.map { it.kind }.toSet(), nights)
+                                sections.saveList(com.justtrack.app.data.local.TodoListEntity(name = "Packing", emoji = "🎒", tripName = matchedTrip.tripName)) { id ->
+                                    sections.addItems(id, items.joinToString("\n"))
+                                    viewModel.requestOpenList(id)
+                                }
+                            }),
                             ticketsCard = if (matchedTrip == null || !uiState.preferences.shows(Feature.TICKETS)) null else ({
-                                com.justtrack.app.ui.tickets.TripTicketsCard(matchedTrip.tripEntity.id) { id ->
+                                com.justtrack.app.ui.tickets.TripTicketsCard(matchedTrip.tripEntity.id, matchedTrip.tripName) { id ->
                                     com.justtrack.app.ui.tickets.TicketsTarget.openId = id
                                     backStack.add(TicketsPage)
                                 }

@@ -1217,8 +1217,9 @@ private fun ReminderPicker(at: Long?, onPick: (Long?) -> Unit) {
 
 /** On a trip's page: the lists made for it. */
 @Composable
-fun TripListsCard(lists: List<PinnedList>, onOpen: (Long) -> Unit) {
-    if (lists.isEmpty()) return
+fun TripListsCard(lists: List<PinnedList>, onOpen: (Long) -> Unit, onMakePacking: (() -> Unit)? = null) {
+    val packing = onMakePacking?.takeIf { lists.none { it.list.name.contains("pack", ignoreCase = true) } }
+    if (lists.isEmpty() && packing == null) return
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Lists for this trip", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -1234,6 +1235,18 @@ fun TripListsCard(lists: List<PinnedList>, onOpen: (Long) -> Unit) {
                         Text(p.next?.let { "Next: $it" } ?: if (p.total == 0) "Empty" else "All done 🎉", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Text("${p.done}/${p.total}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = accent)
+                }
+            }
+            if (packing != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { packing() }.padding(vertical = 4.dp),
+                ) {
+                    Text("🎒", fontSize = 22.sp)
+                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                        Text("Make a packing list", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
+                        Text("Started from your tickets and nights away, reminded the evening before", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }

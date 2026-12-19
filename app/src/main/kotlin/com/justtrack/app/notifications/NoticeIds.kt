@@ -16,10 +16,11 @@ internal object NoticeIds {
     const val JOB = 9_000_000
     const val LIST = 10_000_000
     const val UNUSED = 11_000_000
+    const val TICKET = 12_000_000
     /** Card limit and fee notices: this plus a million per kind. */
     const val CARD_KINDS = 60_000_000
 
-    val all = listOf(CHAT, BILL, SETTLE_UP, TRIP_OVER, REFUND, CARD, COUPON, RETURN, JOB, LIST, UNUSED)
+    val all = listOf(CHAT, BILL, SETTLE_UP, TRIP_OVER, REFUND, CARD, COUPON, RETURN, JOB, LIST, UNUSED, TICKET)
 
     fun of(base: Int, id: Long) = base + (id % 1_000_000).toInt()
 }

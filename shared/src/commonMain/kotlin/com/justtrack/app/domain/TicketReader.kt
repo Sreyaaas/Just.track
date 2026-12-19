@@ -591,6 +591,8 @@ object TicketReader {
             return all.mapIndexed { i, t -> TicketRead(t.copy(createdAtMillis = nowMillis), filled(t), "an AI's answer", i, all.size) }
         }
         val base = read(text, codes, id, nowMillis, today)
+        // A cinema booking shared from BookMyShow, District, PVR…: read as one, film, cinema, screen and seats.
+        MovieShare.read(text, codes.map { it.first }, today)?.let { return listOf(MovieShare.over(base, it)) }
         // A boarding pass for a connection: each flight from the barcode, the rest from the booking.
         codes.firstNotNullOfOrNull { (code, _) -> boardingPassLegs(code, today).takeIf { it.size > 1 } }?.let { legs ->
             return legs.mapIndexed { i, l ->

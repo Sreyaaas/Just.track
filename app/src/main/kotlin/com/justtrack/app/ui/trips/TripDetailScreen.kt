@@ -149,6 +149,7 @@ fun TripDetailScreen(
     onOpenPlaces: () -> Unit = {},
     tripLists: List<com.justtrack.app.ui.todo.PinnedList> = emptyList(),
     onOpenList: (Long) -> Unit = {},
+    onMakePacking: (() -> Unit)? = null,
     ticketsCard: (@Composable () -> Unit)? = null,
 ) {
     if (trip == null) {
@@ -531,6 +532,7 @@ fun TripDetailScreen(
                     onOpenPlaces = onOpenPlaces,
                     tripLists = tripLists,
                     onOpenList = onOpenList,
+                    onMakePacking = onMakePacking,
                     ticketsCard = ticketsCard,
                     trip = trip,
                     currency = currency,
@@ -604,6 +606,7 @@ private fun TripOverviewTab(
     onOpenPlaces: () -> Unit,
     tripLists: List<com.justtrack.app.ui.todo.PinnedList> = emptyList(),
     onOpenList: (Long) -> Unit = {},
+    onMakePacking: (() -> Unit)? = null,
     boughtFor: List<TransactionDetailRow> = emptyList(),
     ticketsCard: (@Composable () -> Unit)? = null,
 ) {
@@ -703,8 +706,8 @@ private fun TripOverviewTab(
         }
 
         if (ticketsCard != null) item { ticketsCard() }
-        if (tripLists.isNotEmpty()) {
-            item { com.justtrack.app.ui.todo.TripListsCard(tripLists, onOpenList) }
+        if (tripLists.isNotEmpty() || onMakePacking != null) {
+            item { com.justtrack.app.ui.todo.TripListsCard(tripLists, onOpenList, onMakePacking) }
         }
         if (savedPlaces.isNotEmpty()) {
             item { com.justtrack.app.ui.places.SavedPlacesCard(savedPlaces, onOpenPlaces) }

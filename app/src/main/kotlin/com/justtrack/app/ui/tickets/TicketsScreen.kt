@@ -7,6 +7,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material.icons.rounded.Luggage
 import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Contactless
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -92,6 +94,8 @@ object TicketStore {
         val f = file(context)
         val tmp = File(f.parentFile, f.name + ".tmp")
         runCatching { tmp.writeText(Tickets.encode(list)); if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) } }
+        // Reminders follow what's in the wallet.
+        runCatching { com.justtrack.app.notifications.TicketReminders.sync(context) }
     }
 
     fun put(context: Context, t: Ticket) {
@@ -107,6 +111,8 @@ object TicketsTarget {
     var incoming by mutableStateOf<String?>(null)
     /** A screenshot or PDF shared to the app, read on the tickets page for its codes and words. */
     var incomingFile by mutableStateOf<Uri?>(null)
+    /** Words shared along with that file (an app's share often sends both): read with it, so none is lost. */
+    var incomingFileText: String? = null
     /** A ticket to open, from a trip's page. */
     var openId by mutableStateOf<Long?>(null)
 }
@@ -132,7 +138,7 @@ fun TicketStore.unlinkTrip(context: Context, tripId: Long) {
  * used ones folded. Tap a row for the pass; "All" opens the wallet.
  */
 @Composable
-fun TripTicketsCard(tripId: Long, onOpen: (Long?) -> Unit) {
+fun TripTicketsCard(tripId: Long, tripName: String? = null, onOpen: (Long?) -> Unit) {
     val context = LocalContext.current
     val all by TicketStore.flow(context).collectAsState()
     val mine = all.orEmpty().filter { it.tripId == tripId }
@@ -141,6 +147,7 @@ fun TripTicketsCard(tripId: Long, onOpen: (Long?) -> Unit) {
     val (up, past) = Tickets.sorted(mine, today)
     var more by rememberSaveable { mutableStateOf(false) }
     var used by rememberSaveable { mutableStateOf(false) }
+    var byDay by rememberSaveable { mutableStateOf(false) }
     val shown = if (more) up else up.take(3)
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 8.dp)) {
@@ -151,12 +158,68 @@ fun TripTicketsCard(tripId: Long, onOpen: (Long?) -> Unit) {
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { onOpen(null) }) { Text("All") }
             }
+            if (mine.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+                FilterChip(selected = !byDay, onClick = { byDay = false }, label = { Text("Next up") })
+                FilterChip(selected = byDay, onClick = { byDay = true }, label = { Text("Day by day") })
+            }
+            if (byDay) {
+                TripDayByDay(mine, today, tripName) { onOpen(it) }
+                return@Column
+            }
             if (up.isEmpty()) Text("All used. Nothing coming up.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
             shown.forEach { TripTicketRow(it, today, faded = false) { onOpen(it.id) } }
             if (up.size > 3) TextButton(onClick = { more = !more }) { Text(if (more) "Show less" else "${up.size - 3} more coming up") }
             if (past.isNotEmpty()) {
                 TextButton(onClick = { used = !used }) { Text(if (used) "Hide used" else "${past.size} used") }
                 if (used) past.forEach { TripTicketRow(it, today, faded = true) { onOpen(it.id) } }
+            }
+        }
+    }
+}
+
+/** The trip's tickets as a plan: each day, what leaves, lands, checks in and starts, with the time on the left. */
+@Composable
+private fun TripDayByDay(tickets: List<Ticket>, today: Long, tripName: String?, onOpen: (Long) -> Unit) {
+    val days = remember(tickets) { com.justtrack.app.domain.TripTimeline.of(tickets) }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val context = LocalContext.current
+    Column(Modifier.padding(end = 8.dp)) {
+        // For friends without the app: no booking IDs or codes go out.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Share the plan", style = MaterialTheme.typography.labelLarge, color = muted, modifier = Modifier.weight(1f))
+            TextButton(onClick = { TripPlanShare.share(context, tripName, days, asImage = false) }) { Text("As text") }
+            TextButton(onClick = { TripPlanShare.share(context, tripName, days, asImage = true) }) { Text("As picture") }
+        }
+        days.forEach { d ->
+            val past = d.day < today
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)) {
+                Text(dayText(d.day, today), style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = if (past) muted else MaterialTheme.colorScheme.primary)
+                when (d.day - today) {
+                    0L -> Text("  · Today", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    1L -> Text("  · Tomorrow", style = MaterialTheme.typography.labelMedium, color = muted)
+                }
+            }
+            d.items.forEach { item ->
+                val (icon, a, _) = kindStyle(item.kind)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onOpen(item.ticketId) }.alpha(if (past) 0.55f else 1f).padding(vertical = 6.dp),
+                ) {
+                    Text(item.minute?.let { Tickets.time(it) } ?: "", style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace), color = muted, modifier = Modifier.width(52.dp))
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(28.dp).clip(CircleShape).background(a.copy(alpha = 0.14f))) {
+                        val stepIcon = when (item.step) {
+                            com.justtrack.app.domain.TripTimeline.Step.ARRIVE -> Icons.Rounded.Place
+                            com.justtrack.app.domain.TripTimeline.Step.CHECK_OUT -> Icons.AutoMirrored.Rounded.Logout
+                            else -> icon
+                        }
+                        Icon(stepIcon, null, tint = a, modifier = Modifier.size(16.dp))
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(item.title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (item.detail.isNotBlank()) Text(item.detail, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
         }
     }
@@ -203,7 +266,7 @@ private fun kindPlural(kind: TicketKind): String = when (kind) {
     TicketKind.STAY -> "Stays"; TicketKind.EVENT -> "Events"; TicketKind.OTHER -> "Other"
 }
 
-private fun kindStyle(kind: TicketKind): Triple<ImageVector, Color, Color> = when (kind) {
+internal fun kindStyle(kind: TicketKind): Triple<ImageVector, Color, Color> = when (kind) {
     TicketKind.TRAIN -> Triple(Icons.Rounded.Train, Color(0xFF1A3A8F), Color(0xFF2F6BD8))
     TicketKind.FLIGHT -> Triple(Icons.Rounded.Flight, Color(0xFF3B1E8C), Color(0xFF7C4DFF))
     TicketKind.BUS -> Triple(Icons.Rounded.DirectionsBus, Color(0xFFB3261E), Color(0xFFF2711C))
@@ -214,7 +277,7 @@ private fun kindStyle(kind: TicketKind): Triple<ImageVector, Color, Color> = whe
 
 /** The app or company a booking came from, when we have its logo: IndiGo, redBus, IRCTC, Booking.com, BookMyShow… */
 /** Its title first: an AI's answer for several bookings names every brand in its text. */
-private fun brandOf(t: Ticket): com.justtrack.app.ui.components.Via? = brandIn(t.title, t.kind) ?: brandIn(t.title + "\n" + t.raw, t.kind)
+internal fun brandOf(t: Ticket): com.justtrack.app.ui.components.Via? = brandIn(t.title, t.kind) ?: brandIn(t.title + "\n" + t.raw, t.kind)
     // Every train in India is booked through IRCTC, whoever sold it on.
     ?: if (t.kind == TicketKind.TRAIN) brandIn("irctc", t.kind) else null
 
@@ -253,11 +316,7 @@ private fun stayDates(start: Long?, end: Long?, today: Long): String {
  * What a card can show of a long place: "Kempegowda Bus Station (Majestic), Platform 14, Near Gate 2, Bengaluru"
  * reads as "Kempegowda Bus Station". The whole of it stays on the ticket's own page.
  */
-internal fun shortPlace(s: String): String {
-    var head = s.trim().split(',', ';', '\n').first().split(" - ", " – ", " | ").first().trim()
-    if (head.length > 22) head = head.replace(Regex("""\s*\([^)]*\)"""), "").trim()
-    return head.ifBlank { s.trim() }
-}
+internal fun shortPlace(s: String): String = Tickets.short(s)
 
 private fun countdown(t: Ticket, today: Long): String? {
     val start = t.startDay ?: return null
@@ -350,13 +409,15 @@ fun TicketsScreen(trips: List<TicketTrip> = emptyList(), onOpenTrip: (String) ->
     }
 
     /** A screenshot or PDF: its barcodes and QR codes first (exact), then its words. */
-    suspend fun takeFile(uri: Uri) {
+    suspend fun takeFile(uri: Uri, sharedText: String? = null) {
         reading = true
         val pdf = com.justtrack.app.PictureText.isPdf(context, uri)
         val codes = withContext(Dispatchers.Default) {
             com.justtrack.app.PictureText.pictures(context, uri).flatMap { runCatching { TicketCodes.find(it) }.getOrDefault(emptyList()) }.distinctBy { it.first }
         }
-        val (text, problem) = com.justtrack.app.PictureText.textOf(context, uri)
+        val (read, problem) = com.justtrack.app.PictureText.textOf(context, uri)
+        // The app's own words first (exact), then what was read off the picture.
+        val text = listOfNotNull(sharedText?.takeIf { it.isNotBlank() }, read?.takeIf { it.isNotBlank() }).joinToString("\n\n").ifBlank { null }
         reading = false
         if (text.isNullOrBlank() && codes.isEmpty()) {
             Toast.makeText(context, when (problem) {
@@ -383,7 +444,11 @@ fun TicketsScreen(trips: List<TicketTrip> = emptyList(), onOpenTrip: (String) ->
         TicketsTarget.incoming?.let { take(it); TicketsTarget.incoming = null }
     }
     LaunchedEffect(TicketsTarget.incomingFile) {
-        TicketsTarget.incomingFile?.let { uri -> TicketsTarget.incomingFile = null; scope.launch { takeFile(uri) } }
+        TicketsTarget.incomingFile?.let { uri ->
+            val with = TicketsTarget.incomingFileText
+            TicketsTarget.incomingFile = null; TicketsTarget.incomingFileText = null
+            scope.launch { takeFile(uri, with) }
+        }
     }
 
     val open = list.firstOrNull { it.id == openId }
@@ -685,7 +750,8 @@ private fun TicketDetail(t: Ticket, today: Long, trip: String?, onOpenTrip: (Str
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(4.dp)) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = {
+            var shareMenu by remember { mutableStateOf(false) }
+            fun shareText() {
                 val text = buildString {
                     append(t.kind.label).append(": ").append(t.title.ifBlank { t.kind.label })
                     if (t.from.isNotBlank() || t.fromCode.isNotBlank()) append("\n").append(t.from.ifBlank { t.fromCode }).append(" → ").append(t.to.ifBlank { t.toCode })
@@ -698,7 +764,16 @@ private fun TicketDetail(t: Ticket, today: Long, trip: String?, onOpenTrip: (Str
                     if (t.ref.isNotBlank()) append("\n").append(t.refLabel.ifBlank { "Ref" }).append(": ").append(t.ref)
                 }
                 context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Share ticket"))
-            }) { Icon(Icons.Rounded.Share, contentDescription = "Share") }
+            }
+            Box {
+                IconButton(onClick = { shareMenu = true }) { Icon(Icons.Rounded.Share, contentDescription = "Share") }
+                androidx.compose.material3.DropdownMenu(expanded = shareMenu, onDismissRequest = { shareMenu = false }) {
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("As a picture") }, onClick = { shareMenu = false; TicketPicture.share(context, t, withCode = true) })
+                    // A friend who needs to know when and where, but shouldn't be able to walk in on it.
+                    if (t.code.isNotBlank()) androidx.compose.material3.DropdownMenuItem(text = { Text("As a picture, without the code") }, onClick = { shareMenu = false; TicketPicture.share(context, t, withCode = false) })
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("As text") }, onClick = { shareMenu = false; shareText() })
+                }
+            }
             IconButton(onClick = onTap) { Icon(Icons.Rounded.Contactless, contentDescription = "Tap to send to a friend's phone") }
             IconButton(onClick = onEdit) { Icon(Icons.Rounded.Edit, contentDescription = "Edit") }
             IconButton(onClick = { confirm = true }) { Icon(Icons.Rounded.Delete, contentDescription = "Delete") }

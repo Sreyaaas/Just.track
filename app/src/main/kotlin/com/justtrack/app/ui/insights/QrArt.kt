@@ -60,7 +60,7 @@ internal fun qrBitmap(context: Context, content: String, sizePx: Int): Bitmap? =
     bitmap
 }.getOrNull()
 
-private fun drawIcon(context: Context, canvas: Canvas, x: Float, y: Float, size: Float) {
+internal fun drawIcon(context: Context, canvas: Canvas, x: Float, y: Float, size: Float) {
     val icon = ContextCompat.getDrawable(context, R.mipmap.ic_launcher) ?: return
     val half = size / 2
     canvas.save()

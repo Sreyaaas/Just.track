@@ -73,7 +73,43 @@ object Watchlist {
     fun start(item: WatchItemEntity, today: Long): WatchItemEntity =
         item.copy(status = WatchStatus.STARTED, finishedEpochDay = null, touchedEpochDay = today)
 
-    fun nextEpisode(item: WatchItemEntity, today: Long): WatchItemEntity = start(item, today).copy(episode = item.episode + 1)
+    /** Episodes in each season, first first; 0 where not known. */
+    fun lengths(item: WatchItemEntity): List<Int> =
+        if (item.seasonLengths.isBlank()) emptyList() else item.seasonLengths.split(',').map { it.trim().toIntOrNull()?.coerceIn(0, 9_999) ?: 0 }
+
+    fun withLengths(item: WatchItemEntity, lengths: List<Int>): WatchItemEntity =
+        item.copy(seasonLengths = lengths.dropLastWhile { it <= 0 }.joinToString(",") { it.coerceAtLeast(0).toString() })
+
+    /** How many episodes [season] has; 0 when not known. */
+    fun lengthOf(item: WatchItemEntity, season: Int = item.season): Int = lengths(item).getOrNull(season - 1) ?: 0
+
+    /** Seasons known: the ones given a length, or up to the one you're on. */
+    fun seasonCount(item: WatchItemEntity): Int = maxOf(lengths(item).size, item.season)
+
+    /** One more episode seen; after a season's last one, that's the next season's first. */
+    fun nextEpisode(item: WatchItemEntity, today: Long): WatchItemEntity =
+        if (seasonDone(item)) start(item, today).copy(season = item.season + 1, episode = 1)
+        else start(item, today).copy(episode = item.episode + 1)
+
+    /** On to the next season, nothing of it seen yet. */
+    fun nextSeason(item: WatchItemEntity, today: Long): WatchItemEntity = start(item, today).copy(season = item.season + 1, episode = 0)
+
+    /** Every episode of this season seen. */
+    fun seasonDone(item: WatchItemEntity): Boolean = lengthOf(item).let { it > 0 && item.episode >= it }
+
+    /** Every season known has a length, and the last one is done: nothing more to watch till a new season. */
+    fun caughtUp(item: WatchItemEntity): Boolean {
+        val l = lengths(item)
+        return l.isNotEmpty() && l.all { it > 0 } && item.season >= l.size && seasonDone(item)
+    }
+
+    /** Episodes seen and in all, when every season's length is known: 23 of 30. */
+    fun overall(item: WatchItemEntity): Pair<Int, Int>? {
+        val l = lengths(item)
+        if (l.isEmpty() || l.any { it <= 0 } || item.season > l.size) return null
+        return l.take(item.season - 1).sum() + item.episode.coerceAtMost(l[item.season - 1]) to l.sum()
+    }
+
 
     fun finish(item: WatchItemEntity, rating: Int, today: Long): WatchItemEntity =
         item.copy(status = WatchStatus.FINISHED, rating = rating.coerceIn(0, 5), finishedEpochDay = today, touchedEpochDay = today)
@@ -119,8 +155,8 @@ object Watchlist {
     }
 
     fun progress(item: WatchItemEntity): String = when {
-        item.kind == WatchKind.SERIES && item.episode > 0 -> "S${item.season} E${item.episode}"
-        item.kind == WatchKind.SERIES -> "Season ${item.season}"
+        item.kind == WatchKind.SERIES && item.episode > 0 -> "S${item.season} E${item.episode}" + lengthOf(item).let { if (it > 0) "/$it" else "" }
+        item.kind == WatchKind.SERIES -> "Season ${item.season}" + lengthOf(item).let { if (it > 0) " · $it eps" else "" }
         else -> item.kind.label
     }
 }
