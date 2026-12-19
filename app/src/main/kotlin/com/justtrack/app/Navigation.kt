@@ -95,8 +95,9 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val globalSearchResults by viewModel.globalSearchResults.collectAsStateWithLifecycle()
     val allTransactionsForAnalysis by viewModel.allTransactionsForAnalysis.collectAsStateWithLifecycle()
     // A booking mail shared to the app opens the tickets wallet.
-    LaunchedEffect(com.justtrack.app.ui.tickets.TicketsTarget.incoming) {
-        if (com.justtrack.app.ui.tickets.TicketsTarget.incoming != null && backStack.lastOrNull() != TicketsPage) backStack.add(TicketsPage)
+    LaunchedEffect(com.justtrack.app.ui.tickets.TicketsTarget.incoming, com.justtrack.app.ui.tickets.TicketsTarget.incomingFile) {
+        val waiting = com.justtrack.app.ui.tickets.TicketsTarget.incoming != null || com.justtrack.app.ui.tickets.TicketsTarget.incomingFile != null
+        if (waiting && backStack.lastOrNull() != TicketsPage) backStack.add(TicketsPage)
     }
     LaunchedEffect(uiState.preferences.customVia) {
         com.justtrack.app.ui.components.SpendVia.custom = uiState.preferences.customVia

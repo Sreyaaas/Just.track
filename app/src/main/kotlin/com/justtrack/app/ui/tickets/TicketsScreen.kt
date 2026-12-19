@@ -55,6 +55,15 @@ import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.Ticket
 import com.justtrack.app.domain.TicketKind
 import com.justtrack.app.domain.Tickets
+import com.justtrack.app.domain.TicketField
+import com.justtrack.app.domain.TicketRead
+import com.justtrack.app.domain.TicketReader
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import java.io.File
 import java.time.LocalDate
@@ -91,6 +100,8 @@ object TicketStore {
 /** Text shared from a mail or SMS that looks like a booking, waiting for the tickets page to open. */
 object TicketsTarget {
     var incoming by mutableStateOf<String?>(null)
+    /** A screenshot or PDF shared to the app, read on the tickets page for its codes and words. */
+    var incomingFile by mutableStateOf<Uri?>(null)
     /** A ticket to open, from a trip's page. */
     var openId by mutableStateOf<Long?>(null)
 }
@@ -204,57 +215,80 @@ fun TicketsScreen(trips: List<TicketTrip> = emptyList(), onOpenTrip: (String) ->
     val today = remember { LocalDate.now().toEpochDay() }
     val (upcoming, past) = remember(list) { Tickets.sorted(list, today) }
     var openId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var editing by remember { mutableStateOf<Ticket?>(null) }
+    var editing by remember { mutableStateOf<TicketRead?>(null) }
+    // The file a ticket being checked was read from, kept with it once saved.
+    var pendingFile by remember { mutableStateOf<Pair<Uri, Boolean>?>(null) }
     var adding by remember { mutableStateOf(false) }
     var showPast by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    var reading by remember { mutableStateOf(false) }
 
-    fun take(text: String) {
-        if (text.isBlank()) { Toast.makeText(context, "Copy the booking mail or SMS first", Toast.LENGTH_SHORT).show(); return }
-        val id = System.currentTimeMillis()
-        val t = Tickets.fromAi(text, id, id) ?: Tickets.read(text, id, id)
-        val dup = Tickets.duplicateOf(t, list)
+    fun check(read: TicketRead, file: Pair<Uri, Boolean>? = null) {
+        val dup = Tickets.duplicateOf(read.ticket, list)
         if (dup != null) {
             Toast.makeText(context, "Already in your tickets", Toast.LENGTH_SHORT).show()
             openId = dup.id
             return
         }
         adding = false
-        editing = t.copy(tripId = suggestTrip(t, trips)) // check what was read before keeping it
+        pendingFile = file
+        // Nothing is kept until it's been checked.
+        editing = read.copy(ticket = read.ticket.copy(tripId = suggestTrip(read.ticket, trips)))
+    }
+
+    fun take(text: String) {
+        if (text.isBlank()) { Toast.makeText(context, "Copy the booking mail or SMS first", Toast.LENGTH_SHORT).show(); return }
+        val id = System.currentTimeMillis()
+        check(TicketReader.read(text, emptyList(), id, id, today))
+    }
+
+    /** A screenshot or PDF: its barcodes and QR codes first (exact), then its words. */
+    suspend fun takeFile(uri: Uri) {
+        reading = true
+        val pdf = com.justtrack.app.PictureText.isPdf(context, uri)
+        val codes = withContext(Dispatchers.Default) {
+            com.justtrack.app.PictureText.pictures(context, uri).flatMap { runCatching { TicketCodes.find(it) }.getOrDefault(emptyList()) }.distinctBy { it.first }
+        }
+        val (text, problem) = com.justtrack.app.PictureText.textOf(context, uri)
+        reading = false
+        if (text.isNullOrBlank() && codes.isEmpty()) {
+            Toast.makeText(context, when (problem) {
+                com.justtrack.app.PictureText.Result.NotReady -> "Android is downloading its text reader, just this once. Try again in a minute."
+                com.justtrack.app.PictureText.Result.Unavailable -> "Reading the words needs Google Play services, and there's no barcode on it to read instead."
+                else -> "Couldn't read that file"
+            }, Toast.LENGTH_LONG).show()
+            return
+        }
+        val id = System.currentTimeMillis()
+        check(TicketReader.read(text.orEmpty(), codes, id, id, today), uri to pdf)
     }
 
     LaunchedEffect(TicketsTarget.openId) {
         TicketsTarget.openId?.let { openId = it; TicketsTarget.openId = null }
     }
     val tripName = { t: Ticket -> t.tripId?.let { id -> trips.firstOrNull { it.id == id }?.name } }
-    var reading by remember { mutableStateOf(false) }
     // A screenshot or PDF picked from the phone, read here without going online.
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            reading = true
-            val (text, problem) = com.justtrack.app.PictureText.textOf(context, uri)
-            reading = false
-            if (text != null) take(text) else Toast.makeText(context, when (problem) {
-                com.justtrack.app.PictureText.Result.NotReady -> "Android is downloading its text reader, just this once. Try again in a minute."
-                com.justtrack.app.PictureText.Result.Unavailable -> "Reading pictures needs Google Play services."
-                else -> "Couldn't open that file"
-            }, Toast.LENGTH_LONG).show()
-        }
+        if (uri != null) scope.launch { takeFile(uri) }
     }
 
     LaunchedEffect(TicketsTarget.incoming) {
         TicketsTarget.incoming?.let { take(it); TicketsTarget.incoming = null }
     }
+    LaunchedEffect(TicketsTarget.incomingFile) {
+        TicketsTarget.incomingFile?.let { TicketsTarget.incomingFile = null; takeFile(it) }
+    }
 
     val open = list.firstOrNull { it.id == openId }
     if (open != null) {
         BackHandler { openId = null }
-        TicketDetail(open, today, trip = tripName(open), onOpenTrip = onOpenTrip, onBack = { openId = null }, onEdit = { editing = open }, onDelete = {
+        TicketDetail(open, today, trip = tripName(open), onOpenTrip = onOpenTrip, onBack = { openId = null }, onEdit = { editing = TicketRead(open, TicketReader.filled(open), "") }, onDelete = {
             TicketStore.remove(context, open.id)
             openId = null
             scope.launch {
                 if (snackbar.showSnackbar("Ticket deleted", actionLabel = "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) TicketStore.put(context, open)
+                else TicketFiles.delete(context, open.original)
             }
         })
     } else {
@@ -303,14 +337,17 @@ fun TicketsScreen(trips: List<TicketTrip> = emptyList(), onOpenTrip: (String) ->
     if (adding) AddTicketSheet(onPaste = { take(clipboard(context)) }, onFile = { adding = false; pickFile.launch(arrayOf("image/*", "application/pdf")) }, onText = ::take, onManual = {
         adding = false
         val id = System.currentTimeMillis()
-        editing = Ticket(id, TicketKind.TRAIN, createdAtMillis = id)
+        editing = TicketRead(Ticket(id, TicketKind.TRAIN, createdAtMillis = id), emptySet(), "")
     }, onDismiss = { adding = false })
 
-    editing?.let { t ->
-        TicketEditor(t, trips, onDismiss = { editing = null }, onSave = { saved ->
-            TicketStore.put(context, saved)
+    editing?.let { r ->
+        TicketEditor(r, trips, onDismiss = { editing = null; pendingFile = null }, onSave = { saved ->
+            val kept = pendingFile?.let { (uri, pdf) -> TicketFiles.keep(context, uri, saved.id, pdf) }
+            val final = if (kept != null) saved.copy(original = kept) else saved
+            TicketStore.put(context, final)
             editing = null
-            openId = saved.id
+            pendingFile = null
+            openId = final.id
         })
     }
 }
@@ -439,6 +476,8 @@ private fun TicketDetail(t: Ticket, today: Long, trip: String?, onOpenTrip: (Str
     val masked = LocalPrivacyBlur.current
     var showRaw by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
+    var showOriginal by remember { mutableStateOf(false) }
+    val original = remember(t.original) { TicketFiles.file(context, t.original) }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(4.dp)) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
@@ -458,6 +497,7 @@ private fun TicketDetail(t: Ticket, today: Long, trip: String?, onOpenTrip: (Str
         }
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             TicketCard(t, today, big = true, trip = trip) {}
+            if (t.code.isNotBlank()) GateCode(t)
             if (trip != null) {
                 Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth().clickable { onOpenTrip(trip) }) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(16.dp)) {
@@ -500,7 +540,8 @@ private fun TicketDetail(t: Ticket, today: Long, trip: String?, onOpenTrip: (Str
                 if (!place.isNullOrBlank()) OutlinedButton(onClick = {
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(place)))) }
                 }) { Icon(Icons.Rounded.Map, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Map") }
-                if (t.raw.isNotBlank()) OutlinedButton(onClick = { showRaw = !showRaw }) { Text(if (showRaw) "Hide the original" else "See the original") }
+                if (original != null) OutlinedButton(onClick = { showOriginal = true }) { Icon(Icons.Rounded.Description, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Open the original") }
+                if (t.raw.isNotBlank()) TextButton(onClick = { showRaw = !showRaw }) { Text(if (showRaw) "Hide the text" else "Text it was read from") }
             }
             AnimatedVisibility(showRaw) {
                 Text(t.raw, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(14.dp))
@@ -508,6 +549,7 @@ private fun TicketDetail(t: Ticket, today: Long, trip: String?, onOpenTrip: (Str
             Spacer(Modifier.height(24.dp))
         }
     }
+    if (showOriginal && original != null) OriginalViewer(original) { showOriginal = false }
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false },
         title = { Text("Delete this ticket?") },
@@ -515,6 +557,59 @@ private fun TicketDetail(t: Ticket, today: Long, trip: String?, onOpenTrip: (Str
         confirmButton = { TextButton(onClick = { confirm = false; onDelete() }) { Text("Delete") } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Keep") } },
     )
+}
+
+/** The ticket's own barcode or QR, drawn sharp on white, with the screen turned up so a gate scanner reads it. */
+@Composable
+private fun GateCode(t: Ticket) {
+    val context = LocalContext.current
+    val picture = remember(t.code, t.codeFormat) { TicketCodes.draw(t.code, t.codeFormat, 900)?.asImageBitmap() } ?: return
+    val activity = context as? android.app.Activity
+    DisposableEffect(activity) {
+        val window = activity?.window
+        val before = window?.attributes?.screenBrightness
+        window?.attributes = window?.attributes?.apply { screenBrightness = 1f }
+        onDispose { if (window != null && before != null) window.attributes = window.attributes.apply { screenBrightness = before } }
+    }
+    Surface(shape = RoundedCornerShape(18.dp), color = Color.White, modifier = Modifier.fillMaxWidth()) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp)) {
+            Image(
+                picture, contentDescription = "The ticket's code",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxWidth(if (t.codeFormat == "PDF_417") 1f else 0.7f),
+            )
+            Spacer(Modifier.height(8.dp))
+            Text("Show this at the gate", style = MaterialTheme.typography.labelMedium, color = Color.DarkGray)
+        }
+    }
+}
+
+/** The screenshot or PDF the ticket came from, page by page, kept on the phone. */
+@Composable
+private fun OriginalViewer(file: File, onClose: () -> Unit) {
+    val context = LocalContext.current
+    var pages by remember(file) { mutableStateOf<List<androidx.compose.ui.graphics.ImageBitmap>?>(null) }
+    LaunchedEffect(file) {
+        pages = com.justtrack.app.PictureText.pictures(context, Uri.fromFile(file), most = 10).map { it.asImageBitmap() }
+    }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(4.dp)) {
+                    IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, contentDescription = "Close") }
+                    Text("The original", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                }
+                val list = pages
+                when {
+                    list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    list.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Couldn't open it") }
+                    else -> Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        list.forEach { Image(it, contentDescription = null, contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))) }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -553,50 +648,67 @@ private fun AddTicketSheet(onPaste: () -> Unit, onFile: () -> Unit, onText: (Str
     }
 }
 
-/** Check and fix what was read before it's kept. */
+/**
+ * Check and fix what was read before it's kept. Parts read for certain (from the barcode or a labelled line)
+ * look normal; guessed ones say so; ones that can't be right are in red, with why.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun TicketEditor(start: Ticket, trips: List<TicketTrip>, onDismiss: () -> Unit, onSave: (Ticket) -> Unit) {
-    var t by remember(start.id) { mutableStateOf(start) }
+private fun TicketEditor(start: TicketRead, trips: List<TicketTrip>, onDismiss: () -> Unit, onSave: (Ticket) -> Unit) {
+    var t by remember(start.ticket.id) { mutableStateOf(start.ticket) }
+    var touched by remember(start.ticket.id) { mutableStateOf(setOf<TicketField>()) }
     var pickStart by remember { mutableStateOf(false) }
     var pickEnd by remember { mutableStateOf(false) }
     val today = remember { LocalDate.now().toEpochDay() }
+    val wasRead = start.source.isNotBlank()
+    val problems = TicketReader.problems(t, today)
+    val guessed = if (wasRead) TicketReader.filled(t) - start.sure - touched else emptySet()
+    fun edit(f: TicketField, change: (Ticket) -> Ticket) { t = change(t); touched = touched + f }
+    fun flag(f: TicketField): String? = problems[f] ?: if (f in guessed) "Guessed: check it" else null
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(if (start.raw.isNotBlank()) "Check the ticket" else "New ticket", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+            Text(if (wasRead) "Check the ticket" else if (start.ticket.raw.isBlank() && start.ticket.title.isBlank()) "New ticket" else "Edit the ticket", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+            if (wasRead) ReadSummary(start.source, start.sure.size, guessed.size, problems.size)
             // How it will look in the wallet, changing as you fix things.
             TicketCard(t, today, big = true, trip = t.tripId?.let { id -> trips.firstOrNull { it.id == id }?.name }) {}
-            if (start.raw.isNotBlank()) Text("Fix anything that's wrong below. It updates the card above.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                TicketKind.entries.forEach { k -> FilterChip(selected = t.kind == k, onClick = { t = t.copy(kind = k) }, label = { Text(k.label) }, leadingIcon = { Icon(kindStyle(k).first, null, Modifier.size(16.dp)) }) }
+                TicketKind.entries.forEach { k -> FilterChip(selected = t.kind == k, onClick = { edit(TicketField.KIND) { it.copy(kind = k) } }, label = { Text(k.label) }, leadingIcon = { Icon(kindStyle(k).first, null, Modifier.size(16.dp)) }) }
             }
-            Field(when (t.kind) { TicketKind.TRAIN -> "Train"; TicketKind.FLIGHT -> "Airline and flight"; TicketKind.BUS -> "Bus operator"; TicketKind.STAY -> "Hotel or place"; TicketKind.EVENT -> "Show or event"; else -> "What" }, t.title) { t = t.copy(title = it) }
+            Field(when (t.kind) { TicketKind.TRAIN -> "Train"; TicketKind.FLIGHT -> "Airline and flight"; TicketKind.BUS -> "Bus operator"; TicketKind.STAY -> "Hotel or place"; TicketKind.EVENT -> "Show or event"; else -> "What" }, t.title, flag = flag(TicketField.TITLE)) { v -> edit(TicketField.TITLE) { it.copy(title = v) } }
             if (t.kind != TicketKind.STAY && t.kind != TicketKind.EVENT) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Field("From", t.from, Modifier.weight(1f)) { t = t.copy(from = it) }
-                    Field("Code", t.fromCode, Modifier.width(88.dp), caps = true) { t = t.copy(fromCode = it.uppercase().take(5)) }
+                    Field("From", t.from, Modifier.weight(1f), flag = flag(TicketField.FROM), bad = TicketField.FROM in problems) { v -> edit(TicketField.FROM) { it.copy(from = v) } }
+                    Field("Code", t.fromCode, Modifier.width(88.dp), caps = true, bad = TicketField.FROM in problems) { v -> edit(TicketField.FROM) { it.copy(fromCode = v.uppercase().take(5)) } }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Field("To", t.to, Modifier.weight(1f)) { t = t.copy(to = it) }
-                    Field("Code", t.toCode, Modifier.width(88.dp), caps = true) { t = t.copy(toCode = it.uppercase().take(5)) }
+                    Field("To", t.to, Modifier.weight(1f), flag = flag(TicketField.TO), bad = TicketField.TO in problems) { v -> edit(TicketField.TO) { it.copy(to = v) } }
+                    Field("Code", t.toCode, Modifier.width(88.dp), caps = true, bad = TicketField.TO in problems) { v -> edit(TicketField.TO) { it.copy(toCode = v.uppercase().take(5)) } }
                 }
             } else {
-                Field(if (t.kind == TicketKind.STAY) "Address or area" else "Venue", t.from) { t = t.copy(from = it) }
+                Field(if (t.kind == TicketKind.STAY) "Address or area" else "Venue", t.from, flag = flag(TicketField.FROM)) { v -> edit(TicketField.FROM) { it.copy(from = v) } }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(onClick = { pickStart = true }, modifier = Modifier.weight(1f)) { Text(t.startDay?.let { dayText(it, today) } ?: if (t.kind == TicketKind.STAY) "Check-in day" else "Day") }
-                Field("Time", Tickets.time(t.startMinute), Modifier.width(100.dp), number = true) { t = t.copy(startMinute = parseTime(it) ?: t.startMinute.takeIf { _ -> it.isNotBlank() }) }
+                Field("Time", Tickets.time(t.startMinute), Modifier.width(100.dp), number = true) { v -> edit(TicketField.START) { it.copy(startMinute = parseTime(v) ?: it.startMinute.takeIf { _ -> v.isNotBlank() }) } }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FieldNote(flag(TicketField.START), TicketField.START in problems)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(onClick = { pickEnd = true }, modifier = Modifier.weight(1f)) { Text(t.endDay?.let { dayText(it, today) } ?: if (t.kind == TicketKind.STAY) "Check-out day" else "Arrives (day)") }
-                Field("Time", Tickets.time(t.endMinute), Modifier.width(100.dp), number = true) { t = t.copy(endMinute = parseTime(it) ?: t.endMinute.takeIf { _ -> it.isNotBlank() }) }
+                Field("Time", Tickets.time(t.endMinute), Modifier.width(100.dp), number = true) { v -> edit(TicketField.END) { it.copy(endMinute = parseTime(v) ?: it.endMinute.takeIf { _ -> v.isNotBlank() }) } }
             }
+            FieldNote(flag(TicketField.END), TicketField.END in problems)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Field(t.refLabel.ifBlank { "PNR / booking ID" }, t.ref, Modifier.weight(1f), caps = true) { t = t.copy(ref = it.uppercase().trim()) }
-                Field(if (t.kind == TicketKind.STAY) "Room" else "Seat", t.seat, Modifier.weight(1f)) { t = t.copy(seat = it) }
+                Field(t.refLabel.ifBlank { "PNR / booking ID" }, t.ref, Modifier.weight(1f), caps = true, flag = flag(TicketField.REF), bad = TicketField.REF in problems) { v -> edit(TicketField.REF) { it.copy(ref = v.uppercase().trim()) } }
+                Field(if (t.kind == TicketKind.STAY) "Room" else "Seat", t.seat, Modifier.weight(1f), flag = flag(TicketField.SEAT)) { v -> edit(TicketField.SEAT) { it.copy(seat = v) } }
             }
-            Field("Class", t.travelClass) { t = t.copy(travelClass = it) }
-            Field("Note", t.note) { t = t.copy(note = it) }
+            Field("Class", t.travelClass, flag = flag(TicketField.CLASS)) { v -> edit(TicketField.CLASS) { it.copy(travelClass = v) } }
+            Field(if (t.kind == TicketKind.STAY) "Guests" else "Passengers", t.passengers.joinToString(", "), flag = flag(TicketField.PASSENGERS)) { v ->
+                edit(TicketField.PASSENGERS) { it.copy(passengers = v.split(',').map { n -> n.trim() }.filter { n -> n.isNotEmpty() }) }
+            }
+            Field("Paid (₹)", if (t.amountMinor > 0L) (t.amountMinor / 100.0).let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() } else "", number = true, flag = flag(TicketField.AMOUNT)) { v ->
+                edit(TicketField.AMOUNT) { it.copy(amountMinor = v.replace(",", "").toDoubleOrNull()?.let { a -> kotlin.math.round(a * 100).toLong() } ?: 0L) }
+            }
+            Field("Note", t.note) { v -> t = t.copy(note = v) }
             if (trips.isNotEmpty()) {
                 Text("Part of a trip?", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
                 val near = remember(t.startDay, trips) {
@@ -610,7 +722,10 @@ private fun TicketEditor(start: Ticket, trips: List<TicketTrip>, onDismiss: () -
                     }
                 }
             }
-            Button(onClick = { onSave(t) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("Save to tickets") }
+            if (t.code.isNotBlank()) Text("Its ${if (t.codeFormat == "QR_CODE") "QR code" else "barcode"} is kept, to show at the gate.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(onClick = { onSave(t) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                Text(if (problems.isEmpty()) "Save to tickets" else "Save anyway")
+            }
         }
     }
     if (pickStart || pickEnd) {
@@ -619,7 +734,7 @@ private fun TicketEditor(start: Ticket, trips: List<TicketTrip>, onDismiss: () -
             onDismissRequest = { pickStart = false; pickEnd = false },
             confirmButton = {
                 TextButton(onClick = {
-                    state.selectedDateMillis?.let { ms -> val d = ms / 86_400_000L; t = if (pickStart) t.copy(startDay = d) else t.copy(endDay = d) }
+                    state.selectedDateMillis?.let { ms -> val d = ms / 86_400_000L; if (pickStart) edit(TicketField.START) { it.copy(startDay = d) } else edit(TicketField.END) { it.copy(endDay = d) } }
                     pickStart = false; pickEnd = false
                 }) { Text("OK") }
             },
@@ -627,19 +742,56 @@ private fun TicketEditor(start: Ticket, trips: List<TicketTrip>, onDismiss: () -
     }
 }
 
+/** What it was read from, and how much of it is certain. */
+@Composable
+private fun ReadSummary(source: String, sure: Int, guessed: Int, wrong: Int) {
+    val fine = guessed == 0 && wrong == 0
+    val good = com.justtrack.app.ui.theme.LocalTrackerColors.current.income
+    Surface(shape = RoundedCornerShape(16.dp), color = if (wrong > 0) MaterialTheme.colorScheme.errorContainer else if (fine) good.copy(alpha = 0.16f) else MaterialTheme.colorScheme.secondaryContainer) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+            Icon(if (wrong > 0) Icons.Rounded.ErrorOutline else if (fine) Icons.Rounded.Verified else Icons.Rounded.FactCheck, null)
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text("Read from $source", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                Text(
+                    listOfNotNull(
+                        if (sure > 0) "$sure part${if (sure == 1) "" else "s"} read for sure" else null,
+                        if (guessed > 0) "$guessed guessed, marked below" else null,
+                        if (wrong > 0) "$wrong to fix" else null,
+                    ).joinToString(" · ").ifBlank { "Nothing read for sure: check it all" },
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FieldNote(text: String?, bad: Boolean) {
+    if (text != null) Text(text, style = MaterialTheme.typography.bodySmall, color = if (bad) MaterialTheme.colorScheme.error else guessed(), modifier = Modifier.padding(start = 4.dp))
+}
+
+/** Amber for "guessed, have a look": not the red of something that can't be right. */
+@Composable
+private fun guessed(): Color = if (MaterialTheme.colorScheme.surface.red + MaterialTheme.colorScheme.surface.green < 1f) Color(0xFFFFB74D) else Color(0xFFB26A00)
+
 private fun parseTime(s: String): Int? = Regex("""^(\d{1,2})[:.]?(\d{2})$""").find(s.trim())?.let { m ->
     val h = m.groupValues[1].toInt(); val mi = m.groupValues[2].toInt()
     if (h in 0..23 && mi in 0..59) h * 60 + mi else null
 }
 
 @Composable
-private fun Field(label: String, value: String, modifier: Modifier = Modifier.fillMaxWidth(), caps: Boolean = false, number: Boolean = false, onChange: (String) -> Unit) {
+private fun Field(label: String, value: String, modifier: Modifier = Modifier.fillMaxWidth(), caps: Boolean = false, number: Boolean = false, flag: String? = null, bad: Boolean = false, onChange: (String) -> Unit) {
     var text by remember(value) { mutableStateOf(value) }
+    val guessColor = guessed()
     OutlinedTextField(
         value = text, onValueChange = { text = it; if (!number) onChange(it) },
         label = { Text(label) }, singleLine = true, modifier = modifier.then(if (number) Modifier.onFocusLeave { onChange(text) } else Modifier),
         keyboardOptions = KeyboardOptions(capitalization = if (caps) KeyboardCapitalization.Characters else KeyboardCapitalization.Sentences),
-        placeholder = if (number) ({ Text("19:20") }) else null,
+        placeholder = if (number && label == "Time") ({ Text("19:20") }) else null,
+        isError = bad,
+        supportingText = flag?.let { { Text(it, color = if (bad) MaterialTheme.colorScheme.error else guessColor) } },
+        colors = if (flag != null && !bad) OutlinedTextFieldDefaults.colors(unfocusedBorderColor = guessColor, unfocusedLabelColor = guessColor) else OutlinedTextFieldDefaults.colors(),
     )
 }
 

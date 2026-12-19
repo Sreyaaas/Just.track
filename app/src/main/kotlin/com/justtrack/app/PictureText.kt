@@ -106,6 +106,14 @@ object PictureText {
         }
     }
 
+    /** A picture, or a PDF's first pages drawn as pictures. */
+    fun isPdf(context: Context, uri: Uri): Boolean =
+        context.contentResolver.getType(uri) == "application/pdf" || uri.toString().endsWith(".pdf", true)
+
+    suspend fun pictures(context: Context, uri: Uri, most: Int = 3): List<Bitmap> = withContext(Dispatchers.IO) {
+        runCatching { if (isPdf(context, uri)) pdfPages(context, uri, most) else listOfNotNull(open(context, uri)) }.getOrDefault(emptyList())
+    }
+
     fun rows(lines: List<SeenLine>): String {
         val sorted = lines.sortedBy { it.top }
         val out = mutableListOf<MutableList<SeenLine>>()
@@ -117,11 +125,11 @@ object PictureText {
         return out.joinToString("\n") { r -> r.sortedBy { it.left }.joinToString("  ") { it.text } }
     }
 
-    private fun pdfPages(context: Context, uri: Uri): List<Bitmap> {
+    internal fun pdfPages(context: Context, uri: Uri, most: Int = 3): List<Bitmap> {
         val fd = context.contentResolver.openFileDescriptor(uri, "r") ?: return emptyList()
         return fd.use { pfd ->
             android.graphics.pdf.PdfRenderer(pfd).use { pdf ->
-                (0 until minOf(pdf.pageCount, 3)).map { i ->
+                (0 until minOf(pdf.pageCount, most)).map { i ->
                     pdf.openPage(i).use { page ->
                         // About 200 dpi: sharp enough for small print, small enough for memory.
                         val scale = 200f / 72f
@@ -145,7 +153,7 @@ object PictureText {
     }
 
     /** Opens the picture the right way up, made smaller only when it's far bigger than a screenshot. */
-    private fun open(context: Context, uri: Uri): Bitmap? {
+    internal fun open(context: Context, uri: Uri): Bitmap? {
         val resolver = context.contentResolver
         val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, size) }

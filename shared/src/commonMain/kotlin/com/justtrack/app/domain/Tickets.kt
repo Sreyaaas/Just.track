@@ -42,6 +42,11 @@ data class Ticket(
     val createdAtMillis: Long = 0L,
     /** The trip it belongs to, by the trip's id so a rename keeps the link. */
     val tripId: Long? = null,
+    /** The ticket's own barcode or QR, as read, to show again at the gate; [codeFormat] is its kind (QR_CODE, PDF_417, AZTEC…). */
+    val code: String = "",
+    val codeFormat: String = "",
+    /** The screenshot or PDF it came from, kept on the phone (a file name in the tickets folder). */
+    val original: String = "",
 ) {
     /** Still to come, or happening now. */
     fun upcoming(today: Long): Boolean = (endDay ?: startDay ?: Long.MAX_VALUE) >= today
@@ -118,9 +123,9 @@ Paste the booking text or attach the screenshot or PDF after this.
     )
     private val timeRx = Regex("""\b([01]?\d|2[0-3])[:.]([0-5]\d)(?:\s*(?:hrs|hours|h))?\s*([AaPp]\.?[Mm]\.?)?""")
 
-    private data class Found(val at: Int, val day: Long)
+    internal data class Found(val at: Int, val day: Long)
 
-    private fun dates(text: String): List<Found> = datePatterns.flatMap { (rx, how) ->
+    internal fun dates(text: String): List<Found> = datePatterns.flatMap { (rx, how) ->
         rx.findAll(text).mapNotNull { m ->
             val g = m.groupValues
             val (d, mo, y) = when (how) {
@@ -134,7 +139,7 @@ Paste the booking text or attach the screenshot or PDF after this.
         }.toList()
     }.sortedBy { it.at }
 
-    private fun times(text: String): List<Pair<Int, Int>> = timeRx.findAll(text).mapNotNull { m ->
+    internal fun times(text: String): List<Pair<Int, Int>> = timeRx.findAll(text).mapNotNull { m ->
         var h = m.groupValues[1].toInt(); val min = m.groupValues[2].toInt()
         val ap = m.groupValues[3].lowercase().replace(".", "")
         if (ap == "pm" && h < 12) h += 12
@@ -186,7 +191,7 @@ Paste the booking text or attach the screenshot or PDF after this.
         "Boarding Station", "Reservation Upto", "Scheduled Departure", "Scheduled Arrival",
     ).map { it.lowercase() }.toSet()
 
-    private fun isLabel(cell: String) = cell.trim().trimEnd(':', '*', ' ').lowercase() in labelWords
+    private fun isLabel(cell: String) = cell.trim().trimEnd(':', '*', ' ').lowercase() in labelWords || TicketReader.isKnownLabel(cell)
 
     /**
      * Mail apps copy bookings in odd shapes: a label on one line and its value on the next, or a table whose
@@ -247,8 +252,10 @@ Paste the booking text or attach the screenshot or PDF after this.
         } else if (arrow != null) {
             fromCode = arrow.groupValues[1]; toCode = arrow.groupValues[2]
         }
-        if (from.isBlank()) from = field(clean, """\bFrom|Boarding (?:Point|Station|At)|Origin|Source""", 40).substringBefore("(").trim()
-        if (to.isBlank()) to = field(clean, """\bTo\b|Dropping Point|Destination|Reservation Upto|Going to""", 40).substringBefore("(").trim()
+        // "from Bangalore to Delhi on 5 March": each place stops where the next part of the sentence starts.
+        val stop = Regex("""\s+(?:to|on|at|via|by|for|dep|departing|arriving|pnr|booking|ticket|seat|seats|coach|berth|class|date|departure|arrival)\b.*|[,;(].*""", RegexOption.IGNORE_CASE)
+        if (from.isBlank()) from = field(clean, """\bFrom|Boarding (?:Point|Station|At)|Origin|Source""", 40).replace(stop, "").trim()
+        if (to.isBlank()) to = field(clean, """\bTo\b|Dropping Point|Destination|Reservation Upto|Going to""", 40).replace(stop, "").trim()
         if (from.isBlank() && to.isBlank() && fromCode.isBlank()) {
             Regex("""\b([A-Z][a-zA-Z]+(?:[ \t][A-Z][a-zA-Z]+)?)[ \t]+(?:to|→|->)[ \t]+([A-Z][a-zA-Z]+(?:[ \t][A-Z][a-zA-Z]+)?)\b""").find(clean)?.let { from = it.groupValues[1]; to = it.groupValues[2] }
         }

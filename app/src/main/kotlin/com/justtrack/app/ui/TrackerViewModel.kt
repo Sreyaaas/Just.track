@@ -1072,16 +1072,9 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     internal var readPicture: suspend (android.net.Uri) -> com.justtrack.app.PictureText.Result = { com.justtrack.app.PictureText.read(appContext, it) }
 
     /** Reads a PDF ticket on the phone and opens it in the tickets wallet. */
+    /** The tickets page reads it: its barcodes and QR codes first, then its words, and keeps the file. */
     private fun openTicketFile(uri: android.net.Uri) {
-        viewModelScope.launch {
-            val (text, problem) = com.justtrack.app.PictureText.textOf(appContext, uri)
-            if (text != null) com.justtrack.app.ui.tickets.TicketsTarget.incoming = text
-            else _statusMessage.value = when (problem) {
-                com.justtrack.app.PictureText.Result.NotReady -> "Android is downloading its text reader, just this once. Share the ticket again in a minute."
-                com.justtrack.app.PictureText.Result.Unavailable -> "Reading PDFs needs Google Play services, which this phone doesn't have."
-                else -> "Couldn't open that file."
-            }
-        }
+        com.justtrack.app.ui.tickets.TicketsTarget.incomingFile = uri
     }
 
     /** Reads a payment screenshot and opens an entry with what it says. */
@@ -1093,7 +1086,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                     if (prefs.state.value.shows(Feature.TICKETS)) {
                         val text = com.justtrack.app.PictureText.rows(result.lines)
                         if (com.justtrack.app.domain.Tickets.looksLikeTicket(text)) {
-                            com.justtrack.app.ui.tickets.TicketsTarget.incoming = text
+                            com.justtrack.app.ui.tickets.TicketsTarget.incomingFile = uri
                             return@launch
                         }
                     }
