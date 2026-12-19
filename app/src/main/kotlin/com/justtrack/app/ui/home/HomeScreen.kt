@@ -221,6 +221,8 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onTogglePrivacyBlur: (Boolean) -> Unit,
     pinnedLists: List<com.justtrack.app.ui.todo.PinnedList> = emptyList(),
+    /** Refunds on their way and replacements coming. */
+    ordersStrip: (@Composable () -> Unit)? = null,
     /** IPOs whose result day has come and that haven't been marked yet. */
     dueIpos: List<com.justtrack.app.data.local.InvestmentEntity> = emptyList(),
     onIpoNotAllotted: (com.justtrack.app.data.local.InvestmentEntity) -> Unit = {},
@@ -981,6 +983,7 @@ fun HomeScreen(
                         onClick = { showMonthInsights = true },
                     )
                     com.justtrack.app.ui.todo.PinnedListsStrip(pinnedLists) { onOpenSection(Feature.LISTS) }
+                    ordersStrip?.invoke()
                     com.justtrack.app.ui.investments.IpoResultCards(dueIpos, onGotIt = { onOpenSection(Feature.INVESTMENTS) }, onNotAllotted = onIpoNotAllotted)
                 }
             },
@@ -1633,6 +1636,7 @@ private fun PieCategoryDroplistCard(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                com.justtrack.app.ui.returns.OrderTag(tx.id)
                                 Text(
                                     text = "${d.format(dayFmt)} • ${tx.accountName}",
                                     style = MaterialTheme.typography.labelSmall,
@@ -1994,6 +1998,7 @@ private fun HomeMinimalCardsView(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        com.justtrack.app.ui.returns.OrderTag(tx.id)
                         Text(
                             text = "${d.format(dayFmt)} • ${tx.categoryName ?: tx.type.name} • ${tx.accountName}",
                             style = MaterialTheme.typography.labelSmall,
@@ -2121,6 +2126,7 @@ private fun HomePiePlusRecentView(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            com.justtrack.app.ui.returns.OrderTag(tx.id)
                             Text(
                                 text = "${d.format(dayFmt)} • ${tx.categoryName ?: tx.type.name}",
                                 style = MaterialTheme.typography.labelSmall,
@@ -2254,6 +2260,7 @@ private fun HomeDailyTimelineView(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                com.justtrack.app.ui.returns.OrderTag(tx.id)
                                 Text(
                                     text = "${tx.categoryName ?: tx.type.name} • ${tx.accountName}",
                                     style = MaterialTheme.typography.labelSmall,

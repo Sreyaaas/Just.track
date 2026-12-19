@@ -1162,6 +1162,16 @@ class TrackerRepository(
         return EntryChange(back, listOf(SettledTxState.withNote(tx)), listOf(SettledTxState.withNote(updated)), emptyList(), tx.currency)
     }
 
+    /** The amount and note of an expense, read back, to put a refund off it back on undo. */
+    suspend fun amountAndNote(txId: Long): Pair<Long, String>? = transactionDao.findById(txId)?.let { it.amountMinor to it.description }
+
+    /** Puts an expense back as it was before a refund was taken off it. */
+    suspend fun restoreAmountAndNote(txId: Long, amountMinor: Long, note: String) {
+        val tx = transactionDao.findById(txId) ?: return
+        transactionDao.update(tx.copy(amountMinor = amountMinor, description = note))
+        notifyChanged()
+    }
+
     /** What [payFriendBack] or [refundExpense] changed, to undo it. */
     data class EntryChange(
         val appliedMinor: Long,

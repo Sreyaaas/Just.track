@@ -440,6 +440,7 @@ fun TransactionsLedgerList(
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis,
                                                     )
+                                                    com.justtrack.app.ui.returns.OrderTag(tx.id)
                                                     Text(
                                                         text = "${d.format(DateTimeFormatter.ofPattern("dd MMM yyyy"))} • ${tx.accountName}",
                                                         style = MaterialTheme.typography.labelSmall,
@@ -509,6 +510,7 @@ fun TransactionsLedgerList(
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
+                                                com.justtrack.app.ui.returns.OrderTag(tx.id)
                                                 Text(
                                                     text = "${d.format(DateTimeFormatter.ofPattern("dd MMM yyyy"))} • ${tx.accountName}",
                                                     style = MaterialTheme.typography.labelSmall,
@@ -660,6 +662,7 @@ fun TransactionRowCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                com.justtrack.app.ui.returns.OrderTag(tx.id)
                 val payer = tx.tripPaidBy?.takeIf { it.isNotBlank() }
                 val tripInfo = tx.tripTag?.takeIf { it.isNotBlank() }?.let { tag ->
                     val splitPart = tx.tripSplitWith?.takeIf { it.isNotBlank() && payer == null }?.let { " • For $it" }.orEmpty()

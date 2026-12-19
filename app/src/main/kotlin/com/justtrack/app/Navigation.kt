@@ -151,6 +151,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
         )
     }
     val returnItems by sections.returns.collectAsStateWithLifecycle()
+    val orderTagMap = remember(returnItems) { com.justtrack.app.ui.returns.orderTags(returnItems, java.time.LocalDate.now().toEpochDay()) }
     if (Experiments.ON) {
         val returnBuys by sections.recentBuys.collectAsStateWithLifecycle()
         val returnAccounts by sections.accounts.collectAsStateWithLifecycle()
@@ -160,6 +161,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                 com.justtrack.app.ui.returns.ReturnsActions(
                     start = sections::startReturn, update = sections::updateReturn, move = sections::moveReturn,
                     delete = sections::deleteReturn, refundCame = sections::refundCame, undoRefund = sections::undoRefundCame,
+                    replaced = sections::replacementCame,
                 )
             },
         )
@@ -334,7 +336,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val windowLayout = remember(configuration.screenWidthDp, configuration.screenHeightDp) {
         WindowLayout(widthDp = configuration.screenWidthDp, heightDp = configuration.screenHeightDp)
     }
-    CompositionLocalProvider(LocalWindowLayout provides windowLayout) {
+    CompositionLocalProvider(LocalWindowLayout provides windowLayout, com.justtrack.app.ui.returns.LocalOrderTags provides orderTagMap) {
     Scaffold(
         // Above the add buttons, so the next spend can be added right away.
         snackbarHost = { SnackbarHost(hostState = snackbarHostState, modifier = Modifier.padding(bottom = 88.dp)) },
@@ -467,6 +469,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                     backStack.add(Settings)
                                 }
                             },
+                            ordersStrip = if (Experiments.ON) ({ com.justtrack.app.ui.returns.HomeOrdersStrip(returnItems) }) else null,
                             pinnedLists = if (!uiState.preferences.shows(Feature.LISTS)) emptyList() else remember(todoLists, todoItems) { com.justtrack.app.ui.todo.PinnedList.of(todoLists, todoItems) },
                         )
                     }
@@ -953,6 +956,8 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                 .sortedByDescending { it.dateEpochDay }.take(200)
         }
         QuickEntrySheet(
+            orderTag = req.editingTransaction?.let { orderTagMap[it.id] },
+            onOrderIssue = if (Experiments.ON) ({ kind, back -> req.editingTransaction?.let { sections.orderIssue(it, kind, back) } }) else null,
             recentExpenses = recentExpenses,
             onRefund = { id, amt -> viewModel.refundExpense(id, amt, req.sourceRefund) },
             friendsYouOwe = settleUpPeople.filter { it.netOwedToYouMinor < 0L }.associate { it.personName to -it.netOwedToYouMinor },

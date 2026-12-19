@@ -1,5 +1,6 @@
 package com.justtrack.app.ui.sections
 
+import com.justtrack.app.ui.returns.ReturnsTarget
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -262,6 +263,45 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
         return id
     }
 
+    /**
+     * An order from an expense went wrong. A cancelled one whose money is already back has it taken off the
+     * expense at once, so the account gets it back and the expense stays, marked, at what it really cost.
+     */
+    fun orderIssue(tx: com.justtrack.app.data.local.TransactionDetailRow, kind: com.justtrack.app.domain.ReturnKind, refundedNowMinor: Long?) = act {
+        _returns.value.filter { it.sourceTxId == tx.id }.maxByOrNull { it.id }?.let { ReturnsTarget.openId = it.id; return@act }
+        val id = System.currentTimeMillis()
+        val name = tx.description.substringBefore(" · ").ifBlank { tx.categoryName ?: "Order" }
+        val store = tx.via?.let { com.justtrack.app.ui.components.SpendVia.of(it)?.label } ?: name
+        val item = com.justtrack.app.domain.Returns.fromOrder(kind, id, name, store, tx.amountMinor, tx.currency, tx.dateEpochDay, today(), _returns.value, tx.id, tx.accountId)
+        storeReturns(_returns.value + item)
+        if (refundedNowMinor != null && refundedNowMinor > 0L) {
+            refundOnExpense(item, refundedNowMinor)
+            message.value = "Cancelled. ${MoneyFormat.formatCompact(refundedNowMinor, tx.currency)} back in ${tx.accountName}"
+        } else {
+            message.value = when (kind) {
+                com.justtrack.app.domain.ReturnKind.CANCELLED -> "Marked cancelled. Refund due by ${dayText(today() + item.refundDays)}"
+                com.justtrack.app.domain.ReturnKind.RETURN -> "Return started. Tap it on Home to follow the pickup and refund"
+                com.justtrack.app.domain.ReturnKind.REPLACEMENT -> "Replacement asked for"
+            }
+        }
+    }
+
+    /** Takes the refund off the expense it was bought with; the account gets it back and spend drops. */
+    private suspend fun refundOnExpense(item: com.justtrack.app.domain.ReturnItem, amountMinor: Long) {
+        val src = item.sourceTxId ?: return
+        val (amountBefore, noteBefore) = repository.amountAndNote(src) ?: return
+        val change = repository.refundExpense(src, amountMinor) ?: return
+        val now = _returns.value.firstOrNull { it.id == item.id } ?: item
+        updateReturn(com.justtrack.app.domain.Returns.move(now, com.justtrack.app.domain.ReturnStage.REFUNDED, today()).copy(
+            refundedMinor = change.appliedMinor, refundTxId = null, sourceAmountBefore = amountBefore, sourceNoteBefore = noteBefore,
+        ))
+    }
+
+    fun replacementCame(item: com.justtrack.app.domain.ReturnItem) {
+        updateReturn(com.justtrack.app.domain.Returns.move(item, com.justtrack.app.domain.ReturnStage.REPLACED, today()))
+        message.value = "Replacement came"
+    }
+
     fun updateReturn(item: com.justtrack.app.domain.ReturnItem) = storeReturns(_returns.value.map { if (it.id == item.id) item else it })
 
     fun moveReturn(item: com.justtrack.app.domain.ReturnItem, stage: com.justtrack.app.domain.ReturnStage) {
@@ -282,6 +322,14 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
      * to [accountId], unless it was store credit or [log] is off.
      */
     fun refundCame(item: com.justtrack.app.domain.ReturnItem, amountMinor: Long, accountId: Long?, log: Boolean) = act {
+        // Bought with an expense here: the refund comes off that expense, so the money is back in its account
+        // and the order shows what it really cost, instead of the spend staying and an income being added.
+        val source = item.sourceTxId
+        if (log && amountMinor > 0L && source != null && repository.amountAndNote(source) != null) {
+            refundOnExpense(item, amountMinor)
+            message.value = "Refund of ${MoneyFormat.formatCompact(amountMinor, item.currency)} put back" + if (amountMinor < item.amountMinor) " (${MoneyFormat.formatCompact(item.amountMinor - amountMinor, item.currency)} kept by the shop)" else ""
+            return@act
+        }
         var txId: Long? = null
         if (log && amountMinor > 0L) {
             val accounts = db.accountDao().getAll()
@@ -302,8 +350,11 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
     /** Back to waiting for the money; the refund entry it logged goes. */
     fun undoRefundCame(item: com.justtrack.app.domain.ReturnItem) = act("Back to waiting for the refund") {
         item.refundTxId?.let { repository.deleteTransaction(it) }
+        val src = item.sourceTxId
+        val before = item.sourceAmountBefore
+        if (src != null && before != null) repository.restoreAmountAndNote(src, before, item.sourceNoteBefore.orEmpty())
         val back = item.history.dropLast(1)
-        updateReturn(item.copy(stage = back.lastOrNull()?.stage ?: com.justtrack.app.domain.ReturnStage.SENT, history = back, refundedMinor = 0L, refundTxId = null))
+        updateReturn(item.copy(stage = back.lastOrNull()?.stage ?: com.justtrack.app.domain.ReturnStage.SENT, history = back, refundedMinor = 0L, refundTxId = null, sourceAmountBefore = null, sourceNoteBefore = null))
     }
 
     /** Undo: takes the bill's entries back out of your spending, and it waits for you again. */

@@ -12,12 +12,21 @@ enum class ReturnStage(val label: String, val done: Boolean = false) {
     REFUNDED("Refund came", done = true),
     KEPT("Kept it", done = true),
     REJECTED("Return refused", done = true),
+    REPLACED("Replacement came", done = true),
     ;
 
     companion object {
         /** The path a return walks, in order. */
         val path = listOf(DECIDING, REQUESTED, SENT, REFUNDED)
     }
+}
+
+/** What went wrong with the order. */
+@Serializable
+enum class ReturnKind(val label: String) {
+    RETURN("Return"),
+    CANCELLED("Cancelled"),
+    REPLACEMENT("Replacement"),
 }
 
 /** How the money comes back. */
@@ -59,6 +68,10 @@ data class ReturnItem(
     /** The expense it was bought with, if known. */
     val sourceTxId: Long? = null,
     val accountId: Long? = null,
+    val kind: ReturnKind = ReturnKind.RETURN,
+    /** The expense as it was before the refund was taken off it, to put back on undo. */
+    val sourceAmountBefore: Long? = null,
+    val sourceNoteBefore: String? = null,
 ) {
     val lastDayEpoch: Long get() = boughtEpochDay + windowDays
     fun daysLeft(today: Long): Long = lastDayEpoch - today
@@ -66,7 +79,19 @@ data class ReturnItem(
 
     /** When the money should be back: after it went back, or after it was asked for if it never moved on. */
     val refundDueEpoch: Long? get() = (reached(ReturnStage.SENT) ?: reached(ReturnStage.REQUESTED))?.plus(refundDays)
-    fun refundLate(today: Long): Long = refundDueEpoch?.let { today - it }?.takeIf { stage in listOf(ReturnStage.REQUESTED, ReturnStage.SENT) && it > 0 } ?: 0L
+    fun refundLate(today: Long): Long = if (kind == ReturnKind.REPLACEMENT) 0L else refundDueEpoch?.let { today - it }?.takeIf { stage in listOf(ReturnStage.REQUESTED, ReturnStage.SENT) && it > 0 } ?: 0L
+
+    /** A short tag for the expense it came from: "Cancelled · refund due 22 Dec", "Refunded". */
+    fun tag(today: Long, dayText: (Long) -> String): String = when {
+        stage == ReturnStage.REFUNDED -> if (kind == ReturnKind.CANCELLED) "Cancelled · refunded" else "Returned · refunded"
+        stage == ReturnStage.REPLACED -> "Replaced"
+        stage == ReturnStage.KEPT -> "Kept"
+        stage == ReturnStage.REJECTED -> "Return refused"
+        kind == ReturnKind.REPLACEMENT -> if (stage == ReturnStage.SENT) "Replacement on its way" else "Replacement asked"
+        refundLate(today) > 0 -> "${kind.label} · refund late"
+        stage == ReturnStage.DECIDING -> "Might return"
+        else -> "${kind.label} · refund due ${refundDueEpoch?.let(dayText) ?: "soon"}"
+    }
     val isOpen: Boolean get() = !stage.done
     /** Short of what was paid when the refund came: a fee kept, or part of it. */
     val shortMinor: Long get() = if (stage == ReturnStage.REFUNDED) (amountMinor - refundedMinor).coerceAtLeast(0L) else 0L
@@ -142,6 +167,24 @@ object Returns {
         }
     }
 
+    /** Refund days for a cancelled order: food and quick-commerce apps are quick, the rest take about a week. */
+    private val quick = listOf("swiggy", "zomato", "zepto", "blinkit", "instamart", "bigbasket", "eatsure", "uber", "ola", "rapido", "dunzo", "swish")
+
+    /** An order that went wrong, from its expense: cancelled (refund on its way), sent back, or swapped for a new one. */
+    fun fromOrder(kind: ReturnKind, id: Long, name: String, store: String, amountMinor: Long, currency: String, boughtEpochDay: Long, today: Long, past: List<ReturnItem>, sourceTxId: Long?, accountId: Long?): ReturnItem {
+        val base = start(id, name, store, amountMinor, currency, boughtEpochDay, today, past, sourceTxId, accountId)
+        val isQuick = quick.any { store.lowercase().contains(it) || name.lowercase().contains(it) }
+        return base.copy(
+            kind = kind,
+            stage = ReturnStage.REQUESTED,
+            history = listOf(ReturnEvent(ReturnStage.REQUESTED, today)),
+            refundDays = when (kind) {
+                ReturnKind.CANCELLED -> if (isQuick) 3 else (learnedRefundDays(store, past) ?: 5)
+                else -> base.refundDays
+            },
+        )
+    }
+
     fun nudges(items: List<ReturnItem>, today: Long): List<Nudge> = items.filter { it.isOpen }.mapNotNull { r ->
         val left = r.daysLeft(today)
         when {
@@ -158,7 +201,7 @@ object Returns {
     data class Summary(val waitingMinor: Long, val openCount: Int, val refundedThisYearMinor: Long, val lostMinor: Long, val keptCount: Int)
 
     fun summary(items: List<ReturnItem>, yearStartEpochDay: Long): Summary = Summary(
-        waitingMinor = items.filter { it.stage == ReturnStage.REQUESTED || it.stage == ReturnStage.SENT }.sumOf { it.amountMinor },
+        waitingMinor = items.filter { it.kind != ReturnKind.REPLACEMENT && (it.stage == ReturnStage.REQUESTED || it.stage == ReturnStage.SENT) }.sumOf { it.amountMinor },
         openCount = items.count { it.isOpen },
         refundedThisYearMinor = items.filter { it.stage == ReturnStage.REFUNDED && (it.reached(ReturnStage.REFUNDED) ?: 0L) >= yearStartEpochDay }.sumOf { it.refundedMinor },
         lostMinor = items.sumOf { it.shortMinor },
