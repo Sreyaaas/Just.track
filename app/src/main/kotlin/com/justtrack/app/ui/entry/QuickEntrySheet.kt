@@ -788,37 +788,12 @@ fun QuickEntrySheet(
                                     shape = RoundedCornerShape(16.dp),
                                 )
                                 .clickable {
+                                    // Only picks it: the entry waits for Save, so the account, ordered-online
+                                    // app, split and the rest can still be set after changing the category.
+                                    haptics.tick()
                                     selectedCategoryId = category.id
                                     userManuallyPickedCategory = true
                                     showCategoryPopup = false
-                                    val amt = CalculatorEngine.evaluateMinor(expression)
-                                    if (amt != null && amt > 0L) {
-                                        haptics.confirm()
-                                        val effectiveAmt = computeEffectiveMinor(amt)
-                                        val effectiveDesc = computeEffectiveDescription(description, amt)
-                                        val payload = computeTripSplitPayload(effectiveAmt)
-                                        if (!payload.isValid) return@clickable
-                                        onSave(
-                                            editing?.id,
-                                            selectedAccount?.accountId ?: 1L,
-                                            category.id,
-                                            txType,
-                                            null,
-                                            payload.amountOverride ?: effectiveAmt,
-                                            activeCurrency,
-                                            dateEpochDay,
-                                            effectiveDesc,
-                                            tripTag,
-                                            excludeFromBudget,
-                                            payload.splitWith,
-                                            payload.owedMinor,
-                                            payload.splitShares,
-                                            payload.paidBy,
-                                            payWithCardId(),
-                                            viaToSave(),
-                                            boughtFor,
-                                        )
-                                    }
                                 }
                                 .padding(vertical = 14.dp, horizontal = 6.dp),
                         ) {
