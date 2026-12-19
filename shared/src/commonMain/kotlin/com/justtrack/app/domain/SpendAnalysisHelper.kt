@@ -18,10 +18,13 @@ object SpendAnalysisHelper {
         "rent", "pg", "hostel", "housing", "emi", "lease", "deposit", "tuition", "insurance",
     )
 
+    private val notALetter = Regex("[^a-z0-9]+")
+
+    /** Whole words only ("House rent", "Car EMI", "PG"), so "Gemini", "Chemist" or "Sent to parents" aren't fixed. */
     fun isFixedCategoryName(name: String?): Boolean {
         if (name.isNullOrBlank()) return false
-        val lower = name.lowercase()
-        return fixedCategoryKeywords.any { lower.contains(it) }
+        val words = name.lowercase().split(notALetter)
+        return words.any { word -> fixedCategoryKeywords.any { word == it || word == it + "s" } }
     }
 
     /**

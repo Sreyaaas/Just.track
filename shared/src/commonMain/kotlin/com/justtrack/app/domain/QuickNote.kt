@@ -6,7 +6,8 @@ import kotlin.math.roundToLong
 object QuickNote {
     data class Item(val name: String, val amountMinor: Long)
 
-    private val between = Regex(""",\s+|;|\n""")
+    // A comma then a space, or a comma straight into a word ("chai 20,auto 60"); "1,000" and "1,00,000" stay numbers.
+    private val between = Regex(""",\s+|,(?=[^\d\s])|;|\n""")
     private val amount = Regex("""^(?:₹|rs\.?|inr)?(\d[\d,]*(?:\.\d{1,2})?)(k)?(?:/-)?$""", RegexOption.IGNORE_CASE)
     private val currencyWord = Regex("""^(?:₹|rs\.?|inr|rupees?)$""", RegexOption.IGNORE_CASE)
 
