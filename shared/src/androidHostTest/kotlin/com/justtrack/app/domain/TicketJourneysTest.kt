@@ -43,6 +43,9 @@ class TicketJourneysTest {
         // The same booking ID on the other journey isn't a duplicate.
         assertEquals(null, Tickets.duplicateOf(b, listOf(a)))
         assertEquals(a, Tickets.duplicateOf(a.copy(id = 5), listOf(a)))
+        // The same bus booked twice, for other people: its own ticket.
+        assertEquals(null, Tickets.duplicateOf(a.copy(id = 6, ref = a.ref + "X"), listOf(a)))
+        assertEquals(null, Tickets.duplicateOf(a.copy(id = 7, ref = "", seat = "S9"), listOf(a.copy(ref = "", seat = "L3"))))
     }
 
     @Test

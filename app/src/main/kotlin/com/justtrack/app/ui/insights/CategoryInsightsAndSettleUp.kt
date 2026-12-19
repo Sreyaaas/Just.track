@@ -1169,6 +1169,8 @@ fun SettleUpScreen(
                                         ).entries.firstOrNull { it.key.equals(person.personName, ignoreCase = true) }?.value ?: 0L
                                         val settledForPerson = TripSettlementEngine.settledMemberShares(tx.tripSettledShares)
                                             .entries.firstOrNull { it.key.equals(person.personName, ignoreCase = true) }?.value ?: 0L
+                                        val held = com.justtrack.app.domain.HeldMoney.isHeld(tx.type, tx.via)
+                                        val refunded = !held && tx.type == TransactionType.EXPENSE && remainingShare == 0L && settledForPerson == 0L && tx.description.contains("refunded", ignoreCase = true)
 
                                         Row(
                                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1186,7 +1188,11 @@ fun SettleUpScreen(
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
+                                                val day = d.format(DateTimeFormatter.ofPattern("dd MMM yyyy"))
                                                 val statusText = when {
+                                                    held && tx.amountMinor > 0L -> "$day • Theirs, with you"
+                                                    held -> "$day • Used for the next order, or given back"
+                                                    refunded -> "$day • Refunded · nothing owed on it now"
                                                     remainingShare > 0L && settledForPerson > 0L ->
                                                         "${d.format(DateTimeFormatter.ofPattern("dd MMM yyyy"))} • ${MoneyFormat.formatCompact(remainingShare, tx.currency, masked = privacyBlur)} left"
                                                     settledForPerson > 0L ->
@@ -1237,6 +1243,12 @@ fun SettleUpScreen(
                                                             color = MaterialTheme.colorScheme.primary,
                                                         )
                                                     }
+                                                } else if (held || refunded) {
+                                                    Text(
+                                                        text = if (held && tx.amountMinor > 0L) MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur) else if (held) "Done" else "Refunded",
+                                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                        color = if (held && tx.amountMinor > 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
                                                 } else {
                                                     Text(
                                                         text = if (isLegacyBack) {

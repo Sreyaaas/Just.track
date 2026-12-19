@@ -48,6 +48,8 @@ class SharingTest {
     @Test
     fun `an Instagram link goes to the wishlist until Places is turned on`() {
         assumeTrue("Places is on the personal build only", Experiments.PERSONAL)
+        // The personal build starts with every section on; this is about someone who has Places off.
+        AppPreferences(app).setFeatureShown(Feature.PLACES, false)
         share(reel).let {
             assertNull(it.pendingShare.value)
             assertNotNull(it.pendingSharedWishlist.value)
@@ -73,6 +75,7 @@ class SharingTest {
 
     @Test
     fun `films go to the watchlist once it's on`() {
+        AppPreferences(app).setFeatureShown(Feature.WATCHLIST, false)
         assertNull(share("https://www.netflix.com/title/1").pendingShare.value)
         AppPreferences(app).setFeatureShown(Feature.WATCHLIST, true)
         assertEquals(Feature.WATCHLIST, share("https://www.netflix.com/title/1").pendingShare.value?.to)

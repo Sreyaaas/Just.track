@@ -7,6 +7,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material.icons.rounded.Luggage
 import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.Contactless
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.foundation.horizontalScroll
@@ -300,6 +301,9 @@ fun TicketsScreen(trips: List<TicketTrip> = emptyList(), onOpenTrip: (String) ->
     // The file a ticket being checked was read from, kept with it once saved.
     var pendingFile by remember { mutableStateOf<Pair<Uri, Boolean>?>(null) }
     var adding by remember { mutableStateOf(false) }
+    // Sending a ticket to a friend's phone by tapping, or waiting for one.
+    var tapping by remember { mutableStateOf<Ticket?>(null) }
+    var receiving by remember { mutableStateOf(false) }
     var showPast by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -385,7 +389,7 @@ fun TicketsScreen(trips: List<TicketTrip> = emptyList(), onOpenTrip: (String) ->
     val open = list.firstOrNull { it.id == openId }
     if (open != null) {
         BackHandler { openId = null }
-        TicketDetail(open, today, trip = tripName(open), onOpenTrip = onOpenTrip, onBack = { openId = null }, onEdit = { editing = TicketRead(open, TicketReader.filled(open), "") }, onDelete = {
+        TicketDetail(open, today, trip = tripName(open), onOpenTrip = onOpenTrip, onTap = { tapping = open }, onBack = { openId = null }, onEdit = { editing = TicketRead(open, TicketReader.filled(open), "") }, onDelete = {
             TicketStore.remove(context, open.id)
             openId = null
             scope.launch {
@@ -451,7 +455,39 @@ fun TicketsScreen(trips: List<TicketTrip> = emptyList(), onOpenTrip: (String) ->
         }
     }
 
-    if (adding) AddTicketSheet(onPaste = { take(clipboard(context)) }, onFile = { adding = false; pickFile.launch(arrayOf("image/*", "application/pdf")) }, onText = ::take, onManual = {
+    /** A ticket from a friend's phone: kept as it came, with its QR, its trip guessed here. */
+    fun received(json: String): Boolean {
+        val got = Tickets.decode(json).ifEmpty { return false }
+        val now = System.currentTimeMillis()
+        val current = all.orEmpty()
+        var show: Long? = null
+        var added = 0
+        got.forEachIndexed { i, came ->
+            val t = came.copy(id = now + i, createdAtMillis = now + i, tripId = null, original = "")
+            val dup = Tickets.duplicateOf(t, current)
+            if (dup != null) { show = show ?: dup.id; return@forEachIndexed }
+            TicketStore.put(context, t.copy(tripId = suggestTrip(t, trips)))
+            show = show ?: t.id
+            added++
+        }
+        Toast.makeText(context, if (added == 0) "Already in your tickets" else "Ticket received", Toast.LENGTH_SHORT).show()
+        openId = show
+        return true
+    }
+    tapping?.let { t ->
+        com.justtrack.app.ui.trips.TripTapSyncSheet(
+            tripName = t.title.ifBlank { t.kind.label }, initialSenderName = "",
+            // Without the screenshot it came from (that stays here) or this phone's trip; the QR goes with it.
+            onBuildShare = { _, _, ready -> ready("", Tickets.encode(listOf(t.copy(original = "", tripId = null, raw = t.raw.take(4000))))) },
+            onReceivedJson = ::received, onDismiss = { tapping = null }, thing = "ticket", askName = false,
+        )
+    }
+    if (receiving) com.justtrack.app.ui.trips.TripTapSyncSheet(
+        tripName = null, initialSenderName = "", onBuildShare = { _, _, ready -> ready("", "") },
+        onReceivedJson = ::received, onDismiss = { receiving = false }, thing = "ticket", askName = false,
+    )
+
+    if (adding) AddTicketSheet(onReceive = { adding = false; receiving = true }, onPaste = { take(clipboard(context)) }, onFile = { adding = false; pickFile.launch(arrayOf("image/*", "application/pdf")) }, onText = ::take, onManual = {
         adding = false
         val id = System.currentTimeMillis()
         editing = TicketRead(Ticket(id, TicketKind.TRAIN, createdAtMillis = id), emptySet(), "")
@@ -638,7 +674,7 @@ private fun Stub(label: String, value: String, modifier: Modifier, mono: Boolean
 
 /** The pass large, everything read from the booking, and the actions. */
 @Composable
-private fun TicketDetail(t: Ticket, today: Long, trip: String?, onOpenTrip: (String) -> Unit, onBack: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun TicketDetail(t: Ticket, today: Long, trip: String?, onOpenTrip: (String) -> Unit, onTap: () -> Unit, onBack: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     val context = LocalContext.current
     val masked = LocalPrivacyBlur.current
     var showRaw by remember { mutableStateOf(false) }
@@ -663,6 +699,7 @@ private fun TicketDetail(t: Ticket, today: Long, trip: String?, onOpenTrip: (Str
                 }
                 context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Share ticket"))
             }) { Icon(Icons.Rounded.Share, contentDescription = "Share") }
+            IconButton(onClick = onTap) { Icon(Icons.Rounded.Contactless, contentDescription = "Tap to send to a friend's phone") }
             IconButton(onClick = onEdit) { Icon(Icons.Rounded.Edit, contentDescription = "Edit") }
             IconButton(onClick = { confirm = true }) { Icon(Icons.Rounded.Delete, contentDescription = "Delete") }
         }
@@ -845,7 +882,7 @@ private fun Line(label: String, value: String) = Row {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun AddTicketSheet(onPaste: () -> Unit, onFile: () -> Unit, onText: (String) -> Unit, onManual: () -> Unit, onDismiss: () -> Unit) {
+private fun AddTicketSheet(onReceive: () -> Unit, onPaste: () -> Unit, onFile: () -> Unit, onText: (String) -> Unit, onManual: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     var text by remember { mutableStateOf("") }
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -873,6 +910,7 @@ private fun AddTicketSheet(onPaste: () -> Unit, onFile: () -> Unit, onText: (Str
                 OutlinedButton(onClick = { ask(Tickets.prompt) }) { Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Ask an AI") }
                 OutlinedButton(onClick = { ask(Tickets.promptMany) }) { Icon(Icons.Rounded.Collections, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Several at once") }
                 TextButton(onClick = onManual) { Text("Fill in myself") }
+                TextButton(onClick = onReceive) { Icon(Icons.Rounded.Contactless, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Receive by tap") }
             }
         }
     }

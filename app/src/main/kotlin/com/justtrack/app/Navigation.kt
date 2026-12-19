@@ -399,13 +399,13 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 } else {
                                     TransactionType.EXPENSE
                                 }
-                                viewModel.openQuickEntry(type = txType, categoryId = category.id)
+                                viewModel.openQuickEntry(type = txType, categoryId = category.id, onShownDay = true)
                             },
                             onCategoryFilterToggle = viewModel::setCategoryFilter,
                             onClearCategoryFilter = viewModel::clearCategoryFilter,
                             onOpenCategoryInsights = openCategoryInsights,
                             onOpenQuickEntry = { type, catId ->
-                                viewModel.openQuickEntry(type = type, categoryId = catId)
+                                viewModel.openQuickEntry(type = type, categoryId = catId, onShownDay = true)
                             },
                             onEditTransaction = { tx ->
                                 viewModel.openQuickEntry(editing = tx)
@@ -545,7 +545,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             onToggleMultiAccountTransfer = viewModel::setMultiAccountAndTransferEnabled,
                             onDeleteAccount = viewModel::deleteAccount,
                             onOpenTransfer = {
-                                viewModel.openQuickEntry(type = TransactionType.TRANSFER)
+                                viewModel.openQuickEntry(type = TransactionType.TRANSFER, onShownDay = true)
                             },
                             onToggleWeekStartsSunday = viewModel::setWeekStartsOnSunday,
                             onToggleKeypadCalculator = viewModel::setKeypadCalculatorLayout,

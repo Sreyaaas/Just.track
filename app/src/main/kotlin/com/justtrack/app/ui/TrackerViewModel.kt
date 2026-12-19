@@ -793,8 +793,12 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         tripTag: String? = null,
         jobId: Long? = null,
         accountId: Long? = null,
+        /** From Home: on a day other than today, the entry starts on that day. */
+        onShownDay: Boolean = false,
     ) {
         AppLog.i("Do", "Opened an entry")
+        val shownDay = periodFlow.value.takeIf { onShownDay && editing == null && it.filter == PeriodFilter.DAY }
+            ?.anchorDate?.toJavaLocalDate()?.toEpochDay()
         _entryRequest.value = EntrySheetRequest(
             type = editing?.type ?: type,
             preselectedCategoryId = editing?.categoryId ?: categoryId,
@@ -804,6 +808,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             tripTag = tripTag,
             jobId = jobId ?: editing?.jobId,
             preselectedAccountId = accountId,
+            initialEpochDay = shownDay,
         )
     }
 

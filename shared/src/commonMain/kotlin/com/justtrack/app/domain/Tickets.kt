@@ -108,14 +108,18 @@ object Tickets {
 
     fun time(minute: Int?): String = minute?.let { "${(it / 60).toString().padStart(2, '0')}:${(it % 60).toString().padStart(2, '0')}" } ?: ""
 
-    /** The same booking again: same reference, or same kind, day and route. */
+    /** The same booking again: same reference, or same kind, day and route with nothing telling them apart. */
     fun duplicateOf(t: Ticket, all: List<Ticket>): Ticket? = all.firstOrNull { o ->
         // One booking ID can cover a return trip or a connection: the same ID is the same ticket only on the same journey.
         fun same(a: String, b: String) = a.isBlank() || b.isBlank() || a.equals(b, ignoreCase = true)
         val sameJourney = (o.startDay == null || t.startDay == null || o.startDay == t.startDay) &&
             same(o.fromCode.ifBlank { o.from }, t.fromCode.ifBlank { t.from }) && same(o.toCode.ifBlank { o.to }, t.toCode.ifBlank { t.to })
+        // Two bookings on the same bus or train, for other people: a different reference, seat or traveller is its own ticket.
+        val otherBooking = (t.ref.isNotBlank() && o.ref.isNotBlank() && !o.ref.equals(t.ref, ignoreCase = true)) ||
+            (t.seat.isNotBlank() && o.seat.isNotBlank() && !o.seat.equals(t.seat, ignoreCase = true)) ||
+            (t.people.isNotEmpty() && o.people.isNotEmpty() && t.people.map { it.name.trim().lowercase() }.toSet() != o.people.map { it.name.trim().lowercase() }.toSet())
         o.id != t.id && ((t.ref.isNotBlank() && o.ref.equals(t.ref, ignoreCase = true) && sameJourney) ||
-            (o.kind == t.kind && o.startDay == t.startDay && t.startDay != null && o.fromCode == t.fromCode && o.toCode == t.toCode && o.title == t.title))
+            (!otherBooking && o.kind == t.kind && o.startDay == t.startDay && t.startDay != null && o.fromCode == t.fromCode && o.toCode == t.toCode && o.title == t.title))
     }
 
     /** For an AI app, when a mail is too messy to read here. */

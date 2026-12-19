@@ -76,6 +76,10 @@ fun TripTapSyncSheet(
     onDismiss: () -> Unit,
     /** The same trip as a file (WhatsApp, Nearby Share...), for when either phone can't tap. */
     onSendFile: ((senderName: String) -> Unit)? = null,
+    /** What's being sent, in the words shown: a trip, or a ticket. */
+    thing: String = "trip",
+    /** A trip is sent from your side, so it asks your name; a ticket needs none. */
+    askName: Boolean = true,
 ) {
     val activity = LocalActivity.current ?: return
     val latestOnSendFile by rememberUpdatedState(onSendFile)
@@ -119,14 +123,14 @@ fun TripTapSyncSheet(
             haptics.confirm()
         }
         // Your name is kept once a send actually starts, not while it's being typed.
-        if (hostState is TripNfcHostService.HostState.Sending && senderName.isNotBlank()) {
+        if (askName && hostState is TripNfcHostService.HostState.Sending && senderName.isNotBlank()) {
             com.justtrack.app.data.local.PaymentStore.setSelfName(activity, senderName.trim())
         }
     }
 
     LaunchedEffect(mode, nfcOn, canHost, senderName, tripName) {
         val gen = ++armGeneration
-        if (tripName == null || mode != TapSyncMode.SEND || !nfcOn || !canHost || senderName.isBlank()) {
+        if (tripName == null || mode != TapSyncMode.SEND || !nfcOn || !canHost || (askName && senderName.isBlank())) {
             preparing = false
             tooLarge = false
             buildFailed = false
@@ -137,7 +141,7 @@ fun TripTapSyncSheet(
         tooLarge = false
         buildFailed = false
         TripNfcHostService.disarm()
-        if (senderName != initialSenderName) delay(450)
+        if (askName && senderName != initialSenderName) delay(450)
         onBuildShare(tripName, senderName.trim()) { _, json ->
             if (!sheetActive || gen != armGeneration || latestMode != TapSyncMode.SEND) return@onBuildShare
             preparing = false
@@ -189,17 +193,17 @@ fun TripTapSyncSheet(
                                                 if (latestOnReceived(outcome.json)) {
                                                     latestOnDismiss()
                                                 } else {
-                                                    receiveState = ReceiveUiState.Error("That tap wasn't a valid just.track trip.")
+                                                    receiveState = ReceiveUiState.Error("That tap wasn't a valid just.track $thing.")
                                                 }
                                             }
                                             TripNfcReadOutcome.NotReady ->
-                                                receiveState = ReceiveUiState.Error("Ask your friend to open Tap to sync on their trip first.")
+                                                receiveState = ReceiveUiState.Error("Ask your friend to open Tap to sync on their $thing first.")
                                             TripNfcReadOutcome.NotTripPhone ->
-                                                receiveState = ReceiveUiState.Error("Couldn't read a trip from that tap. Hold the backs of both phones together.")
+                                                receiveState = ReceiveUiState.Error("Couldn't read a $thing from that tap. Hold the backs of both phones together.")
                                             TripNfcReadOutcome.Interrupted ->
                                                 receiveState = ReceiveUiState.Error("Hold the phones together a little longer until it finishes.")
                                             TripNfcReadOutcome.Invalid ->
-                                                receiveState = ReceiveUiState.Error("Trip data was incomplete. Tap again.")
+                                                receiveState = ReceiveUiState.Error("The $thing came through incomplete. Tap again.")
                                         }
                                     }
                                 } finally {
@@ -248,7 +252,7 @@ fun TripTapSyncSheet(
                 .navigationBarsPadding(),
         ) {
             Text(
-                text = if (tripName != null) "Tap to sync" else "Receive trip by tap",
+                text = if (tripName != null) "Tap to sync" else "Receive $thing by tap",
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
             )
             if (tripName != null) {
@@ -274,7 +278,7 @@ fun TripTapSyncSheet(
             if (nfc == null) {
                 TapStatusBox(
                     iconDone = false,
-                    message = if (tripName != null) "This phone doesn't have NFC. Send the trip as a file instead." else "This phone doesn't have NFC. Ask them to send the trip as a file, and open it here.",
+                    message = if (tripName != null) "This phone doesn't have NFC. Send the $thing as a file instead." else "This phone doesn't have NFC. Ask them to send the $thing as a file, and open it here.",
                 )
             } else if (!nfcOn) {
                 TapStatusBox(
@@ -287,10 +291,10 @@ fun TripTapSyncSheet(
                 if (!canHost) {
                     TapStatusBox(
                         iconDone = false,
-                        message = "This phone can receive by tap, not send. Send the trip as a file instead.",
+                        message = "This phone can receive by tap, not send. Send the $thing as a file instead.",
                     )
                 } else {
-                    OutlinedTextField(
+                    if (askName) OutlinedTextField(
                         value = senderName,
                         onValueChange = { senderName = it },
                         label = { Text("Your name in this trip") },
@@ -303,9 +307,9 @@ fun TripTapSyncSheet(
                         if (it.totalBytes > 0) it.sentBytes.toFloat() / it.totalBytes else null
                     }
                     val message = when {
-                        senderName.isBlank() -> "Enter your name above to get ready."
-                        buildFailed -> "Couldn't get this trip ready. Close and try again, or use Send update."
-                        tooLarge -> "This trip is too big to send by tap. Use Send update instead."
+                        askName && senderName.isBlank() -> "Enter your name above to get ready."
+                        buildFailed -> "Couldn't get this $thing ready. Close and try again, or use Send update."
+                        tooLarge -> "This $thing is too big to send by tap. Use Send update instead."
                         hostState is TripNfcHostService.HostState.Sending -> {
                             val s = hostState as TripNfcHostService.HostState.Sending
                             val pct = if (s.totalBytes > 0) (s.sentBytes * 100 / s.totalBytes) else 0
@@ -313,7 +317,7 @@ fun TripTapSyncSheet(
                         }
                         hostState == TripNfcHostService.HostState.Sent -> "Sent $tripName. Tap another phone or close."
                         hostState == TripNfcHostService.HostState.Interrupted -> "Phone moved too soon. Hold them together a second longer."
-                        preparing && hostState == TripNfcHostService.HostState.Idle -> "Preparing trip..."
+                        preparing && hostState == TripNfcHostService.HostState.Idle -> "Preparing $thing..."
                         else -> "Ready. Hold the backs of both phones together while your friend opens Receive by tap."
                     }
                     TapStatusBox(
@@ -330,7 +334,7 @@ fun TripTapSyncSheet(
                     ReceiveUiState.Waiting -> "Hold your phone's back to your friend's phone while they have Tap to sync open."
                     is ReceiveUiState.Reading -> {
                         val pct = if (st.totalBytes > 0) (st.receivedBytes * 100 / st.totalBytes) else 0
-                        if (st.totalBytes > 0) "Receiving... $pct%" else "Connected. Receiving trip..."
+                        if (st.totalBytes > 0) "Receiving... $pct%" else "Connected. Receiving $thing..."
                     }
                     is ReceiveUiState.Error -> st.message
                 }
@@ -343,7 +347,7 @@ fun TripTapSyncSheet(
 
             if (mode == TapSyncMode.RECEIVE && nfc != null) {
                 Text(
-                    "No NFC on their phone? Ask them to send the trip as a file, and open it here.",
+                    "No NFC on their phone? Ask them to send the $thing as a file, and open it here.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -225,9 +225,13 @@ object SettleUp {
         // Keep Friend Settle-Up strictly separate from Trips
         val heldMap = linkedMapOf<String, Long>()
         allTxs
-            // Held money used up or given back has nothing left to show.
-            .filter { it.tripTag.isNullOrBlank() && !(HeldMoney.isHeld(it.type, it.via) && it.amountMinor <= 0L) }
+            .filter { it.tripTag.isNullOrBlank() }
             .forEach { tx ->
+            // Held money used up or given back: kept in their list as a log, counting nothing.
+            if (HeldMoney.isHeld(tx.type, tx.via) && tx.amountMinor <= 0L) {
+                tx.tripSplitWith?.trim()?.takeIf { it.isNotEmpty() }?.let { entriesMap.getOrPut(canonicalPerson(it)) { mutableListOf() }.add(tx) }
+                return@forEach
+            }
             val payerRaw = tx.tripPaidBy?.trim()?.takeIf { it.isNotEmpty() }
             if (tx.type == TransactionType.EXPENSE && payerRaw != null) {
                 val payer = canonicalPerson(payerRaw)
@@ -261,6 +265,12 @@ object SettleUp {
                         }
                         entriesMap.getOrPut(person) { mutableListOf() }.add(tx)
                     }
+                    return@forEach
+                }
+                // A bill for friends refunded in full owes nothing now; it stays in their list as a log.
+                val named = tx.tripSplitWith?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+                if (named.isNotEmpty() && tx.tripPaidBy.isNullOrBlank() && tx.description.contains("refunded", ignoreCase = true)) {
+                    named.forEach { entriesMap.getOrPut(canonicalPerson(it)) { mutableListOf() }.add(tx) }
                     return@forEach
                 }
             } else if (tx.type == TransactionType.INCOME) {

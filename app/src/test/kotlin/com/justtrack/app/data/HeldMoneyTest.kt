@@ -91,6 +91,11 @@ class HeldMoneyTest {
         assertEquals(110_000L, balances()[bank])
         assertEquals(0L, spend())
         assertEquals(0L, income())
+        // The whole story stays in his list: the refunded order, his money kept, and the new order.
+        val log = ravi().recentEntries.map { it.id }
+        assertTrue("the refunded order is still listed", id in log)
+        assertTrue("his money, used up, is still listed", refund.createdIds.all { it in log })
+        assertTrue(next in log)
     }
 
     @Test
