@@ -729,6 +729,7 @@ fun SettleUpScreen(
                         when {
                             entryMode != 2 -> "Save"
                             settling != null && settling.netOwedToYouMinor > 0L -> "They paid me"
+                            settling != null && settling.heldMinor > 0L -> "I gave it back"
                             settling != null -> "I paid them"
                             else -> "Save"
                         },
@@ -1028,7 +1029,10 @@ fun SettleUpScreen(
                         else -> MaterialTheme.colorScheme.primary
                     }
                     val parts = remember(person, currency) { owedParts(person.recentEntries, person.personName, currency) }
-                    val subline = parts.said().ifEmpty { "${person.recentEntries.size} ${if (person.recentEntries.size == 1) "entry" else "entries"}" }
+                    // All of what you owe them is their own money from a refunded order: say so, and what happens to it.
+                    val holding = net < 0L && person.heldMinor >= -net
+                    val subline = if (holding) "From a refunded order · goes to the next thing you buy for ${person.personName}"
+                    else parts.said().ifEmpty { "${person.recentEntries.size} ${if (person.recentEntries.size == 1) "entry" else "entries"}" }
                     val reminderAt = reminderFor(person.personName)
 
                     Surface(
@@ -1073,7 +1077,7 @@ fun SettleUpScreen(
                                 }
                                 Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 8.dp)) {
                                     Text(
-                                        if (net > 0L) "owes you" else if (net < 0L) "you owe" else "Settled",
+                                        if (net > 0L) "owes you" else if (holding) "theirs, with you" else if (net < 0L) "you owe" else "Settled",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )

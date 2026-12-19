@@ -23,6 +23,9 @@ val TransactionEntity.mySpendMinor: Long get() = mySpendMinor(type, amountMinor,
 val TransactionDetailRow.isBetweenOthers: Boolean
     get() = type == TransactionType.EXPENSE && !tripPaidBy.isNullOrBlank() && tripOwedMinor <= 0L
 
-/** Entries that belong in your own lists: not paid back in full, and not between other people. */
+/**
+ * Entries that belong in your own lists: not paid back in full, not between other people, and not a friend's money
+ * you're holding (that's theirs, in Settle up).
+ */
 val TransactionDetailRow.isYours: Boolean
-    get() = !(amountMinor == 0L && tripSettledMinor > 0L) && !isBetweenOthers
+    get() = !(amountMinor == 0L && tripSettledMinor > 0L) && !isBetweenOthers && !HeldMoney.isHeld(type, via)

@@ -272,11 +272,13 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
         val id = System.currentTimeMillis()
         val name = tx.description.substringBefore(" · ").ifBlank { tx.categoryName ?: "Order" }
         val store = tx.via?.let { com.justtrack.app.ui.components.SpendVia.of(it)?.label } ?: name
-        val item = com.justtrack.app.domain.Returns.fromOrder(kind, id, name, store, tx.amountMinor, tx.currency, tx.dateEpochDay, today(), _returns.value, tx.id, tx.accountId)
+        // What was paid for it, even when friends have paid you back their part.
+        val paid = tx.amountMinor + if (tx.tripPaidBy.isNullOrBlank()) tx.tripSettledMinor else 0L
+        val item = com.justtrack.app.domain.Returns.fromOrder(kind, id, name, store, paid, tx.currency, tx.dateEpochDay, today(), _returns.value, tx.id, tx.accountId)
         storeReturns(_returns.value + item)
         if (refundedNowMinor != null && refundedNowMinor > 0L) {
-            refundOnExpense(item, refundedNowMinor)
-            message.value = "Cancelled. ${MoneyFormat.formatCompact(refundedNowMinor, tx.currency)} back in ${tx.accountName}"
+            val held = refundOnExpense(item, refundedNowMinor)
+            message.value = "Cancelled. ${MoneyFormat.formatCompact(refundedNowMinor, tx.currency)} back in ${tx.accountName}" + heldSaid(held, tx.currency)
         } else {
             message.value = when (kind) {
                 com.justtrack.app.domain.ReturnKind.CANCELLED -> "Marked cancelled. Refund due by ${dayText(today() + item.refundDays)}"
@@ -287,17 +289,24 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
     }
 
     /** Takes the refund off the expense it was bought with; the account gets it back and spend drops. */
-    private suspend fun refundOnExpense(item: com.justtrack.app.domain.ReturnItem, amountMinor: Long) {
-        val src = item.sourceTxId ?: return
-        val (amountBefore, noteBefore) = repository.amountAndNote(src) ?: return
-        val (owedBefore, sharesBefore) = repository.splitState(src) ?: return
-        val change = repository.refundExpense(src, amountMinor) ?: return
+    private suspend fun refundOnExpense(item: com.justtrack.app.domain.ReturnItem, amountMinor: Long): Map<String, Long> {
+        val src = item.sourceTxId ?: return emptyMap()
+        val (amountBefore, noteBefore) = repository.amountAndNote(src) ?: return emptyMap()
+        val (owedBefore, sharesBefore) = repository.splitState(src) ?: return emptyMap()
+        val settledBefore = repository.db.transactionDao().findById(src)
+        val change = repository.refundExpense(src, amountMinor) ?: return emptyMap()
         val now = _returns.value.firstOrNull { it.id == item.id } ?: item
         updateReturn(com.justtrack.app.domain.Returns.move(now, com.justtrack.app.domain.ReturnStage.REFUNDED, today()).copy(
             refundedMinor = change.appliedMinor, refundTxId = null, sourceAmountBefore = amountBefore, sourceNoteBefore = noteBefore,
             sourceOwedBefore = owedBefore, sourceSharesBefore = sharesBefore,
+            sourceSettledBefore = settledBefore?.tripSettledMinor, sourceSettledSharesBefore = settledBefore?.tripSettledShares, heldTxIds = change.createdIds,
         ))
+        return change.held
     }
+
+    private fun heldSaid(held: Map<String, Long>, currency: String): String =
+        if (held.isEmpty()) "" else ". " + held.entries.joinToString(" and ") { (who, minor) -> "$who's ${MoneyFormat.formatCompact(minor, currency)}" } +
+            " stays theirs: it goes to the next thing you buy for them, or give it back in Settle up"
 
     fun replacementCame(item: com.justtrack.app.domain.ReturnItem) {
         updateReturn(com.justtrack.app.domain.Returns.move(item, com.justtrack.app.domain.ReturnStage.REPLACED, today()))
@@ -328,8 +337,8 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
         // and the order shows what it really cost, instead of the spend staying and an income being added.
         val source = item.sourceTxId
         if (log && amountMinor > 0L && source != null && repository.amountAndNote(source) != null) {
-            refundOnExpense(item, amountMinor)
-            message.value = "Refund of ${MoneyFormat.formatCompact(amountMinor, item.currency)} put back" + if (amountMinor < item.amountMinor) " (${MoneyFormat.formatCompact(item.amountMinor - amountMinor, item.currency)} kept by the shop)" else ""
+            val held = refundOnExpense(item, amountMinor)
+            message.value = "Refund of ${MoneyFormat.formatCompact(amountMinor, item.currency)} put back" + (if (amountMinor < item.amountMinor) " (${MoneyFormat.formatCompact(item.amountMinor - amountMinor, item.currency)} kept by the shop)" else "") + heldSaid(held, item.currency)
             return@act
         }
         var txId: Long? = null
@@ -354,9 +363,11 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
         item.refundTxId?.let { repository.deleteTransaction(it) }
         val src = item.sourceTxId
         val before = item.sourceAmountBefore
-        if (src != null && before != null) repository.restoreAmountAndNote(src, before, item.sourceNoteBefore.orEmpty(), item.sourceOwedBefore, item.sourceSharesBefore)
+        if (src != null && before != null) repository.restoreAmountAndNote(src, before, item.sourceNoteBefore.orEmpty(), item.sourceOwedBefore, item.sourceSharesBefore, item.sourceSettledBefore, item.sourceSettledSharesBefore)
+        // Friends' money the refund kept for them goes too.
+        if (item.heldTxIds.isNotEmpty()) repository.deleteCreated(item.heldTxIds)
         val back = item.history.dropLast(1)
-        updateReturn(item.copy(stage = back.lastOrNull()?.stage ?: com.justtrack.app.domain.ReturnStage.SENT, history = back, refundedMinor = 0L, refundTxId = null, sourceAmountBefore = null, sourceNoteBefore = null, sourceOwedBefore = null, sourceSharesBefore = null))
+        updateReturn(item.copy(stage = back.lastOrNull()?.stage ?: com.justtrack.app.domain.ReturnStage.SENT, history = back, refundedMinor = 0L, refundTxId = null, sourceAmountBefore = null, sourceNoteBefore = null, sourceOwedBefore = null, sourceSharesBefore = null, sourceSettledBefore = null, sourceSettledSharesBefore = null, heldTxIds = emptyList()))
     }
 
     /** Undo: takes the bill's entries back out of your spending, and it waits for you again. */

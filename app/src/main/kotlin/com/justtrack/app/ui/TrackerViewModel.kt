@@ -1355,6 +1355,23 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             repository.db.transactionDao().setBoughtForTrip(savedId, boughtForTrip?.trim()?.takeIf { it.isNotEmpty() && type == TransactionType.EXPENSE && tripTag.isNullOrBlank() })
             repository.db.sideJobDao().linkTo(savedId, jobId.takeIf { type != TransactionType.TRANSFER })
             _entryRequest.value = null
+            // Bought for a friend whose money you're holding: it goes towards this, and they owe the rest.
+            val used = if (existingId == null && type == TransactionType.EXPENSE && tripTag.isNullOrBlank() && tripPaidBy.isNullOrBlank() && !tripSplitWith.isNullOrBlank()) {
+                repository.useHeldMoney(savedId)
+            } else null
+            if (used != null) {
+                undoJournal.add(
+                    UndoEntry(
+                        id = undoJournal.newId(), kind = UndoKind.FRIEND_SETTLEMENT, createdAtMillis = System.currentTimeMillis(),
+                        title = "Used money you held", amountMinor = used.appliedMinor, currency = currency,
+                        personName = used.held.keys.joinToString(", "), txBefore = used.before, txAfter = used.after,
+                    ),
+                )
+                val after = repository.db.transactionDao().findById(savedId)
+                _statusMessage.value = "Saved. Used " + used.held.entries.joinToString(" and ") { (who, minor) -> "${MoneyFormat.formatCompact(minor, currency)} of $who's" } +
+                    " you were holding" + (after?.tripOwedMinor?.takeIf { it > 0L }?.let { ". ${used.held.keys.singleOrNull() ?: "They"} owes ${MoneyFormat.formatCompact(it, currency)} more" } ?: ". All paid")
+                return@launch
+            }
             if (paidBill != null) {
                 repository.linkBillPayment(savedId, paidBill.id)
                 val states = repository.advanceRecurringBill(paidBill.id, paidOnEpochDay = dateEpochDay)
@@ -2369,11 +2386,17 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                     refundId = fromTracker?.id,
                     txBefore = change.before,
                     txAfter = change.after,
+                    createdTxIds = change.createdIds,
                 ),
             )
-            _statusMessage.value = "Refunded ${MoneyFormat.formatCompact(change.appliedMinor, change.currency)}"
+            _statusMessage.value = "Refunded ${MoneyFormat.formatCompact(change.appliedMinor, change.currency)}" + heldSaid(change.held, change.currency)
         }
     }
+
+    /** " · Ravi's ₹1,000 is kept for him in Settle up", when a refund left friends' money with you. */
+    private fun heldSaid(held: Map<String, Long>, currency: String): String =
+        if (held.isEmpty()) "" else ". " + held.entries.joinToString(" and ") { (who, minor) -> "$who's ${MoneyFormat.formatCompact(minor, currency)}" } +
+            " stays theirs: it goes to the next thing you buy for them, or give it back in Settle up"
 
     /** You paid [person] back from [accountId]: clears what you owe without adding spend. */
     fun payFriendBack(person: String, amountMinor: Long, currency: String, accountId: Long? = null, note: String = "") {

@@ -74,6 +74,10 @@ data class ReturnItem(
     val sourceNoteBefore: String? = null,
     val sourceOwedBefore: Long? = null,
     val sourceSharesBefore: String? = null,
+    /** What friends had paid back on it, and the entries that kept their money for them when it was refunded. */
+    val sourceSettledBefore: Long? = null,
+    val sourceSettledSharesBefore: String? = null,
+    val heldTxIds: List<Long> = emptyList(),
 ) {
     val lastDayEpoch: Long get() = boughtEpochDay + windowDays
     fun daysLeft(today: Long): Long = lastDayEpoch - today

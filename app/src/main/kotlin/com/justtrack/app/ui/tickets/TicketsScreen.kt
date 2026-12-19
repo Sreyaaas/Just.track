@@ -6,6 +6,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material.icons.rounded.Luggage
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.foundation.horizontalScroll
@@ -34,6 +35,8 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.alpha
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -123,33 +126,80 @@ fun TicketStore.unlinkTrip(context: Context, tripId: Long) {
     if (now.any { it.tripId == tripId }) save(context, now.map { if (it.tripId == tripId) it.copy(tripId = null) else it })
 }
 
-/** The tickets card on a trip's page: each ticket small, tap to open it in the wallet. */
+/**
+ * The tickets card on a trip's page: a quiet list, one line per booking. The next three first, the rest a tap away,
+ * used ones folded. Tap a row for the pass; "All" opens the wallet.
+ */
 @Composable
-fun TripTicketsCard(tripId: Long, onOpen: (Long) -> Unit) {
+fun TripTicketsCard(tripId: Long, onOpen: (Long?) -> Unit) {
     val context = LocalContext.current
     val all by TicketStore.flow(context).collectAsState()
     val mine = all.orEmpty().filter { it.tripId == tripId }
     if (mine.isEmpty()) return
     val today = remember { LocalDate.now().toEpochDay() }
     val (up, past) = Tickets.sorted(mine, today)
+    var more by rememberSaveable { mutableStateOf(false) }
+    var used by rememberSaveable { mutableStateOf(false) }
+    val shown = if (more) up else up.take(3)
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Tickets · ${mine.size}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
-            (up + past).forEach { t ->
-                val (icon, a, b) = kindStyle(t.kind)
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Brush.horizontalGradient(listOf(a, b))).clickable { onOpen(t.id) }.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                    Icon(icon, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        val route = if (t.fromCode.isNotBlank() || t.toCode.isNotBlank()) "${t.fromCode.ifBlank { t.from }} → ${t.toCode.ifBlank { t.to }}" else t.title.ifBlank { t.kind.label }
-                        Text(route, color = Color.White, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(listOf(dayText(t.startDay, today), Tickets.time(t.startMinute)).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { t.kind.label }, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (t.ref.isNotBlank()) Text(t.ref, color = Color.White, style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold))
-                }
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Tickets", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                Spacer(Modifier.width(6.dp))
+                Text("${mine.size}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { onOpen(null) }) { Text("All") }
+            }
+            if (up.isEmpty()) Text("All used. Nothing coming up.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+            shown.forEach { TripTicketRow(it, today, faded = false) { onOpen(it.id) } }
+            if (up.size > 3) TextButton(onClick = { more = !more }) { Text(if (more) "Show less" else "${up.size - 3} more coming up") }
+            if (past.isNotEmpty()) {
+                TextButton(onClick = { used = !used }) { Text(if (used) "Hide used" else "${past.size} used") }
+                if (used) past.forEach { TripTicketRow(it, today, faded = true) { onOpen(it.id) } }
             }
         }
     }
+}
+
+/** One booking in a line: its logo or kind, where to, when, and how soon. */
+@Composable
+private fun TripTicketRow(t: Ticket, today: Long, faded: Boolean, onClick: () -> Unit) {
+    val (icon, a, _) = kindStyle(t.kind)
+    val brand = remember(t.id, t.title, t.raw) { brandOf(t) }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val what = when {
+        t.kind == TicketKind.STAY -> shortPlace(t.title.ifBlank { t.place }.ifBlank { t.kind.label })
+        t.kind == TicketKind.EVENT -> t.title.ifBlank { shortPlace(t.place) }.ifBlank { t.kind.label }
+        t.fromCode.isNotBlank() || t.toCode.isNotBlank() || t.from.isNotBlank() || t.to.isNotBlank() ->
+            "${t.fromCode.ifBlank { shortPlace(t.from) }.ifBlank { "?" }} → ${t.toCode.ifBlank { shortPlace(t.to) }.ifBlank { "?" }}"
+        else -> t.title.ifBlank { t.kind.label }
+    }
+    val time = if (t.kind == TicketKind.STAY) stayDates(t.startDay, t.endDay, today)
+    else listOf(dayText(t.startDay, today), Tickets.time(t.startMinute)).filter { it.isNotBlank() }.joinToString(" · ")
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)
+            .alpha(if (faded) 0.55f else 1f).padding(vertical = 8.dp).padding(end = 8.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(if (brand != null) Color.White else a.copy(alpha = 0.14f))) {
+            if (brand != null) com.justtrack.app.ui.components.ViaMark(brand, 28.dp)
+            else Icon(icon, null, tint = a, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(what, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(time.ifBlank { t.kind.label }, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        countdown(t, today)?.takeIf { !faded }?.let {
+            Spacer(Modifier.width(8.dp))
+            Text(it, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+private fun kindPlural(kind: TicketKind): String = when (kind) {
+    TicketKind.TRAIN -> "Trains"; TicketKind.FLIGHT -> "Flights"; TicketKind.BUS -> "Buses"
+    TicketKind.STAY -> "Stays"; TicketKind.EVENT -> "Events"; TicketKind.OTHER -> "Other"
 }
 
 private fun kindStyle(kind: TicketKind): Triple<ImageVector, Color, Color> = when (kind) {
@@ -240,7 +290,11 @@ fun TicketsScreen(trips: List<TicketTrip> = emptyList(), onOpenTrip: (String) ->
     val all by TicketStore.flow(context).collectAsState()
     val list = all.orEmpty()
     val today = remember { LocalDate.now().toEpochDay() }
-    val (upcoming, past) = remember(list) { Tickets.sorted(list, today) }
+    // All, or one kind: Flights, Trains, Stays… Only kinds you have show, each with how many.
+    var kindShown by rememberSaveable { mutableStateOf<String?>(null) }
+    val kinds = remember(list) { TicketKind.entries.mapNotNull { k -> list.count { it.kind == k }.takeIf { it > 0 }?.let { k to it } } }
+    if (kindShown != null && kinds.none { it.first.name == kindShown }) kindShown = null
+    val (upcoming, past) = remember(list, kindShown) { Tickets.sorted(list.filter { kindShown == null || it.kind.name == kindShown }, today) }
     var openId by rememberSaveable { mutableStateOf<Long?>(null) }
     var editing by remember { mutableStateOf<TicketRead?>(null) }
     // The file a ticket being checked was read from, kept with it once saved.
@@ -357,6 +411,21 @@ fun TicketsScreen(trips: List<TicketTrip> = emptyList(), onOpenTrip: (String) ->
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 if (list.isEmpty()) item { EmptyWallet(onPaste = { take(clipboard(context)) }) }
+                if (kinds.size > 1) item {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = kindShown == null, onClick = { kindShown = null }, label = { Text("All · ${list.size}") })
+                        kinds.forEach { (k, n) ->
+                            FilterChip(
+                                selected = kindShown == k.name, onClick = { kindShown = if (kindShown == k.name) null else k.name },
+                                leadingIcon = { Icon(kindStyle(k).first, null, Modifier.size(16.dp)) },
+                                label = { Text("${kindPlural(k)} · $n") },
+                            )
+                        }
+                    }
+                }
+                if (list.isNotEmpty() && upcoming.isEmpty() && past.isEmpty()) item {
+                    Text("Nothing here yet", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp))
+                }
                 if (upcoming.isNotEmpty()) {
                     item { Label("Coming up") }
                     items(upcoming, key = { it.id }) { t -> TicketCard(t, today, big = t == upcoming.first(), trip = tripName(t)) { openId = t.id } }
@@ -600,6 +669,17 @@ private fun TicketDetail(t: Ticket, today: Long, trip: String?, onOpenTrip: (Str
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             TicketCard(t, today, big = true, trip = trip) {}
             if (t.code.isNotBlank()) GateCode(t)
+            else {
+                val addCode = rememberCodePicker { code, format ->
+                    TicketStore.put(context, t.copy(code = code, codeFormat = format))
+                    Toast.makeText(context, "Kept. It shows here, with the screen turned up.", Toast.LENGTH_SHORT).show()
+                }
+                OutlinedButton(onClick = addCode, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                    Icon(Icons.Rounded.QrCode2, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Add its QR from a screenshot")
+                }
+            }
             if (trip != null) {
                 Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth().clickable { onOpenTrip(trip) }) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(16.dp)) {
@@ -680,6 +760,28 @@ private fun TicketDetail(t: Ticket, today: Long, trip: String?, onOpenTrip: (Str
         confirmButton = { TextButton(onClick = { confirm = false; onDelete() }) { Text("Delete") } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Keep") } },
     )
+}
+
+/**
+ * Pick the booking's screenshot or PDF and keep the QR or barcode on it. For tickets made from text, the AI or by hand:
+ * BookMyShow, District, PVR and the rest put the code in the app or the mail, so a screenshot of it is enough.
+ */
+@Composable
+private fun rememberCodePicker(onFound: (code: String, format: String) -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val codes = withContext(Dispatchers.Default) {
+                com.justtrack.app.PictureText.pictures(context, uri).flatMap { runCatching { TicketCodes.find(it) }.getOrDefault(emptyList()) }.distinctBy { it.first }
+            }
+            // A QR first: a ticket page can carry an app's promo barcode too.
+            val best = codes.firstOrNull { it.second == "QR_CODE" } ?: codes.firstOrNull()
+            if (best == null) Toast.makeText(context, "No QR or barcode found on it. Try a sharper screenshot with the whole code in view.", Toast.LENGTH_LONG).show()
+            else onFound(best.first, best.second)
+        }
+    }
+    return { launcher.launch(arrayOf("image/*", "application/pdf")) }
 }
 
 /** The ticket's own barcode or QR, drawn sharp on white, with the screen turned up so a gate scanner reads it. */
@@ -866,7 +968,17 @@ private fun TicketEditor(start: TicketRead, trips: List<TicketTrip>, onDismiss: 
                     }
                 }
             }
-            if (t.code.isNotBlank()) Text("Its ${if (t.codeFormat == "QR_CODE") "QR code" else "barcode"} is kept, to show at the gate.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val pickCode = rememberCodePicker { code, format -> t = t.copy(code = code, codeFormat = format) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.QrCode2, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (t.code.isNotBlank()) "Its ${if (t.codeFormat == "QR_CODE") "QR code" else "barcode"} is kept, to show at the gate." else "No QR yet. Add one from the booking's screenshot.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
+                )
+                if (t.code.isNotBlank()) TextButton(onClick = { t = t.copy(code = "", codeFormat = "") }) { Text("Remove") }
+                TextButton(onClick = pickCode) { Text(if (t.code.isNotBlank()) "Change" else "Add") }
+            }
             Button(onClick = { onSave(Tickets.settle(t)) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(50.dp)) {
                 Text((if (problems.isEmpty()) "Save to tickets" else "Save anyway") + if (start.legs > 1 && start.leg + 1 < start.legs) " · next journey" else "")
             }
