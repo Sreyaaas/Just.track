@@ -160,7 +160,7 @@ private val medicine = listOf(
 )
 
 private val tickets = listOf(
-    Via("bookmyshow", "BookMyShow", listOf("bookmyshow", "bms"), logo = BrandLogo(R.drawable.logo_bookmyshow)),
+    Via("bookmyshow", "BookMyShow", listOf("bookmyshow", "bms"), logo = BrandLogo(R.drawable.logo_bookmyshow, Color(0xFFC4242B))),
     Via("district", "District", listOf("district", "paytm insider", "insider.in"), logo = BrandLogo(R.drawable.logo_district)),
     Via("pvr", "PVR INOX", listOf("pvr", "inox"), logo = BrandLogo(R.drawable.logo_pvr)),
     Via("counter", "At the counter", listOf("counter", "box office"), icon = Icons.Rounded.Storefront),

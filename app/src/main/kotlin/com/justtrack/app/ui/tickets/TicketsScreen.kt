@@ -164,6 +164,8 @@ private fun kindStyle(kind: TicketKind): Triple<ImageVector, Color, Color> = whe
 /** The app or company a booking came from, when we have its logo: IndiGo, redBus, IRCTC, Booking.com, BookMyShow… */
 /** Its title first: an AI's answer for several bookings names every brand in its text. */
 private fun brandOf(t: Ticket): com.justtrack.app.ui.components.Via? = brandIn(t.title, t.kind) ?: brandIn(t.title + "\n" + t.raw, t.kind)
+    // Every train in India is booked through IRCTC, whoever sold it on.
+    ?: if (t.kind == TicketKind.TRAIN) brandIn("irctc", t.kind) else null
 
 private fun brandIn(text: String, kind: TicketKind): com.justtrack.app.ui.components.Via? {
     val groups = if (kind == TicketKind.EVENT) listOf(com.justtrack.app.ui.components.ViaGroup.TICKETS)
@@ -182,6 +184,28 @@ private fun dayText(day: Long?, today: Long): String {
     if (day == null) return ""
     val d = LocalDate.ofEpochDay(day)
     return if (d.year == LocalDate.ofEpochDay(today).year) d.format(dayFmt) else d.format(dayYearFmt)
+}
+
+/** A stay's dates, short: "Sat 9 → Tue 12 Jan", the year only when it isn't this one. */
+private fun stayDates(start: Long?, end: Long?, today: Long): String {
+    if (start == null) return ""
+    val a = LocalDate.ofEpochDay(start)
+    val b = end?.let { LocalDate.ofEpochDay(it) } ?: return dayText(start, today)
+    val wd = java.time.format.DateTimeFormatter.ofPattern("EEE d")
+    val wdm = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM")
+    val left = if (a.month == b.month && a.year == b.year) a.format(wd) else a.format(wdm)
+    val year = if (b.year != LocalDate.ofEpochDay(today).year) " ${b.year}" else ""
+    return "$left → ${b.format(wdm)}$year"
+}
+
+/**
+ * What a card can show of a long place: "Kempegowda Bus Station (Majestic), Platform 14, Near Gate 2, Bengaluru"
+ * reads as "Kempegowda Bus Station". The whole of it stays on the ticket's own page.
+ */
+internal fun shortPlace(s: String): String {
+    var head = s.trim().split(',', ';', '\n').first().split(" - ", " – ", " | ").first().trim()
+    if (head.length > 22) head = head.replace(Regex("""\s*\([^)]*\)"""), "").trim()
+    return head.ifBlank { s.trim() }
 }
 
 private fun countdown(t: Ticket, today: Long): String? {
@@ -429,7 +453,7 @@ private fun TicketCard(t: Ticket, today: Long, big: Boolean, faded: Boolean = fa
     val soft = Color.White.copy(alpha = 0.75f)
     val brand = remember(t.id, t.title, t.raw) { brandOf(t) }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(brush).clickable(onClick = onClick)) {
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = if (big) 18.dp else 14.dp, bottom = if (big) 14.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(if (big) 10.dp else 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (brand != null) {
                     // Its own logo on a white tile, like a wallet pass.
@@ -447,29 +471,31 @@ private fun TicketCard(t: Ticket, today: Long, big: Boolean, faded: Boolean = fa
                     Text(t.title.ifBlank { t.kind.label }, color = white, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 countdown(t, today)?.takeIf { !faded }?.let {
+                    Spacer(Modifier.width(8.dp))
                     Text(it, color = a, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(white).padding(horizontal = 10.dp, vertical = 4.dp))
                 }
             }
             if (t.kind == TicketKind.STAY || t.kind == TicketKind.EVENT || (t.fromCode.isBlank() && t.from.isBlank())) {
                 Text(
-                    if (t.kind == TicketKind.STAY) "${dayText(t.startDay, today)} → ${dayText(t.endDay, today)}".trim(' ', '→') else (t.to.ifBlank { t.from }.ifBlank { t.note }),
+                    if (t.kind == TicketKind.STAY) stayDates(t.startDay, t.endDay, today) else shortPlace(t.to.ifBlank { t.from }.ifBlank { t.place }.ifBlank { t.note }),
                     color = white, style = (if (big) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge).copy(fontWeight = FontWeight.Bold),
-                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 if (t.kind == TicketKind.STAY) {
-                    val nights = if (t.startDay != null && t.endDay != null) (t.endDay!! - t.startDay!!).let { n -> "$n night${if (n == 1L) "" else "s"}" } else null
                     val guests = t.people.size.takeIf { it > 0 }?.let { "$it guest${if (it == 1) "" else "s"}" }
                     val rooms = t.rooms.takeIf { it > 0 }?.let { "$it room${if (it == 1) "" else "s"}" }
-                    val line = listOfNotNull(nights, t.startMinute?.let { "check-in ${Tickets.time(it)}" }, guests, rooms).joinToString(" · ")
-                    if (line.isNotBlank()) Text(line, color = soft, style = MaterialTheme.typography.bodySmall)
-                    if (t.place.isNotBlank()) Text(t.place, color = soft, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val line = listOfNotNull(t.startMinute?.let { "check-in ${Tickets.time(it)}" }, guests.takeIf { big }, rooms).joinToString(" · ")
+                    if (line.isNotBlank()) Text(line, color = soft, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (big && t.place.isNotBlank()) Text(t.place, color = soft, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                } else if (t.kind == TicketKind.EVENT && t.startMinute != null) {
+                    Text("Starts ${Tickets.time(t.startMinute)}", color = soft, style = MaterialTheme.typography.bodySmall)
                 }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Place(t.fromCode, t.from, Tickets.time(t.startMinute), big, Alignment.Start, Modifier.weight(1f))
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 6.dp)) {
                         Icon(icon, contentDescription = null, tint = white, modifier = Modifier.size(20.dp))
-                        Canvas(Modifier.width(64.dp).height(2.dp)) {
+                        Canvas(Modifier.width(if (big) 64.dp else 40.dp).height(2.dp)) {
                             drawLine(Color.White.copy(alpha = 0.6f), Offset(0f, 1f), Offset(size.width, 1f), strokeWidth = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
                         }
                     }
@@ -486,8 +512,11 @@ private fun TicketCard(t: Ticket, today: Long, big: Boolean, faded: Boolean = fa
             Box(Modifier.align(Alignment.CenterStart).offset(x = (-8).dp).size(16.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface))
             Box(Modifier.align(Alignment.CenterEnd).offset(x = 8.dp).size(16.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface))
         }
-        Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Stub("Date", dayText(t.startDay, today).ifBlank { "–" } + if (t.kind == TicketKind.EVENT && t.startMinute != null) " · ${Tickets.time(t.startMinute)}" else "", Modifier.weight(1.3f))
+        Row(Modifier.padding(start = 20.dp, end = 20.dp, top = if (big) 8.dp else 4.dp, bottom = if (big) 16.dp else 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (t.kind == TicketKind.STAY) {
+                val n = if (t.startDay != null && t.endDay != null) (t.endDay!! - t.startDay!!) else null
+                Stub("Nights", n?.toString() ?: "–", Modifier.weight(0.8f))
+            } else Stub("Date", dayText(t.startDay, today).ifBlank { "–" }, Modifier.weight(1.3f))
             val count = t.people.size
             if (t.seat.isNotBlank()) Stub(if (t.kind == TicketKind.STAY) "Room" else if (count > 1) "$count seats" else "Seat", t.seat, Modifier.weight(1f))
             else if (count > 1) Stub(if (t.kind == TicketKind.STAY) "Guests" else "People", count.toString(), Modifier.weight(0.8f))
@@ -505,12 +534,25 @@ private fun TicketCard(t: Ticket, today: Long, big: Boolean, faded: Boolean = fa
 
 @Composable
 private fun Place(code: String, name: String, time: String, big: Boolean, align: Alignment.Horizontal, modifier: Modifier) {
+    val end = align == Alignment.End
     Column(horizontalAlignment = align, modifier = modifier) {
-        // No code (a bus stop, a city): the name itself, a little smaller, rather than three made-up letters.
-        if (code.isBlank()) Text(name.ifBlank { "—" }, color = Color.White, fontWeight = FontWeight.Black, fontSize = if (big) 24.sp else 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = if (big) 26.sp else 22.sp, textAlign = if (align == Alignment.End) androidx.compose.ui.text.style.TextAlign.End else null)
-        else Text(code, color = Color.White, fontWeight = FontWeight.Black, fontSize = if (big) 34.sp else 26.sp, maxLines = 1)
-        if (code.isNotBlank() && name.isNotBlank() && !name.equals(code, true)) Text(name, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (time.isNotBlank()) Text(time, color = Color.White, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+        if (code.isBlank()) {
+            // No code (a bus stop, a city): the name itself, sized to fit, rather than three made-up letters.
+            val short = shortPlace(name).ifBlank { "—" }
+            val size = when { short.length <= 10 -> if (big) 26 else 22; short.length <= 16 -> if (big) 21 else 18; else -> 17 }
+            Text(
+                short, color = Color.White, fontWeight = FontWeight.Black, fontSize = size.sp, lineHeight = (size + 3).sp,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (end) androidx.compose.ui.text.style.TextAlign.End else null,
+            )
+        } else {
+            Text(code, color = Color.White, fontWeight = FontWeight.Black, fontSize = if (big) 34.sp else 26.sp, maxLines = 1)
+            // The airport or station's own name only on the big card, and only when it says more than the code.
+            if (big && name.isNotBlank() && !name.trim().startsWith(code, true)) Text(
+                shortPlace(name), color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelMedium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = if (end) androidx.compose.ui.text.style.TextAlign.End else null,
+            )
+        }
+        if (time.isNotBlank()) Text(time, color = Color.White, style = (if (big) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall).copy(fontWeight = FontWeight.SemiBold))
     }
 }
 
@@ -518,7 +560,10 @@ private fun Place(code: String, name: String, time: String, big: Boolean, align:
 private fun Stub(label: String, value: String, modifier: Modifier, mono: Boolean = false) {
     Column(modifier) {
         Text(label.uppercase(), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp))
-        Text(value, color = Color.White, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold, fontFamily = if (mono) FontFamily.Monospace else null), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            value, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = (if (value.length > 12) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium).copy(fontWeight = FontWeight.Bold, fontFamily = if (mono) FontFamily.Monospace else null),
+        )
     }
 }
 
@@ -583,7 +628,10 @@ private fun TicketDetail(t: Ticket, today: Long, trip: String?, onOpenTrip: (Str
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (t.startDay != null) Line(if (t.kind == TicketKind.STAY) "Check-in" else if (t.kind == TicketKind.EVENT) "Starts" else "Leaves", "${dayText(t.startDay, today)} ${Tickets.time(t.startMinute)}".trim())
                     if (t.endDay != null || t.endMinute != null) Line(if (t.kind == TicketKind.STAY) "Check-out" else "Arrives", "${dayText(t.endDay, today)} ${Tickets.time(t.endMinute)}".trim())
-                    if (t.from.isNotBlank()) Line("From", t.from + if (t.fromCode.isNotBlank()) " (${t.fromCode})" else "")
+                    // A bus's From that is its boarding point already shows in full below.
+                    val boardingSaysIt = t.kind == TicketKind.BUS && t.place.isNotBlank() && t.from.isNotBlank() &&
+                        t.place.replace(" ", "").startsWith(t.from.replace(" ", "").take(24), ignoreCase = true)
+                    if (t.from.isNotBlank() && !boardingSaysIt) Line("From", t.from + if (t.fromCode.isNotBlank()) " (${t.fromCode})" else "")
                     if (t.to.isNotBlank()) Line("To", t.to + if (t.toCode.isNotBlank()) " (${t.toCode})" else "")
                     val people = t.people
                     if (t.seat.isNotBlank() && (people.size <= 1 || t.kind == TicketKind.STAY)) Line(if (t.kind == TicketKind.STAY) "Room" else "Seat", t.seat)

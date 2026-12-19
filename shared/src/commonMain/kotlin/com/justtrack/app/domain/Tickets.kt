@@ -123,13 +123,13 @@ object Tickets {
     private val aiFields = """
 {"kind": "train | flight | bus | stay | event | other",
  "title": "train number and name / airline and flight number / bus operator / hotel or hostel name / show name",
- "from": "station, airport or boarding point it leaves from", "from_code": "station or airport code",
- "to": "station, airport or dropping point it goes to", "to_code": "station or airport code",
+ "from": "short name of the station, airport or city it leaves from (for a bus, the city)", "from_code": "station or airport code",
+ "to": "short name of the station, airport or city it goes to (for a bus, the city)", "to_code": "station or airport code",
  "start": "YYYY-MM-DD HH:MM (24-hour) leaving, check-in or show time", "end": "YYYY-MM-DD HH:MM arrival or check-out",
  "ref": "PNR, booking ID or confirmation code", "ref_label": "PNR / Booking ID / Ticket no. / Confirmation",
  "class": "class, cabin, bus type or room type",
  "travellers": [{"name": "full name", "seat": "seat, berth, coach/berth or room/bed", "detail": "age, gender, status like CNF or WL 5"}],
- "address": "full address and area of the hotel, venue or boarding point", "phone": "hotel, operator or venue phone",
+ "address": "full address and area of the hotel, venue or bus boarding point", "phone": "hotel, operator or venue phone",
  "rooms": 0, "amount": 0.00,
  "note": "anything else useful: platform, terminal, gate, screen, baggage, pay at hotel, reporting time"}
 """.trim()
