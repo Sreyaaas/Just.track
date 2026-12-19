@@ -98,6 +98,23 @@
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
+        <!-- "Add to tickets" in the share sheet: whatever is shared goes straight to the tickets wallet.
+             Turned on and off with the Tickets feature. -->
+        <activity-alias
+            android:name=".AddToTickets"
+            android:targetActivity=".MainActivity"
+            android:label="Add to tickets"
+            android:icon="@mipmap/ic_launcher"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Has Google Play fetch the text reader when the app is installed, instead of on the first screenshot. -->
         <meta-data

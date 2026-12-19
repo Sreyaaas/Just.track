@@ -165,8 +165,8 @@ Paste the booking text or attach the screenshot or PDF after this.
             TicketKind.TRAIN to has("irctc", "train", "date of journey", "train no", "train name", "berth", "coach", "pnr", "sleeper", "3a", "2a", "chair car", "railway", "boarding station", "rac", "cnf/"),
             TicketKind.FLIGHT to has("flight", "indigo", "air india", "akasa", "spicejet", "vistara", "airport", "terminal", "boarding pass", "web check-in", "gate", "baggage", "cabin") +
                 (if (Regex("""\b(6E|AI|UK|SG|QP|IX|I5|G8|EK|QR|SQ)[\s-]?\d{2,4}\b""").containsMatchIn(text)) 2 else 0),
-            TicketKind.BUS to has("redbus", "abhibus", "bus", "boarding point", "dropping point", "ksrtc", "volvo", "operator", "travels"),
-            TicketKind.STAY to has("check-in", "check in", "check-out", "check out", "hotel", "hostel", "room", "guest", "booking.com", "airbnb", "oyo", "agoda", "night"),
+            TicketKind.BUS to has("redbus", "abhibus", "bus", "boarding point", "dropping point", "ksrtc", "volvo", "operator", "travels", "intrcity", "zingbus", "nuego", "freshbus", "pickup point", "drop point", "sleeper (", "seater"),
+            TicketKind.STAY to has("check-in", "check in", "check-out", "check out", "hotel", "hostel", "room", "guest", "booking.com", "airbnb", "oyo", "agoda", "night", "dorm", "bed", "zostel", "gostops", "hosteller", "hostelworld", "madpackers", "property"),
             TicketKind.EVENT to has("bookmyshow", "district", "screen", "show time", "showtime", "venue", "audi", "concert", "movie", "event", "gate opens"),
         )
         val best = scores.maxByOrNull { it.value } ?: return TicketKind.OTHER
@@ -178,7 +178,7 @@ Paste the booking text or attach the screenshot or PDF after this.
         val text = tidy(raw)
         val kind = kindOf(text)
         if (kind == TicketKind.OTHER) return false
-        val hasRef = Regex("""\b(PNR|Booking ID|Booking Id|Booking reference|Confirmation|Ticket No|Ticket Number|Itinerary)\b""", RegexOption.IGNORE_CASE).containsMatchIn(text)
+        val hasRef = Regex("""\b(PNR|Booking ID|Booking No|Booking Number|Booking reference|Booking Code|Confirmation|Reservation|Ticket No|Ticket Number|Ticket ID|Order ID|Trip ID|Itinerary)\b""", RegexOption.IGNORE_CASE).containsMatchIn(text)
         return hasRef && dates(text).isNotEmpty()
     }
 
@@ -214,7 +214,21 @@ Paste the booking text or attach the screenshot or PDF after this.
                 }
             }
             if (next != null && head.size == 1 && isLabel(line) && !isLabel(next)) {
-                out += "${line.trim().trimEnd(':', '*')}: ${next.trim()}"
+                val label = line.trim().trimEnd(':', '*')
+                out += "$label: ${next.trim()}"
+                // A bus app shows "Boarding point / Madiwala / 21:30": the time on its own line belongs to the place.
+                val after = lines.getOrNull(i + 2)?.trim()
+                if (after != null && Regex("""\d{1,2}[:.]\d{2}(?:\s*[AaPp]\.?[Mm]\.?)?""").matches(after)) {
+                    val l = label.lowercase()
+                    val which = when {
+                        l.startsWith("check") && "out" in l -> "Check-out Time"
+                        l.startsWith("check") -> "Check-in Time"
+                        listOf("boarding", "pick", "from", "depart").any { it in l } -> "Departure Time"
+                        listOf("drop", "to", "arriv", "destination").any { l.startsWith(it) || " $it" in l } -> "Arrival Time"
+                        else -> null
+                    }
+                    if (which != null) { out += "$which: $after"; i += 3; continue }
+                }
                 i += 2; continue
             }
             out += line

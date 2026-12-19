@@ -904,6 +904,17 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         } else {
             null
         }
+        // Shared with "Add to tickets": always the tickets wallet, whatever it looks like.
+        if (intent.component?.className?.endsWith(".AddToTickets") == true && intent.action == Intent.ACTION_SEND) {
+            val text = listOfNotNull(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getStringExtra(Intent.EXTRA_TEXT)).filter { it.isNotBlank() }.distinct().joinToString("\n")
+            when {
+                stream != null -> openTicketFile(stream)
+                text.isNotBlank() -> com.justtrack.app.ui.tickets.TicketsTarget.incoming = text
+                else -> _statusMessage.value = "Nothing came with that share"
+            }
+            intent.action = null
+            return
+        }
         // A PDF e-ticket, shared or opened from a mail attachment.
         if (stream != null && (intent.type == "application/pdf" || stream.toString().endsWith(".pdf", true)) && prefs.state.value.shows(Feature.TICKETS)) {
             openTicketFile(stream)
@@ -1080,6 +1091,19 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     /** Reads a payment screenshot and opens an entry with what it says. */
     private fun openReceipt(uri: android.net.Uri) {
         viewModelScope.launch {
+            // A ticket's barcode or QR says it's a ticket, even where the phone can't read the words.
+            if (prefs.state.value.shows(Feature.TICKETS)) {
+                val ticketCode = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    runCatching {
+                        com.justtrack.app.PictureText.pictures(appContext, uri, 1).flatMap { com.justtrack.app.ui.tickets.TicketCodes.find(it) }
+                            .any { (code, _) -> com.justtrack.app.domain.TicketReader.fromCode(code, LocalDate.now().toEpochDay())?.ticket?.kind.let { it != null && it != com.justtrack.app.domain.TicketKind.OTHER } }
+                    }.getOrDefault(false)
+                }
+                if (ticketCode) {
+                    com.justtrack.app.ui.tickets.TicketsTarget.incomingFile = uri
+                    return@launch
+                }
+            }
             val blank = when (val result = readPicture(uri)) {
                 is com.justtrack.app.PictureText.Result.Found -> {
                     // A screenshot of a ticket or booking goes to the tickets wallet, not a new expense.

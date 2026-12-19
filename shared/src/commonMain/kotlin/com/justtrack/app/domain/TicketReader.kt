@@ -111,27 +111,28 @@ object TicketReader {
     private val labels: Map<Slot, List<String>> = mapOf(
         Slot.REF to listOf("PNR", "PNR No", "PNR Number", "Airline PNR", "Record Locator", "Booking Reference", "Booking Ref", "Booking Ref No",
             "Confirmation Number", "Confirmation Code", "Confirmation No", "Confirmation", "Booking ID", "Booking Id", "Booking No", "Booking Number",
-            "Booking Code", "Reservation Number", "Reservation No", "Reservation ID", "Ticket No", "Ticket Number", "Ticket ID"),
+            "Booking Code", "Reservation Number", "Reservation No", "Reservation ID", "Reservation Code", "Ticket No", "Ticket Number", "Ticket ID",
+            "Ticket PNR", "Operator PNR", "Bus PNR", "Order ID", "Order No", "Trip ID", "Booking Reference Number"),
         Slot.TRAIN to listOf("Train No./Name", "Train No/Name", "Train Number/Name", "Train No. & Name", "Train No and Name", "Train"),
         Slot.TRAIN_NO to listOf("Train No", "Train Number"),
         Slot.TRAIN_NAME to listOf("Train Name"),
         Slot.FLIGHT to listOf("Flight", "Flight No", "Flight Number", "Flight No."),
-        Slot.OPERATOR to listOf("Operator", "Bus Operator", "Operator Name", "Travels", "Bus Name"),
-        Slot.HOTEL to listOf("Hotel", "Hotel Name", "Property", "Property Name", "Hostel", "Stay"),
+        Slot.OPERATOR to listOf("Operator", "Bus Operator", "Operator Name", "Travels", "Bus Name", "Travels Name", "Bus Partner"),
+        Slot.HOTEL to listOf("Hotel", "Hotel Name", "Property", "Property Name", "Hostel", "Hostel Name", "Stay", "Stay At", "Accommodation"),
         Slot.EVENT to listOf("Movie", "Movie Name", "Event", "Event Name", "Show", "Film"),
         Slot.VENUE to listOf("Venue", "Theatre", "Cinema", "Address"),
-        Slot.FROM to listOf("Boarding At", "Boarding Station", "Boarding Point", "From", "From Station", "Origin", "Source", "Departure City", "Leaving From", "Booked From"),
-        Slot.TO to listOf("To", "To Station", "Destination", "Reservation Upto", "Reservation Up To", "Dropping Point", "Drop Point", "Arrival City", "Going To"),
+        Slot.FROM to listOf("Boarding At", "Boarding Station", "Boarding Point", "From", "From Station", "Origin", "Source", "Departure City", "Leaving From", "Booked From", "Pickup", "Pickup Point", "Pick Up Point", "Pick-up Point", "Boarding Point & Time", "Boarding Location"),
+        Slot.TO to listOf("To", "To Station", "Destination", "Reservation Upto", "Reservation Up To", "Dropping Point", "Drop Point", "Arrival City", "Going To", "Drop", "Drop Off", "Drop-off Point", "Dropping At", "Dropping Point & Time", "Drop Location"),
         Slot.START to listOf("Departure", "Scheduled Departure", "Departure Date & Time", "Departs", "Check-in", "Check in", "Check-in Date", "Check in Date",
             "Showtime", "Show Time", "Show Date & Time", "Event Date", "Date & Time", "Date and Time", "Boarding Time", "Date of Journey", "Journey Date",
-            "Travel Date", "Departure Date", "Start Date", "Date"),
+            "Travel Date", "Departure Date", "Start Date", "Arriving", "Arrival Date & Check-in", "Date"),
         Slot.START_TIME to listOf("Departure Time", "Dep Time", "Time", "Check-in Time", "Check in Time", "Reporting Time"),
-        Slot.END to listOf("Arrival", "Scheduled Arrival", "Arrival Date & Time", "Arrives", "Check-out", "Check out", "Check-out Date", "Check out Date", "Arrival Date"),
+        Slot.END to listOf("Arrival", "Scheduled Arrival", "Arrival Date & Time", "Arrives", "Check-out", "Check out", "Check-out Date", "Check out Date", "Arrival Date", "Departing", "Leaving"),
         Slot.END_TIME to listOf("Arrival Time", "Arr Time", "Check-out Time", "Check out Time"),
-        Slot.SEAT to listOf("Seat", "Seat No", "Seat Number", "Seats", "Seat Nos", "Seat(s)", "Berth", "Berth No", "Coach/Seat", "Seat/Berth"),
+        Slot.SEAT to listOf("Seat", "Seat No", "Seat Number", "Seats", "Seat Nos", "Seat(s)", "Berth", "Berth No", "Coach/Seat", "Seat/Berth", "Seat No(s)", "Seat Number(s)", "Room", "Room No", "Bed", "Bed No", "Beds"),
         Slot.COACH to listOf("Coach", "Coach No"),
         Slot.STATUS to listOf("Current Status", "Booking Status", "Status"),
-        Slot.CLASS to listOf("Class", "Travel Class", "Cabin", "Cabin Class", "Room Type", "Fare Type"),
+        Slot.CLASS to listOf("Class", "Travel Class", "Cabin", "Cabin Class", "Room Type", "Fare Type", "Bus Type", "Coach Type", "Bed Type", "Dorm Type"),
         Slot.PASSENGER to listOf("Passenger Name", "Passenger", "Traveller Name", "Traveller", "Guest Name", "Lead Guest", "Guest", "Name"),
         Slot.AMOUNT to listOf("Total Fare", "Total Amount", "Amount Paid", "Total Paid", "Grand Total", "Total Price", "Ticket Fare", "Total", "Fare", "Amount"),
         Slot.GATE to listOf("Gate"),
@@ -176,6 +177,16 @@ object TicketReader {
         Source("redBus", Regex("""\bredbus\b""", RegexOption.IGNORE_CASE), TicketKind.BUS, "Ticket no."),
         Source("AbhiBus", Regex("""\babhibus\b""", RegexOption.IGNORE_CASE), TicketKind.BUS, "Ticket no."),
         Source("KSRTC", Regex("""\b[a-z]?srtc\b""", RegexOption.IGNORE_CASE), TicketKind.BUS, "PNR"),
+        Source("IntrCity SmartBus", Regex("""\bintrcity\b""", RegexOption.IGNORE_CASE), TicketKind.BUS, "Booking ID"),
+        Source("zingbus", Regex("""\bzingbus\b""", RegexOption.IGNORE_CASE), TicketKind.BUS, "PNR"),
+        Source("NueGo", Regex("""\bnuego\b""", RegexOption.IGNORE_CASE), TicketKind.BUS, "Booking ID"),
+        Source("FreshBus", Regex("""\bfresh\s?bus\b""", RegexOption.IGNORE_CASE), TicketKind.BUS, "Booking ID"),
+        Source("Zostel", Regex("""\bzostel\b""", RegexOption.IGNORE_CASE), TicketKind.STAY, "Booking ID"),
+        Source("goSTOPS", Regex("""\bgostops\b""", RegexOption.IGNORE_CASE), TicketKind.STAY, "Booking ID"),
+        Source("The Hosteller", Regex("""\bhosteller\b""", RegexOption.IGNORE_CASE), TicketKind.STAY, "Booking ID"),
+        Source("Hostelworld", Regex("""\bhostelworld\b""", RegexOption.IGNORE_CASE), TicketKind.STAY, "Booking reference"),
+        Source("Moustache", Regex("""\bmoustache\s+(?:hostel|escapes)\b""", RegexOption.IGNORE_CASE), TicketKind.STAY, "Booking ID"),
+        Source("Madpackers", Regex("""\bmadpackers\b""", RegexOption.IGNORE_CASE), TicketKind.STAY, "Booking ID"),
         Source("BookMyShow", Regex("""\bbookmyshow\b""", RegexOption.IGNORE_CASE), TicketKind.EVENT, "Booking ID"),
         Source("District", Regex("""\bdistrict(?:\.in| by zomato)\b""", RegexOption.IGNORE_CASE), TicketKind.EVENT, "Booking ID"),
         Source("Paytm Insider", Regex("""\binsider\.in\b|paytm insider""", RegexOption.IGNORE_CASE), TicketKind.EVENT, "Booking ID"),
@@ -356,6 +367,7 @@ object TicketReader {
             ticket = over(ticket, l.ticket, l.sure)
             sure += l.sure
             if (l.sure.isNotEmpty()) from += l.source
+            ticket = unlabelled(ticket, text)
         }
         // Codes last, so they win: a boarding pass's barcode is the airline's own record.
         val read = codes.mapNotNull { (code, format) -> fromCode(code, today)?.let { Triple(code, format, it) } }
@@ -371,6 +383,42 @@ object TicketReader {
             if (s.isEmpty()) "the words on it" else s.joinToString(" and ")
         }
         return TicketRead(ticket.copy(id = id, createdAtMillis = nowMillis, raw = text.ifBlank { keep?.first.orEmpty() }), sure, source)
+    }
+
+    private val busType = Regex("""\b(?:a/?c|non[\s-]?a/?c|sleeper|seater|semi[\s-]?sleeper|volvo|multi[\s-]?axle|scania|bharat\s?benz)\b|\(\d\s?\+\s?\d\)""", RegexOption.IGNORE_CASE)
+    private val operatorWords = Regex("""\b(?:travels|tours|tours\s*&\s*travels|roadways|transports?|bus(?:es)?|[a-z]?srtc|smartbus|intrcity|zingbus|nuego|freshbus)\b""", RegexOption.IGNORE_CASE)
+    private val stayWords = Regex("""\b(?:hostels?|hotel|resort|inn|homestay|villa|guest\s?house|backpackers|lodge|stays|zostel|gostops|hosteller|madpackers|moustache|treebo|fabhotel|oyo|camp|cottage)\b""", RegexOption.IGNORE_CASE)
+    private val notAName = Regex("""confirm|booking|thank|your |receipt|invoice|details|ticket|policy|cancel|http|www\.|@""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Bus and hostel screenshots name the operator or the place on a line of its own with no label: "SRS Travels",
+     * "Zostel Goa (Anjuna)". The kind of bus ("A/C Sleeper (2+1)") is its class, not its name.
+     */
+    internal fun unlabelled(t: Ticket, text: String): Ticket {
+        val lines = text.lines().map { it.trim() }.filter { it.isNotBlank() && ':' !in it && it.length <= 50 && !notAName.containsMatchIn(it) && Tickets.dates(it).isEmpty() }
+        var out = t
+        when (t.kind) {
+            TicketKind.BUS -> {
+                if (busType.containsMatchIn(out.title) && !operatorWords.containsMatchIn(out.title)) {
+                    out = out.copy(travelClass = out.travelClass.ifBlank { out.title }, title = "")
+                }
+                if (out.travelClass.isBlank()) lines.firstOrNull { busType.containsMatchIn(it) && !operatorWords.containsMatchIn(it) }?.let { out = out.copy(travelClass = it) }
+                if (out.title.isBlank()) {
+                    lines.firstOrNull { operatorWords.containsMatchIn(it) && it.split(' ').size >= 2 && !isKnownLabel(it) && !Regex("""\bredbus|abhibus\b""", RegexOption.IGNORE_CASE).containsMatchIn(it) }
+                        ?.let { out = out.copy(title = pretty(it)) }
+                }
+            }
+            TicketKind.STAY -> if (out.title.isBlank()) {
+                lines.firstOrNull { stayWords.containsMatchIn(it) && it.split(' ').size >= 2 && !isKnownLabel(it) && !Regex("""\b\d+\s*(?:bed|beds|night|nights|guest|guests)\b""", RegexOption.IGNORE_CASE).containsMatchIn(it) }
+                    ?.let { out = out.copy(title = it) }
+            }
+            else -> {}
+        }
+        // "Arrives 06:15" with no day: the same day, or the next one when it's earlier than leaving (an overnight bus).
+        if (out.endDay == null && out.endMinute != null && out.startDay != null && out.kind != TicketKind.STAY) {
+            out = out.copy(endDay = out.startDay!! + if (out.endMinute!! < (out.startMinute ?: 0)) 1 else 0)
+        }
+        return out
     }
 
     /** [base] with the [fields] of [top] laid over it. */

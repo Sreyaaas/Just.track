@@ -277,7 +277,7 @@ fun TicketsScreen(trips: List<TicketTrip> = emptyList(), onOpenTrip: (String) ->
         TicketsTarget.incoming?.let { take(it); TicketsTarget.incoming = null }
     }
     LaunchedEffect(TicketsTarget.incomingFile) {
-        TicketsTarget.incomingFile?.let { TicketsTarget.incomingFile = null; takeFile(it) }
+        TicketsTarget.incomingFile?.let { uri -> TicketsTarget.incomingFile = null; scope.launch { takeFile(uri) } }
     }
 
     val open = list.firstOrNull { it.id == openId }
