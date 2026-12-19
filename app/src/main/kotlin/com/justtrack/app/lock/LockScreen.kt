@@ -69,6 +69,8 @@ internal fun LockScreen() {
     val activity = remember(context) { context.findFragmentActivity() } ?: return
     val code = remember(context) { LockCode(context) }
     var kind by remember { mutableStateOf(code.kind) }
+    // The app's own code was set but its stored check is damaged: the phone's lock stands in, and must really check.
+    var broken by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
 
     // Nobody can record or mirror the code being typed.
@@ -79,7 +81,7 @@ internal fun LockScreen() {
 
     val own = kind
     if (own == null) {
-        val ask = { PhoneLock.ask(activity, "Unlock just.track", "Use your fingerprint or the phone's lock", { message = it }) { AppLock.open() } }
+        val ask = { PhoneLock.ask(activity, "Unlock just.track", "Use your fingerprint or the phone's lock", { message = it }, mustCheck = broken) { AppLock.open() } }
         LaunchedEffect(Unit) { ask() }
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -104,7 +106,7 @@ internal fun LockScreen() {
         ) { typed ->
             when (code.checkAndTrust(context, typed)) {
                 LockCode.Answer.RIGHT -> null.also { AppLock.open() }
-                LockCode.Answer.BROKEN -> "".also { kind = null }
+                LockCode.Answer.BROKEN -> "".also { broken = true; kind = null }
                 LockCode.Answer.WRONG -> "That's not it"
                 LockCode.Answer.WAIT -> ""
             }

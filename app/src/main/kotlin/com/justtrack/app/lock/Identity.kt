@@ -41,9 +41,10 @@ internal object PhoneLock {
      * A phone with no screen lock at all has nothing to ask for, so it goes ahead. Anything else that stops the
      * question, such as a busy fingerprint reader, is an error and keeps the app locked.
      */
-    fun ask(activity: FragmentActivity, title: String, subtitle: String, onError: (String) -> Unit = {}, onDone: () -> Unit) {
+    fun ask(activity: FragmentActivity, title: String, subtitle: String, onError: (String) -> Unit = {}, mustCheck: Boolean = false, onDone: () -> Unit) {
         val phoneIsLocked = (activity.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isDeviceSecure ?: true
-        if (!phoneIsLocked) return onDone()
+        // [mustCheck]: standing in for the app's own code, so a phone with nothing to check never just opens.
+        if (!phoneIsLocked) return if (mustCheck) onError("Your just.track code can't be checked on this phone any more. Turn on a screen lock in the phone's settings, then unlock with it.") else onDone()
         val info = BiometricPrompt.PromptInfo.Builder().setTitle(title).setSubtitle(subtitle)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             info.setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)

@@ -290,10 +290,12 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
     private suspend fun refundOnExpense(item: com.justtrack.app.domain.ReturnItem, amountMinor: Long) {
         val src = item.sourceTxId ?: return
         val (amountBefore, noteBefore) = repository.amountAndNote(src) ?: return
+        val (owedBefore, sharesBefore) = repository.splitState(src) ?: return
         val change = repository.refundExpense(src, amountMinor) ?: return
         val now = _returns.value.firstOrNull { it.id == item.id } ?: item
         updateReturn(com.justtrack.app.domain.Returns.move(now, com.justtrack.app.domain.ReturnStage.REFUNDED, today()).copy(
             refundedMinor = change.appliedMinor, refundTxId = null, sourceAmountBefore = amountBefore, sourceNoteBefore = noteBefore,
+            sourceOwedBefore = owedBefore, sourceSharesBefore = sharesBefore,
         ))
     }
 
@@ -352,9 +354,9 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
         item.refundTxId?.let { repository.deleteTransaction(it) }
         val src = item.sourceTxId
         val before = item.sourceAmountBefore
-        if (src != null && before != null) repository.restoreAmountAndNote(src, before, item.sourceNoteBefore.orEmpty())
+        if (src != null && before != null) repository.restoreAmountAndNote(src, before, item.sourceNoteBefore.orEmpty(), item.sourceOwedBefore, item.sourceSharesBefore)
         val back = item.history.dropLast(1)
-        updateReturn(item.copy(stage = back.lastOrNull()?.stage ?: com.justtrack.app.domain.ReturnStage.SENT, history = back, refundedMinor = 0L, refundTxId = null, sourceAmountBefore = null, sourceNoteBefore = null))
+        updateReturn(item.copy(stage = back.lastOrNull()?.stage ?: com.justtrack.app.domain.ReturnStage.SENT, history = back, refundedMinor = 0L, refundTxId = null, sourceAmountBefore = null, sourceNoteBefore = null, sourceOwedBefore = null, sourceSharesBefore = null))
     }
 
     /** Undo: takes the bill's entries back out of your spending, and it waits for you again. */

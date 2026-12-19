@@ -1150,25 +1150,45 @@ class TrackerRepository(
      * Takes a refund off an expense; it can't go below nothing. The note says how much came back.
      * Returns what was taken off and its currency.
      */
-    suspend fun refundExpense(expenseId: Long, amountMinor: Long): EntryChange? {
-        val tx = transactionDao.findById(expenseId) ?: return null
+    suspend fun refundExpense(expenseId: Long, amountMinor: Long): EntryChange? = db.inTransaction {
+        val tx = transactionDao.findById(expenseId) ?: return@inTransaction null
+        if (tx.type != TransactionType.EXPENSE) return@inTransaction null
         val back = amountMinor.coerceAtMost(tx.amountMinor)
-        if (back <= 0L) return null
+        if (back <= 0L) return@inTransaction null
         val note = tx.description.trim().let { if (it.isEmpty()) it else "$it · " } +
             "refunded " + com.justtrack.app.domain.MoneyFormat.format(back, tx.currency)
-        val updated = tx.copy(amountMinor = tx.amountMinor - back, description = note)
+        val left = tx.amountMinor - back
+        // A split bill shrinks for everyone: what friends owe (or what you owe the friend who paid) goes down by
+        // the same share, so a cancelled order leaves nobody owing for it. Never below what's already been settled.
+        val owed = if (tx.tripOwedMinor > 0L) scaled(tx.tripOwedMinor, left, tx.amountMinor).coerceAtLeast(tx.tripSettledMinor) else tx.tripOwedMinor
+        val old = com.justtrack.app.domain.TripSplitCodec.decodeShares(tx.tripSplitShares)
+        val shares = if (old.isEmpty()) tx.tripSplitShares else run {
+            val total = old.values.sum()
+            val names = old.keys.toList()
+            val parts = names.map { scaled(old.getValue(it), owed, total) }.toMutableList()
+            if (parts.isNotEmpty()) parts[0] += owed - parts.sum()
+            com.justtrack.app.domain.TripSplitCodec.encodeShares(names.zip(parts).toMap())
+        }
+        val updated = tx.copy(amountMinor = left, description = note, tripOwedMinor = owed, tripSplitShares = shares)
         transactionDao.update(updated)
         notifyChanged()
-        return EntryChange(back, listOf(SettledTxState.withNote(tx)), listOf(SettledTxState.withNote(updated)), emptyList(), tx.currency)
+        EntryChange(back, listOf(SettledTxState.withNote(tx)), listOf(SettledTxState.withNote(updated)), emptyList(), tx.currency)
     }
+
+    /** [part] of [whole], taken as a share of [of], rounded down; exact for any money this app sees. */
+    private fun scaled(part: Long, whole: Long, of: Long): Long =
+        if (of <= 0L) 0L else (part.toBigInteger() * whole.toBigInteger() / of.toBigInteger()).toLong()
 
     /** The amount and note of an expense, read back, to put a refund off it back on undo. */
     suspend fun amountAndNote(txId: Long): Pair<Long, String>? = transactionDao.findById(txId)?.let { it.amountMinor to it.description }
 
+    /** What a refund changes on an expense, to put back on undo: amount, note, and what friends owe. */
+    suspend fun splitState(txId: Long): Pair<Long, String?>? = transactionDao.findById(txId)?.let { it.tripOwedMinor to it.tripSplitShares }
+
     /** Puts an expense back as it was before a refund was taken off it. */
-    suspend fun restoreAmountAndNote(txId: Long, amountMinor: Long, note: String) {
+    suspend fun restoreAmountAndNote(txId: Long, amountMinor: Long, note: String, owedMinor: Long? = null, shares: String? = null) {
         val tx = transactionDao.findById(txId) ?: return
-        transactionDao.update(tx.copy(amountMinor = amountMinor, description = note))
+        transactionDao.update(tx.copy(amountMinor = amountMinor, description = note, tripOwedMinor = owedMinor ?: tx.tripOwedMinor, tripSplitShares = if (owedMinor != null) shares else tx.tripSplitShares))
         notifyChanged()
     }
 
@@ -1418,7 +1438,8 @@ class TrackerRepository(
                     jobId = dto.jobId,
                     billId = dto.billId,
                     via = dto.via,
-                    paybackAccountId = dto.paybackAccountId,
+                    // Accounts get new numbers on restore, so the paid-back-from account is mapped too.
+                    paybackAccountId = dto.paybackAccountId?.let { accIdMap[it] },
                     boughtForTrip = dto.boughtForTrip,
                 )
             }
@@ -1443,7 +1464,7 @@ class TrackerRepository(
                         ipoAppliedMinor = dto.ipoAppliedMinor,
                         sipAmountMinor = dto.sipAmountMinor,
                         sipDay = dto.sipDay,
-                        sipAccountId = dto.sipAccountId,
+                        sipAccountId = dto.sipAccountId?.let { accIdMap[it] },
                         sipLastEpochDay = dto.sipLastEpochDay,
                         platform = dto.platform,
                     ),
@@ -1479,6 +1500,8 @@ class TrackerRepository(
                 bills.forEach { dto ->
                     recurringBillDao.upsert(
                         RecurringBillEntity(
+                            // Kept at its own number: restored entries point to their bill by it.
+                            id = dto.id,
                             name = dto.name,
                             kind = JsonBackupManager.parseBillKind(dto.kind),
                             amountMinor = dto.amountMinor,

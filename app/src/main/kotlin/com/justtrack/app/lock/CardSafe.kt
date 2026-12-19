@@ -87,6 +87,9 @@ private object PhoneBox : CardSafe.Box {
     override fun canLock(context: Context) = (context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isDeviceSecure == true
 
     override fun lock(data: ByteArray): ByteArray {
+        // A new fingerprint (or a removed screen lock) makes Android retire the key for good. Locking new
+        // details under it would make them unopenable too, so a dead key is replaced first.
+        if (retired()) runCatching { store().deleteEntry(ALIAS) }
         val kept = store().getCertificate(ALIAS)?.publicKey ?: make()
         // Outside the secure hardware, or it would ask for a fingerprint just to lock something away.
         val open = KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(kept.encoded))
@@ -107,6 +110,19 @@ private object PhoneBox : CardSafe.Box {
         }
         initialize(spec.build())
     }.generateKeyPair().public
+
+    /** The key exists but Android has retired it: opening it can never work again. */
+    private fun retired(): Boolean {
+        val key = runCatching { store().getKey(ALIAS, null) as? PrivateKey }.getOrNull() ?: return false
+        return try {
+            Cipher.getInstance(WAY).init(Cipher.DECRYPT_MODE, key, padding)
+            false
+        } catch (_: android.security.keystore.KeyPermanentlyInvalidatedException) {
+            true
+        } catch (_: Exception) {
+            false // Needs a fingerprint first, or the phone can't say: not retired.
+        }
+    }
 
     private fun cipher(): Cipher? = runCatching {
         val key = store().getKey(ALIAS, null) as PrivateKey

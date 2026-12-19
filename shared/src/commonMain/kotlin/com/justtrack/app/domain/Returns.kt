@@ -72,6 +72,8 @@ data class ReturnItem(
     /** The expense as it was before the refund was taken off it, to put back on undo. */
     val sourceAmountBefore: Long? = null,
     val sourceNoteBefore: String? = null,
+    val sourceOwedBefore: Long? = null,
+    val sourceSharesBefore: String? = null,
 ) {
     val lastDayEpoch: Long get() = boughtEpochDay + windowDays
     fun daysLeft(today: Long): Long = lastDayEpoch - today
