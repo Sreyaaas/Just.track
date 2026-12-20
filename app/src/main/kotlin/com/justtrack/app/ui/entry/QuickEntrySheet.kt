@@ -927,7 +927,9 @@ fun QuickEntrySheet(
                     }
                 }
 
-                if (editing != null && editing.type == TransactionType.EXPENSE && onOrderIssue != null) {
+                // Cancel / Returned / Replace are for orders: things bought or booked, not rides or everyday spends.
+                val anOrder = orderTag != null || (!isMetroRide && viaGroup != null && viaGroup != ViaGroup.TRANSPORT)
+                if (editing != null && editing.type == TransactionType.EXPENSE && onOrderIssue != null && anOrder) {
                     com.justtrack.app.ui.returns.OrderIssueRow(editing.amountMinor, editing.currency, orderTag) { kind, back ->
                         onOrderIssue(kind, back)
                         onDismiss()

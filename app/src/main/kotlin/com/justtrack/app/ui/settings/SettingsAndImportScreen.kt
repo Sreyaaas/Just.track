@@ -1650,6 +1650,9 @@ private fun SettingsPageContent(
                 if (prefs.shows(Feature.TICKETS)) SettingsGroup("Tickets") {
                     com.justtrack.app.notifications.TicketReminderSettings(::withNotificationPermission)
                 }
+                if (com.justtrack.app.Experiments.METRO_ROUTES && prefs.shows(Feature.CARDS)) SettingsGroup("Metro") {
+                    com.justtrack.app.ui.metro.MetroSettings()
+                }
                 SettingsGroup("In the evening") {
                     var quietOn by remember { mutableStateOf(NudgeStore.enabled(context)) }
                     SettingSwitchRow(

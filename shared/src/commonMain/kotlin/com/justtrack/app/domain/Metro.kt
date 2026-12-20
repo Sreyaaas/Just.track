@@ -168,7 +168,13 @@ data class MetroStation(
     val name: String,
     /** Other names people type: old names, short forms, other spellings. */
     val aka: List<String> = emptyList(),
+    /** The gates out, where known (unofficial, from OpenStreetMap). */
+    val exits: List<MetroExit> = emptyList(),
 )
+
+/** Gate [gate] of a station, out towards [towards]; [lift] when it has a lift or step-free way. */
+@Serializable
+data class MetroExit(val gate: String, val towards: String? = null, val lift: Boolean = false)
 
 @Serializable
 data class MetroFareTable(
