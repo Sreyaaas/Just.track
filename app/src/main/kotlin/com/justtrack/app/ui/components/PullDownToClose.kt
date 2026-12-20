@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Pull it down to put it away, like a sheet: once its list is at the top, a downward drag moves the whole
- * thing with the finger and fades it. Let go past a quarter of its height, or flick, and it slides off and
+ * thing with the finger and fades it. Let go past a fifth of its height, or flick, and it slides off and
  * [onClose] runs; otherwise it springs back. Drags on parts that don't scroll (a header) work the same.
  */
 @Composable
@@ -57,7 +57,7 @@ fun Modifier.pullDownToClose(onClose: () -> Unit): Modifier {
     fun release(velocity: Float) {
         val from = offset
         if (from <= 0f || closing) return
-        val away = from > height * 0.25f || velocity > flingPx
+        val away = from > height * 0.2f || velocity > flingPx
         settle = scope.launch {
             if (away) {
                 closing = true
