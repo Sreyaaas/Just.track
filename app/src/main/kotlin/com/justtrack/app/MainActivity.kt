@@ -31,11 +31,15 @@ import com.justtrack.app.ui.theme.JustTrackTheme
 import com.justtrack.app.widget.JustTrackWidgetUpdater
 
 class MainActivity : FragmentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(DemoMode.wrap(newBase))
+
     private val viewModel: TrackerViewModel by viewModels()
     private val sections: com.justtrack.app.ui.sections.SectionsViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Show mode opens on its sample set, filled the first time before any screen reads it.
+        if (DemoMode.isOn(this)) DemoSeed.ensure(applicationContext)
         // Keep reminder / renewal alarms armed (they're lost on force-stop and some OEM task killers).
         runCatching {
             com.justtrack.app.notifications.ReminderScheduler.sync(
@@ -113,7 +117,10 @@ class MainActivity : FragmentActivity() {
                 } else if (locked) {
                     LockScreen()
                 } else {
-                    screens.SaveableStateProvider("app") { MainNavigation(viewModel = viewModel, sections = sections) }
+                    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+                        screens.SaveableStateProvider("app") { MainNavigation(viewModel = viewModel, sections = sections) }
+                        if (DemoMode.isOn(this@MainActivity)) com.justtrack.app.ui.settings.ShowModePill(Modifier.align(androidx.compose.ui.Alignment.TopCenter))
+                    }
                 }
             }
         }

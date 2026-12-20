@@ -894,6 +894,7 @@ private fun SettingsIndex(
                 QuickToggle("Vibration", Icons.Rounded.Vibration, prefs.hapticsEnabled, Modifier.weight(1f)) { onToggleHaptics(!prefs.hapticsEnabled) }
                 QuickToggle("App lock", Icons.Rounded.Lock, prefs.biometricLockEnabled, Modifier.weight(1f)) { onToggleLock(!prefs.biometricLockEnabled) }
             }
+            com.justtrack.app.ui.settings.ShowModeRow()
         }
         if (query.isNotBlank()) {
             val results = remember(query) { SettingsSearch.search(query) }

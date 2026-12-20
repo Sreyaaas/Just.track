@@ -30,7 +30,7 @@ object DailyChecks {
 
     fun schedule(context: Context) {
         val appContext = context.applicationContext
-        val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val alarmManager = (if (com.justtrack.app.DemoMode.isOn(appContext)) null else appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager) ?: return
         val pending = PendingIntent.getBroadcast(
             appContext,
             REQUEST_CODE,

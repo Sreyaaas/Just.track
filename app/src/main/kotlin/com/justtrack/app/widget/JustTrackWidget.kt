@@ -95,6 +95,8 @@ object JustTrackWidgetUpdater {
 
     suspend fun refreshAll(context: Context) {
         val appContext = context.applicationContext
+        // Widgets keep showing your own numbers while show mode is on.
+        if (com.justtrack.app.DemoMode.isOn(appContext)) return
         withContext(NonCancellable + Dispatchers.IO) {
             refreshMutex.withLock {
                 val manager = GlanceAppWidgetManager(appContext)

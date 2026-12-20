@@ -24,6 +24,8 @@ object AutoBackupManager {
         date: LocalDate = LocalDate.now(),
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
+            // Never a backup of the sample data, which could stand in for the real one.
+            check(!com.justtrack.app.DemoMode.isOn(context)) { "Not while show mode is on" }
             val fileName = "JustTrack.AutoBackup.${date.format(stampFmt)}.json"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val resolver = context.contentResolver

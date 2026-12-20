@@ -60,7 +60,7 @@ object ReminderScheduler {
 
     fun scheduleAll(context: Context, times: List<Pair<Int, Int>>, daily: Boolean = true) {
         val appContext = context.applicationContext
-        val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val alarmManager = (if (com.justtrack.app.DemoMode.isOn(appContext)) null else appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager) ?: return
         cancelAll(appContext)
 
         val cleanTimes = times
@@ -106,7 +106,7 @@ object ReminderScheduler {
 
     fun cancelAll(context: Context) {
         val appContext = context.applicationContext
-        val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val alarmManager = (if (com.justtrack.app.DemoMode.isOn(appContext)) null else appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager) ?: return
         val legacyIntent = Intent(appContext, DailyReminderReceiver::class.java)
         PendingIntent.getBroadcast(
             appContext,

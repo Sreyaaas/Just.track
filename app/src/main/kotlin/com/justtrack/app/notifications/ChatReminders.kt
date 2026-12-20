@@ -110,7 +110,7 @@ object ChatReminders {
     private fun notificationId(id: Long) = NoticeIds.of(NoticeIds.CHAT, id)
 
     private fun alarmManager(context: Context) =
-        context.applicationContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        (if (com.justtrack.app.DemoMode.isOn(context.applicationContext)) null else context.applicationContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager)
 
     private fun notificationManager(context: Context) =
         context.applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager

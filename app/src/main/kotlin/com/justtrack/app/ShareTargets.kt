@@ -50,6 +50,7 @@ object ShareTargets {
      * with the lowest rank, so Saved chats comes first. Pushing them one at a time gives the last one rank 0.
      */
     fun publish(context: Context) {
+        if (com.justtrack.app.DemoMode.isOn(context)) return
         val prefs = AppPreferences(context).state.value
         // "Add to tickets" shows in the share sheet only while Tickets is on.
         runCatching {

@@ -104,7 +104,7 @@ object ListReminders {
     private fun notificationId(id: Long) = NoticeIds.of(NoticeIds.LIST, id)
 
     private fun alarmManager(context: Context) =
-        context.applicationContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        (if (com.justtrack.app.DemoMode.isOn(context.applicationContext)) null else context.applicationContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager)
 }
 
 class ListReminderReceiver : BroadcastReceiver() {

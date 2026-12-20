@@ -60,6 +60,8 @@ import java.time.LocalDate
  * without opening the app. With app lock on it only writes: no accounts, categories or amounts already there are shown.
  */
 class QuickNoteActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(DemoMode.wrap(newBase))
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = AppPreferences(this).state.value
