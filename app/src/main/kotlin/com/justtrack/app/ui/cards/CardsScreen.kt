@@ -3,6 +3,7 @@ package com.justtrack.app.ui.cards
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.PersistableBundle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
@@ -31,7 +33,37 @@ import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.DirectionsSubway
 import androidx.compose.material.icons.rounded.EvStation
 import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.window.SecureFlagPolicy
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.delay
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Toll
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.ui.text.font.FontFamily
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -69,11 +101,18 @@ import com.justtrack.app.data.local.CouponEntity
 import com.justtrack.app.data.local.CouponKind
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.domain.Cards
+import com.justtrack.app.domain.CreditCards
 import com.justtrack.app.domain.CreditDesign
+import com.justtrack.app.domain.todayLocal
 import com.justtrack.app.lock.CardSafe
+import com.justtrack.app.lock.PhoneLock
+import com.justtrack.app.lock.findFragmentActivity
+import com.justtrack.app.ui.components.sheetScroll
 import android.widget.Toast
 import com.justtrack.app.domain.MetroDesign
 import com.justtrack.app.domain.MoneyFormat
+import com.justtrack.app.ui.components.BrandLogoImage
+import com.justtrack.app.ui.components.brandLogoFor
 import com.justtrack.app.ui.sections.AmountDialog
 import com.justtrack.app.ui.sections.Choices
 import com.justtrack.app.ui.sections.DayField
@@ -108,7 +147,7 @@ private val CouponKind.icon: ImageVector
         CouponKind.CASHBACK -> Icons.Rounded.Savings
     }
 
-private enum class Tab(val label: String) { CREDIT("Credit cards"), OTHER("Other cards"), COUPONS("Coupons") }
+private enum class Tab(val label: String) { CREDIT("Credit cards"), OTHER("Other cards"), COUPONS("Gifts & coupons") }
 
 /** What the quick top-up buttons add: 100, 200 and 500. */
 internal val TOP_UPS = listOf(10_000L, 20_000L, 50_000L)
@@ -136,39 +175,85 @@ fun CardsScreen(
     showCard: Long? = null,
     onShownCard: () -> Unit = {},
 ) {
-    // Opens on credit cards, unless the only cards are of the other kind.
+    // Opens on credit cards, unless the only active cards are of the other kind.
+    val activeCards = remember(cards) { cards.filter { !it.card.isArchived } }
+    val archivedCards = remember(cards) { cards.filter { it.card.isArchived } }
+    val activeCoupons = remember(coupons) { coupons.filter { !it.isArchived } }
+    val archivedCoupons = remember(coupons) { coupons.filter { it.isArchived } }
+    val context = LocalContext.current
+
     var chosen by rememberSaveable { mutableStateOf<Tab?>(null) }
-    val tab = chosen ?: if (cards.isNotEmpty() && cards.none { it.card.kind == CardKind.CREDIT }) Tab.OTHER else Tab.CREDIT
+    val tab = chosen ?: if (activeCards.isNotEmpty() && activeCards.none { it.card.kind == CardKind.CREDIT }) Tab.OTHER else Tab.CREDIT
     val onCoupons = tab == Tab.COUPONS
     var adding by rememberSaveable { mutableStateOf(false) }
+    var giftPrefill by remember { mutableStateOf<ParsedGiftCard?>(null) }
     var editingCard by remember { mutableStateOf<CardEntity?>(null) }
     var openCardId by rememberSaveable { mutableStateOf<Long?>(null) }
     var editingCoupon by remember { mutableStateOf<CouponEntity?>(null) }
     var payingQr by remember { mutableStateOf<CardEntity?>(null) }
     var pickingReminders by remember { mutableStateOf(false) }
     var payingBill by remember { mutableStateOf<Long?>(null) }
+    var topMenu by remember { mutableStateOf(false) }
+    var showArchived by rememberSaveable { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(CardsTarget.incomingText) {
+        val incoming = CardsTarget.incomingText ?: return@LaunchedEffect
+        CardsTarget.incomingText = null
+        chosen = Tab.COUPONS
+        giftPrefill = parseGiftCardText(incoming, today())
+        adding = true
+    }
     androidx.compose.runtime.LaunchedEffect(showCard, cards) {
         val found = cards.firstOrNull { it.card.id == showCard }
         if (found != null) {
-            chosen = if (found.card.kind == CardKind.CREDIT) Tab.CREDIT else Tab.OTHER
-            openCardId = showCard
+            if (found.card.isArchived) {
+                showArchived = true
+            } else {
+                chosen = when (found.card.kind) {
+                    CardKind.CREDIT -> Tab.CREDIT
+                    CardKind.GIFT -> Tab.COUPONS
+                    else -> Tab.OTHER
+                }
+                openCardId = showCard
+            }
             onShownCard()
         }
     }
     val masked = LocalPrivacyBlur.current
     val now = today()
 
-    SectionPage("Cards & coupons", onBack, if (onCoupons) "Add coupon" else "Add card", { adding = true }) {
+    val (creditCards, nonCredit) = activeCards.partition { it.card.kind == CardKind.CREDIT }
+    val (giftCards, others) = nonCredit.partition { it.card.kind == CardKind.GIFT }
+
+    SectionPage(
+        title = "Cards & coupons",
+        onBack = onBack,
+        addLabel = if (onCoupons) "Add coupon" else "Add card",
+        onAdd = { adding = true },
+        actions = {
+            // Discreet overflow menu for Archived items (no loud badge or banner).
+            Box {
+                IconButton(onClick = { topMenu = true }) {
+                    Icon(Icons.Rounded.MoreVert, contentDescription = "More options")
+                }
+                DropdownMenu(expanded = topMenu, onDismissRequest = { topMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Archived") },
+                        leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null) },
+                        onClick = { topMenu = false; showArchived = true },
+                    )
+                }
+            }
+        },
+    ) {
         item { Choices(Tab.entries, tab, { it.label }) { chosen = it } }
         if (!onCoupons) {
-            val (creditCards, others) = cards.partition { it.card.kind == CardKind.CREDIT }
             val (withMoney, bank) = others.partition { it.card.kind.hasBalance }
             if (tab == Tab.OTHER && others.isEmpty()) {
                 item {
                     EmptyNote(
                         Icons.Rounded.CreditCard,
                         "No cards yet",
-                        "Metro cards, FASTag, wallets and gift cards keep their balance here.",
+                        "Metro cards, FASTag, wallets and bank cards live here.",
                     )
                 }
             }
@@ -201,18 +286,27 @@ fun CardsScreen(
                 }
             }
         } else {
-            val (live, over) = coupons.partition { Cards.isUsable(it, now) }
-            if (coupons.isEmpty()) {
+            val (live, over) = activeCoupons.partition { Cards.isUsable(it, now) }
+            if (giftCards.isEmpty() && activeCoupons.isEmpty()) {
                 item {
                     EmptyNote(
-                        Icons.Rounded.ConfirmationNumber,
-                        "No coupons yet",
-                        "Keep codes, vouchers and promised cashback here. You'll be reminded before they expire, and when you log something from that shop.",
+                        Icons.Rounded.CardGiftcard,
+                        "No gift cards or coupons yet",
+                        "Keep gift cards, codes, vouchers and promised cashback here. You'll be reminded before they expire, and when you log something from that shop.",
                     )
                 }
             }
-            items(live, key = { "coupon${it.id}" }) { coupon ->
-                CouponRow(coupon, masked, now, { editingCoupon = coupon }, { onUseCoupon(coupon, true) })
+            if (giftCards.isNotEmpty()) {
+                item { GroupTitle("Gift cards") }
+                items(giftCards, key = { "gift${it.card.id}" }) { held ->
+                    BalanceCard(held, transactions, onOpen = { openCardId = held.card.id }, onTopUp = { onTopUp(held.card, it) }, onOther = { onTopUp(held.card, 0L) }, onPayNow = { payingQr = held.card })
+                }
+            }
+            if (live.isNotEmpty()) {
+                if (giftCards.isNotEmpty()) item { GroupTitle("Coupons & cashback") }
+                items(live, key = { "coupon${it.id}" }) { coupon ->
+                    CouponRow(coupon, masked, now, { editingCoupon = coupon }, { onUseCoupon(coupon, true) })
+                }
             }
             if (over.isNotEmpty()) {
                 item { GroupTitle("Used or expired") }
@@ -226,22 +320,61 @@ fun CardsScreen(
     val card = editingCard
     val coupon = editingCoupon
     when {
-        card != null -> CardEditor(
-            card, currency, categories,
-            onDismiss = { editingCard = null },
-            onSave = { edited, _ -> if (edited.kind == CardKind.CREDIT) credit.onSave(edited, 0L) else onUpdateCard(edited); editingCard = null },
-            onDelete = { if (card.kind == CardKind.CREDIT) credit.onDelete(card) else onDeleteCard(card); editingCard = null; openCardId = null },
-        )
+        card != null -> {
+            val heldCard = cards.firstOrNull { it.card.id == card.id }
+            val archiveWarning = when {
+                card.kind == CardKind.CREDIT && heldCard != null -> {
+                    val owed = CreditCards.standing(card, heldCard.balanceMinor, transactions, todayLocal()).owedMinor
+                    if (owed > 0L) "You still owe ${MoneyFormat.format(owed, card.currency, masked = masked)} on this card. Archiving hides it from totals and bill reminders while keeping its account, expenses, and card details intact. Restore it anytime from ⋮ → Archived."
+                    else "Archiving hides it from the list and bill reminders while keeping its account, expenses, and card details intact. Restore or permanently delete it from ⋮ → Archived."
+                }
+                card.kind.hasBalance && heldCard != null && heldCard.balanceMinor > 0L ->
+                    "${MoneyFormat.format(heldCard.balanceMinor, card.currency, masked = masked)} is still on this card. Archiving hides it from active cards and reminders while keeping its balance, details, and history intact. Restore it anytime from ⋮ → Archived."
+                else -> "Archiving hides it from the list and reminders while keeping its history and details intact. Restore or permanently delete it from ⋮ → Archived."
+            }
+            CardEditor(
+                card, currency, categories,
+                onDismiss = { editingCard = null },
+                onSave = { edited, _ -> if (edited.kind == CardKind.CREDIT) credit.onSave(edited, 0L) else onUpdateCard(edited); editingCard = null },
+                onArchive = {
+                    onUpdateCard(card.copy(isArchived = true))
+                    Toast.makeText(context, "${card.name} archived", Toast.LENGTH_SHORT).show()
+                    editingCard = null
+                    openCardId = null
+                },
+                archiveNote = archiveWarning,
+            )
+        }
         coupon != null -> CouponEditor(
             coupon, currency,
             onDismiss = { editingCoupon = null },
             onSave = { onSaveCoupon(it); editingCoupon = null },
-            onDelete = { onDeleteCoupon(coupon); editingCoupon = null },
+            onArchive = {
+                onSaveCoupon(coupon.copy(isArchived = true))
+                Toast.makeText(context, "${coupon.title} archived", Toast.LENGTH_SHORT).show()
+                editingCoupon = null
+            },
             onUnuse = if (coupon.usedEpochDay != null) ({ onUseCoupon(coupon, false); editingCoupon = null }) else null,
         )
-        adding && onCoupons -> CouponEditor(null, currency, { adding = false }, { onSaveCoupon(it); adding = false }, null, null)
-        adding -> CardEditor(null, currency, categories, { adding = false }, { added, balance -> chosen = if (added.kind == CardKind.CREDIT) Tab.CREDIT else Tab.OTHER; if (added.kind == CardKind.CREDIT) credit.onSave(added, balance) else onAddCard(added, balance); adding = false }, null, startAs = if (tab == Tab.CREDIT) CardKind.CREDIT else CardKind.METRO)
-        else -> cards.firstOrNull { it.card.id == openCardId }?.let { open ->
+        adding && onCoupons && giftPrefill == null -> CouponEditor(null, currency, { adding = false }, { onSaveCoupon(it); adding = false }, null, null)
+        adding -> CardEditor(
+            null, currency, categories,
+            onDismiss = { adding = false; giftPrefill = null },
+            onSave = { added, balance ->
+                chosen = when (added.kind) {
+                    CardKind.CREDIT -> Tab.CREDIT
+                    CardKind.GIFT -> Tab.COUPONS
+                    else -> Tab.OTHER
+                }
+                if (added.kind == CardKind.CREDIT) credit.onSave(added, balance) else onAddCard(added, balance)
+                adding = false
+                giftPrefill = null
+            },
+            onArchive = null,
+            startAs = if (giftPrefill != null) CardKind.GIFT else if (tab == Tab.CREDIT) CardKind.CREDIT else CardKind.METRO,
+            prefill = giftPrefill,
+        )
+        else -> activeCards.firstOrNull { it.card.id == openCardId }?.let { open ->
             if (open.card.kind == CardKind.CREDIT) CreditSheet(
                 open, transactions, credit,
                 onDismiss = { openCardId = null },
@@ -258,10 +391,34 @@ fun CardsScreen(
             )
         }
     }
-    cards.firstOrNull { it.card.id == payingBill }?.let { held ->
+    if (showArchived) {
+        ArchivedCardsSheet(
+            archivedCards = archivedCards,
+            archivedCoupons = archivedCoupons,
+            moves = moves,
+            transactions = transactions,
+            masked = masked,
+            onDismiss = { showArchived = false },
+            onRestoreCard = { card ->
+                onUpdateCard(card.copy(isArchived = false))
+                Toast.makeText(context, "${card.name} restored", Toast.LENGTH_SHORT).show()
+            },
+            onDeleteCardForever = { card ->
+                CardSafe(context).remove(card)
+                if (card.kind == CardKind.CREDIT) credit.onDelete(card) else onDeleteCard(card)
+                if (openCardId == card.id) openCardId = null
+            },
+            onRestoreCoupon = { coupon ->
+                onSaveCoupon(coupon.copy(isArchived = false))
+                Toast.makeText(context, "${coupon.title} restored", Toast.LENGTH_SHORT).show()
+            },
+            onDeleteCouponForever = onDeleteCoupon,
+        )
+    }
+    activeCards.firstOrNull { it.card.id == payingBill }?.let { held ->
         PayBillDialog(held, transactions, credit.accounts, { payingBill = null }) { from, amount -> credit.onPay(held.card, from, amount); payingBill = null }
     }
-    if (pickingReminders) CardReminderSheet(cards.map { it.card }.filter { it.kind == CardKind.CREDIT }) { pickingReminders = false }
+    if (pickingReminders) CardReminderSheet(activeCards.map { it.card }.filter { it.kind == CardKind.CREDIT }) { pickingReminders = false }
     payingQr?.let { card -> PayTopUpDialog(card, { payingQr = null }) { onTopUp(card, it); payingQr = null } }
 }
 
@@ -305,31 +462,71 @@ private fun BalanceCard(held: Cards.WithBalance, transactions: List<TransactionD
             if (design != null) {
                 MetroFace(design, card.name, MoneyFormat.format(held.balanceMinor, card.currency, masked = masked), arrive = held.balanceMinor)
             } else {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Text(card.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Icon(card.kind.icon, contentDescription = card.kind.label, modifier = Modifier.size(24.dp))
+                val brandLogo = remember(card.name, card.words) { brandLogoFor(card.name, card.words) }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (brandLogo != null) {
+                        BrandLogoImage(brandLogo, 38.dp)
+                    } else {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(ink.copy(alpha = 0.12f)),
+                        ) {
+                            Icon(card.kind.icon, contentDescription = card.kind.label, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(card.name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(card.kind.label, style = MaterialTheme.typography.labelSmall, color = ink.copy(alpha = 0.72f))
+                    }
                 }
                 Text(
                     MoneyFormat.format(held.balanceMinor, card.currency, masked = masked),
                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                    modifier = Modifier.padding(top = 10.dp),
+                    modifier = Modifier.padding(top = 12.dp),
                 )
+                if (card.kind == CardKind.GIFT) {
+                    val details = remember(card.tip) { GiftCardDetails.parse(card.tip) }
+                    val summary = listOfNotNull(
+                        details.codeOrNumber.takeIf { it.isNotBlank() }?.let { maskGiftCode(it) },
+                        if (details.pin.isNotBlank()) "PIN saved" else null,
+                        details.note.takeIf { it.isNotBlank() && details.codeOrNumber.isBlank() },
+                    ).joinToString(" · ")
+                    if (summary.isNotEmpty()) {
+                        Text(
+                            summary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ink.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
             }
             val inset = if (design == null) Modifier else Modifier.padding(horizontal = 8.dp)
             val lines = listOfNotNull(
-                if (held.isLow) "Running low" else null,
+                when {
+                    card.kind == CardKind.GIFT && held.balanceMinor <= 0L -> "Used"
+                    held.isLow && card.kind != CardKind.GIFT -> "Running low"
+                    else -> null
+                },
                 rides,
                 card.expiryEpochDay?.let { if (it < today()) "Expired ${dayText(it)}" else "Use by ${dayText(it)}" },
             )
             if (lines.isNotEmpty()) {
-                Text(lines.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = if (held.isLow) colors.expense else if (design != null) MaterialTheme.colorScheme.onSurfaceVariant else ink, modifier = inset.padding(top = if (design == null) 0.dp else 10.dp))
+                val warn = held.isLow && card.kind != CardKind.GIFT
+                Text(lines.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = if (warn) colors.expense else if (design != null) MaterialTheme.colorScheme.onSurfaceVariant else ink, modifier = inset.padding(top = if (design == null) 0.dp else 10.dp))
             }
             if (card.kind != CardKind.GIFT) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = inset.padding(top = 8.dp)) {
                     val padding = PaddingValues(horizontal = 12.dp)
                     // Running low, with the card's QR saved: recharge it straight from a UPI app.
                     if (held.isLow && card.topUpLink != null) {
-                        Button(onClick = onPayNow, contentPadding = padding) { Text("Pay now") }
+                        Button(onClick = onPayNow, contentPadding = padding) { Text("Pay now (Beta)") }
                     }
                     TOP_UPS.forEach { amount ->
                         OutlinedButton(onClick = { onTopUp(amount) }, contentPadding = padding) { Text("+${MoneyFormat.format(amount, card.currency)}", color = ink) }
@@ -407,7 +604,40 @@ private fun <T : Enum<T>> Designs(
 /** The kinds that are a card with a number on it, rather than a tag or an app. */
 private val CardKind.hasNumber: Boolean get() = this == CardKind.CREDIT || this == CardKind.BANK || this == CardKind.METRO
 
-private class HistoryLine(val day: Long, val at: Long, val text: String, val amount: Long, val move: CardMoveEntity?)
+private enum class HistoryTypeFilter(val label: String) { ALL("All"), SPENDS("Rides"), TOP_UPS("Top-ups") }
+private enum class HistoryRangeFilter(val label: String) { ALL("All time"), WEEK("7 days"), MONTH("This month"), LAST_30("30 days") }
+
+private class HistoryLine(
+    val day: Long,
+    val at: Long,
+    val text: String,
+    val amount: Long,
+    val move: CardMoveEntity?,
+) {
+    val isTopUp: Boolean get() = move?.kind == CardMoveKind.TOP_UP
+    val isAdjustment: Boolean get() = move != null && move.kind != CardMoveKind.TOP_UP
+    val isSpend: Boolean get() = move == null
+}
+
+private fun formatHistoryTime(millis: Long): String? =
+    if (millis <= 0L) null
+    else runCatching {
+        Instant.ofEpochMilli(millis)
+            .atZone(ZoneId.systemDefault())
+            .format(DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault()))
+            .lowercase(Locale.getDefault())
+    }.getOrNull()
+
+private fun formatHistoryDayHeader(epochDay: Long, todayDay: Long): String {
+    val date = LocalDate.ofEpochDay(epochDay)
+    val todayDate = LocalDate.ofEpochDay(todayDay)
+    return when {
+        epochDay == todayDay -> "Today"
+        epochDay == todayDay - 1 -> "Yesterday"
+        date.year == todayDate.year -> date.format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault()))
+        else -> date.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()))
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -447,12 +677,121 @@ private fun CardSheet(
             onDismiss = { correcting = false },
         ) { onCorrect(it); correcting = false }
     }
+    val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val isGift = held.card.kind == CardKind.GIFT
+    val isUsedGift = isGift && held.balanceMinor <= 0L
     EditorSheet(held.card.name, onDismiss, secure = true) {
         val design = MetroDesign.of(held.card)
         if (design != null) MetroFace(design, held.card.name, money(held.balanceMinor), arrive = held.balanceMinor)
-        else Text(money(held.balanceMinor), style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold))
+        else {
+            val brandLogo = remember(held.card.name, held.card.words) { brandLogoFor(held.card.name, held.card.words) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (brandLogo != null) BrandLogoImage(brandLogo, 44.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(money(held.balanceMinor), style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold))
+                    val meta = listOfNotNull(
+                        if (isUsedGift) "Used" else held.card.kind.label,
+                        held.card.expiryEpochDay?.let { if (it < today()) "Expired ${dayText(it)}" else "Use by ${dayText(it)}" },
+                    ).joinToString(" · ")
+                    Text(meta, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                }
+            }
+        }
+        if (isGift) {
+            val details = remember(held.card.tip) { GiftCardDetails.parse(held.card.tip) }
+            val hasSecret = details.codeOrNumber.isNotBlank() || details.pin.isNotBlank()
+            var revealed by remember(held.card.id) { mutableStateOf(false) }
+            var authError by remember(held.card.id) { mutableStateOf("") }
+
+            // Auto-hide after 30s and whenever the app leaves the foreground.
+            LaunchedEffect(revealed) {
+                if (revealed) {
+                    delay(GIFT_REVEAL_MS)
+                    revealed = false
+                }
+            }
+            LifecycleResumeEffect(held.card.id) { onPauseOrDispose { revealed = false } }
+
+            fun unlockThen(action: () -> Unit) {
+                if (revealed) {
+                    action()
+                    return
+                }
+                authError = ""
+                val activity = context.findFragmentActivity()
+                if (activity == null) {
+                    authError = "Couldn't open phone lock here."
+                    return
+                }
+                PhoneLock.ask(
+                    activity = activity,
+                    title = "Show gift card details",
+                    subtitle = "Use your fingerprint or phone lock",
+                    onError = { authError = it },
+                ) {
+                    revealed = true
+                    action()
+                }
+            }
+
+            if (details.codeOrNumber.isNotBlank()) {
+                val label = if (details.codeOrNumber.any { it.isLetter() }) "Claim code" else "Card number"
+                GiftDetailRow(
+                    label = label,
+                    value = if (revealed) details.codeOrNumber else maskGiftCode(details.codeOrNumber),
+                    masked = !revealed,
+                    onToggleMask = {
+                        if (revealed) revealed = false else unlockThen {}
+                    },
+                    onCopy = {
+                        unlockThen {
+                            copySensitive(context, "Gift card", details.codeOrNumber.replace(" ", ""))
+                            Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                )
+            }
+            if (details.pin.isNotBlank()) {
+                GiftDetailRow(
+                    label = "PIN",
+                    value = if (revealed) details.pin else "••••••",
+                    masked = !revealed,
+                    onToggleMask = {
+                        if (revealed) revealed = false else unlockThen {}
+                    },
+                    onCopy = {
+                        unlockThen {
+                            copySensitive(context, "Gift card PIN", details.pin)
+                            Toast.makeText(context, "PIN copied", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                )
+            }
+            if (authError.isNotEmpty()) {
+                Text(
+                    authError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = LocalTrackerColors.current.expense,
+                )
+            }
+            if (hasSecret && !revealed) {
+                Text(
+                    "Use your fingerprint or phone lock to show or copy.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            if (details.note.isNotBlank()) {
+                Text(
+                    details.note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        }
         if (held.card.kind.hasNumber) SecretsPanel(held.card)
-        if (held.card.kind.hasBalance) {
+        if (!isGift && held.card.kind.hasBalance) {
             val link = held.card.topUpLink
             if (link != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -476,33 +815,398 @@ private fun CardSheet(
             qrNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (held.card.kind.hasBalance) {
-                if (held.card.topUpLink != null) SmallButton("Pay now") { paying = true }
-                else SmallButton("Add top-up QR") { pickQr() }
-            }
-            SmallButton("Correct the balance", filled = !held.card.kind.hasBalance) { correcting = true }
-            SmallButton("Edit card", filled = false, onClick = onEdit)
-        }
-        Column {
-            history.take(60).forEach { line ->
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                        Text(line.text, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(dayText(line.day), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Text(
-                        (if (line.amount > 0L) "+" else "") + money(line.amount),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        color = if (line.amount > 0L) LocalTrackerColors.current.income else MaterialTheme.colorScheme.onSurface,
-                    )
-                    if (line.move != null) {
-                        IconButton(onClick = { onRemoveMove(line.move) }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Remove ${line.text.lowercase()}", modifier = Modifier.size(18.dp))
-                        }
+            if (isGift) {
+                val hasSecret = remember(held.card.tip) {
+                    val d = GiftCardDetails.parse(held.card.tip)
+                    d.codeOrNumber.isNotBlank() || d.pin.isNotBlank()
+                }
+                if (!isUsedGift) SmallButton("Mark as used") { onCorrect(0L); onDismiss() }
+                SmallButton("Update balance", filled = isUsedGift) { correcting = true }
+                SmallButton("Edit card", filled = false) {
+                    if (!hasSecret) {
+                        onEdit()
                     } else {
-                        Box(Modifier.size(48.dp))
+                        val activity = context.findFragmentActivity()
+                        if (activity != null) {
+                            PhoneLock.ask(
+                                activity = activity,
+                                title = "Edit gift card",
+                                subtitle = "Use your fingerprint or phone lock",
+                                onError = { msg -> if (msg.isNotEmpty()) Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() },
+                            ) { onEdit() }
+                        } else {
+                            onEdit()
+                        }
                     }
                 }
+            } else {
+                if (held.card.kind.hasBalance) {
+                    if (held.card.topUpLink != null) SmallButton("Pay now (Beta)") { paying = true }
+                    else SmallButton("Add top-up QR (Beta)") { pickQr() }
+                }
+                SmallButton("Correct the balance", filled = !held.card.kind.hasBalance) { correcting = true }
+                SmallButton("Edit card", filled = false, onClick = onEdit)
+            }
+        }
+        if (!isGift) {
+            CardHistorySection(
+                card = held.card,
+                history = history,
+                money = ::money,
+                onRemoveMove = onRemoveMove,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CardHistorySection(
+    card: CardEntity,
+    history: List<HistoryLine>,
+    money: (Long) -> String,
+    onRemoveMove: (CardMoveEntity) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val trackerColors = LocalTrackerColors.current
+    val isMetro = card.kind == CardKind.METRO
+    val spendWord = if (isMetro) "Rides" else "Spends"
+    val spendSingle = if (isMetro) "ride" else "spend"
+    val todayDay = remember { today() }
+    val monthStartDay = remember(todayDay) { LocalDate.ofEpochDay(todayDay).withDayOfMonth(1).toEpochDay() }
+
+    var typeFilter by remember(card.id) { mutableStateOf(HistoryTypeFilter.ALL) }
+    var rangeFilter by remember(card.id) { mutableStateOf(HistoryRangeFilter.ALL) }
+    var showAll by remember(card.id) { mutableStateOf(false) }
+
+    val inRange = remember(history, rangeFilter, todayDay, monthStartDay) {
+        when (rangeFilter) {
+            HistoryRangeFilter.ALL -> history
+            HistoryRangeFilter.WEEK -> history.filter { it.day >= todayDay - 6 }
+            HistoryRangeFilter.MONTH -> history.filter { it.day >= monthStartDay }
+            HistoryRangeFilter.LAST_30 -> history.filter { it.day >= todayDay - 29 }
+        }
+    }
+    val filtered = remember(inRange, typeFilter) {
+        when (typeFilter) {
+            HistoryTypeFilter.ALL -> inRange
+            HistoryTypeFilter.SPENDS -> inRange.filter { it.isSpend }
+            HistoryTypeFilter.TOP_UPS -> inRange.filter { it.isTopUp }
+        }
+    }
+    val visible = remember(filtered, showAll) { if (showAll) filtered else filtered.take(60) }
+    val grouped = remember(visible) { visible.groupBy { it.day }.toSortedMap(compareByDescending { it }) }
+
+    val spendCount = remember(inRange) { inRange.count { it.isSpend } }
+    val totalSpent = remember(inRange) { inRange.filter { it.isSpend }.sumOf { -it.amount } }
+    val totalTopUp = remember(inRange) { inRange.filter { it.isTopUp }.sumOf { it.amount } }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+        ) {
+            Text(
+                if (isMetro) "Ride history" else "History",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                modifier = Modifier.weight(1f),
+            )
+            if (filtered.isNotEmpty()) {
+                Text(
+                    "${filtered.size} ${if (filtered.size == 1) "entry" else "entries"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        }
+
+        if (history.isNotEmpty()) {
+            // Compact summary card for the selected date range.
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = cs.surfaceContainerLow,
+                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(spendWord, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                        Text(
+                            "$spendCount",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text("Spent", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                        Text(
+                            money(totalSpent),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text("Topped up", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                        Text(
+                            money(totalTopUp),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = trackerColors.income,
+                        )
+                    }
+                }
+            }
+
+            // Type + Date filter rows.
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            ) {
+                HistoryTypeFilter.entries.forEach { option ->
+                    val label = if (option == HistoryTypeFilter.SPENDS) spendWord else option.label
+                    FilterChip(
+                        selected = typeFilter == option,
+                        onClick = { typeFilter = option },
+                        label = { Text(label, maxLines = 1) },
+                    )
+                }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            ) {
+                HistoryRangeFilter.entries.forEach { option ->
+                    FilterChip(
+                        selected = rangeFilter == option,
+                        onClick = { rangeFilter = option },
+                        label = { Text(option.label, maxLines = 1) },
+                    )
+                }
+            }
+        }
+
+        if (filtered.isEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = cs.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
+                ) {
+                    Text(
+                        when {
+                            history.isEmpty() -> "No $spendSingle history yet."
+                            else -> "Nothing matches these filters."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                    if (history.isNotEmpty() && (typeFilter != HistoryTypeFilter.ALL || rangeFilter != HistoryRangeFilter.ALL)) {
+                        TextButton(onClick = { typeFilter = HistoryTypeFilter.ALL; rangeFilter = HistoryRangeFilter.ALL }) {
+                            Text("Clear filters")
+                        }
+                    }
+                }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                grouped.forEach { (day, items) ->
+                    val daySpent = items.filter { it.isSpend }.sumOf { -it.amount }
+                    val dayTopUp = items.filter { it.isTopUp }.sumOf { it.amount }
+                    val daySpendCount = items.count { it.isSpend }
+                    val daySummary = buildList {
+                        if (daySpendCount > 0) add("$daySpendCount ${if (daySpendCount == 1) spendSingle else "${spendSingle}s"}")
+                        if (daySpent > 0L) add("−${money(daySpent)}")
+                        if (dayTopUp > 0L && daySpent == 0L) add("+${money(dayTopUp)}")
+                    }.joinToString(" · ")
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        ) {
+                            Text(
+                                formatHistoryDayHeader(day, todayDay),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (daySummary.isNotEmpty()) {
+                                Text(
+                                    daySummary,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (dayTopUp > 0L && daySpent == 0L) trackerColors.income else cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = cs.surfaceContainerLow,
+                            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column {
+                                items.forEachIndexed { idx, line ->
+                                    if (idx > 0) {
+                                        HorizontalDivider(
+                                            color = cs.outlineVariant.copy(alpha = 0.3f),
+                                            modifier = Modifier.padding(start = 58.dp, end = 14.dp),
+                                        )
+                                    }
+                                    val iconBg = when {
+                                        line.isTopUp -> trackerColors.incomeContainer
+                                        line.isAdjustment -> cs.secondaryContainer
+                                        else -> cs.surfaceContainerHighest
+                                    }
+                                    val iconTint = when {
+                                        line.isTopUp -> trackerColors.onIncomeContainer
+                                        line.isAdjustment -> cs.onSecondaryContainer
+                                        else -> cs.onSurfaceVariant
+                                    }
+                                    val iconVector = when {
+                                        line.isTopUp -> Icons.Rounded.Add
+                                        line.isAdjustment -> Icons.Rounded.Tune
+                                        else -> card.kind.icon
+                                    }
+                                    val timeLabel = remember(line.at) { formatHistoryTime(line.at) }
+                                    val subtitle = listOfNotNull(
+                                        when {
+                                            line.isTopUp -> "Top-up"
+                                            line.isAdjustment -> "Balance correction"
+                                            isMetro -> "Ride"
+                                            else -> "Spend"
+                                        },
+                                        timeLabel,
+                                    ).joinToString(" · ")
+
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 12.dp, end = if (line.move != null) 4.dp else 14.dp, top = 10.dp, bottom = 10.dp),
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.size(34.dp).clip(CircleShape).background(iconBg),
+                                        ) {
+                                            Icon(iconVector, contentDescription = null, tint = iconTint, modifier = Modifier.size(18.dp))
+                                        }
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                            Text(
+                                                line.text,
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                subtitle,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = cs.onSurfaceVariant,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                        Text(
+                                            when {
+                                                line.amount > 0L -> "+${money(line.amount)}"
+                                                line.amount < 0L -> "−${money(-line.amount)}"
+                                                else -> money(0L)
+                                            },
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = if (line.amount > 0L) trackerColors.income else cs.onSurface,
+                                        )
+                                        val move = line.move
+                                        if (move != null) {
+                                            IconButton(onClick = { onRemoveMove(move) }, modifier = Modifier.size(32.dp)) {
+                                                Icon(
+                                                    Icons.Rounded.Close,
+                                                    contentDescription = "Remove ${line.text.lowercase()}",
+                                                    tint = cs.onSurfaceVariant,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!showAll && filtered.size > 60) {
+                OutlinedButton(
+                    onClick = { showAll = true },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Show all ${filtered.size} entries")
+                }
+            }
+        }
+    }
+}
+
+private const val GIFT_REVEAL_MS = 30_000L
+
+private fun maskGiftCode(raw: String): String {
+    val compact = raw.replace(" ", "").replace("-", "")
+    return if (compact.length > 4) "•••• ${compact.takeLast(4)}" else "••••"
+}
+
+private fun copySensitive(context: Context, label: String, value: String) {
+    val clip = ClipData.newPlainText(label, value)
+    clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
+}
+
+@Composable
+private fun GiftDetailRow(
+    label: String,
+    value: String,
+    masked: Boolean,
+    onToggleMask: (() -> Unit)? = null,
+    onCopy: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(label, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                Text(
+                    value,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace,
+                    ),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (onToggleMask != null) {
+                IconButton(onClick = onToggleMask) {
+                    Icon(
+                        if (masked) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                        contentDescription = if (masked) "Show $label" else "Hide $label",
+                        tint = cs.onSurfaceVariant,
+                    )
+                }
+            }
+            IconButton(onClick = onCopy) {
+                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy $label", tint = cs.primary)
             }
         }
     }
@@ -515,17 +1219,22 @@ private fun CardEditor(
     categories: List<CategoryEntity>,
     onDismiss: () -> Unit,
     onSave: (CardEntity, Long) -> Unit,
-    onDelete: (() -> Unit)?,
+    onArchive: (() -> Unit)?,
+    archiveNote: String = "Archiving hides it from the list and reminders while keeping its history and details intact.",
     startAs: CardKind = CardKind.CREDIT,
+    prefill: ParsedGiftCard? = null,
 ) {
     var kind by remember { mutableStateOf(initial?.kind ?: startAs) }
-    var name by remember { mutableStateOf(initial?.name.orEmpty()) }
-    var balance by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf(initial?.name ?: prefill?.name.orEmpty()) }
+    var balance by remember { mutableStateOf(if (initial == null) formatDraftAmount(prefill?.amountMinor) else "") }
     var low by remember { mutableStateOf(if (initial == null) "100" else initial.lowMinor?.let(MoneyFormat::formatPlainNumber).orEmpty()) }
-    var words by remember { mutableStateOf(initial?.words) }
+    var words by remember { mutableStateOf(initial?.words ?: prefill?.words?.takeIf { it.isNotBlank() }) }
     var categoryId by remember { mutableStateOf(initial?.categoryId) }
-    var tip by remember { mutableStateOf(initial?.tip.orEmpty()) }
-    var expiry by remember { mutableStateOf(initial?.expiryEpochDay) }
+    val existingGift = remember(initial) { if (initial?.kind == CardKind.GIFT) GiftCardDetails.parse(initial.tip) else GiftCardDetails() }
+    var tip by remember { mutableStateOf(if (initial?.kind == CardKind.GIFT) existingGift.note else initial?.tip ?: prefill?.note.orEmpty()) }
+    var giftCode by remember { mutableStateOf(if (initial?.kind == CardKind.GIFT) existingGift.codeOrNumber else prefill?.codeOrNumber.orEmpty()) }
+    var giftPin by remember { mutableStateOf(if (initial?.kind == CardKind.GIFT) existingGift.pin else prefill?.pin.orEmpty()) }
+    var expiry by remember { mutableStateOf(initial?.expiryEpochDay ?: prefill?.expiryEpochDay) }
     var design by remember { mutableStateOf(initial?.design.orEmpty()) }
     var tappedName by remember { mutableStateOf("") }
     var fee by remember { mutableStateOf(initial?.feeMinor?.let(MoneyFormat::formatPlainNumber).orEmpty()) }
@@ -557,16 +1266,20 @@ private fun CardEditor(
     EditorSheet(
         title = if (initial == null) "Add a card" else "Edit card",
         onDismiss = onDismiss,
-        canSave = usedName.isNotEmpty() && (initial != null || secrets.ok) && balanceMinor != null && (low.isBlank() || parseMinor(low) != null) &&
+        canSave = usedName.isNotEmpty() && (initial != null || kind == CardKind.GIFT || secrets.ok) && balanceMinor != null && (kind == CardKind.GIFT || low.isBlank() || parseMinor(low) != null) &&
             (kind != CardKind.CREDIT || ((limit.isBlank() || parseMinor(limit) != null) && (fee.isBlank() || parseMinor(fee) != null) && (waivedAt.isBlank() || parseMinor(waivedAt) != null) && dayOk(billDay) && dayOk(dueDay))),
         onSave = {
             val saved = (initial ?: CardEntity(name = "", kind = kind, currency = currency)).copy(
                     name = usedName,
                     kind = kind,
-                    lowMinor = if (kind.hasBalance) parseMinor(low)?.takeIf { it > 0L } else null,
+                    lowMinor = if (kind.hasBalance && kind != CardKind.GIFT) parseMinor(low)?.takeIf { it > 0L } else null,
                     words = usedWords.split(',').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", "),
                     categoryId = categoryId,
-                    tip = if (kind.hasBalance) "" else tip.trim(),
+                    tip = when {
+                        kind == CardKind.GIFT -> GiftCardDetails(giftCode, giftPin, tip).formatForStorage()
+                        kind.hasBalance -> ""
+                        else -> tip.trim()
+                    },
                     expiryEpochDay = if (kind.hasBalance) expiry else null,
                     design = if (kind == CardKind.METRO || kind == CardKind.CREDIT) design else "",
                     limitMinor = if (kind == CardKind.CREDIT) parseMinor(limit)?.takeIf { it > 0L } else null,
@@ -583,11 +1296,15 @@ private fun CardEditor(
             }
             onSave(saved, balanceMinor ?: 0L)
         },
-        deleteNote = if (kind == CardKind.CREDIT) "Its expenses stay in your records, under another account. That account's balance doesn't change." else "Expenses paid with it stay in your records.",
-        onDelete = onDelete?.let { remove -> { safe.remove(initial!!); remove() } },
+        deleteNote = archiveNote,
+        onDelete = onArchive,
+        deleteLabel = "Archive",
+        deleteTitle = if (kind == CardKind.GIFT) "Archive this gift card?" else "Archive this card?",
+        deleteIcon = Icons.Rounded.Archive,
+        deleteDestructive = false,
         secure = true,
     ) {
-        if (initial == null) {
+        if (initial == null && kind != CardKind.GIFT) {
             TapToFill { card ->
                 card.secrets?.let(secrets::fill)
                 // A tap can't always tell a credit card from a debit card, so it doesn't undo that choice.
@@ -619,7 +1336,12 @@ private fun CardEditor(
         if (kind.hasNumber) {
             if (initial == null) SecretsFields(secrets) else SecretsPanel(initial)
         }
-        if (kind.hasBalance) {
+        if (kind == CardKind.GIFT) {
+            if (initial == null) Field(balance, { balance = it }, "Value / balance ($symbol)", number = true)
+            Field(giftCode, { giftCode = it }, "Card number / claim code", capitals = KeyboardCapitalization.Characters, placeholder = "6000 1234 5678 9012 or AQ12-BC34")
+            Field(giftPin, { giftPin = it }, "PIN (optional)", capitals = KeyboardCapitalization.Characters, placeholder = "4 or 6 digit PIN, if it has one")
+            Field(tip, { tip = it }, "Note (optional)", placeholder = "Online only, from birthday...", singleLine = false)
+        } else if (kind.hasBalance) {
             if (initial == null) Field(balance, { balance = it }, "On it now ($symbol)", number = true)
             Field(low, { low = it }, "Tell me when it's below ($symbol)", number = true, hint = "Leave empty for never")
         } else if (kind == CardKind.CREDIT) {
@@ -656,40 +1378,83 @@ private fun CardEditor(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CouponRow(coupon: CouponEntity, masked: Boolean, now: Long, onOpen: () -> Unit, onUse: (() -> Unit)?) {
     val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
     val expiry = coupon.expiryEpochDay
     val used = coupon.usedEpochDay
     val left = expiry?.minus(now)
     val cashback = coupon.kind == CouponKind.CASHBACK
-    ItemCard(
-        icon = coupon.kind.icon,
-        title = coupon.title,
-        subtitle = listOfNotNull(
-            coupon.store.ifEmpty { null },
-            when {
-                used != null -> (if (cashback) "got it " else "used ") + dayText(used)
-                left == null -> null
-                left < 0L -> (if (cashback) "was due " else "expired ") + dayText(expiry)
-                left == 0L -> if (cashback) "due today" else "last day today"
-                left == 1L -> if (cashback) "due tomorrow" else "ends tomorrow"
-                else -> (if (cashback) "due by " else "until ") + dayText(expiry)
-            },
-        ).joinToString(", ").replaceFirstChar { it.uppercase() },
-        trailing = coupon.valueMinor?.let { MoneyFormat.format(it, coupon.currency, masked = masked) },
-        urgent = onUse != null && left != null && left <= 3L,
-        about = coupon.notes,
-        onOpen = onOpen,
-        buttons = if (onUse == null) null else ({
-            if (coupon.code.isNotEmpty()) {
-                SmallButton("Copy ${coupon.code.take(16)}") {
-                    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Coupon", coupon.code))
+    val logo = remember(coupon.store, coupon.title) { brandLogoFor(coupon.store, coupon.title) }
+    val subtitle = listOfNotNull(
+        coupon.store.ifEmpty { null },
+        when {
+            used != null -> (if (cashback) "got it " else "used ") + dayText(used)
+            left == null -> null
+            left < 0L -> (if (cashback) "was due " else "expired ") + dayText(expiry)
+            left == 0L -> if (cashback) "due today" else "last day today"
+            left == 1L -> if (cashback) "due tomorrow" else "ends tomorrow"
+            else -> (if (cashback) "due by " else "until ") + dayText(expiry)
+        },
+    ).joinToString(", ").replaceFirstChar { it.uppercase() }
+    val trailing = coupon.valueMinor?.let { MoneyFormat.format(it, coupon.currency, masked = masked) }
+    val urgent = onUse != null && left != null && left <= 3L
+    if (logo == null) {
+        ItemCard(
+            icon = coupon.kind.icon,
+            title = coupon.title,
+            subtitle = subtitle,
+            trailing = trailing,
+            urgent = urgent,
+            about = coupon.notes,
+            onOpen = onOpen,
+            buttons = if (onUse == null) null else ({
+                if (coupon.code.isNotEmpty()) {
+                    SmallButton("Copy ${coupon.code.take(16)}") {
+                        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Coupon", coupon.code))
+                    }
+                }
+                SmallButton(if (cashback) "Got it" else "Used it", filled = coupon.code.isEmpty(), onClick = onUse)
+            }),
+        )
+        return
+    }
+    Surface(
+        onClick = onOpen,
+        shape = RoundedCornerShape(18.dp),
+        color = if (urgent) LocalTrackerColors.current.expenseContainer.copy(alpha = 0.55f) else cs.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                BrandLogoImage(logo, 38.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(coupon.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (subtitle.isNotEmpty()) {
+                        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = if (urgent) LocalTrackerColors.current.expense else cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (trailing != null) {
+                    Text(trailing, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
                 }
             }
-            SmallButton(if (cashback) "Got it" else "Used it", filled = coupon.code.isEmpty(), onClick = onUse)
-        }),
-    )
+            if (coupon.notes.isNotBlank()) {
+                Text(coupon.notes, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (onUse != null) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (coupon.code.isNotEmpty()) {
+                        SmallButton("Copy ${coupon.code.take(16)}") {
+                            (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Coupon", coupon.code))
+                        }
+                    }
+                    SmallButton(if (cashback) "Got it" else "Used it", filled = coupon.code.isEmpty(), onClick = onUse)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -698,7 +1463,7 @@ private fun CouponEditor(
     currency: String,
     onDismiss: () -> Unit,
     onSave: (CouponEntity) -> Unit,
-    onDelete: (() -> Unit)?,
+    onArchive: (() -> Unit)?,
     onUnuse: (() -> Unit)?,
 ) {
     var kind by remember { mutableStateOf(initial?.kind ?: CouponKind.COUPON) }
@@ -720,7 +1485,12 @@ private fun CouponEditor(
                 ),
             )
         },
-        onDelete = onDelete,
+        deleteNote = "Archiving hides it from the list and reminders. Restore or permanently delete it from ⋮ → Archived.",
+        onDelete = onArchive,
+        deleteLabel = "Archive",
+        deleteTitle = "Archive this coupon?",
+        deleteIcon = Icons.Rounded.Archive,
+        deleteDestructive = false,
     ) {
         Choices(CouponKind.entries, kind, { it.label }) { kind = it }
         Field(title, { title = it }, "What it gives", placeholder = if (kind == CouponKind.CASHBACK) "Cashback on the last order" else "20% off shoes")
@@ -730,5 +1500,213 @@ private fun CouponEditor(
         DayField(if (kind == CouponKind.CASHBACK) "Expected by" else "Expires", expiry, listOf("7 days" to 7L, "30 days" to 30L)) { expiry = it }
         Field(notes, { notes = it }, "Note (optional)", singleLine = false)
         if (onUnuse != null) SmallButton("Not used after all", filled = false, onClick = onUnuse)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ArchivedCardsSheet(
+    archivedCards: List<Cards.WithBalance>,
+    archivedCoupons: List<CouponEntity>,
+    moves: List<CardMoveEntity>,
+    transactions: List<TransactionDetailRow>,
+    masked: Boolean,
+    onDismiss: () -> Unit,
+    onRestoreCard: (CardEntity) -> Unit,
+    onDeleteCardForever: (CardEntity) -> Unit,
+    onRestoreCoupon: (CouponEntity) -> Unit,
+    onDeleteCouponForever: (CouponEntity) -> Unit,
+) {
+    val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val trackerColors = LocalTrackerColors.current
+    val safe = remember(context) { CardSafe(context) }
+
+    var pendingDeleteCard by remember { mutableStateOf<Cards.WithBalance?>(null) }
+    var pendingDeleteCoupon by remember { mutableStateOf<CouponEntity?>(null) }
+
+    pendingDeleteCard?.let { held ->
+        val card = held.card
+        val linkedExpenses = remember(transactions, card.id) { transactions.count { it.cardId == card.id } }
+        val linkedMoves = remember(moves, card.id) { moves.count { it.cardId == card.id } }
+        val hasLockedDetails = remember(card.id, card.createdAtMillis) { safe.lastFour(card) != null }
+        val impacts = buildList {
+            if (linkedExpenses > 0) {
+                add(
+                    if (card.kind == CardKind.CREDIT) "• $linkedExpenses linked ${if (linkedExpenses == 1) "expense" else "expenses"} will move under another account (its balance won't change)."
+                    else "• $linkedExpenses linked ${if (linkedExpenses == 1) "expense" else "expenses"} will be unlinked (kept in your ledger).",
+                )
+            }
+            if (linkedMoves > 0) {
+                add("• $linkedMoves ${if (linkedMoves == 1) "top-up or balance change" else "top-ups and balance changes"} will be permanently erased.")
+            }
+            if (hasLockedDetails) {
+                add("• Saved locked card number/details will be wiped from this phone.")
+            }
+            if (card.kind == CardKind.CREDIT && card.accountId != null) {
+                add("• The credit card account and its statement tracking will be removed.")
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { pendingDeleteCard = null },
+            title = { Text("Delete ${card.name} permanently?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("This can't be undone.")
+                    if (impacts.isNotEmpty()) {
+                        Text(impacts.joinToString("\n"), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDeleteCard = null
+                    onDeleteCardForever(card)
+                }) { Text("Delete permanently", color = trackerColors.expense) }
+            },
+            dismissButton = { TextButton(onClick = { pendingDeleteCard = null }) { Text("Cancel") } },
+        )
+    }
+
+    pendingDeleteCoupon?.let { coupon ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteCoupon = null },
+            title = { Text("Delete ${coupon.title} permanently?") },
+            text = { Text("This can't be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDeleteCoupon = null
+                    onDeleteCouponForever(coupon)
+                }) { Text("Delete permanently", color = trackerColors.expense) }
+            },
+            dismissButton = { TextButton(onClick = { pendingDeleteCoupon = null }) { Text("Cancel") } },
+        )
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        properties = ModalBottomSheetProperties(securePolicy = SecureFlagPolicy.SecureOn),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .sheetScroll()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 20.dp)
+                .navigationBarsPadding(),
+        ) {
+            Text("Archived", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold))
+            Text(
+                "Archived cards and coupons stay hidden from totals, pickers, and reminders with all their data kept safe. You can restore them or permanently delete them here.",
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+
+            if (archivedCards.isEmpty() && archivedCoupons.isEmpty()) {
+                EmptyNote(
+                    Icons.Rounded.Archive,
+                    "Nothing archived",
+                    "When you archive a card, gift card, or coupon, it moves here instead of getting deleted.",
+                )
+            } else {
+                if (archivedCards.isNotEmpty()) {
+                    GroupTitle("Cards")
+                    archivedCards.forEach { held ->
+                        val card = held.card
+                        val logo = remember(card.name, card.words) { brandLogoFor(card.name, card.words) }
+                        val meta = when {
+                            card.kind == CardKind.CREDIT -> {
+                                val owed = CreditCards.standing(card, held.balanceMinor, transactions, todayLocal()).owedMinor
+                                val balText = when {
+                                    owed > 0L -> "Outstanding ${MoneyFormat.format(owed, card.currency, masked = masked)}"
+                                    owed < 0L -> "Paid extra ${MoneyFormat.format(-owed, card.currency, masked = masked)}"
+                                    else -> "Nothing owed"
+                                }
+                                "${card.kind.label} · $balText"
+                            }
+                            card.kind.hasBalance -> "${card.kind.label} · ${MoneyFormat.format(held.balanceMinor, card.currency, masked = masked)}"
+                            else -> card.kind.label
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = cs.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                            ) {
+                                if (logo != null) {
+                                    BrandLogoImage(logo, 36.dp)
+                                } else {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.size(36.dp).clip(CircleShape).background(cs.secondaryContainer),
+                                    ) {
+                                        Icon(card.kind.icon, contentDescription = null, tint = cs.onSecondaryContainer, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(card.name, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(meta, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                IconButton(onClick = { onRestoreCard(card) }) {
+                                    Icon(Icons.Rounded.Restore, contentDescription = "Restore ${card.name}", tint = cs.primary)
+                                }
+                                IconButton(onClick = { pendingDeleteCard = held }) {
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete ${card.name} permanently", tint = trackerColors.expense)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (archivedCoupons.isNotEmpty()) {
+                    GroupTitle("Coupons & cashback")
+                    archivedCoupons.forEach { coupon ->
+                        val logo = remember(coupon.store, coupon.title) { brandLogoFor(coupon.store, coupon.title) }
+                        val meta = listOfNotNull(
+                            coupon.kind.label,
+                            coupon.store.ifBlank { null },
+                            coupon.valueMinor?.let { MoneyFormat.format(it, coupon.currency, masked = masked) },
+                        ).joinToString(" · ")
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = cs.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                            ) {
+                                if (logo != null) {
+                                    BrandLogoImage(logo, 36.dp)
+                                } else {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.size(36.dp).clip(CircleShape).background(cs.secondaryContainer),
+                                    ) {
+                                        Icon(coupon.kind.icon, contentDescription = null, tint = cs.onSecondaryContainer, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(coupon.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(meta, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                IconButton(onClick = { onRestoreCoupon(coupon) }) {
+                                    Icon(Icons.Rounded.Restore, contentDescription = "Restore ${coupon.title}", tint = cs.primary)
+                                }
+                                IconButton(onClick = { pendingDeleteCoupon = coupon }) {
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete ${coupon.title} permanently", tint = trackerColors.expense)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

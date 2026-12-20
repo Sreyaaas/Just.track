@@ -1,21 +1,51 @@
 package com.justtrack.app.ui.cards
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,16 +53,27 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
+import com.google.zxing.EncodeHintType
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.qrcode.QRCodeWriter
 import com.justtrack.app.data.local.CardEntity
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.UpiLink
@@ -73,19 +114,103 @@ private fun readQr(context: Context, uri: Uri): String? = runCatching {
         .getOrNull()?.text?.trim()?.takeIf { it.isNotEmpty() }
 }.getOrNull()
 
-/** A UPI app on the phone, to open on its own so its scanner reads the QR. */
-private class UpiApp(val label: String, val pkg: String)
+/** A UPI app installed on the phone, with its real launcher icon. */
+private class UpiApp(val label: String, val pkg: String, val icon: Bitmap?)
+
+private fun drawableToBitmap(drawable: Drawable, sizePx: Int = 144): Bitmap {
+    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    drawable.setBounds(0, 0, sizePx, sizePx)
+    drawable.draw(canvas)
+    return bitmap
+}
+
+private fun shortAppName(pkg: String, fallback: String): String = when (pkg) {
+    "com.google.android.apps.nbu.paisa.user" -> "GPay"
+    "com.phonepe.app" -> "PhonePe"
+    "net.one97.paytm" -> "Paytm"
+    "in.org.npci.upiapp" -> "BHIM"
+    "in.amazon.mShop.android.shopping" -> "Amazon Pay"
+    "com.dreamplug.androidapp" -> "CRED"
+    else -> fallback.take(12)
+}
 
 private fun upiApps(context: Context): List<UpiApp> {
     val pm = context.packageManager
     @Suppress("DEPRECATION")
     val found = pm.queryIntentActivities(Intent(Intent.ACTION_VIEW, Uri.parse("upi://pay")), 0)
     return found.map { it.activityInfo.packageName }.distinct().filter { pm.getLaunchIntentForPackage(it) != null }
-        .map { UpiApp(runCatching { pm.getApplicationLabel(pm.getApplicationInfo(it, 0)).toString() }.getOrDefault(it), it) }
+        .map { pkg ->
+            val rawLabel = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+            val icon = runCatching { drawableToBitmap(pm.getApplicationIcon(pkg)) }.getOrNull()
+            UpiApp(shortAppName(pkg, rawLabel), pkg, icon)
+        }
         .sortedBy { order.indexOf(it.pkg).let { i -> if (i < 0) 99 else i } }
 }
 
-private val order = listOf("com.google.android.apps.nbu.paisa.user", "com.phonepe.app", "net.one97.paytm", "in.org.npci.upiapp", "in.amazon.mShop.android.shopping", "com.dreamplug.androidapp")
+private val order = listOf(
+    "com.google.android.apps.nbu.paisa.user",
+    "com.phonepe.app",
+    "net.one97.paytm",
+    "in.org.npci.upiapp",
+    "in.amazon.mShop.android.shopping",
+    "com.dreamplug.androidapp",
+)
+
+private fun qrBitmap(content: String, size: Int = 900): Bitmap? = runCatching {
+    val hints = buildMap {
+        put(EncodeHintType.MARGIN, 4)
+        // Avoid adding a UTF-8 ECI header for pure ASCII UPI strings so the QR matches printed merchant QRs.
+        if (content.any { it.code > 127 }) put(EncodeHintType.CHARACTER_SET, "UTF-8")
+    }
+    val matrix = QRCodeWriter().encode(
+        content,
+        BarcodeFormat.QR_CODE,
+        size,
+        size,
+        hints,
+    )
+    Bitmap.createBitmap(matrix.width, matrix.height, Bitmap.Config.RGB_565).also { bmp ->
+        for (y in 0 until matrix.height) {
+            for (x in 0 until matrix.width) {
+                bmp.setPixel(x, y, if (matrix.get(x, y)) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+            }
+        }
+    }
+}.getOrNull()
+
+private fun upiIdOf(qr: String): String? {
+    val raw = qr.trim()
+    if (!raw.lowercase().startsWith("upi://pay?")) return null
+    val parsed = runCatching { Uri.parse(raw).getQueryParameter("pa")?.trim() }.getOrNull()
+    if (!parsed.isNullOrEmpty()) return parsed
+    return raw.substringAfter('?').split('&')
+        .firstOrNull { it.substringBefore('=').equals("pa", ignoreCase = true) }
+        ?.substringAfter('=', "")
+        ?.let { Uri.decode(it).trim() }
+        ?.takeIf { it.isNotEmpty() }
+}
+
+private fun parseUpiResponse(raw: String?): Map<String, String> {
+    if (raw.isNullOrBlank()) return emptyMap()
+    return raw.split('&').mapNotNull { part ->
+        val idx = part.indexOf('=')
+        if (idx <= 0) null else part.substring(0, idx).trim().lowercase() to Uri.decode(part.substring(idx + 1).trim())
+    }.toMap()
+}
+
+private fun upiFailureMessage(response: Map<String, String>): String? {
+    val status = response["status"]?.uppercase() ?: return null
+    if (status == "SUCCESS" || status == "SUBMITTED" || status == "PENDING") return null
+    val code = response["responsecode"]?.takeIf { it.isNotBlank() && it != "00" }
+    val msg = response["message"]?.takeIf { it.isNotBlank() }
+    val detail = listOfNotNull(code?.let { "code $it" }, msg).joinToString(" — ")
+    return if (detail.isNotEmpty()) {
+        "UPI app declined the direct link ($detail). Try Show QR on another screen or Copy UPI ID."
+    } else {
+        "UPI app declined the direct link. Try Show QR on another screen or Copy UPI ID."
+    }
+}
 
 /**
  * Puts a clean copy of the card's QR in the gallery (Pictures/just.track), replacing the last one, so a
@@ -93,79 +218,238 @@ private val order = listOf("com.google.android.apps.nbu.paisa.user", "com.phonep
  */
 private fun saveQrToGallery(context: Context, card: CardEntity): Boolean = runCatching {
     val content = card.topUpLink?.trim()?.takeIf { it.isNotEmpty() } ?: return false
-    val matrix = com.google.zxing.qrcode.QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, 900, 900, mapOf(com.google.zxing.EncodeHintType.MARGIN to 4, com.google.zxing.EncodeHintType.CHARACTER_SET to "UTF-8"))
-    val bmp = android.graphics.Bitmap.createBitmap(matrix.width, matrix.height, android.graphics.Bitmap.Config.RGB_565)
-    for (y in 0 until matrix.height) for (x in 0 until matrix.width) bmp.setPixel(x, y, if (matrix.get(x, y)) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+    val bmp = qrBitmap(content, 900) ?: return false
     val resolver = context.contentResolver
     val name = "${card.name.replace(Regex("[^A-Za-z0-9 ]"), "").trim().ifEmpty { "Card" }} top-up QR.png"
-    val images = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-    if (android.os.Build.VERSION.SDK_INT >= 29) {
-        runCatching { resolver.delete(images, "${android.provider.MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${android.provider.MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?", arrayOf(name, "Pictures/just.track%")) }
+    val images = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+    if (Build.VERSION.SDK_INT >= 29) {
+        runCatching { resolver.delete(images, "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?", arrayOf(name, "Pictures/just.track%")) }
     }
-    val values = android.content.ContentValues().apply {
-        put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
-        put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "image/png")
-        if (android.os.Build.VERSION.SDK_INT >= 29) put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/just.track")
+    val values = ContentValues().apply {
+        put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+        put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
+        if (Build.VERSION.SDK_INT >= 29) {
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/just.track")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
     }
     val uri = resolver.insert(images, values) ?: return false
-    resolver.openOutputStream(uri)?.use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } ?: return false
+    val wrote = resolver.openOutputStream(uri)?.use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } == true
+    if (!wrote) {
+        runCatching { resolver.delete(uri, null, null) }
+        return false
+    }
+    if (Build.VERSION.SDK_INT >= 29) {
+        runCatching {
+            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        }
+    }
     true
 }.getOrDefault(false)
 
 /**
  * Top up from the card's QR. UPI apps often refuse a merchant payment (metro, Pine Labs) that another app
- * hands them, but take the same QR when their own scanner reads it. So the QR is put in the gallery and the
- * UPI app opened: tap Scan, pick it from the gallery, type the amount there. Back here it asks how much
- * went through before adding it to the card. The app never moves money.
+ * hands them, or cap gallery-picked QRs, while accepting the same QR from a live camera scan or manual
+ * UPI ID payment. Back here it asks how much went through before adding it to the card. The app never moves money.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PayTopUpDialog(card: CardEntity, onDismiss: () -> Unit, onPaid: (Long) -> Unit) {
     val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val rawLink = card.topUpLink.orEmpty().trim()
+    val upiId = remember(rawLink) { upiIdOf(rawLink) }
+    val payee = remember(rawLink) { UpiLink.payeeOf(rawLink) }
+    val previewQr = remember(rawLink) { if (rawLink.isNotEmpty()) qrBitmap(rawLink, 720) else null }
     var text by remember { mutableStateOf("") }
     var opened by remember { mutableStateOf(false) }
     var back by remember { mutableStateOf(false) }
+    var showQr by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
     val apps = remember { upiApps(context) }
     val amount = parseAmount(text)
-    // Coming back from the UPI app: ask, since the app can't see the payment.
+    val directPayLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val parsed = parseUpiResponse(
+            result.data?.getStringExtra("response")
+                ?: result.data?.getStringExtra("Status")?.let { "Status=$it" },
+        )
+        val failure = upiFailureMessage(parsed)
+        if (failure != null) {
+            note = failure
+        } else {
+            back = true
+        }
+    }
+    // Coming back from the UPI app after gallery scan: ask, since the app can't see the payment.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (opened) back = true }
     fun open(app: UpiApp) {
         val saved = saveQrToGallery(context, card)
         val launch = context.packageManager.getLaunchIntentForPackage(app.pkg)
         if (launch == null) { note = "Couldn't open ${app.label}."; return }
-        if (!saved) android.widget.Toast.makeText(context, "Couldn't save the QR to the gallery. Use the photo of the card instead.", android.widget.Toast.LENGTH_LONG).show()
+        if (!saved) Toast.makeText(context, "Couldn't save the QR to the gallery. Use Show QR or the photo of the card instead.", Toast.LENGTH_LONG).show()
         context.startActivity(launch)
         opened = true
+    }
+    fun copyUpiId() {
+        val id = upiId ?: return
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("UPI ID", id))
+        Toast.makeText(context, "UPI ID copied — some metro cards need the QR scan to credit your card.", Toast.LENGTH_LONG).show()
     }
     if (!back) {
         AlertDialog(
             onDismissRequest = onDismiss,
-            title = { Text("Top up ${card.name}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    UpiLink.payeeOf(card.topUpLink.orEmpty())?.let { Text("Pays $it", style = MaterialTheme.typography.bodyMedium) }
-                    Text(
-                        "The card's QR is saved to your gallery, in just.track. In your UPI app tap Scan, then the gallery icon, pick \"${card.name} top-up QR\", type the amount and pay. Then come back here.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (apps.isEmpty()) Text("No UPI app found on this phone.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        apps.forEach { app -> Button(onClick = { open(app) }) { Text("Open ${app.label}") } }
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Top up ${card.name}")
+                        Surface(shape = CircleShape, color = cs.primaryContainer) {
+                            Text(
+                                "BETA",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = cs.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            )
+                        }
                     }
-                    note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                    if (payee != null) {
+                        Text(
+                            "Pays $payee",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                ) {
+                    if (showQr && previewQr != null) {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = cs.surfaceContainerLow,
+                            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(14.dp),
+                            ) {
+                                Image(
+                                    bitmap = previewQr.asImageBitmap(),
+                                    contentDescription = "${card.name} top-up QR code",
+                                    filterQuality = FilterQuality.None,
+                                    modifier = Modifier
+                                        .size(196.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color.White)
+                                        .padding(10.dp),
+                                )
+                                Text(
+                                    "Scan live from another screen if gallery scan or direct open hits a limit.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
+                    } else {
+                        Text(
+                            "Beta — some metro QRs only work with a live camera scan inside your UPI app. Tap an app below to save the QR to Pictures/just.track, then pick Scan → Gallery.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+
+                    if (apps.isEmpty()) {
+                        Text("No UPI app found on this phone.", style = MaterialTheme.typography.bodySmall, color = cs.error)
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                "Open in",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = cs.onSurfaceVariant,
+                            )
+                            apps.chunked(3).forEach { row ->
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    row.forEach { app ->
+                                        UpiAppTile(
+                                            app = app,
+                                            onClick = { open(app) },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                            }
+                        }
+                    }
+
+                    if (previewQr != null || upiId != null) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            if (previewQr != null) {
+                                OutlinedButton(
+                                    onClick = { showQr = !showQr },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Icon(Icons.Rounded.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(if (showQr) "Hide QR" else "Show QR", maxLines = 1)
+                                }
+                            }
+                            if (upiId != null) {
+                                OutlinedButton(
+                                    onClick = { copyUpiId() },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Copy ID", maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+
+                    note?.let {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = cs.errorContainer.copy(alpha = 0.65f),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onErrorContainer,
+                                modifier = Modifier.padding(10.dp),
+                            )
+                        }
+                    }
                 }
             },
             confirmButton = {
-                // The old way, for UPI apps that do take it straight.
                 TextButton(onClick = {
+                    note = null
                     try {
-                        context.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, Uri.parse(card.topUpLink.orEmpty().trim())), "Pay with"))
-                        opened = true
-                    } catch (_: Exception) {
+                        directPayLauncher.launch(Intent.createChooser(Intent(Intent.ACTION_VIEW, Uri.parse(rawLink)), "Pay with"))
+                    } catch (_: ActivityNotFoundException) {
                         note = "No UPI app opened it."
+                    } catch (_: Exception) {
+                        note = "Couldn't open the UPI link."
                     }
-                }) { Text("Try opening it directly") }
+                }) { Text("Open directly") }
             },
             dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
         )
@@ -191,6 +475,61 @@ internal fun PayTopUpDialog(card: CardEntity, onDismiss: () -> Unit, onPaid: (Lo
         confirmButton = { Button(enabled = amount != null, onClick = { amount?.let(onPaid) }) { Text("Add to ${card.name}") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("It didn't go through") } },
     )
+}
+
+@Composable
+private fun UpiAppTile(
+    app: UpiApp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+        modifier = modifier,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 12.dp),
+        ) {
+            if (app.icon != null) {
+                Image(
+                    bitmap = remember(app.pkg) { app.icon.asImageBitmap() },
+                    contentDescription = app.label,
+                    filterQuality = FilterQuality.High,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp)),
+                )
+            } else {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(cs.primaryContainer),
+                ) {
+                    Icon(
+                        Icons.Rounded.AccountBalanceWallet,
+                        contentDescription = app.label,
+                        tint = cs.onPrimaryContainer,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            Text(
+                app.label,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
 }
 
 private fun parseAmount(text: String): Long? =

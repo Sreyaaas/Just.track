@@ -3131,6 +3131,83 @@ private fun AppearancePage(
             }
         }
 
+        AppIconPickerSection()
+
+    }
+}
+
+@Composable
+private fun AppIconPickerSection() {
+    val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    var selected by remember { mutableStateOf(AppIconOption.current(context)) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("App icon", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                Surface(
+                    shape = CircleShape,
+                    color = cs.primaryContainer,
+                ) {
+                    Text(
+                        "BETA",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
+                        color = cs.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            Text(
+                "Classic stays the default. Your home screen may take a second to update after switching.",
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            AppIconOption.entries.forEach { option ->
+                PickTile(
+                    selected = selected == option,
+                    onClick = {
+                        if (selected != option) {
+                            AppIconOption.apply(context, option)
+                            selected = option
+                            Toast.makeText(
+                                context,
+                                "Icon set to ${option.label}. Launcher may take a moment to refresh.",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    AppIconPreview(option)
+                    Text(option.label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppIconPreview(option: AppIconOption) {
+    // Adaptive icons are 108dp with a 66dp visible safe zone, so zoom ~1.5x inside the clipped tile.
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(62.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), RoundedCornerShape(16.dp)),
+    ) {
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(option.backgroundRes),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.48f; scaleY = 1.48f },
+        )
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(option.foregroundRes),
+            contentDescription = option.label,
+            modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.48f; scaleY = 1.48f },
+        )
     }
 }
 

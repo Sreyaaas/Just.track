@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.ReceiptLong
@@ -29,6 +30,9 @@ const val LISTS_SHARE_SHORTCUT = "lists_share"
 
 /** For payment screenshots. Android offers it only when a picture is shared. */
 const val EXPENSE_SHARE_SHORTCUT = "expense_share"
+
+/** For gift cards and vouchers shared as text or screenshots. */
+const val CARDS_SHARE_SHORTCUT = "cards_share"
 
 /** The app's sections in the system share sheet. */
 object ShareTargets {
@@ -56,6 +60,15 @@ object ShareTargets {
                 android.content.pm.PackageManager.DONT_KILL_APP,
             )
         }
+        // "Add gift card" shows in the share sheet only while Cards & coupons is on.
+        runCatching {
+            context.packageManager.setComponentEnabledSetting(
+                android.content.ComponentName(context, "com.justtrack.app.AddToCards"),
+                if (prefs.shows(Feature.CARDS)) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                android.content.pm.PackageManager.DONT_KILL_APP,
+            )
+        }
         ShortcutManagerCompat.setDynamicShortcuts(
             context,
             listOfNotNull(
@@ -64,7 +77,8 @@ object ShareTargets {
                 target(context, PLACES_SHARE_SHORTCUT, "Places", "Save this place", "open?page=PLACES", "PLACES", Icons.Rounded.Place, 2).takeIf { prefs.shows(Feature.PLACES) },
                 target(context, WATCHLIST_SHARE_SHORTCUT, "Watchlist", "Add to watchlist", "open?page=WATCHLIST", "WATCHLIST", Icons.Rounded.LiveTv, 3).takeIf { prefs.shows(Feature.WATCHLIST) },
                 target(context, LISTS_SHARE_SHORTCUT, "Lists", "Add to a list", "open?page=LISTS", "LISTS", Icons.Rounded.Checklist, 4).takeIf { prefs.shows(Feature.LISTS) },
-                target(context, EXPENSE_SHARE_SHORTCUT, "New expense", "Add an expense", "entry?type=EXPENSE", "EXPENSE", Icons.Rounded.ReceiptLong, 5),
+                target(context, CARDS_SHARE_SHORTCUT, "Gift card", "Add gift card", "open?page=CARDS", "CARDS", Icons.Rounded.CardGiftcard, 5).takeIf { prefs.shows(Feature.CARDS) },
+                target(context, EXPENSE_SHARE_SHORTCUT, "New expense", "Add an expense", "entry?type=EXPENSE", "EXPENSE", Icons.Rounded.ReceiptLong, 6),
             ),
         )
     }

@@ -99,6 +99,12 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
         val waiting = com.justtrack.app.ui.tickets.TicketsTarget.incoming != null || com.justtrack.app.ui.tickets.TicketsTarget.incomingFile != null
         if (waiting && backStack.lastOrNull() != TicketsPage) backStack.add(TicketsPage)
     }
+    // A gift card shared to the app opens Cards & coupons pre-filled.
+    LaunchedEffect(com.justtrack.app.ui.cards.CardsTarget.incomingText) {
+        if (com.justtrack.app.ui.cards.CardsTarget.incomingText != null && backStack.lastOrNull() != CardsAndCoupons) {
+            backStack.add(CardsAndCoupons)
+        }
+    }
     LaunchedEffect(uiState.preferences.customVia) {
         com.justtrack.app.ui.components.SpendVia.custom = uiState.preferences.customVia
             .mapNotNull { id -> id.split("|", limit = 2).takeIf { it.size == 2 }?.let { (g, n) -> com.justtrack.app.ui.components.ViaGroup.entries.firstOrNull { it.name == g }?.let { it to n } } }
@@ -502,7 +508,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 Feature.TRIPS to trips.size,
                                 Feature.SETTLE_UP to settleUpPeople.size,
                                 Feature.BILLS to recurringBills.size + refunds.size,
-                                Feature.CARDS to cards.size + coupons.size,
+                                Feature.CARDS to cards.count { !it.card.isArchived } + coupons.count { !it.isArchived },
                                 Feature.PLACES to places.size,
                                 Feature.LISTS to todoItems.count { !it.isDone },
                                 Feature.SIDE_INCOME to sideJobs.size,
@@ -1039,8 +1045,8 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                 spelling.keys.sortedByDescending { score[it] ?: 0.0 }.map { spelling.getValue(it) }
             },
             cards = if (!uiState.preferences.shows(Feature.CARDS)) CardsForExpense() else CardsForExpense(
-                cards = cards,
-                coupons = coupons,
+                cards = cards.filter { !it.card.isArchived },
+                coupons = coupons.filter { !it.isArchived },
                 usedLastTime = { card -> com.justtrack.app.domain.Cards.usedLastTime(card, allTransactionsForAnalysis) },
                 onTopUp = { card, amount -> topUpAsk = card to amount },
             ),

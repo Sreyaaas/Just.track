@@ -103,8 +103,8 @@ private val shopping = listOf(
     Via("amazon", "Amazon", listOf("amazon", "amzn"), logo = BrandLogo(R.drawable.logo_amazon)),
     Via("flipkart", "Flipkart", logo = BrandLogo(R.drawable.logo_flipkart)),
     Via("myntra", "Myntra", logo = BrandLogo(R.drawable.logo_myntra)),
-    Via("meesho", "Meesho", tile = Color(0xFF9F2089)),
-    Via("ajio", "Ajio", tile = Color(0xFF2C4152)),
+    Via("meesho", "Meesho", logo = BrandLogo(R.drawable.logo_meesho), pkg = "com.meesho.supply"),
+    Via("ajio", "Ajio", logo = BrandLogo(R.drawable.logo_ajio)),
     Via("nykaa", "Nykaa", logo = BrandLogo(R.drawable.logo_nykaa)),
     Via("store", "Store", listOf("store", "mall", "shop"), icon = Icons.Rounded.Storefront),
 )
@@ -139,7 +139,7 @@ private val tech = listOf(
     Via("amazon", "Amazon", listOf("amazon", "amzn"), logo = BrandLogo(R.drawable.logo_amazon)),
     Via("flipkart", "Flipkart", logo = BrandLogo(R.drawable.logo_flipkart)),
     Via("croma", "Croma", logo = BrandLogo(R.drawable.logo_croma)),
-    Via("reliancedigital", "Reliance Digital", listOf("reliance digital", "reliancedigital"), tile = Color(0xFFE42529)),
+    Via("reliancedigital", "Reliance Digital", listOf("reliance digital", "reliancedigital"), logo = BrandLogo(R.drawable.logo_reliancedigital)),
     Via("vijaysales", "Vijay Sales", listOf("vijay sales", "vijaysales"), logo = BrandLogo(R.drawable.logo_vijaysales)),
     Via("apple", "Apple", logo = BrandLogo(R.drawable.logo_apple, Color(0xFF000000))),
     Via("samsung", "Samsung", logo = BrandLogo(R.drawable.logo_samsung)),
@@ -150,10 +150,10 @@ private val tech = listOf(
 )
 
 private val medicine = listOf(
-    Via("tata1mg", "Tata 1mg", listOf("1mg", "tata 1mg"), tile = Color(0xFFFF6F61)),
-    Via("pharmeasy", "PharmEasy", listOf("pharmeasy", "pharm easy"), tile = Color(0xFF10847E)),
-    Via("apollo", "Apollo 24|7", listOf("apollo"), tile = Color(0xFF02475B)),
-    Via("netmeds", "Netmeds", tile = Color(0xFF24AEB1)),
+    Via("tata1mg", "Tata 1mg", listOf("1mg", "tata 1mg"), logo = BrandLogo(R.drawable.logo_tata1mg)),
+    Via("pharmeasy", "PharmEasy", listOf("pharmeasy", "pharm easy"), logo = BrandLogo(R.drawable.logo_pharmeasy)),
+    Via("apollo", "Apollo 24|7", listOf("apollo"), logo = BrandLogo(R.drawable.logo_apollo)),
+    Via("netmeds", "Netmeds", logo = BrandLogo(R.drawable.logo_netmeds)),
     Via("blinkit", "Blinkit", logo = BrandLogo(R.drawable.logo_blinkit)),
     Via("zepto", "Zepto", logo = BrandLogo(R.drawable.logo_zepto)),
     Via("store", "Store", listOf("store", "chemist", "pharmacy", "medical shop"), icon = Icons.Rounded.Storefront),

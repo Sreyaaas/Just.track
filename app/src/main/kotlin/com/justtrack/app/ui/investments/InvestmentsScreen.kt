@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -314,12 +315,12 @@ private fun MonthView(putIns: List<PutIn>, currency: String, masked: Boolean, on
 }
 
 /** Where investments live; withdrawals come out of one of these. */
-internal enum class Platform(val label: String, val tile: Color, val letter: String?, val pkg: String? = null) {
+internal enum class Platform(val label: String, val tile: Color, val letter: String?, val pkg: String? = null, val logoRes: Int? = null) {
     KITE("Kite", Color(0xFFF6461A), null, "com.zerodha.kite3"),
     COIN("Coin", Color(0xFF387ED1), null, "com.zerodha.coin"),
-    GROWW("Groww", Color(0xFF00D09C), "G", "com.nextbillion.groww"),
-    UPSTOX("Upstox", Color(0xFF5A298B), "U", "in.upstox.pro"),
-    ANGEL("Angel One", Color(0xFF1E4CC6), "A", "com.msf.angelmobile"),
+    GROWW("Groww", Color(0xFF00D09C), "G", "com.nextbillion.groww", com.justtrack.app.R.drawable.logo_groww),
+    UPSTOX("Upstox", Color(0xFF5A298B), "U", "in.upstox.app", com.justtrack.app.R.drawable.logo_upstox),
+    ANGEL("Angel One", Color(0xFF1E4CC6), "A", "com.msf.angelmobile", com.justtrack.app.R.drawable.logo_angelone),
     OTHER("Other", Color(0xFF6B7280), "•"),
     ;
 
@@ -328,10 +329,24 @@ internal enum class Platform(val label: String, val tile: Color, val letter: Str
     }
 }
 
-/** Kite and Coin get Zerodha's mark; the rest a letter on their colour. */
+/** Real installed app icon when present; otherwise the brand's bundled logo or fallback mark. */
 @Composable
 internal fun PlatformBadge(platform: Platform, size: androidx.compose.ui.unit.Dp = 28.dp) {
     if (com.justtrack.app.ui.components.InstalledAppIcon(platform.pkg, size)) return
+    val logo = platform.logoRes
+    if (logo != null) {
+        Box(
+            modifier = Modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(Color.White),
+        ) {
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(logo),
+                contentDescription = platform.label,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        return
+    }
     Box(contentAlignment = Alignment.Center, modifier = Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(platform.tile)) {
         if (platform.letter == null) {
             Icon(androidx.compose.ui.res.painterResource(com.justtrack.app.R.drawable.logo_zerodha), contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.55f))

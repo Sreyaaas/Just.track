@@ -55,7 +55,7 @@ internal object SectionNotices {
         if (!NudgeStore.enabled(context, Extra.CARD_LOW)) return
         val db = TrackerRepository(context).db
         val left = db.cardDao().getBalances().associate { it.cardId to it.balanceMinor }
-        db.cardDao().getAll().forEach { card: CardEntity ->
+        db.cardDao().getAll().filter { !it.isArchived }.forEach { card: CardEntity ->
             val held = Cards.WithBalance(card, left[card.id] ?: 0L)
             val key = card.id.toString()
             if (!held.isLow) return@forEach NudgeStore.forget(context, Extra.CARD_LOW, key)
@@ -135,7 +135,7 @@ internal object SectionNotices {
     private suspend fun cardBills(context: Context, today: LocalDate, masked: Boolean) {
         if (!NudgeStore.enabled(context, Extra.CARD_DUE)) return
         val repository = TrackerRepository(context)
-        val cards = repository.db.cardDao().getAll().filter { it.kind == CardKind.CREDIT && !CardReminderStore.isQuiet(context, it) }
+        val cards = repository.db.cardDao().getAll().filter { !it.isArchived && it.kind == CardKind.CREDIT && !CardReminderStore.isQuiet(context, it) }
         if (cards.isEmpty()) return
         val choices = CardReminderStore.load(context)
         val balances = repository.observeAccountBalances().first().associate { it.accountId to it.currentBalanceMinor }
@@ -162,7 +162,7 @@ internal object SectionNotices {
     private suspend fun coupons(context: Context, today: LocalDate, masked: Boolean) {
         if (!NudgeStore.enabled(context, Extra.COUPON)) return
         val day = today.toEpochDay()
-        TrackerRepository(context).db.cardDao().getCoupons().filter { it.usedEpochDay == null }.forEach { coupon ->
+        TrackerRepository(context).db.cardDao().getCoupons().filter { !it.isArchived && it.usedEpochDay == null }.forEach { coupon ->
             val left = (coupon.expiryEpochDay ?: return@forEach) - day
             if (left != 0L && (left != 3L || coupon.kind == CouponKind.CASHBACK)) return@forEach
             val notice = NoticeText.coupon(coupon, left, masked)

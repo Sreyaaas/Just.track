@@ -909,6 +909,35 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         } else {
             null
         }
+        val sharedClip = if (intent.action == Intent.ACTION_SEND) {
+            runCatching {
+                intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(appContext)?.toString()
+            }.getOrNull()
+        } else null
+        val extraTextJoined = listOfNotNull(
+            intent.getStringExtra(Intent.EXTRA_SUBJECT),
+            intent.getStringExtra(Intent.EXTRA_TEXT),
+            sharedClip?.takeIf { it.isNotBlank() && !it.startsWith("content://") },
+        ).filter { it.isNotBlank() }.distinct().joinToString("\n")
+        // Shared with "Add gift card": always opens Cards & coupons pre-filled as a gift card.
+        if (intent.action == Intent.ACTION_SEND && (intent.component?.className?.endsWith(".AddToCards") == true || intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID) == com.justtrack.app.CARDS_SHARE_SHORTCUT)) {
+            when {
+                stream != null && intent.type?.startsWith("image/") == true -> {
+                    viewModelScope.launch {
+                        val readText = when (val result = readPicture(stream)) {
+                            is com.justtrack.app.PictureText.Result.Found -> com.justtrack.app.PictureText.rows(result.lines)
+                            else -> ""
+                        }
+                        val combined = listOf(extraTextJoined, readText).filter { it.isNotBlank() }.joinToString("\n")
+                        com.justtrack.app.ui.cards.CardsTarget.incomingText = combined.ifBlank { "Gift card" }
+                    }
+                }
+                extraTextJoined.isNotBlank() -> com.justtrack.app.ui.cards.CardsTarget.incomingText = extraTextJoined
+                else -> _statusMessage.value = "Nothing came with that share"
+            }
+            intent.action = null
+            return
+        }
         // Shared with "Add to tickets": always the tickets wallet, whatever it looks like.
         if (intent.component?.className?.endsWith(".AddToTickets") == true && intent.action == Intent.ACTION_SEND) {
             val text = listOfNotNull(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getStringExtra(Intent.EXTRA_TEXT)).filter { it.isNotBlank() }.distinct().joinToString("\n")
@@ -954,6 +983,12 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 return
             }
             val pickedSection = intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID) != null
+            // A shared gift card / voucher goes straight to Cards & coupons.
+            if (!pickedSection && prefs.state.value.shows(Feature.CARDS) && com.justtrack.app.ui.cards.looksLikeGiftCard(extraTextJoined)) {
+                com.justtrack.app.ui.cards.CardsTarget.incomingText = extraTextJoined
+                intent.action = null
+                return
+            }
             // A booking mail or SMS goes to the tickets wallet.
             if (!pickedSection && prefs.state.value.shows(Feature.TICKETS) && com.justtrack.app.domain.Tickets.looksLikeTicket(listOfNotNull(sharedSubject, sharedText).joinToString("\n"))) {
                 com.justtrack.app.ui.tickets.TicketsTarget.incoming = listOfNotNull(sharedSubject?.takeIf { !sharedText.contains(it) }, sharedText).joinToString("\n")
