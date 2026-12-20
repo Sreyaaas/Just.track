@@ -1,5 +1,7 @@
 package com.justtrack.app.ui.home
 
+import com.justtrack.app.ui.components.pullDownToClose
+import com.justtrack.app.data.local.HomeBackdropStyle
 import com.justtrack.app.ui.components.LocalWindowLayout
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.widthIn
@@ -221,6 +223,8 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onTogglePrivacyBlur: (Boolean) -> Unit,
     pinnedLists: List<com.justtrack.app.ui.todo.PinnedList> = emptyList(),
+    /** Promises due today or late, from On me; 0 hides the chip. */
+    onMeDue: Int = 0,
     /** Refunds on their way and replacements coming. */
     ordersStrip: (@Composable () -> Unit)? = null,
     /** IPOs whose result day has come and that haven't been marked yet. */
@@ -235,6 +239,8 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
 
     var showLedgerView by rememberSaveable { mutableStateOf(false) }
+
+    val ledgerSheet = com.justtrack.app.ui.components.rememberPullSheet()
     LaunchedEffect(showLedgerView) {
         if (showLedgerView) com.justtrack.app.diagnostics.AppLog.i("Do", "Opened the list of entries")
     }
@@ -245,6 +251,7 @@ fun HomeScreen(
     var showMonthInsights by remember { mutableStateOf(false) }
     var expandedPieCategory by remember(uiState.period, uiState.breakdownMode) { mutableStateOf<CategoryEntity?>(null) }
     var isDroplistFullScreen by remember(expandedPieCategory) { mutableStateOf(false) }
+    var droplistRoomPx by remember { mutableFloatStateOf(0f) }
     var swipeSettleJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var dragOffsetPx by remember { mutableFloatStateOf(0f) }
     var crossedThresholdHaptic by remember { mutableStateOf(false) }
@@ -700,7 +707,8 @@ fun HomeScreen(
                             modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                         )
                     }
-                    val order = Feature.inMenu
+                    // In the order set in Settings → Home screen → Side menu order.
+                    val order = com.justtrack.app.ui.settings.MenuOrder.sorted(Feature.inMenu)
                     if (order.any { uiState.preferences.shows(it) }) {
                         HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
                         heading("TRACKERS")
@@ -808,6 +816,16 @@ fun HomeScreen(
                             },
                             shape = RoundedCornerShape(24.dp),
                             color = MaterialTheme.colorScheme.secondaryContainer,
+                            // Pull up from here to bring the list up with the finger; down to put it away.
+                            modifier = Modifier.draggable(
+                                orientation = Orientation.Vertical,
+                                state = rememberDraggableState { delta ->
+                                    ledgerSheet.pullFromOutside(delta, showLedgerView) { haptics.tick(); showLedgerView = true }
+                                },
+                                onDragStopped = { velocity ->
+                                    ledgerSheet.releaseFromOutside(velocity, showLedgerView) { showLedgerView = false }
+                                },
+                            ),
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -879,12 +897,25 @@ fun HomeScreen(
                         }
         }
 
+        // The page's backdrop runs behind the bars too, so it has no edges; the bars go see-through over it.
+        val pageDecor = HomeDecor(
+            style = uiState.preferences.homeBackdropStyle,
+            intensity = uiState.preferences.homeBackdropIntensity.factor,
+            motion = uiState.preferences.homeBackdropMotion && animationsEnabled,
+        )
+        val decorated = pageDecor.style != HomeBackdropStyle.PLAIN
+        val pageAccents = remember(uiState.chartSlices) { uiState.chartSlices.take(3).map { Color(it.category.colorHex) } }
+        val barColor = if (decorated) Color.Transparent else MaterialTheme.colorScheme.surface
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        val backdropAlpha by androidx.compose.animation.core.animateFloatAsState(if (showLedgerView) 0f else 1f, tween(260), label = "backdrop")
+        if (decorated) HomeBackdrop(decor = pageDecor, accents = pageAccents, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = backdropAlpha })
         Scaffold(
+            containerColor = if (decorated) Color.Transparent else MaterialTheme.colorScheme.background,
             topBar = {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surface)
+                        .background(barColor)
                         .statusBarsPadding(),
                 ) {
                     Row(
@@ -985,6 +1016,11 @@ fun HomeScreen(
                         onClick = { showMonthInsights = true },
                     )
                     com.justtrack.app.ui.todo.PinnedListsStrip(pinnedLists) { onOpenSection(Feature.LISTS) }
+                    if (onMeDue > 0) androidx.compose.material3.AssistChip(
+                        onClick = { onOpenSection(Feature.ON_ME) },
+                        label = { androidx.compose.material3.Text(if (onMeDue == 1) "1 thing on you today" else "$onMeDue things on you today") },
+                        leadingIcon = { androidx.compose.material3.Icon(com.justtrack.app.ui.onMeIcon, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    )
                     ordersStrip?.invoke()
                     com.justtrack.app.ui.investments.IpoResultCards(dueIpos, onGotIt = { onOpenSection(Feature.INVESTMENTS) }, onNotAllotted = onIpoNotAllotted)
                 }
@@ -992,7 +1028,7 @@ fun HomeScreen(
             bottomBar = {
                 // A phone on its side gets the buttons in a column at the side instead.
                 if (!windowLayout.isShort) {
-                    Surface(color = MaterialTheme.colorScheme.surface) {
+                    Surface(color = barColor) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -1109,16 +1145,6 @@ fun HomeScreen(
             val decorAccents = remember(uiState.chartSlices) {
                 uiState.chartSlices.take(3).map { Color(it.category.colorHex) }
             }
-            if (!showLedgerView) {
-                // Sits behind the swipe container so it stays put while periods slide.
-                HomeBackdrop(
-                    decor = homeDecor,
-                    accents = decorAccents,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                )
-            }
 
             CompositionLocalProvider(LocalHomeDecor provides homeDecor) {
             Box(
@@ -1132,7 +1158,25 @@ fun HomeScreen(
                 },
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    if (showLedgerView) {
+                    // The Spent pill flips between the chart and the list: the list rises in, the chart fades back.
+                    androidx.compose.animation.AnimatedContent(
+                        targetState = showLedgerView,
+                        transitionSpec = {
+                            if (targetState && ledgerSheet.risingByHand) {
+                                // Pulled up from the Spent pill: it's already rising with the finger.
+                                androidx.compose.animation.EnterTransition.None togetherWith fadeOut(tween(220))
+                            } else if (targetState) {
+                                (androidx.compose.animation.slideInVertically(tween(280, easing = FastOutSlowInEasing)) { it / 8 } + fadeIn(tween(220))) togetherWith
+                                    fadeOut(tween(140))
+                            } else {
+                                (fadeIn(tween(240)) + androidx.compose.animation.scaleIn(tween(280, easing = FastOutSlowInEasing), initialScale = 0.96f)) togetherWith
+                                    (androidx.compose.animation.slideOutVertically(tween(220)) { it / 8 } + fadeOut(tween(180)))
+                            }
+                        },
+                        label = "ledger",
+                        modifier = Modifier.fillMaxSize().onSizeChanged { ledgerSheet.height = it.height.toFloat() },
+                    ) { ledgerShown ->
+                    if (ledgerShown) {
                         TransactionsLedgerList(
                             transactions = listed,
                             dayGroups = listedDays,
@@ -1159,7 +1203,8 @@ fun HomeScreen(
                             onTransactionClick = onEditTransaction,
                             onOpenCategoryInsights = onOpenCategoryInsights,
                             showTrends = uiState.preferences.shows(Feature.TRENDS),
-                            modifier = Modifier.fillMaxSize(),
+                            // Pull it down from the top to go back to the chart.
+                            modifier = Modifier.fillMaxSize().pullDownToClose(ledgerSheet) { haptics.tick(); showLedgerView = false },
                         )
                     } else {
                         when (uiState.preferences.mainLayoutStyle) {
@@ -1168,6 +1213,7 @@ fun HomeScreen(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier
                                         .fillMaxSize()
+                                        .onSizeChanged { droplistRoomPx = it.height.toFloat() }
                                         .padding(horizontal = 8.dp),
                                 ) {
                                     AnimatedVisibility(
@@ -1238,11 +1284,17 @@ fun HomeScreen(
                                                     onOpenQuickEntry(txType, cat.id)
                                                 },
                                                 onEditTransaction = onEditTransaction,
+                                                roomPx = droplistRoomPx,
                                             )
                                         }
                                     }
 
-                                    if (!windowLayout.twoPane && expandedPieCategory == null && uiState.preferences.showBottomCategoryStrip && uiState.chartSlices.isNotEmpty()) {
+                                    // Comes back gently as the panel closes, rather than popping in.
+                                    AnimatedVisibility(
+                                        visible = !windowLayout.twoPane && expandedPieCategory == null && uiState.preferences.showBottomCategoryStrip && uiState.chartSlices.isNotEmpty(),
+                                        enter = expandVertically(tween(220, delayMillis = 60)) + fadeIn(tween(200, delayMillis = 80)),
+                                        exit = shrinkVertically(tween(160)) + fadeOut(tween(120)),
+                                    ) {
                                         Row(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             modifier = Modifier
@@ -1345,6 +1397,7 @@ fun HomeScreen(
                             }
                         }
                     }
+                    }
                 }
             }
             }
@@ -1421,6 +1474,7 @@ fun HomeScreen(
             }
             }
         }
+        }
     }
 }
 
@@ -1436,13 +1490,93 @@ private fun PieCategoryDroplistCard(
     onClose: () -> Unit,
     onAddExpense: () -> Unit,
     onEditTransaction: (TransactionDetailRow) -> Unit,
+    /** The height it can grow to, in px; 0 when it can't grow (it's already a pane of its own). */
+    roomPx: Float = 0f,
 ) {
     val trackerColors = LocalTrackerColors.current
     val catColor = Color(category.colorHex)
     val totalMinor = remember(transactions) { transactions.sumOf { it.mySpendMinor } }
     val dayFmt = remember { DateTimeFormatter.ofPattern("dd MMM") }
     val amountColor = if (category.type == CategoryType.INCOME) trackerColors.income else trackerColors.expense
-    var dragAccum by remember { mutableFloatStateOf(0f) }
+    // Like a real sheet: it follows the finger. Up grows it towards full height, down shrinks it back or,
+    // from its small size, slides it away. Let go and it settles where the drag and its speed point.
+    val density = LocalDensity.current
+    val sheetScope = rememberCoroutineScope()
+    var naturalPx by remember { mutableFloatStateOf(0f) }
+    var measuredPx by remember { mutableFloatStateOf(0f) }
+    var heightPx by remember { mutableStateOf<Float?>(null) } // set while it follows the finger or settles
+    var offsetPx by remember { mutableFloatStateOf(0f) }
+    var pull by remember { mutableFloatStateOf(0f) }
+    var startPx by remember { mutableFloatStateOf(0f) }
+    var settle by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val canResize = roomPx > naturalPx + 1f && naturalPx > 0f
+    val flingPx = with(density) { 800.dp.toPx() }
+    val sheetSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+    val tall = isFullScreen || heightPx != null
+
+    fun settleTo(full: Boolean, velocity: Float = 0f) {
+        val from = heightPx ?: measuredPx
+        if (heightPx == null) heightPx = from
+        if (!full && isFullScreen) onSetFullScreen(false)
+        settle = sheetScope.launch {
+            animate(from, if (full) roomPx else naturalPx, initialVelocity = velocity, animationSpec = sheetSpring) { v, _ -> heightPx = v }
+            if (full) onSetFullScreen(true)
+            heightPx = null
+        }
+    }
+
+    fun toggle() {
+        settle?.cancel()
+        if (!canResize) { onSetFullScreen(!isFullScreen); return }
+        settleTo(full = !(isFullScreen || (heightPx ?: 0f) > (naturalPx + roomPx) / 2f))
+    }
+
+    val sheetDrag = Modifier.draggable(
+        orientation = Orientation.Vertical,
+        state = rememberDraggableState { delta ->
+            pull += delta
+            when {
+                startPx > 0f -> heightPx = (startPx - pull).coerceIn(naturalPx, roomPx)
+                pull < 0f && canResize -> { offsetPx = 0f; heightPx = (naturalPx - pull).coerceAtMost(roomPx) }
+                pull < 0f -> offsetPx = pull * 0.15f // nowhere to grow: a little give
+                else -> { heightPx = null; offsetPx = pull }
+            }
+        },
+        onDragStarted = {
+            settle?.cancel()
+            pull = 0f
+            startPx = 0f
+            if (canResize && (isFullScreen || heightPx != null)) {
+                startPx = heightPx ?: measuredPx
+                heightPx = startPx
+                if (isFullScreen) onSetFullScreen(false)
+            }
+        },
+        onDragStopped = { velocity ->
+            val resizing = startPx > 0f || heightPx != null
+            startPx = 0f
+            if (resizing && heightPx != null) {
+                val h = heightPx!!
+                val full = when {
+                    velocity < -flingPx -> true
+                    velocity > flingPx -> false
+                    else -> h > (naturalPx + roomPx) / 2f
+                }
+                settleTo(full, -velocity)
+            } else {
+                val o = offsetPx
+                val away = o > 0f && (o > measuredPx * 0.3f || velocity > flingPx)
+                settle = sheetScope.launch {
+                    if (away) {
+                        animate(o, measuredPx, initialVelocity = velocity, animationSpec = tween(170, easing = FastOutSlowInEasing)) { v, _ -> offsetPx = v }
+                        onClose()
+                    } else {
+                        animate(o, 0f, initialVelocity = velocity, animationSpec = sheetSpring) { v, _ -> offsetPx = v }
+                    }
+                }
+            }
+        },
+    )
 
     Surface(
         shape = RoundedCornerShape(22.dp),
@@ -1450,9 +1584,23 @@ private fun PieCategoryDroplistCard(
         tonalElevation = 2.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (isFullScreen) Modifier.fillMaxSize() else Modifier)
+            .then(
+                when {
+                    heightPx != null -> Modifier.height(with(density) { heightPx!!.toDp() })
+                    isFullScreen -> Modifier.fillMaxSize()
+                    else -> Modifier
+                },
+            )
+            .onSizeChanged {
+                measuredPx = it.height.toFloat()
+                if (heightPx == null && !isFullScreen) naturalPx = it.height.toFloat()
+            }
+            .graphicsLayer {
+                translationY = offsetPx.coerceAtLeast(-24f)
+                if (offsetPx > 0f && measuredPx > 0f) alpha = 1f - 0.7f * (offsetPx / measuredPx).coerceIn(0f, 1f)
+            }
             .padding(horizontal = 6.dp, vertical = 6.dp)
-            .animateContentSize(),
+            .then(if (heightPx == null && offsetPx == 0f) Modifier.animateContentSize() else Modifier),
     ) {
         Column(
             modifier = Modifier
@@ -1464,22 +1612,8 @@ private fun PieCategoryDroplistCard(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .draggable(
-                        orientation = Orientation.Vertical,
-                        state = rememberDraggableState { delta ->
-                            dragAccum += delta
-                        },
-                        onDragStarted = { dragAccum = 0f },
-                        onDragStopped = {
-                            if (dragAccum < -45f && !isFullScreen) {
-                                onSetFullScreen(true)
-                            } else if (dragAccum > 45f) {
-                                if (isFullScreen) onSetFullScreen(false) else onClose()
-                            }
-                            dragAccum = 0f
-                        },
-                    )
-                    .clickable { onSetFullScreen(!isFullScreen) }
+                    .then(sheetDrag)
+                    .clickable { toggle() }
                     .padding(vertical = 6.dp),
             ) {
                 Box(
@@ -1495,21 +1629,7 @@ private fun PieCategoryDroplistCard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .draggable(
-                        orientation = Orientation.Vertical,
-                        state = rememberDraggableState { delta ->
-                            dragAccum += delta
-                        },
-                        onDragStarted = { dragAccum = 0f },
-                        onDragStopped = {
-                            if (dragAccum < -45f && !isFullScreen) {
-                                onSetFullScreen(true)
-                            } else if (dragAccum > 45f) {
-                                if (isFullScreen) onSetFullScreen(false) else onClose()
-                            }
-                            dragAccum = 0f
-                        },
-                    ),
+                    .then(sheetDrag),
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
@@ -1539,7 +1659,7 @@ private fun PieCategoryDroplistCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = { onSetFullScreen(!isFullScreen) }, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = { toggle() }, modifier = Modifier.size(32.dp)) {
                     Icon(
                         if (isFullScreen) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess,
                         contentDescription = if (isFullScreen) "Collapse" else "Expand",
@@ -1618,7 +1738,7 @@ private fun PieCategoryDroplistCard(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (isFullScreen) Modifier.weight(1f) else Modifier.heightIn(max = 190.dp))
+                        .then(if (tall) Modifier.weight(1f) else Modifier.heightIn(max = 190.dp))
                         .verticalScroll(rememberScrollState()),
                 ) {
                     shown.forEach { tx ->

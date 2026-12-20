@@ -19,6 +19,7 @@ enum class Feature(val title: String, val about: String, val startsOff: Boolean 
     PLACES("Places", "Where you want to go, where you've been, and your bucket list", startsOff = true, beta = true),
     WATCHLIST("Watchlist", "Films, series, books and games, and whether each subscription is worth it", startsOff = true, beta = true),
     TICKETS("Tickets", "Train, flight and bus tickets, stays and shows, like a wallet", beta = true),
+    ON_ME("On me", "What you said you'd do for people, and what they said they'd do for you, with nudges", beta = true),
     TRENDS("Trend & Heatmap", "A category's spending over time and by day, from By category"),
 
     ;
@@ -28,7 +29,7 @@ enum class Feature(val title: String, val about: String, val startsOff: Boolean 
         private val notPages = setOf(TRENDS)
 
         /** The order they're liked in; anything not named here still shows, after these, so a new section is never left out. */
-        private val preferred = listOf(TRIPS, INVESTMENTS, WISHLIST, CHATS, SETTLE_UP, BILLS, LISTS, CARDS, TICKETS, SIDE_INCOME, PLACES, WATCHLIST)
+        private val preferred = listOf(TRIPS, INVESTMENTS, WISHLIST, CHATS, SETTLE_UP, BILLS, LISTS, ON_ME, CARDS, TICKETS, SIDE_INCOME, PLACES, WATCHLIST)
 
         /** Every page, for the side menu. Built from all entries, never a hand-kept list. */
         val inMenu: List<Feature> = entries.filter { it !in notPages }

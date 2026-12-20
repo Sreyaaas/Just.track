@@ -56,6 +56,7 @@ object DailyChecks {
         ChatReminders.rearmAll(context)
         ListReminders.rearmAll(context)
         TicketReminders.sync(context)
+        runCatching { OnMeReminders.syncAll(context) }
     }
 
     private suspend fun checkQuietDays(context: Context) {

@@ -227,11 +227,15 @@ fun QuickEntrySheet(
         cardId: Long?,
         via: String?,
         boughtForTrip: String?,
+        fromStop: String?,
+        toStop: String?,
     ) -> Unit,
     onDelete: (Long) -> Unit,
     /** Names already in Friend Settle-Up, offered as one-tap chips when splitting. */
     friendSuggestions: List<String> = emptyList(),
     cards: CardsForExpense = CardsForExpense(),
+    /** A metro ride's stations; off on builds without it. */
+    metro: com.justtrack.app.ui.metro.MetroForEntry = com.justtrack.app.ui.metro.MetroForEntry(),
     /** Left the trip early, so not ticked on a new expense. Keyed by lowercase trip name. */
     tripMembersLeft: Map<String, List<String>> = emptyMap(),
     /** The order's tag when it was cancelled, sent back or swapped. */
@@ -747,6 +751,18 @@ fun QuickEntrySheet(
     val paysWithCard = cardOnOffer != null &&
         (cardTicked ?: if (editing != null) editing.cardId == cardOnOffer.card.id else (!offeredByRide && remember(cardOnOffer.card.id) { cards.usedLastTime(cardOnOffer.card) }))
 
+    // A metro ride's stations: the note fills them in until one is picked by hand.
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    var fromStop by remember(request.requestNonce) { mutableStateOf(editing?.fromStop) }
+    var toStop by remember(request.requestNonce) { mutableStateOf(editing?.toStop) }
+    var stopsByHand by remember(request.requestNonce) { mutableStateOf(editing?.fromStop != null || editing?.toStop != null) }
+    // A metro ride: Via says so, the metro card paid, or the note says "metro" (older rides had no Via).
+    val isMetroRide = metro.enabled && txType == TransactionType.EXPENSE && (
+        via == "metro" ||
+            (via == null && paysWithCard && cardOnOffer?.card?.kind == CardKind.METRO) ||
+            (via == null && METRO_WORD.containsMatchIn(description))
+        )
+
     fun payWithCardId(): Long? = if (cardOnOffer != null) cardOnOffer.card.id.takeIf { paysWithCard } else editing?.cardId
 
     if (showCategoryPopup) {
@@ -912,7 +928,9 @@ fun QuickEntrySheet(
                     }
                 }
 
-                if (editing != null && editing.type == TransactionType.EXPENSE && onOrderIssue != null) {
+                // Cancel / Returned / Replace are for orders: things bought or booked, not rides or everyday spends.
+                val anOrder = orderTag != null || (!isMetroRide && viaGroup != null && viaGroup != ViaGroup.TRANSPORT)
+                if (editing != null && editing.type == TransactionType.EXPENSE && onOrderIssue != null && anOrder) {
                     com.justtrack.app.ui.returns.OrderIssueRow(editing.amountMinor, editing.currency, orderTag) { kind, back ->
                         onOrderIssue(kind, back)
                         onDismiss()
@@ -1921,6 +1939,22 @@ fun QuickEntrySheet(
                         }
                     }
                 }
+                if (isMetroRide) {
+                    com.justtrack.app.ui.metro.MetroRideStops(
+                        metro = metro,
+                        note = description,
+                        fromKey = fromStop,
+                        toKey = toStop,
+                        pickedByHand = stopsByHand,
+                        onStops = { f, t, byHand ->
+                            if (byHand) { haptics.tick(); focusManager.clearFocus(); stopsByHand = true }
+                            fromStop = f; toStop = t
+                        },
+                        amountEmpty = editing == null && expression.isBlank(),
+                        onUsualFare = { expression = MoneyFormat.formatPlainNumber(it) },
+                        withCard = paysWithCard && cardOnOffer?.card?.kind == CardKind.METRO,
+                    )
+                }
                 if (txType == TransactionType.EXPENSE && editing == null && !paysWithCard) {
                     WorthUsing(
                         // Nothing to suggest once it's the one being paid with.
@@ -1985,7 +2019,7 @@ fun QuickEntrySheet(
                             val amt = evaluatedMinor ?: return@Button
                             haptics.confirm()
                             val effectiveAmt = computeEffectiveMinor(amt)
-                            val effectiveDesc = computeEffectiveDescription(description, amt)
+                            val effectiveDesc = computeEffectiveDescription(description, amt).let { if (isMetroRide) com.justtrack.app.ui.metro.metroRideNote(appContext, it, fromStop, toStop) else it }
                             onSave(
                                 editing?.id,
                                 fromId,
@@ -2000,6 +2034,8 @@ fun QuickEntrySheet(
                                 false,
                                 null,
                                 0L,
+                                null,
+                                null,
                                 null,
                                 null,
                                 null,
@@ -2053,7 +2089,7 @@ fun QuickEntrySheet(
                                 val amt = evaluatedMinor ?: return@Button
                                 haptics.confirm()
                                 val effectiveAmt = computeEffectiveMinor(amt)
-                                val effectiveDesc = computeEffectiveDescription(description, amt)
+                                val effectiveDesc = computeEffectiveDescription(description, amt).let { if (isMetroRide) com.justtrack.app.ui.metro.metroRideNote(appContext, it, fromStop, toStop) else it }
                                 val payload = computeTripSplitPayload(effectiveAmt)
                                 onSave(
                                     editing?.id,
@@ -2074,6 +2110,8 @@ fun QuickEntrySheet(
                                     payWithCardId(),
                                     viaToSave(),
                                     boughtFor,
+                                    fromStop.takeIf { isMetroRide },
+                                    toStop.takeIf { isMetroRide },
                                 )
                             },
                             enabled = hasValidAmount && computeTripSplitPayload(computeEffectiveMinor(evaluatedMinor ?: 0L)).isValid,
@@ -2622,3 +2660,5 @@ private fun RefundPicker(
 
 /** The rides a metro card can pay for. */
 private val RIDES_ON_CARD = setOf("bus", "metro")
+
+private val METRO_WORD = Regex("\\bmetro\\b", RegexOption.IGNORE_CASE)

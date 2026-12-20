@@ -912,6 +912,8 @@ class TrackerRepository(
             via = existingRow?.via,
             paybackAccountId = existingRow?.paybackAccountId,
             boughtForTrip = existingRow?.boughtForTrip,
+            fromStop = existingRow?.fromStop,
+            toStop = existingRow?.toStop,
         )
         val savedId: Long
         if (existingId != null && existingId > 0L) {
@@ -1499,6 +1501,8 @@ class TrackerRepository(
                     // Accounts get new numbers on restore, so the paid-back-from account is mapped too.
                     paybackAccountId = dto.paybackAccountId?.let { accIdMap[it] },
                     boughtForTrip = dto.boughtForTrip,
+                    fromStop = dto.fromStop,
+                    toStop = dto.toStop,
                 )
             }
             transactionDao.insertAll(txEntities)

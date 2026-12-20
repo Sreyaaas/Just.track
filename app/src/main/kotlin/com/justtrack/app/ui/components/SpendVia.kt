@@ -68,11 +68,22 @@ enum class ViaGroup(val label: String) {
 }
 
 private val food = listOf(
-    Via("swiggy", "Swiggy", logo = BrandLogo(R.drawable.logo_swiggy, Color(0xFFFC8019))),
-    Via("zomato", "Zomato", logo = BrandLogo(R.drawable.logo_zomato, Color(0xFFE23744))),
+    Via("swiggy", "Swiggy", logo = BrandLogo(R.drawable.logo_swiggy, Color(0xFFFC8019)), pkg = "in.swiggy.android"),
+    Via("zomato", "Zomato", logo = BrandLogo(R.drawable.logo_zomato, Color(0xFFE23744)), pkg = "com.application.zomato"),
+    Via("ownly", "Ownly", listOf("ownly"), logo = BrandLogo(R.drawable.logo_ownly), pkg = "com.ownly.customer"),
+    Via("toing", "toing", listOf("toing"), logo = BrandLogo(R.drawable.logo_toing), pkg = "in.swiggy.android.toing"),
+    Via("magicpin", "magicpin", listOf("magicpin", "magic pin"), logo = BrandLogo(R.drawable.logo_magicpin), pkg = "com.magicpin.local"),
+    Via("bistro", "Bistro", listOf("blinkit bistro", "bistro by blinkit", "bistro app"), logo = BrandLogo(R.drawable.logo_bistro), pkg = "com.blinkit.bistro"),
     Via("zeptocafe", "Zepto Café", listOf("zepto cafe", "zepto café", "zeptocafe"), logo = BrandLogo(R.drawable.logo_zepto)),
     Via("swish", "Swish", tile = Color(0xFF6C2BD9), pkg = "com.swishapp"),
     Via("eatsure", "EatSure", logo = BrandLogo(R.drawable.logo_eatsure)),
+    Via("eatclub", "EatClub", listOf("eatclub", "eat club", "box8"), logo = BrandLogo(R.drawable.logo_eatclub), pkg = "com.poncho.eatclub"),
+    // Chains people order from on their own apps.
+    Via("dominos", "Domino's", listOf("dominos", "domino's", "domino"), logo = BrandLogo(R.drawable.logo_dominos), pkg = "com.Dominos"),
+    Via("mcdonalds", "McDonald's", listOf("mcdonalds", "mcdonald's", "mcd", "mcdelivery"), logo = BrandLogo(R.drawable.logo_mcdonalds), pkg = "com.il.mcdelivery"),
+    Via("kfc", "KFC", logo = BrandLogo(R.drawable.logo_kfc), pkg = "com.yum.kfc"),
+    Via("pizzahut", "Pizza Hut", listOf("pizza hut", "pizzahut"), logo = BrandLogo(R.drawable.logo_pizzahut), pkg = "com.phdv.universal"),
+    Via("burgerking", "Burger King", listOf("burger king", "burgerking"), logo = BrandLogo(R.drawable.logo_burgerking), pkg = "in.burgerking.android"),
     Via("hungerbox", "HungerBox", listOf("hungerbox", "hunger box"), logo = BrandLogo(R.drawable.logo_hungerbox)),
     // Only food-delivery apps here. Blinkit, Zepto and the like sit under Groceries; anyone who
     // orders snacks from them can add them to this list in Settings → Apps on expenses.
@@ -193,7 +204,27 @@ object SpendVia {
 
     private fun customVia(name: String) = Via(customKey(name), name.trim(), listOf(name.trim().lowercase()), tile = Color(0xFF4E6B5E))
 
-    fun options(group: ViaGroup): List<Via> = builtIn(group) + custom[group].orEmpty().map(::customVia)
+    /** The order people put each group's apps in (Settings → Apps on expenses), by key. Unlisted ones follow. */
+    var order by androidx.compose.runtime.mutableStateOf<Map<ViaGroup, List<String>>>(emptyMap())
+
+    fun options(group: ViaGroup): List<Via> {
+        val list = builtIn(group) + custom[group].orEmpty().map(::customVia)
+        val mine = order[group].orEmpty()
+        if (mine.isEmpty()) return list
+        return list.sortedBy { v -> mine.indexOf(v.key).let { if (it < 0) Int.MAX_VALUE else it } }
+    }
+
+    private fun orderPrefs(context: android.content.Context) = context.getSharedPreferences("via_order", android.content.Context.MODE_PRIVATE)
+
+    fun loadOrder(context: android.content.Context) {
+        val p = orderPrefs(context)
+        order = ViaGroup.entries.mapNotNull { g -> p.getString(g.name, null)?.split(',')?.filter { it.isNotBlank() }?.let { g to it } }.toMap()
+    }
+
+    fun saveOrder(context: android.content.Context, group: ViaGroup, keys: List<String>) {
+        orderPrefs(context).edit().putString(group.name, keys.joinToString(",")).apply()
+        order = order + (group to keys)
+    }
 
     fun builtIn(group: ViaGroup): List<Via> = when (group) {
         ViaGroup.FOOD -> food

@@ -302,7 +302,23 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             if (added > 0) _statusMessage.value = "Added $added monthly settle-up ${if (added == 1) "entry" else "entries"}"
             val sips = runCatching { repository.applyDueSips() }.getOrDefault(0)
             if (sips > 0) _statusMessage.value = "Put in $sips SIP ${if (sips == 1) "instalment" else "instalments"}"
+            runCatching { nameMetroRides() }
         }
+    }
+
+    /**
+     * Once: metro rides saved with From and To before their note followed them ("metro") get "Metro · A → B",
+     * so a month's notes and searches show the route. New and edited rides get it when saved.
+     */
+    private suspend fun nameMetroRides() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val prefs = appContext.getSharedPreferences("metro_prefs", android.content.Context.MODE_PRIVATE)
+        if (prefs.getBoolean("ride_notes_named", false)) return@withContext
+        val dao = repository.db.transactionDao()
+        dao.metroRidesWithStops().forEach { t ->
+            val named = com.justtrack.app.ui.metro.metroRideNote(appContext, t.description, t.fromStop, t.toStop)
+            if (named != t.description) dao.setDescription(t.id, named)
+        }
+        prefs.edit().putBoolean("ride_notes_named", true).apply()
     }
 
     private val transactionsFlow = combine(periodFlow, selectedAccountIdFlow) { period, accountId ->
@@ -336,6 +352,18 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = emptyList(),
     )
+
+    /** Metro rides with both stations, newest first, for the routes and fares you usually take. */
+    val metroRides: StateFlow<List<com.justtrack.app.domain.MetroHabits.Ride>> = repository.db.transactionDao().observeMetroRides()
+        .map { list ->
+            val zone = java.time.ZoneId.systemDefault()
+            list.mapNotNull { t ->
+                val f = t.fromStop ?: return@mapNotNull null
+                val to = t.toStop ?: return@mapNotNull null
+                com.justtrack.app.domain.MetroHabits.Ride(f, to, t.dateEpochDay, java.time.Instant.ofEpochMilli(t.createdAtMillis).atZone(zone).hour, t.amountMinor)
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val tripExtras: StateFlow<com.justtrack.app.data.TripExtras> = repository.observeTripExtras()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), com.justtrack.app.data.TripExtras())
@@ -939,6 +967,18 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         // Shared with "Add to tickets": always the tickets wallet, whatever it looks like.
+        if (intent.component?.className?.endsWith(".AddToOnMe") == true && intent.action == Intent.ACTION_SEND) {
+            val text = listOfNotNull(
+                intent.getStringExtra(Intent.EXTRA_SUBJECT)?.takeIf { s -> intent.getStringExtra(Intent.EXTRA_TEXT)?.contains(s) != true },
+                intent.getStringExtra(Intent.EXTRA_TEXT),
+            ).joinToString("\n").trim()
+            if (text.isNotEmpty() && prefs.state.value.shows(Feature.ON_ME)) {
+                com.justtrack.app.ui.onme.OnMeTarget.incoming = text
+                _openPageRequest.value = Feature.ON_ME
+            }
+            intent.action = null
+            return
+        }
         if (intent.component?.className?.endsWith(".AddToTickets") == true && intent.action == Intent.ACTION_SEND) {
             val text = listOfNotNull(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getStringExtra(Intent.EXTRA_TEXT)).filter { it.isNotBlank() }.distinct().joinToString("\n")
             when {
@@ -1056,6 +1096,13 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             // From a ticket reminder: straight to that ticket and its QR.
             data.getQueryParameter("id")?.toLongOrNull()?.takeIf { it != 0L }?.let { com.justtrack.app.ui.tickets.TicketsTarget.openId = it }
             _openPageRequest.value = Feature.TICKETS
+            intent.data = null
+            return
+        }
+        if (data.scheme == "justtrack" && data.host == "onme") {
+            // From an On me reminder: straight to that promise.
+            data.getQueryParameter("id")?.toLongOrNull()?.let { com.justtrack.app.ui.onme.OnMeTarget.openId = it }
+            _openPageRequest.value = Feature.ON_ME
             intent.data = null
             return
         }
@@ -1366,6 +1413,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         cardId: Long? = null,
         via: String? = null,
         boughtForTrip: String? = null,
+        fromStop: String? = null,
+        toStop: String? = null,
     ) {
         AppLog.i("Do", "Saved an entry")
         val jobId = _entryRequest.value?.jobId
@@ -1399,6 +1448,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 _statusMessage.value = "Turned on 'Friends' shares' for your cards. You can turn it off in Settings."
             }
             if (type == TransactionType.EXPENSE) repository.db.transactionDao().setVia(savedId, via)
+            val stops = type == TransactionType.EXPENSE && fromStop != null && toStop != null && fromStop != toStop
+            repository.db.transactionDao().setStops(savedId, fromStop.takeIf { stops }, toStop.takeIf { stops })
             repository.db.transactionDao().setBoughtForTrip(savedId, boughtForTrip?.trim()?.takeIf { it.isNotEmpty() && type == TransactionType.EXPENSE && tripTag.isNullOrBlank() })
             repository.db.sideJobDao().linkTo(savedId, jobId.takeIf { type != TransactionType.TRANSFER })
             _entryRequest.value = null
@@ -1869,6 +1920,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         prefs.setFeatureShown(feature, shown)
         com.justtrack.app.notifications.ReminderScheduler.sync(appContext, prefs.state.value)
         com.justtrack.app.ShareTargets.publish(appContext)
+        // On me's alarms follow the switch both ways.
+        if (feature == Feature.ON_ME) runCatching { com.justtrack.app.notifications.OnMeReminders.syncAll(appContext) }
         if (!shown) return
         when (feature) {
             Feature.SETTLE_UP -> com.justtrack.app.notifications.SettleUpReminders.rearmAll(appContext)

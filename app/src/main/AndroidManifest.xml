@@ -38,6 +38,18 @@
         <package android:name="com.realbyteapps.moneymanager" />
         <package android:name="com.ktwapps.walletmanager" />
         <package android:name="com.swishapp" />
+        <package android:name="in.swiggy.android" />
+        <package android:name="com.application.zomato" />
+        <package android:name="com.ownly.customer" />
+        <package android:name="in.swiggy.android.toing" />
+        <package android:name="com.magicpin.local" />
+        <package android:name="com.blinkit.bistro" />
+        <package android:name="com.poncho.eatclub" />
+        <package android:name="com.Dominos" />
+        <package android:name="com.il.mcdelivery" />
+        <package android:name="com.yum.kfc" />
+        <package android:name="com.phdv.universal" />
+        <package android:name="in.burgerking.android" />
         <package android:name="com.zerodha.coin" />
         <package android:name="com.zerodha.kite3" />
         <package android:name="com.nextbillion.groww" />
@@ -159,6 +171,20 @@
         </activity-alias>
         <!-- "Add to tickets" in the share sheet: whatever is shared goes straight to the tickets wallet.
              Turned on and off with the Tickets feature. -->
+        <!-- "On me" in the share sheet: a message someone sent with something to do. On with the On me feature. -->
+        <activity-alias
+            android:name=".AddToOnMe"
+            android:targetActivity=".MainActivity"
+            android:label="On me"
+            android:icon="@mipmap/ic_launcher"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
         <activity-alias
             android:name=".AddToTickets"
             android:targetActivity=".MainActivity"
@@ -353,6 +379,9 @@
             android:exported="false" />
         <receiver
             android:name=".notifications.ListReminderReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".notifications.OnMeReminderReceiver"
             android:exported="false" />
 
         <receiver

@@ -1427,6 +1427,9 @@ private fun SettingsPageContent(
                         checked = prefs.showBottomCategoryStrip,
                         onCheckedChange = onToggleShowBottomStrip,
                     )
+                    var menuPage by remember { mutableStateOf(false) }
+                    SideMenuOrderRow { menuPage = true }
+                    if (menuPage) SideMenuOrderPage(shows = { prefs.shows(it) }) { menuPage = false }
                 }
                 if (com.justtrack.app.Experiments.ON) SettingsGroup("Adding expenses") {
                     var appsPage by remember { mutableStateOf(false) }
@@ -1649,6 +1652,9 @@ private fun SettingsPageContent(
                 }
                 if (prefs.shows(Feature.TICKETS)) SettingsGroup("Tickets") {
                     com.justtrack.app.notifications.TicketReminderSettings(::withNotificationPermission)
+                }
+                if (com.justtrack.app.Experiments.METRO_ROUTES && prefs.shows(Feature.CARDS)) SettingsGroup("Metro") {
+                    com.justtrack.app.ui.metro.MetroSettings()
                 }
                 SettingsGroup("In the evening") {
                     var quietOn by remember { mutableStateOf(NudgeStore.enabled(context)) }

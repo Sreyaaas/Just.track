@@ -33,6 +33,7 @@ internal object Notices {
         CHATS("saved_chat_reminders", "Saved chats", "Reminders you set on saved AI chats"),
         LISTS("list_reminders", "Lists", "Reminders you set on things in your lists"),
         TICKETS("ticket_reminders", "Tickets", "Before a journey, a stay or a show in your tickets", urgent = true),
+        ON_ME("on_me", "On me", "Things you said you'd do, before they're due, and things others said they'd do"),
     }
 
     fun allowed(context: Context): Boolean =

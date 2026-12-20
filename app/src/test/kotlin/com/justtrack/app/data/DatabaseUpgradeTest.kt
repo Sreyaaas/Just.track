@@ -75,6 +75,10 @@ class DatabaseUpgradeTest {
         val card = db.cardDao().upsert(CardEntity(name = "Metro", kind = CardKind.METRO))
         db.cardDao().addMove(CardMoveEntity(cardId = card, kind = CardMoveKind.TOP_UP, amountMinor = 20_000, dateEpochDay = 20_800))
         assertEquals(20_000L, db.cardDao().getBalances().single().balanceMinor)
+        // A metro ride's stations, added at version 36.
+        db.transactionDao().setStops(1, "bengaluru:majestic", "bengaluru:mg-road")
+        assertEquals("bengaluru:mg-road", db.transactionDao().findById(1)?.toStop)
+        db.transactionDao().setStops(1, null, null)
         assertEquals("", db.cardDao().getAll().single().design)
         val place = db.placeDao().upsert(PlaceEntity(name = "Hampi", isBucket = true))
         db.placeDao().addVisit(PlaceVisitEntity(placeId = place, dateEpochDay = 20_800))
