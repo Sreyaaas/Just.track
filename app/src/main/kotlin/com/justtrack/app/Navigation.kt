@@ -357,9 +357,11 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                 .clipToBounds(),
         ) {
             val animationsEnabled = LocalAnimationsEnabled.current
+            val hostActivity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
             NavDisplay(
                 backStack = backStack,
-                onBack = { backStack.removeLastOrNull() },
+                // On the first screen Back leaves the app; emptying the stack would crash it.
+                onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) else hostActivity?.finish() },
                 transitionSpec = {
                     if (animationsEnabled) {
                         (slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { it / 4 } +
@@ -484,7 +486,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                         ReadableWidthPage {
                         SettingsAndImportScreen(
                             uiState = uiState,
-                            onBack = { backStack.removeLastOrNull() },
+                            onBack = { backStack.goBack() },
                             onSelectThemeStyle = viewModel::setThemeStyle,
                             onSelectAppearanceMode = viewModel::setAppearanceMode,
                             onToggleAnimations = viewModel::setAnimationsEnabled,
@@ -572,7 +574,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             moves = investmentMoves,
                             accounts = uiState.accounts,
                             currency = uiState.preferences.defaultCurrency,
-                            onBack = { backStack.removeLastOrNull() },
+                            onBack = { backStack.goBack() },
                             onSave = viewModel::saveInvestment,
                             onMove = viewModel::moveInvestmentMoney,
                             onUndoMove = viewModel::undoInvestmentMove,
@@ -589,7 +591,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             chats = savedChats,
                             pendingShared = pendingSharedChat,
                             onClearPendingShared = viewModel::clearPendingSharedChat,
-                            onBack = { backStack.removeLastOrNull() },
+                            onBack = { backStack.goBack() },
                             onSave = viewModel::saveChat,
                             onOpened = viewModel::openedChat,
                             onDelete = viewModel::deleteChat,
@@ -604,7 +606,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             currency = uiState.preferences.defaultCurrency,
                             monthlyIncomeMinor = uiState.preferences.monthlyIncomeMinor,
                             monthlyWorkHours = uiState.preferences.monthlyWorkHours,
-                            onBack = { backStack.removeLastOrNull() },
+                            onBack = { backStack.goBack() },
                             onClearPendingShared = viewModel::clearPendingSharedWishlist,
                             shareTo = SHARE_TO.filter { uiState.preferences.shows(it) },
                             onMoveShared = { feature ->
@@ -627,7 +629,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             categories = uiState.activeCategories,
                             currency = uiState.preferences.defaultCurrency,
                             defaultAccountId = uiState.selectedAccountId ?: uiState.accounts.firstOrNull()?.accountId ?: 1L,
-                            onBack = { backStack.removeLastOrNull() },
+                            onBack = { backStack.goBack() },
                             onSaveBill = viewModel::saveRecurringBill,
                             onDeleteBill = viewModel::deleteRecurringBill,
                             onMarkPaid = viewModel::startBillPayment,
@@ -657,7 +659,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 transactions = allTransactionsForAnalysis,
                                 categories = uiState.activeCategories,
                                 currency = uiState.preferences.defaultCurrency,
-                                onBack = { backStack.removeLastOrNull() },
+                                onBack = { backStack.goBack() },
                                 onAddCard = sections::addCard,
                                 onUpdateCard = sections::updateCard,
                                 onDeleteCard = sections::deleteCard,
@@ -692,7 +694,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             accounts = uiState.accounts,
                             transactions = allTransactionsForAnalysis,
                             startAccountId = key.accountId ?: uiState.selectedAccountId,
-                            onBack = { backStack.removeLastOrNull() },
+                            onBack = { backStack.goBack() },
                             onOpen = { tx -> viewModel.openQuickEntry(editing = tx) },
                         )
                     }
@@ -704,7 +706,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 startTo = key.to,
                                 rides = metroRides,
                                 currency = uiState.preferences.defaultCurrency,
-                                onBack = { backStack.removeLastOrNull() },
+                                onBack = { backStack.goBack() },
                                 cardFor = { c ->
                                     cards.firstOrNull { com.justtrack.app.domain.Metro.cityFor(com.justtrack.app.domain.MetroDesign.of(it.card)) == c }?.let { held ->
                                         com.justtrack.app.ui.metro.MetroCardInfo(held.card.name, held.balanceMinor, held.isLow) { topUpAsk = held.card to 0L }
@@ -718,7 +720,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             com.justtrack.app.ui.tickets.TicketsScreen(
                                 trips = remember(trips) { trips.map { com.justtrack.app.ui.tickets.TicketTrip(it.tripEntity.id, it.tripName, it.tripEntity.startDateEpochDay, it.tripEntity.endDateEpochDay) } },
                                 onOpenTrip = { name -> backStack.add(TripDetail(tripName = name)) },
-                                onBack = { backStack.removeLastOrNull() },
+                                onBack = { backStack.goBack() },
                             )
                         }
                     }
@@ -727,7 +729,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             WatchlistScreen(
                                 items = watchlist,
                                 bills = if (uiState.preferences.shows(Feature.BILLS)) recurringBills else emptyList(),
-                                onBack = { backStack.removeLastOrNull() },
+                                onBack = { backStack.goBack() },
                                 onSave = sections::saveTitle,
                                 onDelete = sections::deleteTitle,
                                 onOpenBills = { backStack.add(Subscriptions) },
@@ -744,7 +746,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 jobs = sideJobs,
                                 transactions = allTransactionsForAnalysis,
                                 currency = uiState.preferences.defaultCurrency,
-                                onBack = { backStack.removeLastOrNull() },
+                                onBack = { backStack.goBack() },
                                 actions = SideIncomeActions(
                                     save = sections::saveJob,
                                     delete = sections::deleteJob,
@@ -767,7 +769,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             com.justtrack.app.ui.todo.ListsScreen(
                                 lists = todoLists,
                                 items = todoItems,
-                                onBack = { backStack.removeLastOrNull() },
+                                onBack = { backStack.goBack() },
                                 actions = com.justtrack.app.ui.todo.ListActions(
                                     saveList = sections::saveList,
                                     deleteList = sections::deleteList,
@@ -797,7 +799,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 visits = placeVisits,
                                 transactions = allTransactionsForAnalysis,
                                 currency = uiState.preferences.defaultCurrency,
-                                onBack = { backStack.removeLastOrNull() },
+                                onBack = { backStack.goBack() },
                                 actions = PlaceActions(
                                     save = sections::savePlace,
                                     delete = sections::deletePlace,
@@ -814,7 +816,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                         SettleUpScreen(
                             people = settleUpPeople,
                             currency = uiState.preferences.defaultCurrency,
-                            onBack = { backStack.removeLastOrNull() },
+                            onBack = { backStack.goBack() },
                             onRecordFriendEntry = viewModel::recordFriendEntry,
                             accounts = uiState.accounts,
                             defaultAccountId = uiState.selectedAccountId,
@@ -850,7 +852,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             monthlyIncomeMinor = uiState.preferences.monthlyIncomeMinor,
                             bills = recurringBills,
                             weekStart = uiState.preferences.weekStart,
-                            onBack = { backStack.removeLastOrNull() },
+                            onBack = { backStack.goBack() },
                             onOpenCategoryInsights = openCategoryInsights,
                             onEditTransaction = { tx -> viewModel.openQuickEntry(editing = tx) },
                         )
@@ -863,7 +865,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             allTransactions = allTransactionsForAnalysis,
                             activeTripTag = uiState.preferences.activeTripTag,
                             currency = uiState.preferences.defaultCurrency,
-                            onBack = { backStack.removeLastOrNull() },
+                            onBack = { backStack.goBack() },
                             onOpenTrip = { tripName, initialCategory, initialTab ->
                                 backStack.add(
                                     TripDetail(
@@ -899,7 +901,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             currency = uiState.preferences.defaultCurrency,
                             initialCategory = key.initialCategory,
                             initialTab = key.initialTab,
-                            onBack = { backStack.removeLastOrNull() },
+                            onBack = { backStack.goBack() },
                             onSetActiveTrip = viewModel::setActiveTripTag,
                             onSaveTrip = viewModel::saveTrip,
                             onDeleteTrip = viewModel::deleteTrip,
@@ -1108,4 +1110,9 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
         )
     }
     }
+}
+
+/** One screen back, never past the first: NavDisplay can't show an empty stack. */
+private fun <T> MutableList<T>.goBack() {
+    if (size > 1) removeAt(lastIndex)
 }

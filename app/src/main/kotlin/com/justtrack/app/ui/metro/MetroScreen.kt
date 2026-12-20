@@ -116,12 +116,15 @@ fun MetroScreen(
                     }
                 }
                 inRoute -> {
-                    val route = net.route(from!!, to!!)
+                    // Pinned: the list can draw once more after leaving the route, when the stations are already cleared.
+                    val start = from ?: return@LazyColumn
+                    val end = to ?: return@LazyColumn
+                    val route = net.route(start, end)
                     item {
-                        RouteHeader(net, from!!, to!!, route) { val f = from; from = to; to = f }
+                        RouteHeader(net, start, end, route) { val f = from; from = to; to = f }
                     }
                     if (route != null) item {
-                        val key = Metro.stopKey(city, from!!) to Metro.stopKey(city, to!!)
+                        val key = Metro.stopKey(city, start) to Metro.stopKey(city, end)
                         RideNow(net, route, now, currency, MetroHabits.usualFare(cityRides, key.first, key.second), cardFor(city))
                     }
                     if (route == null) item { Text("No way between these two yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -153,7 +156,7 @@ fun MetroScreen(
                     route?.walks?.get(route.legs.size)?.let { w ->
                         item { Text("Walk to ${net.station(w.to)?.name} (about ${w.minutes} min)", style = MaterialTheme.typography.titleSmall) }
                     }
-                    val key = Metro.stopKey(city, from!!) to Metro.stopKey(city, to!!)
+                    val key = Metro.stopKey(city, start) to Metro.stopKey(city, end)
                     val taken = cityRides.count { setOf(it.from, it.to) == setOf(key.first, key.second) }
                     if (taken > 0) item {
                         val fare = MetroHabits.usualFare(cityRides, key.first, key.second)
@@ -180,7 +183,7 @@ fun MetroScreen(
                         OutlinedTextField(
                             value = query, onValueChange = { query = it }, singleLine = true,
                             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                            placeholder = { Text(if (from == null) "Where from?" else "To where, from ${net.station(from!!)?.name}?") },
+                            placeholder = { Text(if (from == null) "Where from?" else "To where, from ${from?.let { net.station(it)?.name }}?") },
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
