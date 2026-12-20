@@ -36,7 +36,17 @@ private fun blend(vararg colors: Long) = colors.toList()
 
 /** The same logo for a widget; null for an app we have no logo for. */
 internal fun logoBitmap(context: Context, app: AiApp, size: Dp): Bitmap? =
-    styleFor(app)?.let { logoTile(context, it.mark, it.colors, it.size, size) }
+    fullIcon(app)?.let { res ->
+        val px = (size.value * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+        android.graphics.BitmapFactory.decodeResource(context.resources, res)?.let { Bitmap.createScaledBitmap(it, px, px, true) }
+    } ?: styleFor(app)?.let { logoTile(context, it.mark, it.colors, it.size, size) }
+
+/** Apps whose logo is the whole app icon, as the app itself shows it (Gemini's coloured sparkle on white). */
+@DrawableRes
+private fun fullIcon(app: AiApp): Int? = when (app) {
+    AiApp.GEMINI -> R.drawable.ai_gemini_app
+    else -> null
+}
 
 private fun styleFor(app: AiApp): LogoStyle? = when (app) {
     AiApp.CHATGPT -> LogoStyle(R.drawable.ai_openai, solid(0xFF0D0D0D))
@@ -66,6 +76,13 @@ private fun styleFor(app: AiApp): LogoStyle? = when (app) {
 
 @Composable
 fun AiAppLogo(app: AiApp, size: Dp, modifier: Modifier = Modifier) {
+    fullIcon(app)?.let { res ->
+        androidx.compose.foundation.Image(
+            painterResource(res), contentDescription = null,
+            modifier = modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).border(1.dp, Color.Black.copy(alpha = 0.06f), RoundedCornerShape(size * 0.28f)),
+        )
+        return
+    }
     val style = styleFor(app)
     val shape = RoundedCornerShape(size * 0.28f)
     Box(

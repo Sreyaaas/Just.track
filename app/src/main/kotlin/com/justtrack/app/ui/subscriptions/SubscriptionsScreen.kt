@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarToday
@@ -301,6 +302,39 @@ fun SubscriptionsScreen(
         )
     }
 
+    // A recharge is done in the operator's or a payment app: open it, then offer to log it on coming back.
+    var rechargeFor by remember { mutableStateOf<RecurringBillEntity?>(null) }
+    var waitingBack by remember { mutableStateOf<RecurringBillEntity?>(null) }
+    var askLog by remember { mutableStateOf<RecurringBillEntity?>(null) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val watcher = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && waitingBack != null) { askLog = waitingBack; waitingBack = null }
+        }
+        lifecycle.addObserver(watcher)
+        onDispose { lifecycle.removeObserver(watcher) }
+    }
+    fun payOrRecharge(bill: RecurringBillEntity) {
+        if (bill.kind == RecurringBillKind.RECHARGE) rechargeFor = bill else onMarkPaid(bill)
+    }
+    rechargeFor?.let { bill ->
+        RechargeAppSheet(
+            bill = bill,
+            onDismiss = { rechargeFor = null },
+            onOpened = { waitingBack = bill; rechargeFor = null },
+            onJustLog = { rechargeFor = null; onMarkPaid(bill) },
+        )
+    }
+    askLog?.let { bill ->
+        AlertDialog(
+            onDismissRequest = { askLog = null },
+            title = { Text("Recharged ${bill.name}?") },
+            text = { Text("Log ${MoneyFormat.format(bill.amountMinor, bill.currency)} and move the run-out day on by ${cycleText(bill)}. You can change the amount before saving.") },
+            confirmButton = { TextButton(onClick = { askLog = null; onMarkPaid(bill) }) { Text("Log it") } },
+            dismissButton = { TextButton(onClick = { askLog = null }) { Text("Not yet") } },
+        )
+    }
+
     detailsBill?.let { shown ->
         // Follow the live bill, so paying from the sheet updates it.
         val bill = bills.firstOrNull { it.id == shown.id }
@@ -314,7 +348,7 @@ fun SubscriptionsScreen(
                 todayEpoch = todayEpoch,
                 masked = privacyBlur,
                 onDismiss = { detailsBill = null },
-                onPay = { detailsBill = null; onMarkPaid(bill) },
+                onPay = { detailsBill = null; payOrRecharge(bill) },
                 onSkip = { onSkipCycle(bill) },
                 onEdit = { detailsBill = null; openEditor(bill) },
                 onToggleActive = { onSetActive(bill, !bill.isActive) },
@@ -534,7 +568,7 @@ fun SubscriptionsScreen(
                             masked = privacyBlur,
                             onOpen = { openEditor(bill) },
                             onDetails = { detailsBill = bill },
-                            onPay = { onMarkPaid(bill) },
+                            onPay = { payOrRecharge(bill) },
                             onSkip = { onSkipCycle(bill) },
                             onToggleActive = { onSetActive(bill, !bill.isActive) },
                             onDelete = { confirmDelete = bill },
@@ -1507,6 +1541,109 @@ private fun RechargeFields(
             com.justtrack.app.domain.Recharges.dataOptions.forEach { d ->
                 FilterChip(selected = data == d, onClick = { onData(if (data == d) "" else d) }, label = { Text(d) })
             }
+        }
+    }
+}
+
+
+private data class RechargeApp(val pkg: String, val name: String)
+
+/** Payment apps people recharge from, in the order they're shown after the operator's own app. */
+private val payApps = listOf(
+    RechargeApp("com.phonepe.app", "PhonePe"),
+    RechargeApp("com.google.android.apps.nbu.paisa.user", "Google Pay"),
+    RechargeApp("net.one97.paytm", "Paytm"),
+    RechargeApp("in.amazon.mShop.android.shopping", "Amazon"),
+    RechargeApp("com.dreamplug.androidapp", "CRED"),
+    RechargeApp("money.super.payments", "super.money"),
+)
+
+/**
+ * Where to recharge: the operator's own app first, then payment apps on this phone. With only one on the
+ * phone it opens straight away. The number is copied so it can be pasted there.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RechargeAppSheet(bill: RecurringBillEntity, onDismiss: () -> Unit, onOpened: () -> Unit, onJustLog: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val op = com.justtrack.app.domain.RechargeOperator.of(bill.rechargeOperator)
+    val apps = remember(bill.rechargeOperator) {
+        val pm = context.packageManager
+        (listOfNotNull(op?.appPackage?.let { RechargeApp(it, op.appName) }) + payApps)
+            .distinctBy { it.pkg }
+            .filter { pm.getLaunchIntentForPackage(it.pkg) != null }
+    }
+    fun copyNumber() {
+        bill.rechargeNumber?.takeIf { it.isNotBlank() }?.let { n ->
+            (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                .setPrimaryClip(android.content.ClipData.newPlainText("Number", n.filter { it.isDigit() }))
+            android.widget.Toast.makeText(context, "Number copied", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+    // Opens in the browser; just.track itself never goes online.
+    fun openWeb(url: String) {
+        copyNumber()
+        onOpened()
+        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+    }
+    fun open(app: RechargeApp) {
+        val intent = context.packageManager.getLaunchIntentForPackage(app.pkg) ?: return
+        copyNumber()
+        onOpened()
+        runCatching { context.startActivity(intent) }
+    }
+    // Only one place to go: no need to ask.
+    val opApp = apps.firstOrNull { it.pkg == op?.appPackage }
+    if (apps.size == 1 && op == null) {
+        androidx.compose.runtime.LaunchedEffect(Unit) { open(apps.first()) }
+        return
+    }
+    if (apps.isEmpty() && op != null) {
+        androidx.compose.runtime.LaunchedEffect(Unit) { openWeb(op.web) }
+        return
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding(),
+        ) {
+            Text("Recharge ${bill.name}", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold))
+            Text(
+                listOfNotNull(MoneyFormat.format(bill.amountMinor, bill.currency), bill.validityDays?.let { com.justtrack.app.domain.Recharges.validityText(it) }, bill.dataPerDay).joinToString(" · ") +
+                    if (bill.rechargeNumber.isNullOrBlank()) "" else ". The number is copied when the app opens.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (apps.isEmpty()) {
+                Text("None of the operator or payment apps are on this phone.", style = MaterialTheme.typography.bodyMedium)
+            }
+            // The operator's own app isn't here: its recharge page is the next best thing.
+            if (op != null && opApp == null) {
+                Surface(onClick = { openWeb(op.web) }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(12.dp)) {
+                        BrandLogoImage(com.justtrack.app.ui.components.operatorLogo(op), 40.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("${op.label} recharge page", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+                            Text("Opens in your browser · ${android.net.Uri.parse(op.web).host?.removePrefix("www.")}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+            apps.forEachIndexed { i, app ->
+                Surface(onClick = { open(app) }, shape = RoundedCornerShape(16.dp), color = if (i == 0 && app.pkg == op?.appPackage) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(12.dp)) {
+                        com.justtrack.app.ui.components.InstalledAppIcon(app.pkg, 40.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(app.name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+                            if (app.pkg == op?.appPackage) Text("${op.label}'s own app", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+            TextButton(onClick = onJustLog, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Already recharged? Just log it") }
         }
     }
 }

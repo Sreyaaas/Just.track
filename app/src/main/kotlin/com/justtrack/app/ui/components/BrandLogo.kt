@@ -152,7 +152,7 @@ private val brands: List<Pair<List<String>, BrandLogo>> = listOf(
     // Apps, AI and tools
     listOf("chatgpt", "openai") to icon(R.drawable.logo_chatgpt),
     listOf("claude", "anthropic") to glyph(R.drawable.logo_claude, 0xFFD97757),
-    listOf("gemini") to glyph(R.drawable.logo_googlegemini, 0xFF8E75B2),
+    listOf("gemini") to icon(R.drawable.ai_gemini_app),
     listOf("perplexity") to glyph(R.drawable.logo_perplexity, 0xFF1FB8CD),
     listOf("cursor") to glyph(R.drawable.logo_cursor, 0xFF000000),
     listOf("github", "copilot") to glyph(R.drawable.logo_github, 0xFF181717),
