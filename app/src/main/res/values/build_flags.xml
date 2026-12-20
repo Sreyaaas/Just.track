@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Sections kept to the personal build (Lists, Places, Side income). Matches Experiments.PERSONAL. -->
-    <bool name="personal_build">true</bool>
+    <bool name="personal_build">false</bool>
 </resources>
