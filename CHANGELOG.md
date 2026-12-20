@@ -4,7 +4,28 @@ All notable changes to just.track. Each version is on the [Releases page](https:
 
 ## Unreleased
 
+### New
+- **Tickets (beta).** One wallet for flights, trains, buses, stays, films and events. Add one from a screenshot, a PDF or a pasted email: barcodes and labels are read first, then checked before saving. Each person on a booking gets their own seat, return trips and connections become separate tickets, and reminders come before you leave. Share a ticket, or send it by tapping phones. Turn it on in Settings → Features.
+- **Split a bill by who had what.** Tick each item for the people who had it; tax and the rest are shared the same way.
+- **Order problems.** Cancelled, returned or replaced orders right from the expense. A friend's money from a refunded order stays theirs and pays for their next thing, and Settle up keeps a log of it.
+- **Trip day plans and packing lists**, with sharing.
+- **Weekend vs weekday** spending, and **apps per category** you choose.
+- **More food apps** with their logos: Ownly, toing, magicpin, Bistro, EatClub, Domino's, McDonald's, KFC, Pizza Hut and Burger King.
+- **Search in Settle up** by name, what it was for, or an amount.
+
 ### Fixed
+- **Back on the first screen could crash the app.** It now just closes the app.
+- **Saved card details could be locked for good** after adding a new fingerprint. A retired key is now replaced before saving.
+- **App lock could open with no check** if its stored check was damaged. It now always asks.
+- **Restoring a backup** kept bills' numbers and points paid-back-from and SIP accounts at the right accounts.
+- **Money Manager import with Replace** set opening balances on top of the old ones; now it sets them.
+- **Refunds on split bills** shrink everyone's share alike, also after someone has settled, and undo puts the split back.
+- **Notifications replaced each other** (a list reminder could wipe out a bill reminder). Every kind now has its own numbers.
+- **A coupon on a scanned bill** was dropped; it now comes off the other items.
+- **Fixed costs** (rent, EMI, PG…) match whole words, so "Gemini Pro" or "Chemist" aren't taken out of the daily average. "chai 20,auto 60" is two items.
+- **Picking a category saved the entry** before you could set the account, app or split. It now waits for Add.
+- **The side menu missed new sections**; it now lists every one.
+- **Category names on the chart** were hidden under the donut or the strip above it when the chart was short. It shows icons instead when there isn't room.
 - Split with friends, custom amounts: the people you haven't typed for now share what's left, and a box you clear stays empty so you can retype it. Friends you split with most come first, with the rest behind More.
 - **Metro card top-up failing.** UPI apps refuse many merchant payments (like metro cards) when another app opens them. Top up now saves the card's QR to your gallery and opens your UPI app: tap Scan, pick the QR from the gallery, type the amount and pay. Back in just.track, say how much went through.
 - **Custom split needed manual maths.** Type only the amounts you know; everyone you haven't typed shares what's left, so the shares always add up to the bill.

@@ -1,5 +1,6 @@
 package com.justtrack.app.ui.trips
 
+import androidx.compose.animation.animateContentSize
 import android.nfc.NfcAdapter
 import androidx.compose.material.icons.rounded.Contactless
 import kotlinx.coroutines.launch
@@ -2208,7 +2209,7 @@ private fun BoughtForTripCard(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column {
+        Column(Modifier.animateContentSize()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 12.dp),
