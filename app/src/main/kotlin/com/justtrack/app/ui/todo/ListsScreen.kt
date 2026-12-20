@@ -1366,12 +1366,31 @@ class PinnedList(val list: TodoListEntity, val done: Int, val total: Int, val ne
 
 /** Pinned lists, as small cards under the month on Home. */
 @Composable
-fun PinnedListsStrip(pinned: List<PinnedList>, onOpen: () -> Unit) {
-    if (pinned.isEmpty()) return
+fun PinnedListsStrip(pinned: List<PinnedList>, onMeDue: Int = 0, onOpenOnMe: () -> Unit = {}, onOpen: () -> Unit) {
+    if (pinned.isEmpty() && onMeDue <= 0) return
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
     ) {
+        // What's on you today sits with the pinned lists, in the same kind of pill.
+        if (onMeDue > 0) {
+            val accent = MaterialTheme.colorScheme.tertiary
+            Surface(onClick = onOpenOnMe, shape = RoundedCornerShape(16.dp), color = accent.copy(alpha = 0.14f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(30.dp).clip(CircleShape).background(accent.copy(alpha = 0.2f))) {
+                        androidx.compose.material3.Icon(com.justtrack.app.ui.onMeIcon, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text("On me", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(
+                            if (onMeDue == 1) "1 thing today" else "$onMeDue things today",
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
         pinned.forEach { p ->
             val accent = accentOf(p.list)
             Surface(onClick = onOpen, shape = RoundedCornerShape(16.dp), color = accent.copy(alpha = 0.14f)) {
