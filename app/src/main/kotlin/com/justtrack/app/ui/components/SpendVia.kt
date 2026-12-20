@@ -204,7 +204,27 @@ object SpendVia {
 
     private fun customVia(name: String) = Via(customKey(name), name.trim(), listOf(name.trim().lowercase()), tile = Color(0xFF4E6B5E))
 
-    fun options(group: ViaGroup): List<Via> = builtIn(group) + custom[group].orEmpty().map(::customVia)
+    /** The order people put each group's apps in (Settings → Apps on expenses), by key. Unlisted ones follow. */
+    var order by androidx.compose.runtime.mutableStateOf<Map<ViaGroup, List<String>>>(emptyMap())
+
+    fun options(group: ViaGroup): List<Via> {
+        val list = builtIn(group) + custom[group].orEmpty().map(::customVia)
+        val mine = order[group].orEmpty()
+        if (mine.isEmpty()) return list
+        return list.sortedBy { v -> mine.indexOf(v.key).let { if (it < 0) Int.MAX_VALUE else it } }
+    }
+
+    private fun orderPrefs(context: android.content.Context) = context.getSharedPreferences("via_order", android.content.Context.MODE_PRIVATE)
+
+    fun loadOrder(context: android.content.Context) {
+        val p = orderPrefs(context)
+        order = ViaGroup.entries.mapNotNull { g -> p.getString(g.name, null)?.split(',')?.filter { it.isNotBlank() }?.let { g to it } }.toMap()
+    }
+
+    fun saveOrder(context: android.content.Context, group: ViaGroup, keys: List<String>) {
+        orderPrefs(context).edit().putString(group.name, keys.joinToString(",")).apply()
+        order = order + (group to keys)
+    }
 
     fun builtIn(group: ViaGroup): List<Via> = when (group) {
         ViaGroup.FOOD -> food

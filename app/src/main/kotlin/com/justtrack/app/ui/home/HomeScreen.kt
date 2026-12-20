@@ -1,6 +1,7 @@
 package com.justtrack.app.ui.home
 
 import com.justtrack.app.ui.components.pullDownToClose
+import com.justtrack.app.data.local.HomeBackdropStyle
 import com.justtrack.app.ui.components.LocalWindowLayout
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.widthIn
@@ -704,11 +705,53 @@ fun HomeScreen(
                             modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                         )
                     }
-                    val order = Feature.inMenu
+                    // Your own order for the trackers: "Arrange" shows grips to drag them by.
+                    val menuContext = androidx.compose.ui.platform.LocalContext.current
+                    val menuPrefs = remember { menuContext.getSharedPreferences("just_track_drawer", android.content.Context.MODE_PRIVATE) }
+                    var menuOrder by remember { mutableStateOf(menuPrefs.getString("menu_order", "").orEmpty().split(',').filter { it.isNotBlank() }) }
+                    var arranging by remember { mutableStateOf(false) }
+                    val order = Feature.inMenu.sortedBy { f -> menuOrder.indexOf(f.name).let { if (it < 0) Int.MAX_VALUE else it } }
                     if (order.any { uiState.preferences.shows(it) }) {
                         HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
-                        heading("TRACKERS")
-                        order.forEach { page(it) }
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(end = 12.dp)) {
+                            Box(Modifier.weight(1f)) { heading("TRACKERS") }
+                            androidx.compose.material3.TextButton(onClick = { haptics.tick(); arranging = !arranging }) {
+                                Text(if (arranging) "Done" else "Arrange")
+                            }
+                        }
+                        androidx.compose.animation.AnimatedContent(
+                            targetState = arranging,
+                            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                            label = "arrange",
+                        ) { editing ->
+                            if (editing) {
+                                com.justtrack.app.ui.components.ReorderableColumn(
+                                    items = order.filter { uiState.preferences.shows(it) },
+                                    keyOf = { it.name },
+                                    onPickUp = { haptics.tick() },
+                                    onOrder = { now ->
+                                        val names = now.map { it.name }
+                                        menuOrder = names + order.map { it.name }.filterNot { it in names }
+                                        menuPrefs.edit().putString("menu_order", menuOrder.joinToString(",")).apply()
+                                    },
+                                ) { f, handle, lifted ->
+                                    Surface(
+                                        shape = RoundedCornerShape(28.dp),
+                                        color = if (lifted) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp).height(48.dp)) {
+                                            Icon(f.icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Spacer(Modifier.width(12.dp))
+                                            Text(f.title, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                                            com.justtrack.app.ui.components.DragGrip(handle)
+                                        }
+                                    }
+                                }
+                            } else {
+                                Column { order.forEach { page(it) } }
+                            }
+                        }
                     }
                     if (Feature.entries.any { it != Feature.TRENDS && it.onThisBuild && !uiState.preferences.shows(it) }) {
                         NavigationDrawerItem(
@@ -893,12 +936,25 @@ fun HomeScreen(
                         }
         }
 
+        // The page's backdrop runs behind the bars too, so it has no edges; the bars go see-through over it.
+        val pageDecor = HomeDecor(
+            style = uiState.preferences.homeBackdropStyle,
+            intensity = uiState.preferences.homeBackdropIntensity.factor,
+            motion = uiState.preferences.homeBackdropMotion && animationsEnabled,
+        )
+        val decorated = pageDecor.style != HomeBackdropStyle.PLAIN
+        val pageAccents = remember(uiState.chartSlices) { uiState.chartSlices.take(3).map { Color(it.category.colorHex) } }
+        val barColor = if (decorated) Color.Transparent else MaterialTheme.colorScheme.surface
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        val backdropAlpha by androidx.compose.animation.core.animateFloatAsState(if (showLedgerView) 0f else 1f, tween(260), label = "backdrop")
+        if (decorated) HomeBackdrop(decor = pageDecor, accents = pageAccents, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = backdropAlpha })
         Scaffold(
+            containerColor = if (decorated) Color.Transparent else MaterialTheme.colorScheme.background,
             topBar = {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surface)
+                        .background(barColor)
                         .statusBarsPadding(),
                 ) {
                     Row(
@@ -1006,7 +1062,7 @@ fun HomeScreen(
             bottomBar = {
                 // A phone on its side gets the buttons in a column at the side instead.
                 if (!windowLayout.isShort) {
-                    Surface(color = MaterialTheme.colorScheme.surface) {
+                    Surface(color = barColor) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -1122,16 +1178,6 @@ fun HomeScreen(
             )
             val decorAccents = remember(uiState.chartSlices) {
                 uiState.chartSlices.take(3).map { Color(it.category.colorHex) }
-            }
-            if (!showLedgerView) {
-                // Sits behind the swipe container so it stays put while periods slide.
-                HomeBackdrop(
-                    decor = homeDecor,
-                    accents = decorAccents,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                )
             }
 
             CompositionLocalProvider(LocalHomeDecor provides homeDecor) {
@@ -1461,6 +1507,7 @@ fun HomeScreen(
                 }
             }
             }
+        }
         }
     }
 }
