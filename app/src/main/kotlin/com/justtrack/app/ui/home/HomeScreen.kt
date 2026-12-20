@@ -1,5 +1,6 @@
 package com.justtrack.app.ui.home
 
+import com.justtrack.app.ui.components.pullDownToClose
 import com.justtrack.app.ui.components.LocalWindowLayout
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.widthIn
@@ -1175,7 +1176,8 @@ fun HomeScreen(
                             onTransactionClick = onEditTransaction,
                             onOpenCategoryInsights = onOpenCategoryInsights,
                             showTrends = uiState.preferences.shows(Feature.TRENDS),
-                            modifier = Modifier.fillMaxSize(),
+                            // Pull it down from the top to go back to the chart.
+                            modifier = Modifier.fillMaxSize().pullDownToClose { haptics.tick(); showLedgerView = false },
                         )
                     } else {
                         when (uiState.preferences.mainLayoutStyle) {
