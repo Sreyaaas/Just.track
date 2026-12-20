@@ -100,6 +100,8 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
         val waiting = com.justtrack.app.ui.tickets.TicketsTarget.incoming != null || com.justtrack.app.ui.tickets.TicketsTarget.incomingFile != null
         if (waiting && backStack.lastOrNull() != TicketsPage) backStack.add(TicketsPage)
     }
+    val viaContext = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) { com.justtrack.app.ui.components.SpendVia.loadOrder(viaContext) }
     LaunchedEffect(uiState.preferences.customVia) {
         com.justtrack.app.ui.components.SpendVia.custom = uiState.preferences.customVia
             .mapNotNull { id -> id.split("|", limit = 2).takeIf { it.size == 2 }?.let { (g, n) -> com.justtrack.app.ui.components.ViaGroup.entries.firstOrNull { it.name == g }?.let { it to n } } }

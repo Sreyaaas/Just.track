@@ -59,10 +59,10 @@ enum class MainLayoutStyle(val displayName: String, val subtitle: String) {
 enum class HomeBackdropStyle(val displayName: String, val subtitle: String) {
     PLAIN("Plain", "Clean background, no decoration"),
     AURORA("Aurora", "Soft drifting glow in your theme colors"),
-    SPEND_GLOW("Spend Glow", "Halo behind the chart tinted by your top categories"),
-    ORBIT_RINGS("Orbit Rings", "Fine rings around the chart with orbiting dots"),
-    DOT_GRID("Dot Grid", "Subtle dotted canvas that fades toward the edges"),
-    SOFT_WAVES("Soft Waves", "Layered waves rolling along the bottom"),
+    SPEND_GLOW("Spend Glow", "Your top categories' colours glow behind the chart"),
+    ORBIT_RINGS("Orbit", "Night sky with lights circling the chart"),
+    DOT_GRID("Dots", "Colour-shifting dots, brightest round the chart"),
+    SOFT_WAVES("Silk", "Ribbons of colour drifting along the bottom"),
 }
 
 enum class BackdropIntensity(val label: String, val factor: Float) {
