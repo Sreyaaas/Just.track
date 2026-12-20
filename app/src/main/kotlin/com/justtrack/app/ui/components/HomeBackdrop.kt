@@ -206,7 +206,7 @@ private fun DrawScope.drawPageBackdrop(
             val maxD = hypot(w, h) * 0.6f
             val rippleR = phase * maxD * 1.3f
             val rippleWidth = 60.dp.toPx()
-            val baseAlpha = (0.30f * k * boost).coerceAtMost(0.6f)
+            val baseAlpha = (0.42f * k * boost).coerceAtMost(0.7f)
             var y = spacing / 2f
             var row = 0
             while (y < h) {
@@ -287,18 +287,31 @@ private fun DrawScope.drawDonutDecor(
             val colors = accents.take(3).ifEmpty { listOf(palette.primary, palette.tertiary) }
             val sweep = (colors + colors.first())
             val breathe = 1f + 0.04f * sin(t * 2f)
-            val layers = 9
-            for (i in 0 until layers) {
-                val f = i / (layers - 1f)
-                val r = donutRadius * (1.0f + 0.55f * f) * breathe
-                val a = (0.22f * k * boost * (1f - f).pow(1.6f)).coerceAtMost(0.5f)
-                drawCircle(
-                    brush = Brush.sweepGradient(sweep.map { it.copy(alpha = a) }, center = center),
-                    radius = r,
-                    center = center,
-                    style = Stroke(width = donutRadius * 0.16f),
-                )
+            val outer = donutRadius * 1.75f * breathe
+            val a = (0.55f * k * boost).coerceAtMost(0.85f)
+            // One smooth halo: the colours sweep round it, and a soft radial fade (applied as a mask) makes it
+            // brightest right at the donut's edge and gone well before the category circles.
+            drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(center, outer), androidx.compose.ui.graphics.Paint())
+            rotate(degrees = Math.toDegrees(t.toDouble()).toFloat() * 0.25f, pivot = center) {
+                drawCircle(brush = Brush.sweepGradient(sweep, center = center), radius = outer * 0.9f, center = center)
             }
+            val edge = donutRadius / outer
+            drawCircle(
+                brush = Brush.radialGradient(
+                    0f to Color.Transparent,
+                    (edge * 0.75f) to Color.Transparent,
+                    edge to Color.Black.copy(alpha = a),
+                    (edge + (1f - edge) * 0.45f) to Color.Black.copy(alpha = a * 0.3f),
+                    0.88f to Color.Transparent,
+                    1f to Color.Transparent,
+                    center = center,
+                    radius = outer,
+                ),
+                radius = outer,
+                center = center,
+                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+            )
+            drawContext.canvas.restore()
         }
 
         // Light arcs that fade round each ring, with a soft glowing body travelling on two of them.
