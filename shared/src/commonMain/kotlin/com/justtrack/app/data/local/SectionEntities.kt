@@ -54,6 +54,8 @@ data class CardEntity(
     val feeWaivedAtMinor: Long? = null,
     /** What the QR on the card's back says, like a `upi://pay` link, to top it up from a UPI app. */
     val topUpLink: String? = null,
+    /** Archived cards stay hidden from active lists, totals, alerts and pickers, keeping all history intact. */
+    @ColumnInfo(defaultValue = "0") val isArchived: Boolean = false,
 )
 
 enum class CardMoveKind { TOP_UP, CORRECTION }
@@ -96,6 +98,8 @@ data class CouponEntity(
     val usedEpochDay: Long? = null,
     val notes: String = "",
     val createdAtMillis: Long = nowMillis(),
+    /** Archived coupons stay hidden from active lists and reminders until restored or permanently deleted. */
+    @ColumnInfo(defaultValue = "0") val isArchived: Boolean = false,
 )
 
 enum class PlaceKind(val label: String) {

@@ -5,7 +5,7 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
 /** Upgrades used by both the Android and the iPhone app. Older, Android-only ones are in JustTrackDatabaseBuilder. */
-val SHARED_MIGRATIONS: Array<Migration> get() = arrayOf(MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34)
+val SHARED_MIGRATIONS: Array<Migration> get() = arrayOf(MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36)
 
 /** Free trials and refunds. Adds a column and a table. */
 internal val MIGRATION_14_15 = object : Migration(14, 15) {
@@ -346,5 +346,21 @@ internal val MIGRATION_33_34 = object : Migration(33, 34) {
 internal val MIGRATION_31_32 = object : Migration(31, 32) {
     override fun migrate(connection: SQLiteConnection) {
         connection.execSQL("ALTER TABLE `cards` ADD COLUMN `topUpLink` TEXT")
+    }
+}
+
+/** Archive support for cards and coupons so permanent deletion only happens from Archive. */
+internal val MIGRATION_34_35 = object : Migration(34, 35) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `cards` ADD COLUMN `isArchived` INTEGER NOT NULL DEFAULT 0")
+        connection.execSQL("ALTER TABLE `coupons` ADD COLUMN `isArchived` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/** A metro ride's stations. Adds two columns. */
+internal val MIGRATION_35_36 = object : Migration(35, 36) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `transactions` ADD COLUMN `fromStop` TEXT")
+        connection.execSQL("ALTER TABLE `transactions` ADD COLUMN `toStop` TEXT")
     }
 }

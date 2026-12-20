@@ -1,0 +1,3034 @@
+{
+  "city": "delhi",
+  "name": "Delhi NCR",
+  "operator": "DMRC",
+  "asOf": "2026-12-20",
+  "sources": [
+    "https://en.wikipedia.org/wiki/Red_Line_(Delhi_Metro)",
+    "https://en.wikipedia.org/wiki/Yellow_Line_(Delhi_Metro)",
+    "https://en.wikipedia.org/wiki/Blue_Line_(Delhi_Metro)",
+    "https://en.wikipedia.org/wiki/Green_Line_(Delhi_Metro)",
+    "https://en.wikipedia.org/wiki/Violet_Line_(Delhi_Metro)",
+    "https://en.wikipedia.org/wiki/Pink_Line_(Delhi_Metro)",
+    "https://en.wikipedia.org/wiki/Magenta_Line_(Delhi_Metro)",
+    "https://en.wikipedia.org/wiki/Grey_Line_(Delhi_Metro)",
+    "https://en.wikipedia.org/wiki/Airport_Express_(Delhi_Metro)",
+    "https://en.wikipedia.org/wiki/Aqua_Line_(Noida_Metro)",
+    "https://en.wikipedia.org/wiki/Rapid_Metro_Gurgaon",
+    "https://en.wikipedia.org/wiki/Soorghat_metro_station",
+    "https://en.wikipedia.org/wiki/Madhuban_Chowk_metro_station",
+    "https://en.wikipedia.org/wiki/Module:Adjacent_stations/Delhi_Metro",
+    "https://metrodelhi.org/metro-timings/",
+    "https://metrorailnews.in/projects/delhi-metro-magenta-line/",
+    "https://metrorailnews.in/delhi-metro-golden-line-tughlaqabad-sangam-vihar/",
+    "https://delhimetroroute.in/golden-line/",
+    "https://dailypioneer.com/delhi/govt-revises-names-of-9-metro-stations",
+    "https://yometro.com/blog/post-delhi-metro-station-rename-list",
+    "https://en.wikipedia.org/wiki/Seva_Teerth_metro_station",
+    "https://www.oneindia.com/noida/noida-aqua-line-timings-changed-more-trains-during-peak-hours-last-service-extended-till-11-25-pm-8248433.html",
+    "https://nmrcnoida.com/Passenger-Information/Metro-Rail/Train-Timings"
+  ],
+  "lines": [
+    {
+      "id": "red",
+      "name": "Red Line",
+      "color": "#FF4040",
+      "status": "open",
+      "firstTrain": "05:30",
+      "lastTrain": "23:56",
+      "peakEveryMin": 4,
+      "offPeakEveryMin": 4,
+      "segments": [
+        [
+          "rithala",
+          "dr-baba-saheb-ambedkar-hospital",
+          "rohini",
+          "madhuban-chowk",
+          "kohat-enclave",
+          "netaji-subhash-place",
+          "keshav-puram",
+          "kanhaiya-nagar",
+          "inderlok",
+          "shastri-nagar",
+          "pratap-nagar",
+          "pulbangash",
+          "tis-hazari",
+          "kashmere-gate",
+          "shastri-park",
+          "seelampur",
+          "welcome",
+          "shahdara",
+          "mansarovar-park",
+          "jhilmil",
+          "dilshad-garden",
+          "shaheed-nagar",
+          "raj-bagh",
+          "major-mohit-sharma-rajendra-nagar",
+          "shyam-park",
+          "mohan-nagar",
+          "arthala",
+          "hindon-river",
+          "shaheed-sthal-new-bus-adda"
+        ]
+      ],
+      "note": "Line 1. Headways are Rithala-Dilshad Garden; Dilshad Garden-Shaheed Sthal every ~7 min peak / ~8 min off-peak. Madhuban Chowk interchange with Magenta opened Mar 2026 as two buildings across the road; connecting walkway was due by end Nov 2026.",
+      "km": [
+        [
+          0.0,
+          1.03,
+          2.35,
+          3.04,
+          4.04,
+          5.31,
+          6.78,
+          7.56,
+          8.85,
+          10.22,
+          11.93,
+          12.78,
+          13.72,
+          14.87,
+          17.22,
+          18.87,
+          19.97,
+          21.16,
+          22.26,
+          23.39,
+          24.28,
+          25.5,
+          26.76,
+          27.86,
+          29.07,
+          30.38,
+          31.18,
+          32.66,
+          33.58
+        ]
+      ]
+    },
+    {
+      "id": "yellow",
+      "name": "Yellow Line",
+      "color": "#FFDF00",
+      "status": "open",
+      "firstTrain": "05:30",
+      "lastTrain": "00:20",
+      "peakEveryMin": 3,
+      "offPeakEveryMin": 3,
+      "segments": [
+        [
+          "samaypur-badli",
+          "rohini-sector-18-19",
+          "haiderpur-badli-mor",
+          "jahangirpuri",
+          "adarsh-nagar",
+          "azadpur",
+          "model-town",
+          "gtb-nagar",
+          "vishwavidyalaya",
+          "vidhan-sabha",
+          "civil-lines",
+          "kashmere-gate",
+          "chandni-chowk",
+          "chawri-bazar",
+          "new-delhi",
+          "rajiv-chowk",
+          "patel-chowk",
+          "central-secretariat",
+          "seva-teerth",
+          "lok-kalyan-marg",
+          "jor-bagh",
+          "dilli-haat-ina",
+          "aiims",
+          "green-park",
+          "hauz-khas",
+          "malviya-nagar",
+          "saket",
+          "qutab-minar",
+          "chhatarpur",
+          "sultanpur",
+          "ghitorni",
+          "arjan-garh",
+          "guru-dronacharya",
+          "sikanderpur",
+          "mg-road",
+          "iffco-chowk",
+          "millennium-city-centre-gurugram"
+        ]
+      ],
+      "note": "Line 2. Headways are Vishwavidyalaya-Millennium City Centre; Samaypur Badli-Vishwavidyalaya every ~6 min peak / 7 min off-peak. Sikanderpur links to Rapid Metro's Sikanderpur by a walkway (separate station, separate fare).",
+      "km": [
+        [
+          0.0,
+          0.82,
+          2.61,
+          4.39,
+          5.68,
+          7.14,
+          8.42,
+          9.73,
+          10.61,
+          11.95,
+          13.07,
+          14.15,
+          15.19,
+          16.28,
+          17.02,
+          18.26,
+          19.48,
+          20.31,
+          21.01,
+          22.36,
+          23.58,
+          25.0,
+          25.83,
+          26.82,
+          28.37,
+          30.09,
+          30.97,
+          32.79,
+          34.15,
+          35.69,
+          36.98,
+          39.71,
+          42.19,
+          43.02,
+          44.32,
+          45.69,
+          47.17
+        ]
+      ]
+    },
+    {
+      "id": "blue",
+      "name": "Blue Line",
+      "color": "#4169E1",
+      "status": "open",
+      "firstTrain": "05:25",
+      "lastTrain": "00:40",
+      "peakEveryMin": 3,
+      "offPeakEveryMin": 4,
+      "segments": [
+        [
+          "dwarka-sector-21",
+          "dwarka-sector-8",
+          "dwarka-sector-9",
+          "dwarka-sector-10",
+          "dwarka-sector-11",
+          "dwarka-sector-12",
+          "dwarka-sector-13",
+          "dwarka-sector-14",
+          "dwarka-kakrola",
+          "dwarka-mor",
+          "nawada",
+          "uttam-nagar-west",
+          "uttam-nagar-east",
+          "janakpuri-west",
+          "janakpuri-east",
+          "tilak-nagar",
+          "subhash-nagar",
+          "tagore-garden",
+          "rajouri-garden",
+          "ramesh-nagar",
+          "moti-nagar",
+          "kirti-nagar",
+          "shadipur",
+          "patel-nagar",
+          "rajendra-place",
+          "karol-bagh",
+          "jhandewalan",
+          "ramakrishna-ashram-marg",
+          "rajiv-chowk",
+          "barakhamba-road",
+          "mandi-house",
+          "supreme-court",
+          "indraprastha",
+          "yamuna-bank",
+          "akshardham",
+          "mayur-vihar-1",
+          "mayur-vihar-extension",
+          "new-ashok-nagar",
+          "noida-sector-15",
+          "noida-sector-16",
+          "noida-sector-18",
+          "botanical-garden",
+          "golf-course",
+          "noida-city-centre",
+          "noida-sector-34",
+          "noida-sector-52",
+          "noida-sector-61",
+          "noida-sector-59",
+          "noida-sector-62",
+          "noida-electronic-city"
+        ],
+        [
+          "yamuna-bank",
+          "laxmi-nagar",
+          "nirman-vihar",
+          "preet-vihar",
+          "karkarduma",
+          "anand-vihar",
+          "kaushambi",
+          "vaishali"
+        ]
+      ],
+      "note": "Lines 3/4. Headways are Dwarka-Yamuna Bank; Yamuna Bank-Noida Electronic City and Yamuna Bank-Vaishali every ~6 min peak / 7 min off-peak. Noida Sector 52 links to Aqua Line Noida Sector 51 by a walkway (separate stations, separate fare).",
+      "km": [
+        [
+          0.0,
+          1.75,
+          2.75,
+          3.83,
+          4.82,
+          5.89,
+          6.77,
+          7.71,
+          9.25,
+          10.59,
+          11.75,
+          12.8,
+          13.8,
+          15.15,
+          16.08,
+          17.11,
+          18.07,
+          18.9,
+          20.04,
+          20.9,
+          22.11,
+          23.03,
+          23.85,
+          25.15,
+          26.12,
+          27.14,
+          28.28,
+          29.31,
+          30.59,
+          31.2,
+          32.23,
+          33.12,
+          33.9,
+          35.73,
+          37.26,
+          39.1,
+          40.24,
+          41.26,
+          42.49,
+          43.46,
+          44.61,
+          45.72,
+          47.19,
+          48.45,
+          49.38,
+          50.54,
+          51.91,
+          52.91,
+          54.07,
+          55.34
+        ],
+        [
+          0.0,
+          1.28,
+          2.39,
+          3.39,
+          4.67,
+          5.71,
+          6.56,
+          8.17
+        ]
+      ]
+    },
+    {
+      "id": "green",
+      "name": "Green Line",
+      "color": "#20B2AA",
+      "status": "open",
+      "firstTrain": "05:10",
+      "lastTrain": "23:43",
+      "peakEveryMin": 4,
+      "offPeakEveryMin": 5,
+      "segments": [
+        [
+          "inderlok",
+          "ashok-park-main",
+          "punjabi-bagh-east",
+          "punjabi-bagh-west",
+          "shivaji-park",
+          "madipur",
+          "paschim-vihar-east",
+          "paschim-vihar-west",
+          "peeragarhi",
+          "udyog-nagar",
+          "maharaja-surajmal-stadium",
+          "nangloi",
+          "nangloi-railway-station",
+          "rajdhani-park",
+          "mundka",
+          "mundka-industrial-area",
+          "ghevra",
+          "tikri-kalan",
+          "tikri-border",
+          "pandit-shree-ram-sharma",
+          "bahadurgarh-city",
+          "brigadier-hoshiyar-singh"
+        ],
+        [
+          "ashok-park-main",
+          "satguru-ram-singh-marg",
+          "kirti-nagar"
+        ]
+      ],
+      "note": "Line 5. Headways are Ashok Park Main-Mundka; Inderlok/Kirti Nagar-Ashok Park Main every ~8 min peak, Mundka-Brigadier Hoshiyar Singh every ~6 min peak.",
+      "km": [
+        [
+          0.0,
+          1.45,
+          2.36,
+          2.92,
+          3.91,
+          5.01,
+          5.71,
+          6.7,
+          7.64,
+          8.8,
+          9.47,
+          10.38,
+          11.21,
+          12.41,
+          13.71,
+          15.03,
+          17.09,
+          18.94,
+          20.23,
+          21.5,
+          23.04,
+          24.82
+        ],
+        [
+          0.0,
+          1.98,
+          3.02
+        ]
+      ]
+    },
+    {
+      "id": "violet",
+      "name": "Violet Line",
+      "color": "#553592",
+      "status": "open",
+      "firstTrain": "05:30",
+      "lastTrain": "00:16",
+      "peakEveryMin": 3,
+      "offPeakEveryMin": 5,
+      "segments": [
+        [
+          "kashmere-gate",
+          "lal-qila",
+          "jama-masjid",
+          "delhi-gate",
+          "ito",
+          "mandi-house",
+          "janpath",
+          "central-secretariat",
+          "khan-market",
+          "jawaharlal-nehru-stadium",
+          "jangpura",
+          "lajpat-nagar",
+          "moolchand",
+          "kailash-colony",
+          "nehru-place",
+          "kalkaji-mandir",
+          "govindpuri",
+          "harkesh-nagar-okhla",
+          "jasola-apollo",
+          "sarita-vihar",
+          "mohan-estate",
+          "tughlakabad-station",
+          "badarpur-border",
+          "sarai",
+          "nhpc-chowk",
+          "mewla-maharajpur",
+          "sector-28-faridabad",
+          "badkhal-mor",
+          "old-faridabad",
+          "neelam-chowk-ajronda",
+          "bata-chowk",
+          "escorts-mujesar",
+          "sant-surdas-sihi",
+          "raja-nahar-singh"
+        ]
+      ],
+      "note": "Line 6. Headways are Kashmere Gate-Badarpur Border; Badarpur Border-Raja Nahar Singh every ~7 min peak / 9 min off-peak.",
+      "km": [
+        [
+          0.0,
+          1.47,
+          2.33,
+          3.6,
+          4.83,
+          5.63,
+          7.25,
+          8.52,
+          10.79,
+          12.44,
+          13.24,
+          14.69,
+          15.41,
+          16.76,
+          17.85,
+          18.6,
+          19.38,
+          20.84,
+          21.88,
+          23.09,
+          24.25,
+          26.3,
+          27.48,
+          29.18,
+          31.45,
+          32.47,
+          33.64,
+          35.36,
+          36.69,
+          38.16,
+          39.46,
+          41.21,
+          42.94,
+          44.58
+        ]
+      ]
+    },
+    {
+      "id": "pink",
+      "name": "Pink Line",
+      "color": "#FC8EAC",
+      "status": "open",
+      "firstTrain": "06:00",
+      "lastTrain": "00:32",
+      "peakEveryMin": 5,
+      "offPeakEveryMin": 6,
+      "segments": [
+        [
+          "majlis-park",
+          "azadpur",
+          "shalimar-bagh",
+          "netaji-subhash-place",
+          "shakurpur",
+          "punjabi-bagh-west",
+          "esi-basaidarapur",
+          "rajouri-garden",
+          "mayapuri",
+          "naraina-vihar",
+          "delhi-cantt",
+          "durgabai-deshmukh-south-campus",
+          "sir-m-vishweshwaraiah-moti-bagh",
+          "bhikaji-cama-place",
+          "sarojini-nagar",
+          "dilli-haat-ina",
+          "south-extension",
+          "lajpat-nagar",
+          "vinobapuri",
+          "ashram",
+          "sarai-kale-khan-nizamuddin",
+          "mayur-vihar-1",
+          "shree-ram-mandir-mayur-vihar",
+          "trilokpuri-sanjay-lake",
+          "east-vinod-nagar-mayur-vihar-2",
+          "mandawali-west-vinod-nagar",
+          "ip-extension",
+          "anand-vihar",
+          "karkarduma",
+          "karkarduma-court",
+          "krishna-nagar",
+          "east-azad-nagar",
+          "welcome",
+          "jaffrabad",
+          "maujpur-babarpur",
+          "yamuna-vihar",
+          "bhajanpura",
+          "khajuri-khas",
+          "nanaksar-sonia-vihar",
+          "jagatpur-wazirabad",
+          "jharoda-majra",
+          "burari",
+          "majlis-park"
+        ],
+        [
+          "maujpur-babarpur",
+          "gokulpuri",
+          "johri-enclave",
+          "shiv-vihar"
+        ]
+      ],
+      "note": "Line 7. Ring line since 8 Mar 2026: the first segment starts and ends at Majlis Park. Soorghat (between Nanaksar-Sonia Vihar and Jagatpur-Wazirabad) is built but not open; trains skip it. Maujpur-Babarpur-Shiv Vihar runs as a shuttle branch (change platforms at Maujpur). Durgabai Deshmukh South Campus links to Airport Express Dhaula Kuan by a long skywalk (separate stations).",
+      "km": [
+        [
+          0.0,
+          2.2,
+          3.93,
+          5.41,
+          6.55,
+          8.32,
+          10.37,
+          11.26,
+          12.91,
+          14.49,
+          16.37,
+          20.15,
+          21.5,
+          23.14,
+          24.49,
+          25.47,
+          26.88,
+          28.5,
+          29.56,
+          30.65,
+          32.49,
+          36.79,
+          37.48,
+          38.93,
+          39.94,
+          40.85,
+          42.19,
+          44.23,
+          45.27,
+          46.58,
+          47.4,
+          48.32,
+          49.5,
+          51.33,
+          52.47,
+          54.31,
+          55.74,
+          56.56,
+          57.79,
+          60.88,
+          61.96,
+          63.42,
+          65.75
+        ],
+        [
+          0.0,
+          1.31,
+          2.59,
+          3.55
+        ]
+      ],
+      "sundayFirstTrain": "07:00"
+    },
+    {
+      "id": "magenta",
+      "name": "Magenta Line",
+      "color": "#CC338B",
+      "status": "partly_open",
+      "firstTrain": "05:50",
+      "lastTrain": "00:04",
+      "peakEveryMin": 5,
+      "offPeakEveryMin": 6,
+      "segments": [
+        [
+          "krishna-park-extension",
+          "janakpuri-west",
+          "dabri-mor-janakpuri-south",
+          "dashrathpuri",
+          "palam",
+          "sadar-bazar-cantonment",
+          "terminal-1-igi-airport",
+          "shankar-vihar",
+          "vasant-vihar",
+          "munirka",
+          "rk-puram",
+          "iit",
+          "hauz-khas",
+          "panchsheel-park",
+          "chirag-delhi",
+          "greater-kailash",
+          "nehru-enclave",
+          "kalkaji-mandir",
+          "okhla-nsic",
+          "sukhdev-vihar",
+          "jamia-millia-islamia",
+          "okhla-vihar",
+          "jasola-vihar-shaheen-bagh",
+          "kalindi-kunj",
+          "okhla-bird-sanctuary",
+          "botanical-garden"
+        ],
+        [
+          "majlis-park",
+          "bhalaswa",
+          "haiderpur-badli-mor",
+          "haiderpur-village",
+          "uttari-pitampura-prashant-vihar",
+          "madhuban-chowk",
+          "deepali-chowk"
+        ]
+      ],
+      "note": "Line 8. Two unconnected sections: Krishna Park Extension-Botanical Garden, and Majlis Park-Deepali Chowk (opened 8 Mar 2026). Krishna Park Ext-Deepali Chowk and Majlis Park-RK Ashram Marg are under construction. Only every other train runs Janakpuri West-Krishna Park Extension (~11 min peak). Terminal 1-IGI Airport is not connected to Airport Express IGI Airport (T3).",
+      "km": [
+        [
+          0.0,
+          2.21,
+          3.91,
+          5.48,
+          6.97,
+          10.04,
+          12.13,
+          14.2,
+          16.27,
+          17.74,
+          19.0,
+          19.95,
+          21.06,
+          22.6,
+          23.52,
+          24.34,
+          25.7,
+          26.37,
+          27.28,
+          28.44,
+          29.66,
+          30.59,
+          32.42,
+          34.42,
+          36.0,
+          38.01
+        ],
+        [
+          0.0,
+          2.24,
+          4.37,
+          5.21,
+          6.58,
+          7.94,
+          9.25
+        ]
+      ],
+      "sundayFirstTrain": "07:00"
+    },
+    {
+      "id": "grey",
+      "name": "Grey Line",
+      "color": "#838996",
+      "status": "open",
+      "firstTrain": "06:00",
+      "lastTrain": "23:05",
+      "peakEveryMin": 8,
+      "offPeakEveryMin": 12,
+      "segments": [
+        [
+          "dwarka-kakrola",
+          "nangli",
+          "najafgarh",
+          "dhansa-bus-stand"
+        ]
+      ],
+      "note": "Line 9.",
+      "km": [
+        [
+          0.0,
+          1.64,
+          4.07,
+          4.85
+        ]
+      ],
+      "sundayFirstTrain": "07:00"
+    },
+    {
+      "id": "airport",
+      "name": "Airport Express",
+      "color": "#FF8C00",
+      "status": "open",
+      "firstTrain": "04:40",
+      "lastTrain": "00:01",
+      "peakEveryMin": 10,
+      "offPeakEveryMin": 10,
+      "segments": [
+        [
+          "new-delhi",
+          "shivaji-stadium",
+          "dhaula-kuan",
+          "delhi-aerocity",
+          "igi-airport",
+          "dwarka-sector-21",
+          "yashobhoomi-dwarka-sector-25"
+        ]
+      ],
+      "note": "Orange Line; higher fares than other lines. IGI Airport station serves Terminal 3 (T2 nearby). Dhaula Kuan links to Pink Line Durgabai Deshmukh South Campus by a long skywalk (separate stations).",
+      "km": [
+        [
+          0.0,
+          2.04,
+          8.72,
+          15.67,
+          19.11,
+          22.2,
+          23.8
+        ]
+      ]
+    },
+    {
+      "id": "aqua",
+      "name": "Aqua Line",
+      "color": "#85D2DD",
+      "status": "open",
+      "firstTrain": "06:00",
+      "lastTrain": "23:25",
+      "peakEveryMin": 7,
+      "offPeakEveryMin": 10,
+      "segments": [
+        [
+          "noida-sector-51",
+          "noida-sector-50",
+          "noida-sector-76",
+          "noida-sector-101",
+          "noida-sector-81",
+          "nsez",
+          "noida-sector-83",
+          "noida-sector-137",
+          "noida-sector-142",
+          "noida-sector-143",
+          "noida-sector-144",
+          "noida-sector-145",
+          "noida-sector-146",
+          "noida-sector-147",
+          "noida-sector-148",
+          "knowledge-park-2",
+          "pari-chowk",
+          "alpha-1",
+          "delta-1",
+          "gnida-office",
+          "depot-greater-noida"
+        ]
+      ],
+      "note": "Noida Metro, run by NMRC (not DMRC); separate fares and cards. Noida Sector 51 links to Blue Line Noida Sector 52 by a walkway (separate stations). Sunday first train ~08:00. Timings from news reports of NMRC's revised schedule; verify with NMRC.",
+      "km": [
+        [
+          0.0,
+          1.3,
+          2.31,
+          3.48,
+          4.38,
+          6.36,
+          7.55,
+          9.01,
+          10.7,
+          11.77,
+          13.14,
+          14.36,
+          16.07,
+          17.58,
+          19.2,
+          22.19,
+          23.24,
+          24.36,
+          25.88,
+          27.14,
+          28.01
+        ]
+      ],
+      "sundayFirstTrain": "08:00"
+    },
+    {
+      "id": "rapid",
+      "name": "Rapid Metro Gurugram",
+      "color": "#33ABE1",
+      "status": "open",
+      "firstTrain": "06:00",
+      "lastTrain": "22:31",
+      "peakEveryMin": 5,
+      "offPeakEveryMin": 7,
+      "segments": [
+        [
+          "gurugram-sector-55-56",
+          "gurugram-sector-54-chowk",
+          "gurugram-sector-53-54",
+          "gurugram-sector-42-43",
+          "dlf-phase-1",
+          "sikanderpur-rapid",
+          "dlf-phase-2",
+          "belvedere-towers",
+          "cyber-city",
+          "moulsari-avenue",
+          "dlf-phase-3",
+          "dlf-phase-2"
+        ]
+      ],
+      "note": "Owned by HMRTC, run by DMRC (handover to Gurugram Metro Rail Ltd began Sep 2025). Cyber City part is a one-way single-track loop: the segment ends back at DLF Phase 2. Sikanderpur here is a separate station linked to Yellow Line Sikanderpur by a walkway.",
+      "km": [
+        [
+          0.0,
+          1.08,
+          2.63,
+          3.91,
+          5.49,
+          6.56,
+          7.4,
+          8.09,
+          8.92,
+          9.65,
+          10.61,
+          11.39
+        ]
+      ]
+    }
+  ],
+  "walks": [
+    {
+      "from": "noida-sector-52",
+      "to": "noida-sector-51",
+      "minutes": 8
+    },
+    {
+      "from": "sikanderpur",
+      "to": "sikanderpur-rapid",
+      "minutes": 4
+    },
+    {
+      "from": "dhaula-kuan",
+      "to": "durgabai-deshmukh-south-campus",
+      "minutes": 12
+    }
+  ],
+  "stations": [
+    {
+      "id": "rithala",
+      "name": "Rithala",
+      "aka": []
+    },
+    {
+      "id": "dr-baba-saheb-ambedkar-hospital",
+      "name": "Dr. Baba Saheb Ambedkar Hospital",
+      "aka": [
+        "Rohini West",
+        "Ambedkar Hospital",
+        "Babasaheb Ambedkar Hospital",
+        "BSA Hospital"
+      ]
+    },
+    {
+      "id": "rohini",
+      "name": "Rohini",
+      "aka": [
+        "Rohini East"
+      ]
+    },
+    {
+      "id": "madhuban-chowk",
+      "name": "Madhuban Chowk",
+      "aka": [
+        "Pitampura"
+      ]
+    },
+    {
+      "id": "kohat-enclave",
+      "name": "Kohat Enclave",
+      "aka": [
+        "Kohat"
+      ]
+    },
+    {
+      "id": "netaji-subhash-place",
+      "name": "Netaji Subhash Place",
+      "aka": [
+        "NSP",
+        "Subhash Place"
+      ]
+    },
+    {
+      "id": "keshav-puram",
+      "name": "Keshav Puram",
+      "aka": [
+        "Keshavpuram"
+      ]
+    },
+    {
+      "id": "kanhaiya-nagar",
+      "name": "Kanhaiya Nagar",
+      "aka": [
+        "Kanhaiyya Nagar"
+      ]
+    },
+    {
+      "id": "inderlok",
+      "name": "Inderlok",
+      "aka": [
+        "Inder Lok"
+      ]
+    },
+    {
+      "id": "shastri-nagar",
+      "name": "Shastri Nagar",
+      "aka": []
+    },
+    {
+      "id": "pratap-nagar",
+      "name": "Pratap Nagar",
+      "aka": []
+    },
+    {
+      "id": "pulbangash",
+      "name": "Pulbangash",
+      "aka": [
+        "Pul Bangash"
+      ]
+    },
+    {
+      "id": "tis-hazari",
+      "name": "Tis Hazari",
+      "aka": [
+        "Tees Hazari"
+      ]
+    },
+    {
+      "id": "kashmere-gate",
+      "name": "Kashmere Gate",
+      "aka": [
+        "Kashmiri Gate",
+        "Kashmere Gate ISBT",
+        "ISBT",
+        "Kashmiri Gate ISBT"
+      ]
+    },
+    {
+      "id": "shastri-park",
+      "name": "Shastri Park",
+      "aka": []
+    },
+    {
+      "id": "seelampur",
+      "name": "Seelampur",
+      "aka": []
+    },
+    {
+      "id": "welcome",
+      "name": "Welcome",
+      "aka": []
+    },
+    {
+      "id": "shahdara",
+      "name": "Shahdara",
+      "aka": []
+    },
+    {
+      "id": "mansarovar-park",
+      "name": "Mansarovar Park",
+      "aka": [
+        "Mansrovar Park"
+      ]
+    },
+    {
+      "id": "jhilmil",
+      "name": "Jhilmil",
+      "aka": []
+    },
+    {
+      "id": "dilshad-garden",
+      "name": "Dilshad Garden",
+      "aka": []
+    },
+    {
+      "id": "shaheed-nagar",
+      "name": "Shaheed Nagar",
+      "aka": []
+    },
+    {
+      "id": "raj-bagh",
+      "name": "Raj Bagh",
+      "aka": [
+        "Rajbagh"
+      ]
+    },
+    {
+      "id": "major-mohit-sharma-rajendra-nagar",
+      "name": "Major Mohit Sharma Rajendra Nagar",
+      "aka": [
+        "Rajendra Nagar",
+        "Rajendra Nagar Ghaziabad"
+      ]
+    },
+    {
+      "id": "shyam-park",
+      "name": "Shyam Park",
+      "aka": []
+    },
+    {
+      "id": "mohan-nagar",
+      "name": "Mohan Nagar",
+      "aka": []
+    },
+    {
+      "id": "arthala",
+      "name": "Arthala",
+      "aka": []
+    },
+    {
+      "id": "hindon-river",
+      "name": "Hindon River",
+      "aka": [
+        "Hindon"
+      ]
+    },
+    {
+      "id": "shaheed-sthal-new-bus-adda",
+      "name": "Shaheed Sthal (New Bus Adda)",
+      "aka": [
+        "Shaheed Sthal",
+        "New Bus Adda",
+        "Ghaziabad New Bus Adda",
+        "Ghaziabad"
+      ]
+    },
+    {
+      "id": "samaypur-badli",
+      "name": "Samaypur Badli",
+      "aka": [
+        "Samaipur Badli"
+      ]
+    },
+    {
+      "id": "rohini-sector-18-19",
+      "name": "Rohini Sector 18, 19",
+      "aka": [
+        "Rohini Sector 18",
+        "Rohini Sector 19",
+        "Rohini Sec 18"
+      ]
+    },
+    {
+      "id": "haiderpur-badli-mor",
+      "name": "Haiderpur Badli Mor",
+      "aka": [
+        "Badli Mor"
+      ]
+    },
+    {
+      "id": "jahangirpuri",
+      "name": "Jahangirpuri",
+      "aka": [
+        "Jahangir Puri"
+      ]
+    },
+    {
+      "id": "adarsh-nagar",
+      "name": "Adarsh Nagar",
+      "aka": []
+    },
+    {
+      "id": "azadpur",
+      "name": "Azadpur",
+      "aka": [
+        "Azadpur Mandi"
+      ]
+    },
+    {
+      "id": "model-town",
+      "name": "Model Town",
+      "aka": []
+    },
+    {
+      "id": "gtb-nagar",
+      "name": "Guru Tegh Bahadur Nagar",
+      "aka": [
+        "GTB Nagar",
+        "Guru Teg Bahadur Nagar"
+      ]
+    },
+    {
+      "id": "vishwavidyalaya",
+      "name": "Vishwavidyalaya",
+      "aka": [
+        "Vishwa Vidyalaya",
+        "University",
+        "Delhi University",
+        "DU",
+        "North Campus"
+      ]
+    },
+    {
+      "id": "vidhan-sabha",
+      "name": "Vidhan Sabha",
+      "aka": []
+    },
+    {
+      "id": "civil-lines",
+      "name": "Civil Lines",
+      "aka": []
+    },
+    {
+      "id": "chandni-chowk",
+      "name": "Chandni Chowk",
+      "aka": [
+        "Old Delhi",
+        "Delhi Junction"
+      ]
+    },
+    {
+      "id": "chawri-bazar",
+      "name": "Chawri Bazar",
+      "aka": [
+        "Chawdi Bazar"
+      ]
+    },
+    {
+      "id": "new-delhi",
+      "name": "New Delhi",
+      "aka": [
+        "NDLS",
+        "New Delhi Railway Station",
+        "New Delhi Station"
+      ]
+    },
+    {
+      "id": "rajiv-chowk",
+      "name": "Rajiv Chowk",
+      "aka": [
+        "CP",
+        "Connaught Place"
+      ]
+    },
+    {
+      "id": "patel-chowk",
+      "name": "Patel Chowk",
+      "aka": []
+    },
+    {
+      "id": "central-secretariat",
+      "name": "Central Secretariat",
+      "aka": [
+        "Central Sectt",
+        "CS"
+      ]
+    },
+    {
+      "id": "seva-teerth",
+      "name": "Seva Teerth",
+      "aka": [
+        "Udyog Bhawan",
+        "Seva Teerth Bhawan"
+      ]
+    },
+    {
+      "id": "lok-kalyan-marg",
+      "name": "Lok Kalyan Marg",
+      "aka": [
+        "Race Course",
+        "Racecourse"
+      ]
+    },
+    {
+      "id": "jor-bagh",
+      "name": "Jor Bagh",
+      "aka": [
+        "Jorbagh"
+      ]
+    },
+    {
+      "id": "dilli-haat-ina",
+      "name": "Dilli Haat - INA",
+      "aka": [
+        "INA",
+        "Dilli Haat",
+        "Dilli Haat INA"
+      ]
+    },
+    {
+      "id": "aiims",
+      "name": "AIIMS",
+      "aka": [
+        "All India Institute of Medical Sciences"
+      ]
+    },
+    {
+      "id": "green-park",
+      "name": "Green Park",
+      "aka": []
+    },
+    {
+      "id": "hauz-khas",
+      "name": "Hauz Khas",
+      "aka": [
+        "HKV",
+        "Hauz Khas Village"
+      ]
+    },
+    {
+      "id": "malviya-nagar",
+      "name": "Malviya Nagar",
+      "aka": []
+    },
+    {
+      "id": "saket",
+      "name": "Saket",
+      "aka": []
+    },
+    {
+      "id": "qutab-minar",
+      "name": "Qutab Minar",
+      "aka": [
+        "Qutub Minar"
+      ]
+    },
+    {
+      "id": "chhatarpur",
+      "name": "Chhatarpur",
+      "aka": [
+        "Chattarpur"
+      ]
+    },
+    {
+      "id": "sultanpur",
+      "name": "Sultanpur",
+      "aka": []
+    },
+    {
+      "id": "ghitorni",
+      "name": "Ghitorni",
+      "aka": []
+    },
+    {
+      "id": "arjan-garh",
+      "name": "Arjan Garh",
+      "aka": [
+        "Arjangarh"
+      ]
+    },
+    {
+      "id": "guru-dronacharya",
+      "name": "Guru Dronacharya",
+      "aka": []
+    },
+    {
+      "id": "sikanderpur",
+      "name": "Sikanderpur",
+      "aka": [
+        "Sikandarpur"
+      ]
+    },
+    {
+      "id": "mg-road",
+      "name": "MG Road",
+      "aka": [
+        "M.G. Road",
+        "Mehrauli Gurgaon Road",
+        "MG Road Gurugram"
+      ]
+    },
+    {
+      "id": "iffco-chowk",
+      "name": "IFFCO Chowk",
+      "aka": []
+    },
+    {
+      "id": "millennium-city-centre-gurugram",
+      "name": "Millennium City Centre Gurugram",
+      "aka": [
+        "HUDA City Centre",
+        "Huda City Center",
+        "Millennium City Center",
+        "Millenium City Centre",
+        "MCC Gurugram",
+        "Gurgaon",
+        "Gurugram"
+      ]
+    },
+    {
+      "id": "dwarka-sector-21",
+      "name": "Dwarka Sector 21",
+      "aka": [
+        "Dwarka Sec 21",
+        "Sector 21 Dwarka"
+      ]
+    },
+    {
+      "id": "dwarka-sector-8",
+      "name": "Dwarka Sector 8",
+      "aka": [
+        "Dwarka Sec 8"
+      ]
+    },
+    {
+      "id": "dwarka-sector-9",
+      "name": "Dwarka Sector 9",
+      "aka": [
+        "Dwarka Sec 9"
+      ]
+    },
+    {
+      "id": "dwarka-sector-10",
+      "name": "Dwarka Sector 10",
+      "aka": [
+        "Dwarka Sec 10"
+      ]
+    },
+    {
+      "id": "dwarka-sector-11",
+      "name": "Dwarka Sector 11",
+      "aka": [
+        "Dwarka Sec 11"
+      ]
+    },
+    {
+      "id": "dwarka-sector-12",
+      "name": "Dwarka Sector 12",
+      "aka": [
+        "Dwarka Sec 12"
+      ]
+    },
+    {
+      "id": "dwarka-sector-13",
+      "name": "Dwarka Sector 13",
+      "aka": [
+        "Dwarka Sec 13"
+      ]
+    },
+    {
+      "id": "dwarka-sector-14",
+      "name": "Dwarka Sector 14",
+      "aka": [
+        "Dwarka Sec 14"
+      ]
+    },
+    {
+      "id": "dwarka-kakrola",
+      "name": "Dwarka-Kakrola",
+      "aka": [
+        "Dwarka",
+        "Kakrola"
+      ]
+    },
+    {
+      "id": "dwarka-mor",
+      "name": "Dwarka Mor",
+      "aka": [
+        "Dwarka More"
+      ]
+    },
+    {
+      "id": "nawada",
+      "name": "Nawada",
+      "aka": []
+    },
+    {
+      "id": "uttam-nagar-west",
+      "name": "Uttam Nagar West",
+      "aka": []
+    },
+    {
+      "id": "uttam-nagar-east",
+      "name": "Uttam Nagar East",
+      "aka": []
+    },
+    {
+      "id": "janakpuri-west",
+      "name": "Janakpuri West",
+      "aka": [
+        "Janak Puri West"
+      ]
+    },
+    {
+      "id": "janakpuri-east",
+      "name": "Janakpuri East",
+      "aka": [
+        "Janak Puri East"
+      ]
+    },
+    {
+      "id": "tilak-nagar",
+      "name": "Tilak Nagar",
+      "aka": []
+    },
+    {
+      "id": "subhash-nagar",
+      "name": "Subhash Nagar",
+      "aka": []
+    },
+    {
+      "id": "tagore-garden",
+      "name": "Tagore Garden",
+      "aka": []
+    },
+    {
+      "id": "rajouri-garden",
+      "name": "Rajouri Garden",
+      "aka": [
+        "Rajori Garden"
+      ]
+    },
+    {
+      "id": "ramesh-nagar",
+      "name": "Ramesh Nagar",
+      "aka": []
+    },
+    {
+      "id": "moti-nagar",
+      "name": "Moti Nagar",
+      "aka": []
+    },
+    {
+      "id": "kirti-nagar",
+      "name": "Kirti Nagar",
+      "aka": []
+    },
+    {
+      "id": "shadipur",
+      "name": "Shadipur",
+      "aka": [
+        "Shadi Pur"
+      ]
+    },
+    {
+      "id": "patel-nagar",
+      "name": "Patel Nagar",
+      "aka": []
+    },
+    {
+      "id": "rajendra-place",
+      "name": "Rajendra Place",
+      "aka": []
+    },
+    {
+      "id": "karol-bagh",
+      "name": "Karol Bagh",
+      "aka": []
+    },
+    {
+      "id": "jhandewalan",
+      "name": "Jhandewalan",
+      "aka": [
+        "Jhandewalan Mandir"
+      ]
+    },
+    {
+      "id": "ramakrishna-ashram-marg",
+      "name": "Ramakrishna Ashram Marg",
+      "aka": [
+        "RK Ashram Marg",
+        "R K Ashram",
+        "RK Ashram"
+      ]
+    },
+    {
+      "id": "barakhamba-road",
+      "name": "Barakhamba Road",
+      "aka": [
+        "Barakhamba"
+      ]
+    },
+    {
+      "id": "mandi-house",
+      "name": "Mandi House",
+      "aka": []
+    },
+    {
+      "id": "supreme-court",
+      "name": "Supreme Court",
+      "aka": [
+        "Pragati Maidan"
+      ]
+    },
+    {
+      "id": "indraprastha",
+      "name": "Indraprastha",
+      "aka": [
+        "IP Estate"
+      ]
+    },
+    {
+      "id": "yamuna-bank",
+      "name": "Yamuna Bank",
+      "aka": []
+    },
+    {
+      "id": "akshardham",
+      "name": "Akshardham",
+      "aka": []
+    },
+    {
+      "id": "mayur-vihar-1",
+      "name": "Mayur Vihar-I",
+      "aka": [
+        "Mayur Vihar 1",
+        "Mayur Vihar Phase 1",
+        "Mayur Vihar Phase-I"
+      ]
+    },
+    {
+      "id": "mayur-vihar-extension",
+      "name": "Mayur Vihar Extension",
+      "aka": [
+        "Mayur Vihar Ext"
+      ]
+    },
+    {
+      "id": "new-ashok-nagar",
+      "name": "New Ashok Nagar",
+      "aka": []
+    },
+    {
+      "id": "noida-sector-15",
+      "name": "Noida Sector 15",
+      "aka": [
+        "Sector 15 Noida"
+      ]
+    },
+    {
+      "id": "noida-sector-16",
+      "name": "Noida Sector 16",
+      "aka": [
+        "Sector 16 Noida"
+      ]
+    },
+    {
+      "id": "noida-sector-18",
+      "name": "Noida Sector 18",
+      "aka": [
+        "Sector 18 Noida",
+        "Atta Market"
+      ]
+    },
+    {
+      "id": "botanical-garden",
+      "name": "Botanical Garden",
+      "aka": [
+        "Botanical Garden Noida"
+      ]
+    },
+    {
+      "id": "golf-course",
+      "name": "Golf Course",
+      "aka": [
+        "Noida Golf Course"
+      ]
+    },
+    {
+      "id": "noida-city-centre",
+      "name": "Noida City Centre",
+      "aka": [
+        "Noida City Center"
+      ]
+    },
+    {
+      "id": "noida-sector-34",
+      "name": "Noida Sector 34",
+      "aka": [
+        "Sector 34 Noida"
+      ]
+    },
+    {
+      "id": "noida-sector-52",
+      "name": "Noida Sector 52",
+      "aka": [
+        "Sector 52 Noida"
+      ]
+    },
+    {
+      "id": "noida-sector-61",
+      "name": "Noida Sector 61",
+      "aka": [
+        "Sector 61 Noida"
+      ]
+    },
+    {
+      "id": "noida-sector-59",
+      "name": "Noida Sector 59",
+      "aka": [
+        "Sector 59 Noida"
+      ]
+    },
+    {
+      "id": "noida-sector-62",
+      "name": "Noida Sector 62",
+      "aka": [
+        "Sector 62 Noida"
+      ]
+    },
+    {
+      "id": "noida-electronic-city",
+      "name": "Noida Electronic City",
+      "aka": [
+        "Electronic City Noida",
+        "Electronic City"
+      ]
+    },
+    {
+      "id": "laxmi-nagar",
+      "name": "Laxmi Nagar",
+      "aka": [
+        "Lakshmi Nagar"
+      ]
+    },
+    {
+      "id": "nirman-vihar",
+      "name": "Nirman Vihar",
+      "aka": []
+    },
+    {
+      "id": "preet-vihar",
+      "name": "Preet Vihar",
+      "aka": []
+    },
+    {
+      "id": "karkarduma",
+      "name": "Karkarduma",
+      "aka": [
+        "Karkardooma"
+      ]
+    },
+    {
+      "id": "anand-vihar",
+      "name": "Anand Vihar",
+      "aka": [
+        "Anand Vihar ISBT",
+        "Anand Vihar Terminal"
+      ]
+    },
+    {
+      "id": "kaushambi",
+      "name": "Kaushambi",
+      "aka": []
+    },
+    {
+      "id": "vaishali",
+      "name": "Vaishali",
+      "aka": []
+    },
+    {
+      "id": "ashok-park-main",
+      "name": "Ashok Park Main",
+      "aka": [
+        "Ashok Park"
+      ]
+    },
+    {
+      "id": "punjabi-bagh-east",
+      "name": "Punjabi Bagh East",
+      "aka": []
+    },
+    {
+      "id": "punjabi-bagh-west",
+      "name": "Punjabi Bagh West",
+      "aka": [
+        "Punjabi Bagh"
+      ]
+    },
+    {
+      "id": "shivaji-park",
+      "name": "Shivaji Park",
+      "aka": []
+    },
+    {
+      "id": "madipur",
+      "name": "Madipur",
+      "aka": []
+    },
+    {
+      "id": "paschim-vihar-east",
+      "name": "Paschim Vihar East",
+      "aka": []
+    },
+    {
+      "id": "paschim-vihar-west",
+      "name": "Paschim Vihar West",
+      "aka": []
+    },
+    {
+      "id": "peeragarhi",
+      "name": "Peeragarhi",
+      "aka": [
+        "Peera Garhi",
+        "Piragarhi"
+      ]
+    },
+    {
+      "id": "udyog-nagar",
+      "name": "Udyog Nagar",
+      "aka": []
+    },
+    {
+      "id": "maharaja-surajmal-stadium",
+      "name": "Maharaja Surajmal Stadium",
+      "aka": [
+        "Surajmal Stadium"
+      ]
+    },
+    {
+      "id": "nangloi",
+      "name": "Nangloi",
+      "aka": []
+    },
+    {
+      "id": "nangloi-railway-station",
+      "name": "Nangloi Railway Station",
+      "aka": [
+        "Nangloi Rly Station"
+      ]
+    },
+    {
+      "id": "rajdhani-park",
+      "name": "Rajdhani Park",
+      "aka": []
+    },
+    {
+      "id": "mundka",
+      "name": "Mundka",
+      "aka": []
+    },
+    {
+      "id": "mundka-industrial-area",
+      "name": "Mundka Industrial Area (MIA)",
+      "aka": [
+        "Mundka Industrial Area",
+        "MIA"
+      ]
+    },
+    {
+      "id": "ghevra",
+      "name": "Ghevra",
+      "aka": [
+        "Ghevra Metro Station"
+      ]
+    },
+    {
+      "id": "tikri-kalan",
+      "name": "Tikri Kalan",
+      "aka": []
+    },
+    {
+      "id": "tikri-border",
+      "name": "Tikri Border",
+      "aka": []
+    },
+    {
+      "id": "pandit-shree-ram-sharma",
+      "name": "Pandit Shree Ram Sharma",
+      "aka": [
+        "Modern Industrial Estate",
+        "MIE",
+        "Pt. Shree Ram Sharma"
+      ]
+    },
+    {
+      "id": "bahadurgarh-city",
+      "name": "Bahadurgarh City",
+      "aka": [
+        "Bahadurgarh Bus Stand",
+        "Bahadurgarh City (Bus Stand)"
+      ]
+    },
+    {
+      "id": "brigadier-hoshiyar-singh",
+      "name": "Brigadier Hoshiyar Singh",
+      "aka": [
+        "Bahadurgarh City Park",
+        "City Park",
+        "Brig. Hoshiar Singh",
+        "Brigadier Hoshiar Singh"
+      ]
+    },
+    {
+      "id": "satguru-ram-singh-marg",
+      "name": "Satguru Ram Singh Marg",
+      "aka": [
+        "Satguru Ram Singh"
+      ]
+    },
+    {
+      "id": "lal-qila",
+      "name": "Lal Qila",
+      "aka": [
+        "Red Fort",
+        "Lal Quila"
+      ]
+    },
+    {
+      "id": "jama-masjid",
+      "name": "Jama Masjid",
+      "aka": []
+    },
+    {
+      "id": "delhi-gate",
+      "name": "Delhi Gate",
+      "aka": []
+    },
+    {
+      "id": "ito",
+      "name": "ITO",
+      "aka": []
+    },
+    {
+      "id": "janpath",
+      "name": "Janpath",
+      "aka": []
+    },
+    {
+      "id": "khan-market",
+      "name": "Khan Market",
+      "aka": []
+    },
+    {
+      "id": "jawaharlal-nehru-stadium",
+      "name": "Jawaharlal Nehru Stadium",
+      "aka": [
+        "JLN Stadium",
+        "JLN"
+      ]
+    },
+    {
+      "id": "jangpura",
+      "name": "Jangpura",
+      "aka": []
+    },
+    {
+      "id": "lajpat-nagar",
+      "name": "Lajpat Nagar",
+      "aka": []
+    },
+    {
+      "id": "moolchand",
+      "name": "Moolchand",
+      "aka": []
+    },
+    {
+      "id": "kailash-colony",
+      "name": "Kailash Colony",
+      "aka": []
+    },
+    {
+      "id": "nehru-place",
+      "name": "Nehru Place",
+      "aka": []
+    },
+    {
+      "id": "kalkaji-mandir",
+      "name": "Kalkaji Mandir",
+      "aka": [
+        "Kalkaji"
+      ]
+    },
+    {
+      "id": "govindpuri",
+      "name": "Govindpuri",
+      "aka": [
+        "Govind Puri"
+      ]
+    },
+    {
+      "id": "harkesh-nagar-okhla",
+      "name": "Harkesh Nagar Okhla",
+      "aka": [
+        "Harkesh Nagar"
+      ]
+    },
+    {
+      "id": "jasola-apollo",
+      "name": "Jasola Apollo",
+      "aka": [
+        "Apollo"
+      ]
+    },
+    {
+      "id": "sarita-vihar",
+      "name": "Sarita Vihar",
+      "aka": []
+    },
+    {
+      "id": "mohan-estate",
+      "name": "Mohan Estate",
+      "aka": []
+    },
+    {
+      "id": "tughlakabad-station",
+      "name": "Tughlakabad Station",
+      "aka": [
+        "Tughlakabad"
+      ]
+    },
+    {
+      "id": "badarpur-border",
+      "name": "Badarpur Border",
+      "aka": [
+        "Badarpur"
+      ]
+    },
+    {
+      "id": "sarai",
+      "name": "Sarai",
+      "aka": []
+    },
+    {
+      "id": "nhpc-chowk",
+      "name": "NHPC Chowk",
+      "aka": []
+    },
+    {
+      "id": "mewla-maharajpur",
+      "name": "Mewla Maharajpur",
+      "aka": []
+    },
+    {
+      "id": "sector-28-faridabad",
+      "name": "Sector 28",
+      "aka": [
+        "Sector 28 Faridabad"
+      ]
+    },
+    {
+      "id": "badkhal-mor",
+      "name": "Badkhal Mor",
+      "aka": [
+        "Badkal Mor",
+        "Badkhal"
+      ]
+    },
+    {
+      "id": "old-faridabad",
+      "name": "Old Faridabad",
+      "aka": [
+        "Faridabad"
+      ]
+    },
+    {
+      "id": "neelam-chowk-ajronda",
+      "name": "Neelam Chowk Ajronda",
+      "aka": [
+        "Neelam Chowk",
+        "Ajronda"
+      ]
+    },
+    {
+      "id": "bata-chowk",
+      "name": "Bata Chowk",
+      "aka": []
+    },
+    {
+      "id": "escorts-mujesar",
+      "name": "Escorts Mujesar",
+      "aka": [
+        "Mujesar"
+      ]
+    },
+    {
+      "id": "sant-surdas-sihi",
+      "name": "Sant Surdas - Sihi",
+      "aka": [
+        "Sant Surdas (Sihi)",
+        "Sihi"
+      ]
+    },
+    {
+      "id": "raja-nahar-singh",
+      "name": "Raja Nahar Singh",
+      "aka": [
+        "Raja Nahar Singh Ballabhgarh",
+        "Ballabhgarh"
+      ]
+    },
+    {
+      "id": "majlis-park",
+      "name": "Majlis Park",
+      "aka": []
+    },
+    {
+      "id": "shalimar-bagh",
+      "name": "Shalimar Bagh",
+      "aka": []
+    },
+    {
+      "id": "shakurpur",
+      "name": "Shakurpur",
+      "aka": []
+    },
+    {
+      "id": "esi-basaidarapur",
+      "name": "ESI - Basaidarapur",
+      "aka": [
+        "ESI Hospital",
+        "Basaidarapur",
+        "ESI Basai Darapur"
+      ]
+    },
+    {
+      "id": "mayapuri",
+      "name": "Mayapuri",
+      "aka": [
+        "Maya Puri"
+      ]
+    },
+    {
+      "id": "naraina-vihar",
+      "name": "Naraina Vihar",
+      "aka": [
+        "Naraina"
+      ]
+    },
+    {
+      "id": "delhi-cantt",
+      "name": "Delhi Cantt.",
+      "aka": [
+        "Delhi Cantt",
+        "Delhi Cantonment"
+      ]
+    },
+    {
+      "id": "durgabai-deshmukh-south-campus",
+      "name": "Durgabai Deshmukh South Campus",
+      "aka": [
+        "South Campus",
+        "DDSC",
+        "Dhaula Kuan Pink Line"
+      ]
+    },
+    {
+      "id": "sir-m-vishweshwaraiah-moti-bagh",
+      "name": "Sir M. Vishweshwaraiah Moti Bagh",
+      "aka": [
+        "Moti Bagh",
+        "Sir Vishweshwaraiah Moti Bagh"
+      ]
+    },
+    {
+      "id": "bhikaji-cama-place",
+      "name": "Bhikaji Cama Place",
+      "aka": [
+        "Bhikaji Cama"
+      ]
+    },
+    {
+      "id": "sarojini-nagar",
+      "name": "Sarojini Nagar",
+      "aka": []
+    },
+    {
+      "id": "south-extension",
+      "name": "South Extension",
+      "aka": [
+        "South Ex"
+      ]
+    },
+    {
+      "id": "vinobapuri",
+      "name": "Vinobapuri",
+      "aka": [
+        "Vinoba Puri"
+      ]
+    },
+    {
+      "id": "ashram",
+      "name": "Ashram",
+      "aka": []
+    },
+    {
+      "id": "sarai-kale-khan-nizamuddin",
+      "name": "Sarai Kale Khan - Nizamuddin",
+      "aka": [
+        "Hazrat Nizamuddin",
+        "Nizamuddin",
+        "Sarai Kale Khan",
+        "NZM"
+      ]
+    },
+    {
+      "id": "shree-ram-mandir-mayur-vihar",
+      "name": "Shree Ram Mandir Mayur Vihar",
+      "aka": [
+        "Shri Ram Mandir Mayur Vihar",
+        "Mayur Vihar Pocket 1",
+        "Mayur Vihar Pocket-I"
+      ]
+    },
+    {
+      "id": "trilokpuri-sanjay-lake",
+      "name": "Trilokpuri - Sanjay Lake",
+      "aka": [
+        "Trilokpuri",
+        "Sanjay Lake"
+      ]
+    },
+    {
+      "id": "east-vinod-nagar-mayur-vihar-2",
+      "name": "East Vinod Nagar - Mayur Vihar II",
+      "aka": [
+        "East Vinod Nagar",
+        "Mayur Vihar 2",
+        "Mayur Vihar Phase 2"
+      ]
+    },
+    {
+      "id": "mandawali-west-vinod-nagar",
+      "name": "Mandawali - West Vinod Nagar",
+      "aka": [
+        "Mandawali",
+        "West Vinod Nagar"
+      ]
+    },
+    {
+      "id": "ip-extension",
+      "name": "IP Extension",
+      "aka": [
+        "I.P. Extension",
+        "Patparganj"
+      ]
+    },
+    {
+      "id": "karkarduma-court",
+      "name": "Karkarduma Court",
+      "aka": [
+        "Karkardooma Court"
+      ]
+    },
+    {
+      "id": "krishna-nagar",
+      "name": "Krishna Nagar",
+      "aka": []
+    },
+    {
+      "id": "east-azad-nagar",
+      "name": "East Azad Nagar",
+      "aka": []
+    },
+    {
+      "id": "jaffrabad",
+      "name": "Jaffrabad",
+      "aka": [
+        "Jafrabad"
+      ]
+    },
+    {
+      "id": "maujpur-babarpur",
+      "name": "Maujpur - Babarpur",
+      "aka": [
+        "Maujpur",
+        "Babarpur"
+      ]
+    },
+    {
+      "id": "gokulpuri",
+      "name": "Gokulpuri",
+      "aka": [
+        "Gokul Puri"
+      ]
+    },
+    {
+      "id": "johri-enclave",
+      "name": "Johri Enclave",
+      "aka": []
+    },
+    {
+      "id": "shiv-vihar",
+      "name": "Shiv Vihar",
+      "aka": []
+    },
+    {
+      "id": "yamuna-vihar",
+      "name": "Yamuna Vihar",
+      "aka": []
+    },
+    {
+      "id": "bhajanpura",
+      "name": "Bhajanpura",
+      "aka": []
+    },
+    {
+      "id": "khajuri-khas",
+      "name": "Khajuri Khas",
+      "aka": []
+    },
+    {
+      "id": "nanaksar-sonia-vihar",
+      "name": "Nanaksar - Sonia Vihar",
+      "aka": [
+        "Sonia Vihar",
+        "Nanaksar"
+      ]
+    },
+    {
+      "id": "jagatpur-wazirabad",
+      "name": "Jagatpur - Wazirabad",
+      "aka": [
+        "Jagatpur",
+        "Wazirabad"
+      ]
+    },
+    {
+      "id": "jharoda-majra",
+      "name": "Jharoda Majra",
+      "aka": [
+        "Jharoda"
+      ]
+    },
+    {
+      "id": "burari",
+      "name": "Burari",
+      "aka": []
+    },
+    {
+      "id": "krishna-park-extension",
+      "name": "Krishna Park Extension",
+      "aka": [
+        "Krishna Park Ext",
+        "Krishna Park"
+      ]
+    },
+    {
+      "id": "dabri-mor-janakpuri-south",
+      "name": "Dabri Mor - Janakpuri South",
+      "aka": [
+        "Dabri Mor",
+        "Janakpuri South"
+      ]
+    },
+    {
+      "id": "dashrathpuri",
+      "name": "Dashrathpuri",
+      "aka": [
+        "Dashrath Puri"
+      ]
+    },
+    {
+      "id": "palam",
+      "name": "Palam",
+      "aka": []
+    },
+    {
+      "id": "sadar-bazar-cantonment",
+      "name": "Sadar Bazar Cantonment",
+      "aka": [
+        "Sadar Bazar Cantt"
+      ]
+    },
+    {
+      "id": "terminal-1-igi-airport",
+      "name": "Terminal 1-IGI Airport",
+      "aka": [
+        "T1",
+        "Terminal 1",
+        "IGI Airport T1",
+        "Domestic Airport",
+        "Palam Airport"
+      ]
+    },
+    {
+      "id": "shankar-vihar",
+      "name": "Shankar Vihar",
+      "aka": []
+    },
+    {
+      "id": "vasant-vihar",
+      "name": "Vasant Vihar",
+      "aka": []
+    },
+    {
+      "id": "munirka",
+      "name": "Munirka",
+      "aka": []
+    },
+    {
+      "id": "rk-puram",
+      "name": "R. K. Puram",
+      "aka": [
+        "RK Puram",
+        "R K Puram"
+      ]
+    },
+    {
+      "id": "iit",
+      "name": "IIT",
+      "aka": [
+        "IIT Delhi"
+      ]
+    },
+    {
+      "id": "panchsheel-park",
+      "name": "Panchsheel Park",
+      "aka": []
+    },
+    {
+      "id": "chirag-delhi",
+      "name": "Chirag Delhi",
+      "aka": []
+    },
+    {
+      "id": "greater-kailash",
+      "name": "Greater Kailash",
+      "aka": [
+        "GK",
+        "GK 1"
+      ]
+    },
+    {
+      "id": "nehru-enclave",
+      "name": "Nehru Enclave",
+      "aka": []
+    },
+    {
+      "id": "okhla-nsic",
+      "name": "Okhla NSIC",
+      "aka": [
+        "NSIC"
+      ]
+    },
+    {
+      "id": "sukhdev-vihar",
+      "name": "Sukhdev Vihar",
+      "aka": []
+    },
+    {
+      "id": "jamia-millia-islamia",
+      "name": "Jamia Millia Islamia",
+      "aka": [
+        "Jamia",
+        "JMI"
+      ]
+    },
+    {
+      "id": "okhla-vihar",
+      "name": "Okhla Vihar",
+      "aka": []
+    },
+    {
+      "id": "jasola-vihar-shaheen-bagh",
+      "name": "Jasola Vihar Shaheen Bagh",
+      "aka": [
+        "Shaheen Bagh",
+        "Jasola Vihar"
+      ]
+    },
+    {
+      "id": "kalindi-kunj",
+      "name": "Kalindi Kunj",
+      "aka": []
+    },
+    {
+      "id": "okhla-bird-sanctuary",
+      "name": "Okhla Bird Sanctuary",
+      "aka": [
+        "Bird Sanctuary"
+      ]
+    },
+    {
+      "id": "bhalaswa",
+      "name": "Bhalaswa",
+      "aka": []
+    },
+    {
+      "id": "haiderpur-village",
+      "name": "Haiderpur Village",
+      "aka": [
+        "North Pitampura"
+      ]
+    },
+    {
+      "id": "uttari-pitampura-prashant-vihar",
+      "name": "Uttari Pitampura - Prashant Vihar",
+      "aka": [
+        "Prashant Vihar",
+        "North Pitampura - Prashant Vihar",
+        "QU Block",
+        "Uttari Pitampura"
+      ]
+    },
+    {
+      "id": "deepali-chowk",
+      "name": "Deepali Chowk",
+      "aka": []
+    },
+    {
+      "id": "nangli",
+      "name": "Nangli",
+      "aka": []
+    },
+    {
+      "id": "najafgarh",
+      "name": "Najafgarh",
+      "aka": []
+    },
+    {
+      "id": "dhansa-bus-stand",
+      "name": "Dhansa Bus Stand",
+      "aka": [
+        "Dhansa"
+      ]
+    },
+    {
+      "id": "shivaji-stadium",
+      "name": "Shivaji Stadium",
+      "aka": []
+    },
+    {
+      "id": "dhaula-kuan",
+      "name": "Dhaula Kuan",
+      "aka": [
+        "Dhaula Kuan Airport Express"
+      ]
+    },
+    {
+      "id": "delhi-aerocity",
+      "name": "Delhi Aerocity",
+      "aka": [
+        "Aerocity"
+      ]
+    },
+    {
+      "id": "igi-airport",
+      "name": "IGI Airport",
+      "aka": [
+        "IGI Airport T3",
+        "Terminal 3",
+        "T3",
+        "IGI Airport T2",
+        "Airport T3"
+      ]
+    },
+    {
+      "id": "yashobhoomi-dwarka-sector-25",
+      "name": "Yashobhoomi Dwarka Sector - 25",
+      "aka": [
+        "Yashobhoomi",
+        "Dwarka Sector 25",
+        "IICC",
+        "Dwarka Sec 25"
+      ]
+    },
+    {
+      "id": "noida-sector-51",
+      "name": "Noida Sector 51",
+      "aka": [
+        "Sector 51 Noida"
+      ]
+    },
+    {
+      "id": "noida-sector-50",
+      "name": "Noida Sector 50",
+      "aka": [
+        "Sector 50 Noida"
+      ]
+    },
+    {
+      "id": "noida-sector-76",
+      "name": "Noida Sector 76",
+      "aka": [
+        "Sector 76 Noida"
+      ]
+    },
+    {
+      "id": "noida-sector-101",
+      "name": "Noida Sector 101",
+      "aka": [
+        "Sector 101 Noida"
+      ]
+    },
+    {
+      "id": "noida-sector-81",
+      "name": "Noida Sector 81",
+      "aka": [
+        "Sector 81 Noida"
+      ]
+    },
+    {
+      "id": "nsez",
+      "name": "NSEZ",
+      "aka": [
+        "Noida Special Economic Zone",
+        "Noida SEZ"
+      ]
+    },
+    {
+      "id": "noida-sector-83",
+      "name": "Noida Sector 83",
+      "aka": [
+        "Sector 83 Noida"
+      ]
+    },
+    {
+      "id": "noida-sector-137",
+      "name": "Noida Sector 137",
+      "aka": [
+        "Sector 137 Noida"
+      ]
+    },
+    {
+      "id": "noida-sector-142",
+      "name": "Noida Sector 142",
+      "aka": [
+        "Sector 142 Noida"
+      ]
+    },
+    {
+      "id": "noida-sector-143",
+      "name": "Noida Sector 143",
+      "aka": [
+        "Sector 143 Noida"
+      ]
+    },
+    {
+      "id": "noida-sector-144",
+      "name": "Noida Sector 144",
+      "aka": [
+        "Sector 144 Noida"
+      ]
+    },
+    {
+      "id": "noida-sector-145",
+      "name": "Noida Sector 145",
+      "aka": [
+        "Sector 145 Noida"
+      ]
+    },
+    {
+      "id": "noida-sector-146",
+      "name": "Noida Sector 146",
+      "aka": [
+        "Sector 146 Noida"
+      ]
+    },
+    {
+      "id": "noida-sector-147",
+      "name": "Noida Sector 147",
+      "aka": [
+        "Sector 147 Noida"
+      ]
+    },
+    {
+      "id": "noida-sector-148",
+      "name": "Noida Sector 148",
+      "aka": [
+        "Sector 148 Noida"
+      ]
+    },
+    {
+      "id": "knowledge-park-2",
+      "name": "Knowledge Park II",
+      "aka": [
+        "Knowledge Park 2",
+        "KP 2"
+      ]
+    },
+    {
+      "id": "pari-chowk",
+      "name": "Pari Chowk",
+      "aka": [
+        "Greater Noida"
+      ]
+    },
+    {
+      "id": "alpha-1",
+      "name": "Alpha 1",
+      "aka": [
+        "Alpha-1",
+        "Alpha One"
+      ]
+    },
+    {
+      "id": "delta-1",
+      "name": "Delta 1",
+      "aka": [
+        "Delta-1",
+        "Delta One"
+      ]
+    },
+    {
+      "id": "gnida-office",
+      "name": "GNIDA Office",
+      "aka": [
+        "Greater Noida Authority",
+        "GNIDA"
+      ]
+    },
+    {
+      "id": "depot-greater-noida",
+      "name": "Depot",
+      "aka": [
+        "Depot Station",
+        "Greater Noida Depot"
+      ]
+    },
+    {
+      "id": "gurugram-sector-55-56",
+      "name": "Sector 55-56",
+      "aka": [
+        "Gurugram Sector 55-56",
+        "Sector 55",
+        "Sector 56"
+      ]
+    },
+    {
+      "id": "gurugram-sector-54-chowk",
+      "name": "Sector 54 Chowk",
+      "aka": [
+        "Gurugram Sector 54 Chowk"
+      ]
+    },
+    {
+      "id": "gurugram-sector-53-54",
+      "name": "Sector 53-54",
+      "aka": [
+        "Gurugram Sector 53-54"
+      ]
+    },
+    {
+      "id": "gurugram-sector-42-43",
+      "name": "Sector 42-43",
+      "aka": [
+        "Gurugram Sector 42-43"
+      ]
+    },
+    {
+      "id": "dlf-phase-1",
+      "name": "DLF Phase 1",
+      "aka": [
+        "Phase 1",
+        "DLF Phase I"
+      ]
+    },
+    {
+      "id": "sikanderpur-rapid",
+      "name": "Sikanderpur (Rapid Metro)",
+      "aka": [
+        "Sikanderpur Rapid",
+        "Sikandarpur Rapid Metro"
+      ]
+    },
+    {
+      "id": "dlf-phase-2",
+      "name": "DLF Phase 2",
+      "aka": [
+        "Phase 2",
+        "DLF Phase II"
+      ]
+    },
+    {
+      "id": "belvedere-towers",
+      "name": "Belvedere Towers",
+      "aka": [
+        "Vodafone Belvedere Towers",
+        "Belvedere"
+      ]
+    },
+    {
+      "id": "cyber-city",
+      "name": "Cyber City",
+      "aka": [
+        "IndusInd Bank Cyber City",
+        "Cyber Hub"
+      ]
+    },
+    {
+      "id": "moulsari-avenue",
+      "name": "Moulsari Avenue",
+      "aka": [
+        "Micromax Moulsari Avenue"
+      ]
+    },
+    {
+      "id": "dlf-phase-3",
+      "name": "DLF Phase 3",
+      "aka": [
+        "Phase 3",
+        "DLF Phase III"
+      ]
+    }
+  ],
+  "fareTables": [
+    {
+      "id": "dmrc",
+      "lines": [
+        "red",
+        "yellow",
+        "blue",
+        "green",
+        "violet",
+        "pink",
+        "magenta",
+        "grey"
+      ],
+      "basis": "distance",
+      "slabs": [
+        {
+          "upToKm": 2,
+          "fare": 11
+        },
+        {
+          "upToKm": 5,
+          "fare": 21
+        },
+        {
+          "upToKm": 12,
+          "fare": 32
+        },
+        {
+          "upToKm": 21,
+          "fare": 43
+        },
+        {
+          "upToKm": 32,
+          "fare": 54
+        },
+        {
+          "upToKm": null,
+          "fare": 64
+        }
+      ],
+      "sundayHolidaySlabs": [
+        {
+          "upToKm": 2,
+          "fare": 11
+        },
+        {
+          "upToKm": 5,
+          "fare": 11
+        },
+        {
+          "upToKm": 12,
+          "fare": 21
+        },
+        {
+          "upToKm": 21,
+          "fare": 32
+        },
+        {
+          "upToKm": 32,
+          "fare": 43
+        },
+        {
+          "upToKm": null,
+          "fare": 54
+        }
+      ],
+      "cardDiscountPct": 10,
+      "offPeakCardDiscountPct": 20,
+      "note": "Fares from 25 Aug 2025. Smart card: 10% off always, plus another 10% off-peak (before 08:00, 12:00-17:00, after 21:00). Sunday slabs also apply on national holidays.",
+      "splitAt": []
+    },
+    {
+      "id": "airport",
+      "lines": [
+        "airport"
+      ],
+      "basis": "stationPair",
+      "stations": [
+        "new-delhi",
+        "shivaji-stadium",
+        "dhaula-kuan",
+        "delhi-aerocity",
+        "igi-airport",
+        "dwarka-sector-21",
+        "yashobhoomi-dwarka-sector-25"
+      ],
+      "matrix": [
+        [
+          0,
+          21,
+          43,
+          54,
+          64,
+          64,
+          75
+        ],
+        [
+          21,
+          0,
+          21,
+          32,
+          54,
+          64,
+          75
+        ],
+        [
+          43,
+          21,
+          0,
+          21,
+          32,
+          54,
+          64
+        ],
+        [
+          54,
+          32,
+          21,
+          0,
+          21,
+          32,
+          43
+        ],
+        [
+          64,
+          54,
+          32,
+          21,
+          0,
+          21,
+          32
+        ],
+        [
+          64,
+          64,
+          54,
+          32,
+          21,
+          0,
+          21
+        ],
+        [
+          75,
+          75,
+          64,
+          43,
+          32,
+          21,
+          0
+        ]
+      ],
+      "slabs": null,
+      "sundayHolidaySlabs": null,
+      "cardDiscountPct": null,
+      "offPeakCardDiscountPct": null,
+      "note": "Own station-to-station fares (Rs 21-75), raised up to Rs 5 on 25 Aug 2025. matrix rows/cols follow stations order. Card discount not confirmed.",
+      "splitAt": []
+    },
+    {
+      "id": "nmrc",
+      "lines": [
+        "aqua"
+      ],
+      "basis": "stations",
+      "slabs": [
+        {
+          "upToStations": 1,
+          "fare": 10
+        },
+        {
+          "upToStations": 2,
+          "fare": 15
+        },
+        {
+          "upToStations": 6,
+          "fare": 20
+        },
+        {
+          "upToStations": 9,
+          "fare": 30
+        },
+        {
+          "upToStations": 16,
+          "fare": 40
+        },
+        {
+          "upToStations": null,
+          "fare": 50
+        }
+      ],
+      "sundayHolidaySlabs": [
+        {
+          "upToStations": 1,
+          "fare": 10
+        },
+        {
+          "upToStations": 2,
+          "fare": 10
+        },
+        {
+          "upToStations": 6,
+          "fare": 15
+        },
+        {
+          "upToStations": 9,
+          "fare": 20
+        },
+        {
+          "upToStations": 16,
+          "fare": 30
+        },
+        {
+          "upToStations": null,
+          "fare": 40
+        }
+      ],
+      "cardDiscountPct": 10,
+      "offPeakCardDiscountPct": null,
+      "note": "NMRC fares by number of stations travelled, not km. Holidays: 26 Jan, 15 Aug, 2 Oct. Rs 10 minimum for same-station entry/exit.",
+      "splitAt": []
+    },
+    {
+      "id": "rapid",
+      "lines": [
+        "rapid"
+      ],
+      "basis": "flat",
+      "slabs": [
+        {
+          "upToKm": null,
+          "fare": 20
+        }
+      ],
+      "sundayHolidaySlabs": null,
+      "pairFares": [
+        {
+          "from": [
+            "gurugram-sector-55-56",
+            "gurugram-sector-54-chowk",
+            "gurugram-sector-53-54"
+          ],
+          "to": [
+            "belvedere-towers",
+            "cyber-city",
+            "moulsari-avenue",
+            "dlf-phase-3"
+          ],
+          "fare": 35
+        }
+      ],
+      "cardDiscountPct": null,
+      "offPeakCardDiscountPct": null,
+      "note": "Flat Rs 20; Rs 35 between Sector 53-54/54 Chowk/55-56 and the Cyber City loop stations. A Rs 5 rise was approved by HMRTC in 2025; not confirmed in force.",
+      "splitAt": []
+    }
+  ],
+  "peakHours": [
+    "08:00-12:00",
+    "17:00-21:00"
+  ],
+  "guide": [
+    {
+      "title": "Paying for a ride",
+      "text": "Tap a Delhi Metro smart card or any NCMC (RuPay contactless) card at the gate. For QR tickets use the DMRC Momentum 2.0 (Delhi Sarthi) app, or send 'Hi' on WhatsApp to +91 96508 55800. Single-journey tickets are also sold at station counters and machines. DMRC cards do not work on Noida's Aqua Line, which has its own NMRC tickets."
+    },
+    {
+      "title": "Card discount",
+      "text": "A smart card takes 10% off every DMRC ride. You get another 10% off-peak: before 8 am, 12 noon to 5 pm, and after 9 pm. Keep at least the minimum balance on the card or the gate won't open."
+    },
+    {
+      "title": "Sunday and holiday fares",
+      "text": "On Sundays and national holidays (26 Jan, 15 Aug, 2 Oct) DMRC charges a lower slab: Rs 11 up to 5 km and at most Rs 54 instead of Rs 64. Noida's Aqua Line has its own lower Sunday fares too."
+    },
+    {
+      "title": "Peak hours and crowding",
+      "text": "DMRC counts 8 am-12 noon and 5-9 pm as peak; there is no off-peak card discount then. Trains are most packed on the Blue and Yellow lines and at Rajiv Chowk and Kashmere Gate. Trains come every few minutes at peak on the busiest lines."
+    },
+    {
+      "title": "First and last trains",
+      "text": "Most lines run from about 5-6 am until 11 pm to midnight; exact times differ by station and direction. On Sundays the Pink, Magenta and Grey lines usually start at 7 am and the Aqua Line at 8 am. DMRC often starts earlier for exams and big events, so check announcements."
+    },
+    {
+      "title": "Big interchanges",
+      "text": "Rajiv Chowk joins Blue and Yellow, Kashmere Gate joins Red, Yellow and Violet, Kirti Nagar joins Blue and Green, and Botanical Garden joins Blue and Magenta. The Hauz Khas change between Yellow and Magenta is a long walk to a deep platform, so allow extra minutes."
+    },
+    {
+      "title": "Walkway links (pay again)",
+      "text": "Some links mean leaving one station and entering another. Dhaula Kuan (Airport Express) and Durgabai Deshmukh South Campus (Pink) are joined by a long skywalk. Noida Sector 52 (Blue) is linked to Noida Sector 51 (Aqua), and Yellow Line Sikanderpur to Rapid Metro Sikanderpur. Each side charges its own fare."
+    },
+    {
+      "title": "Airport Express",
+      "text": "The orange line runs New Delhi to IGI Airport (T3) in about 15-20 minutes. It has its own fares, Rs 21-75 by station pair. Air India flyers can check in bags at New Delhi and Shivaji Stadium stations within set hours before the flight. Terminal 1 is on the Magenta Line, not this line."
+    },
+    {
+      "title": "Women's coach",
+      "text": "The first coach in the direction of travel is reserved for women on every train. Some seats in each coach are reserved for elderly and disabled passengers."
+    },
+    {
+      "title": "Bags, food and time limits",
+      "text": "All bags go through security at entry and very large or heavy luggage can be refused. Eating on trains is not allowed; you may carry up to two sealed liquor bottles but not drink, and state excise rules still apply. You get up to 170 minutes between entry and exit (20 minutes at the same station); overstaying costs Rs 10 an hour, up to Rs 50."
+    }
+  ]
+}

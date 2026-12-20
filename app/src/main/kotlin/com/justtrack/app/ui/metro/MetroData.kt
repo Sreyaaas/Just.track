@@ -1,0 +1,46 @@
+package com.justtrack.app.ui.metro
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import com.justtrack.app.domain.Metro
+import com.justtrack.app.domain.MetroLine
+import com.justtrack.app.domain.MetroNetwork
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** The cities' metros, read once from the app's own files (assets/metro/<city>.json). */
+object MetroData {
+    private val cache = HashMap<String, MetroNetwork?>()
+
+    fun network(context: Context, city: String): MetroNetwork? = synchronized(cache) {
+        cache.getOrPut(city) {
+            runCatching {
+                context.assets.open("metro/$city.json").bufferedReader().use { Metro.parse(it.readText()) }
+            }.getOrNull()
+        }
+    }
+}
+
+/** [city]'s metro once it's read; null until then, or when the app has no map of it. */
+@Composable
+fun rememberMetro(city: String?): MetroNetwork? {
+    val context = LocalContext.current.applicationContext
+    val network by produceState<MetroNetwork?>(null, city) {
+        value = city?.let { withContext(Dispatchers.IO) { MetroData.network(context, it) } }
+    }
+    return network
+}
+
+val MetroLine.tint: Color
+    get() = runCatching { Color(android.graphics.Color.parseColor(color)) }.getOrDefault(Color.Gray)
+
+fun cityLabel(city: String): String = when (city) {
+    "bengaluru" -> "Bengaluru"
+    "mumbai" -> "Mumbai"
+    "delhi" -> "Delhi NCR"
+    else -> city.replaceFirstChar { it.uppercase() }
+}

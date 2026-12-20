@@ -135,6 +135,8 @@ fun CardsScreen(
     /** A card to show straight away. */
     showCard: Long? = null,
     onShownCard: () -> Unit = {},
+    /** Opens a city's metro map; null on builds without it. */
+    onMetroMap: ((city: String) -> Unit)? = null,
 ) {
     // Opens on credit cards, unless the only cards are of the other kind.
     var chosen by rememberSaveable { mutableStateOf<Tab?>(null) }
@@ -187,7 +189,10 @@ fun CardsScreen(
                 return@SectionPage
             }
             items(withMoney, key = { "card${it.card.id}" }) { held ->
-                BalanceCard(held, transactions, onOpen = { openCardId = held.card.id }, onTopUp = { onTopUp(held.card, it) }, onOther = { onTopUp(held.card, 0L) }, onPayNow = { payingQr = held.card })
+                BalanceCard(
+                    held, transactions, onOpen = { openCardId = held.card.id }, onTopUp = { onTopUp(held.card, it) }, onOther = { onTopUp(held.card, 0L) }, onPayNow = { payingQr = held.card },
+                    onMap = com.justtrack.app.domain.Metro.cityFor(MetroDesign.of(held.card))?.let { city -> onMetroMap?.let { open -> { open(city) } } },
+                )
             }
             if (bank.isNotEmpty()) {
                 item { GroupTitle("Worth remembering") }
@@ -283,7 +288,7 @@ private fun ridesLeft(held: Cards.WithBalance, transactions: List<TransactionDet
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BalanceCard(held: Cards.WithBalance, transactions: List<TransactionDetailRow>, onOpen: () -> Unit, onTopUp: (Long) -> Unit, onOther: () -> Unit, onPayNow: () -> Unit = {}) {
+private fun BalanceCard(held: Cards.WithBalance, transactions: List<TransactionDetailRow>, onOpen: () -> Unit, onTopUp: (Long) -> Unit, onOther: () -> Unit, onPayNow: () -> Unit = {}, onMap: (() -> Unit)? = null) {
     val card = held.card
     val colors = LocalTrackerColors.current
     val ink = if (held.isLow) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSecondaryContainer
@@ -335,6 +340,12 @@ private fun BalanceCard(held: Cards.WithBalance, transactions: List<TransactionD
                         OutlinedButton(onClick = { onTopUp(amount) }, contentPadding = padding) { Text("+${MoneyFormat.format(amount, card.currency)}", color = ink) }
                     }
                     OutlinedButton(onClick = onOther, contentPadding = padding) { Text("Other", color = ink) }
+                    if (onMap != null) {
+                        androidx.compose.material3.TextButton(onClick = onMap, contentPadding = padding) {
+                            Icon(androidx.compose.material.icons.Icons.Rounded.DirectionsSubway, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Text("Map", modifier = Modifier.padding(start = 6.dp))
+                        }
+                    }
                 }
             }
         }

@@ -1,0 +1,1034 @@
+{
+  "city": "mumbai",
+  "name": "Mumbai",
+  "operator": "MMRDA / MMRCL / MMOPL",
+  "asOf": "2026-12-20",
+  "sources": [
+    "https://en.wikipedia.org/wiki/Mumbai_Metro",
+    "https://en.wikipedia.org/wiki/Line_1_(Mumbai_Metro)",
+    "https://en.wikipedia.org/wiki/Line_2_(Mumbai_Metro)",
+    "https://en.wikipedia.org/wiki/Line_3_(Mumbai_Metro)",
+    "https://en.wikipedia.org/wiki/Line_7_(Mumbai_Metro)",
+    "https://en.wikipedia.org/wiki/Module:Adjacent_stations/Mumbai_Metro",
+    "https://www.freepressjournal.in/mumbai/mmrda-unveils-new-metro-timetables-as-mumbai-crosses-100-km-network-second-only-to-delhi",
+    "https://www.freepressjournal.in/mumbai/mumbai-metro-9-now-open-for-public-1st-passenger-on-red-line-calls-it-historic-moment-for-dahisar-mira-bhayandar-video",
+    "https://www.mumbaimetrotracker.com/line-2b/status/",
+    "https://www.freepressjournal.in/mumbai/mumbai-metro-3-aqua-line-to-run-as-per-revised-timings-from-today-1st-train-to-depart-at-555-am-now-worli-to-cuffe-parade-stretch-opening-soon",
+    "https://www.mumbaimetrotimes.com/metro-line-4-gaimukh-cadbury-junction-opening-status-december-2026/",
+    "https://swarajyamag.com/news-brief/four-new-stations-on-mumbai-metro-line-9-phase-2-expected-to-open-by-december-after-safety-inspection"
+  ],
+  "lines": [
+    {
+      "id": "line-1",
+      "name": "Line 1 (Blue)",
+      "color": "#00AEEF",
+      "status": "open",
+      "firstTrain": "05:30",
+      "lastTrain": "23:25",
+      "peakEveryMin": 4,
+      "offPeakEveryMin": 7,
+      "segments": [
+        [
+          "versova",
+          "dn-nagar",
+          "azad-nagar",
+          "andheri",
+          "western-express-highway",
+          "chakala",
+          "airport-road",
+          "marol-naka",
+          "saki-naka",
+          "asalpha",
+          "jagruti-nagar",
+          "ghatkopar"
+        ]
+      ],
+      "note": "Last train about 23:25 from Versova, 23:50 from Ghatkopar. D N Nagar links by footbridge to Andheri (West) on Line 2A; Western Express Highway links by skywalk to Gundavali on Line 7 (out-of-station walks).",
+      "km": [
+        [
+          0,
+          0.955,
+          1.751,
+          3.111,
+          4.118,
+          5.382,
+          6.107,
+          6.705,
+          7.78,
+          8.903,
+          9.765,
+          10.821
+        ]
+      ]
+    },
+    {
+      "id": "line-2a",
+      "name": "Line 2A (Yellow)",
+      "color": "#FFC600",
+      "status": "open",
+      "firstTrain": "05:50",
+      "lastTrain": "22:35",
+      "peakEveryMin": 6,
+      "offPeakEveryMin": 9,
+      "segments": [
+        [
+          "dahisar-east",
+          "anand-nagar",
+          "kandarpada",
+          "mandapeshwar",
+          "eksar",
+          "borivali-west",
+          "shimpoli",
+          "kandivali-west",
+          "dahanukarwadi",
+          "valnai",
+          "malad-west",
+          "lower-malad",
+          "bangur-nagar",
+          "goregaon-west",
+          "oshiwara",
+          "lower-oshiwara",
+          "andheri-west"
+        ]
+      ],
+      "note": "Andheri (West) links by footbridge to D N Nagar on Line 1. Extension west/south as Line 2B (Andheri West to Mandale) is not open yet beyond the Chembur end.",
+      "km": [
+        [
+          0,
+          0.711,
+          2.423,
+          3.383,
+          4.468,
+          5.537,
+          6.466,
+          7.572,
+          8.2,
+          9.536,
+          10.846,
+          12.243,
+          13.183,
+          14.456,
+          15.469,
+          16.433,
+          17.579
+        ]
+      ]
+    },
+    {
+      "id": "line-2b",
+      "name": "Line 2B (Yellow)",
+      "color": "#FFC600",
+      "status": "partly_open",
+      "firstTrain": "06:00",
+      "lastTrain": "22:15",
+      "peakEveryMin": 10,
+      "offPeakEveryMin": 10,
+      "segments": [
+        [
+          "chembur",
+          "diamond-garden",
+          "shivaji-chowk-chembur",
+          "bsnl-deonar",
+          "mankhurd",
+          "mandale"
+        ]
+      ],
+      "note": "Only Chembur to Mandale is open (Mandale–Diamond Garden Apr 2026, Chembur Aug 2026). Andheri (West) to Chembur is under construction. Chembur is a short walk from the monorail; Mankhurd from the Harbour line.",
+      "km": [
+        [
+          0.0,
+          0.962,
+          1.822,
+          2.943,
+          4.55,
+          5.511
+        ]
+      ]
+    },
+    {
+      "id": "line-3",
+      "name": "Line 3 (Aqua)",
+      "color": "#00B7BB",
+      "status": "open",
+      "firstTrain": "05:55",
+      "lastTrain": "22:30",
+      "peakEveryMin": 6,
+      "offPeakEveryMin": 7,
+      "segments": [
+        [
+          "aarey-jvlr",
+          "seepz",
+          "midc-andheri",
+          "marol-naka",
+          "csmia-t2",
+          "sahar-road",
+          "csmia-t1",
+          "santacruz",
+          "bandra-colony",
+          "bkc",
+          "dharavi",
+          "shitaladevi-mandir",
+          "dadar",
+          "siddhivinayak",
+          "worli",
+          "acharya-atre-chowk",
+          "science-centre",
+          "mahalaxmi",
+          "jagannath-shankar-sheth",
+          "grant-road",
+          "girgaon",
+          "kalbadevi",
+          "csmt",
+          "hutatma-chowk",
+          "churchgate",
+          "vidhan-bhavan",
+          "cuffe-parade"
+        ]
+      ],
+      "note": "Fully underground. Aarey JVLR is a different station from Aarey on Line 7.",
+      "km": [
+        [
+          0,
+          0.78,
+          1.996,
+          3.176,
+          4.189,
+          5.141,
+          6.85,
+          8.995,
+          10.004,
+          11.244,
+          13.054,
+          14.785,
+          16.46,
+          17.864,
+          19.421,
+          20.878,
+          21.937,
+          23.1,
+          24.196,
+          25.112,
+          26.645,
+          27.364,
+          28.246,
+          29.061,
+          29.982,
+          30.748,
+          32.186
+        ]
+      ]
+    },
+    {
+      "id": "line-7-9",
+      "name": "Line 7 & 9 (Red)",
+      "color": "#D83431",
+      "status": "partly_open",
+      "firstTrain": "05:50",
+      "lastTrain": "23:00",
+      "peakEveryMin": 6,
+      "offPeakEveryMin": 9,
+      "segments": [
+        [
+          "kashigaon",
+          "miragaon",
+          "pandurang-wadi",
+          "dahisar-east",
+          "ovaripada",
+          "rashtriya-udyan",
+          "devipada",
+          "magathane",
+          "poisar",
+          "akurli",
+          "kurar",
+          "dindoshi",
+          "aarey",
+          "goregaon-east",
+          "jogeshwari-east",
+          "mogra",
+          "gundavali"
+        ]
+      ],
+      "note": "One train service from Kashigaon to Gundavali (Andheri East) since 8 Apr 2026. Same trains as Line 7 (through service Kashigaon to Gundavali, no change at Dahisar East). Kashigaon to Subhash Chandra Bose Stadium (Bhayandar) awaiting safety clearance, not open.",
+      "km": [
+        [
+          0,
+          0.92,
+          1.721,
+          3.7171,
+          4.857,
+          5.865,
+          6.992,
+          7.814,
+          9.542,
+          10.166,
+          11.174,
+          12.062,
+          13.142,
+          15.46,
+          16.828,
+          18.012,
+          19.242
+        ]
+      ]
+    }
+  ],
+  "walks": [
+    {
+      "from": "dn-nagar",
+      "to": "andheri-west",
+      "minutes": 5
+    },
+    {
+      "from": "western-express-highway",
+      "to": "gundavali",
+      "minutes": 5
+    },
+    {
+      "from": "andheri",
+      "to": "midc-andheri",
+      "minutes": 8
+    },
+    {
+      "from": "aarey",
+      "to": "aarey-jvlr",
+      "minutes": 8
+    }
+  ],
+  "stations": [
+    {
+      "id": "versova",
+      "name": "Versova",
+      "aka": [
+        "Versova Metro",
+        "Andheri Versova"
+      ]
+    },
+    {
+      "id": "dn-nagar",
+      "name": "D N Nagar",
+      "aka": [
+        "DN Nagar",
+        "D.N. Nagar",
+        "Dadabhai Naoroji Nagar"
+      ]
+    },
+    {
+      "id": "azad-nagar",
+      "name": "Azad Nagar",
+      "aka": []
+    },
+    {
+      "id": "andheri",
+      "name": "Andheri",
+      "aka": [
+        "Andheri Station",
+        "Andheri Metro",
+        "Andheri Line 1"
+      ]
+    },
+    {
+      "id": "western-express-highway",
+      "name": "Western Express Highway",
+      "aka": [
+        "WEH",
+        "Western Express Highway Metro",
+        "Andheri East WEH"
+      ]
+    },
+    {
+      "id": "chakala",
+      "name": "Chakala (J.B. Nagar)",
+      "aka": [
+        "Chakala",
+        "JB Nagar",
+        "J.B. Nagar",
+        "J B Nagar"
+      ]
+    },
+    {
+      "id": "airport-road",
+      "name": "Airport Road",
+      "aka": [
+        "Airport Road Metro"
+      ]
+    },
+    {
+      "id": "marol-naka",
+      "name": "Marol Naka",
+      "aka": [
+        "Marol",
+        "Marol Naka Metro"
+      ]
+    },
+    {
+      "id": "saki-naka",
+      "name": "Saki Naka",
+      "aka": [
+        "Sakinaka",
+        "Saki Naka Metro"
+      ]
+    },
+    {
+      "id": "asalpha",
+      "name": "Asalpha",
+      "aka": [
+        "Asalfa"
+      ]
+    },
+    {
+      "id": "jagruti-nagar",
+      "name": "Jagruti Nagar",
+      "aka": []
+    },
+    {
+      "id": "ghatkopar",
+      "name": "Ghatkopar",
+      "aka": [
+        "Ghatkopar West",
+        "Ghatkopar Metro"
+      ]
+    },
+    {
+      "id": "dahisar-east",
+      "name": "Dahisar (East)",
+      "aka": [
+        "Dahisar East",
+        "Dahisar",
+        "Dahisar E"
+      ]
+    },
+    {
+      "id": "anand-nagar",
+      "name": "Anand Nagar",
+      "aka": []
+    },
+    {
+      "id": "kandarpada",
+      "name": "Kandarpada",
+      "aka": []
+    },
+    {
+      "id": "mandapeshwar",
+      "name": "Mandapeshwar",
+      "aka": []
+    },
+    {
+      "id": "eksar",
+      "name": "Eksar",
+      "aka": []
+    },
+    {
+      "id": "borivali-west",
+      "name": "Borivali (West)",
+      "aka": [
+        "Borivali West",
+        "Borivali",
+        "Borivli West"
+      ]
+    },
+    {
+      "id": "shimpoli",
+      "name": "Shimpoli",
+      "aka": []
+    },
+    {
+      "id": "kandivali-west",
+      "name": "Kandivali (West)",
+      "aka": [
+        "Kandivli West",
+        "Kandivali West",
+        "Kandivali",
+        "Kandivli"
+      ]
+    },
+    {
+      "id": "dahanukarwadi",
+      "name": "Dahanukarwadi",
+      "aka": [
+        "Dahanukar Wadi"
+      ]
+    },
+    {
+      "id": "valnai",
+      "name": "Valnai–Meeth Chowky",
+      "aka": [
+        "Valnai",
+        "Meeth Chowky",
+        "Valnai Meeth Chowki"
+      ]
+    },
+    {
+      "id": "malad-west",
+      "name": "Malad (West)",
+      "aka": [
+        "Malad West",
+        "Malad"
+      ]
+    },
+    {
+      "id": "lower-malad",
+      "name": "Lower Malad",
+      "aka": []
+    },
+    {
+      "id": "bangur-nagar",
+      "name": "Bangur Nagar",
+      "aka": []
+    },
+    {
+      "id": "goregaon-west",
+      "name": "Goregaon (West)",
+      "aka": [
+        "Goregaon West"
+      ]
+    },
+    {
+      "id": "oshiwara",
+      "name": "Oshiwara",
+      "aka": []
+    },
+    {
+      "id": "lower-oshiwara",
+      "name": "Lower Oshiwara",
+      "aka": [
+        "Adarsh Nagar"
+      ]
+    },
+    {
+      "id": "andheri-west",
+      "name": "Andheri (West)",
+      "aka": [
+        "Andheri West",
+        "Andheri W",
+        "Andheri West Metro"
+      ]
+    },
+    {
+      "id": "ovaripada",
+      "name": "Ovaripada",
+      "aka": []
+    },
+    {
+      "id": "rashtriya-udyan",
+      "name": "Rashtriya Udyan",
+      "aka": [
+        "National Park",
+        "Sanjay Gandhi National Park",
+        "SGNP"
+      ]
+    },
+    {
+      "id": "devipada",
+      "name": "Devipada",
+      "aka": []
+    },
+    {
+      "id": "magathane",
+      "name": "Magathane",
+      "aka": [
+        "Magathane Metro"
+      ]
+    },
+    {
+      "id": "poisar",
+      "name": "Poisar",
+      "aka": []
+    },
+    {
+      "id": "akurli",
+      "name": "Akurli",
+      "aka": [
+        "Akurli Road"
+      ]
+    },
+    {
+      "id": "kurar",
+      "name": "Kurar",
+      "aka": [
+        "Kurar Village"
+      ]
+    },
+    {
+      "id": "dindoshi",
+      "name": "Dindoshi",
+      "aka": []
+    },
+    {
+      "id": "aarey",
+      "name": "Aarey",
+      "aka": [
+        "Aarey Colony",
+        "Aarey Metro 7"
+      ]
+    },
+    {
+      "id": "goregaon-east",
+      "name": "Goregaon (East)",
+      "aka": [
+        "Goregaon East",
+        "Goregaon"
+      ]
+    },
+    {
+      "id": "jogeshwari-east",
+      "name": "Jogeshwari (East)",
+      "aka": [
+        "Jogeshwari East",
+        "Jogeshwari"
+      ]
+    },
+    {
+      "id": "mogra",
+      "name": "Mogra",
+      "aka": []
+    },
+    {
+      "id": "gundavali",
+      "name": "Gundavali",
+      "aka": [
+        "Andheri East",
+        "Andheri (East)",
+        "Gundavali Andheri East"
+      ]
+    },
+    {
+      "id": "pandurang-wadi",
+      "name": "Pandurang Wadi",
+      "aka": [
+        "Pandurangwadi"
+      ]
+    },
+    {
+      "id": "miragaon",
+      "name": "Miragaon",
+      "aka": [
+        "Mira Gaon",
+        "Mira Road"
+      ]
+    },
+    {
+      "id": "kashigaon",
+      "name": "Kashigaon",
+      "aka": [
+        "Kashi Gaon",
+        "Kashimira"
+      ]
+    },
+    {
+      "id": "aarey-jvlr",
+      "name": "Aarey JVLR",
+      "aka": [
+        "JVLR",
+        "Aarey Colony JVLR",
+        "Aarey Metro 3"
+      ]
+    },
+    {
+      "id": "seepz",
+      "name": "SEEPZ",
+      "aka": [
+        "SEEPZ Village",
+        "Santacruz Electronics Export Processing Zone"
+      ]
+    },
+    {
+      "id": "midc-andheri",
+      "name": "MIDC–Andheri",
+      "aka": [
+        "MIDC",
+        "MIDC Andheri"
+      ]
+    },
+    {
+      "id": "csmia-t2",
+      "name": "CSMIA T2",
+      "aka": [
+        "Airport T2",
+        "Terminal 2",
+        "International Airport",
+        "Mumbai Airport T2",
+        "Chhatrapati Shivaji Maharaj International Airport T2",
+        "Sahar Airport"
+      ]
+    },
+    {
+      "id": "sahar-road",
+      "name": "Sahar Road",
+      "aka": []
+    },
+    {
+      "id": "csmia-t1",
+      "name": "CSMIA T1",
+      "aka": [
+        "Airport T1",
+        "Terminal 1",
+        "Domestic Airport",
+        "Mumbai Airport T1",
+        "Chhatrapati Shivaji Maharaj International Airport T1"
+      ]
+    },
+    {
+      "id": "santacruz",
+      "name": "Santacruz",
+      "aka": [
+        "Santa Cruz",
+        "Santacruz Metro"
+      ]
+    },
+    {
+      "id": "bandra-colony",
+      "name": "Bandra Colony",
+      "aka": [
+        "Bandra East",
+        "Bandra"
+      ]
+    },
+    {
+      "id": "bkc",
+      "name": "Bandra Kurla Complex",
+      "aka": [
+        "BKC",
+        "Bandra-Kurla Complex"
+      ]
+    },
+    {
+      "id": "dharavi",
+      "name": "Dharavi",
+      "aka": [
+        "Mahim"
+      ]
+    },
+    {
+      "id": "shitaladevi-mandir",
+      "name": "Shitaladevi Mandir",
+      "aka": [
+        "Shitaladevi",
+        "Sitaladevi",
+        "Sitladevi"
+      ]
+    },
+    {
+      "id": "dadar",
+      "name": "Dadar",
+      "aka": [
+        "Dadar Metro"
+      ]
+    },
+    {
+      "id": "siddhivinayak",
+      "name": "Siddhivinayak",
+      "aka": [
+        "Siddhivinayak Temple",
+        "Prabhadevi"
+      ]
+    },
+    {
+      "id": "worli",
+      "name": "Worli",
+      "aka": []
+    },
+    {
+      "id": "acharya-atre-chowk",
+      "name": "Acharya Atre Chowk",
+      "aka": [
+        "Atre Chowk"
+      ]
+    },
+    {
+      "id": "science-centre",
+      "name": "Science Centre",
+      "aka": [
+        "Science Museum",
+        "Nehru Science Centre"
+      ]
+    },
+    {
+      "id": "mahalaxmi",
+      "name": "Mahalaxmi",
+      "aka": [
+        "Mahalakshmi",
+        "Mahalaxmi Racecourse"
+      ]
+    },
+    {
+      "id": "jagannath-shankar-sheth",
+      "name": "Jagannath Shankar Sheth",
+      "aka": [
+        "Mumbai Central",
+        "Mumbai Central Metro",
+        "JSS"
+      ]
+    },
+    {
+      "id": "grant-road",
+      "name": "Grant Road",
+      "aka": []
+    },
+    {
+      "id": "girgaon",
+      "name": "Girgaon",
+      "aka": [
+        "Girgaum"
+      ]
+    },
+    {
+      "id": "kalbadevi",
+      "name": "Kalbadevi",
+      "aka": [
+        "Kalabadevi"
+      ]
+    },
+    {
+      "id": "csmt",
+      "name": "CSMT",
+      "aka": [
+        "Chhatrapati Shivaji Maharaj Terminus",
+        "CST",
+        "VT",
+        "Victoria Terminus",
+        "CSMT Metro"
+      ]
+    },
+    {
+      "id": "hutatma-chowk",
+      "name": "Hutatma Chowk",
+      "aka": [
+        "Flora Fountain",
+        "Fort"
+      ]
+    },
+    {
+      "id": "churchgate",
+      "name": "Churchgate",
+      "aka": [
+        "Churchgate Metro"
+      ]
+    },
+    {
+      "id": "vidhan-bhavan",
+      "name": "Vidhan Bhavan",
+      "aka": [
+        "Nariman Point",
+        "Mantralaya"
+      ]
+    },
+    {
+      "id": "cuffe-parade",
+      "name": "Cuffe Parade",
+      "aka": [
+        "Colaba"
+      ]
+    },
+    {
+      "id": "chembur",
+      "name": "Chembur",
+      "aka": [
+        "Chembur Metro",
+        "Chembur 2B"
+      ]
+    },
+    {
+      "id": "diamond-garden",
+      "name": "Diamond Garden",
+      "aka": [
+        "Deshbhakt N.G. Acharya Udyan–Diamond Garden",
+        "N.G. Acharya Udyan",
+        "NG Acharya Udyan",
+        "Diamond Garden Chembur"
+      ]
+    },
+    {
+      "id": "shivaji-chowk-chembur",
+      "name": "Shivaji Chowk",
+      "aka": [
+        "Chhatrapati Shivaji Maharaj Chowk",
+        "Shivaji Chowk Chembur",
+        "CSM Chowk"
+      ]
+    },
+    {
+      "id": "bsnl-deonar",
+      "name": "BSNL Metro",
+      "aka": [
+        "Deonar",
+        "BSNL",
+        "Deonar BSNL"
+      ]
+    },
+    {
+      "id": "mankhurd",
+      "name": "Mankhurd",
+      "aka": [
+        "Mankhurd Metro"
+      ]
+    },
+    {
+      "id": "mandale",
+      "name": "Mandale",
+      "aka": [
+        "Maharashtra Nagar Mandale",
+        "Maharashtranagar Mandale",
+        "Mandale Metro"
+      ]
+    }
+  ],
+  "fareTables": [
+    {
+      "id": "mmopl-line-1",
+      "lines": [
+        "line-1"
+      ],
+      "basis": "distance",
+      "slabs": [
+        {
+          "upToKm": 2,
+          "fare": 10
+        },
+        {
+          "upToKm": 5,
+          "fare": 20
+        },
+        {
+          "upToKm": 8.5,
+          "fare": 30
+        },
+        {
+          "upToKm": null,
+          "fare": 40
+        }
+      ],
+      "cardDiscountPct": null,
+      "offPeakCardDiscountPct": null,
+      "note": "Line 1 uses a station-pair chart (Rs 10-40), not distance slabs; these slabs approximate it from chainage and match almost all pairs (Versova-Azad Nagar is Rs 20 though under 2 km).",
+      "splitAt": []
+    },
+    {
+      "id": "mmmocl-2a-2b-7-9",
+      "lines": [
+        "line-2a",
+        "line-7-9",
+        "line-2b"
+      ],
+      "basis": "distance",
+      "slabs": [
+        {
+          "upToKm": 3,
+          "fare": 10
+        },
+        {
+          "upToKm": 12,
+          "fare": 20
+        },
+        {
+          "upToKm": 18,
+          "fare": 30
+        },
+        {
+          "upToKm": 24,
+          "fare": 40
+        },
+        {
+          "upToKm": 30,
+          "fare": 50
+        },
+        {
+          "upToKm": 36,
+          "fare": 60
+        },
+        {
+          "upToKm": 42,
+          "fare": 70
+        },
+        {
+          "upToKm": null,
+          "fare": 80
+        }
+      ],
+      "cardDiscountPct": 5,
+      "offPeakCardDiscountPct": null,
+      "note": "MMMOCL distance slabs (Rs 10-80), unchanged since 2022. Mumbai One stored-value card: 5% off Mon-Sat, 10% off Sundays and national holidays. Reported Line 9 fares (e.g. Gundavali-Kashigaon Rs 50) look like the Line 7 and Line 9 parts are charged separately at Dahisar East.",
+      "splitAt": [
+        "dahisar-east"
+      ]
+    },
+    {
+      "id": "mmrcl-line-3",
+      "lines": [
+        "line-3"
+      ],
+      "basis": "distance",
+      "slabs": [
+        {
+          "upToKm": 3,
+          "fare": 10
+        },
+        {
+          "upToKm": 12,
+          "fare": 20
+        },
+        {
+          "upToKm": 18,
+          "fare": 30
+        },
+        {
+          "upToKm": 24,
+          "fare": 40
+        },
+        {
+          "upToKm": 30,
+          "fare": 50
+        },
+        {
+          "upToKm": null,
+          "fare": 60
+        }
+      ],
+      "cardDiscountPct": null,
+      "offPeakCardDiscountPct": null,
+      "note": "MMRCL Aqua Line slabs, Rs 10-60 (30-36 km is Rs 60; the whole line is about 32 km, so Aarey JVLR-Cuffe Parade is Rs 60).",
+      "splitAt": []
+    }
+  ],
+  "peakHours": [
+    "08:00-11:00",
+    "17:00-20:00"
+  ],
+  "guide": [
+    {
+      "title": "Paying",
+      "text": "The Mumbai One app sells QR tickets for Lines 1, 2A, 3, 7 and 9, and the Mumbai One NCMC card works too. Paper QR tickets are sold at station counters and machines. Line 1 also accepts any bank's NCMC card, and Line 3 has its own NCMC card and the MetroConnect3 app."
+    },
+    {
+      "title": "Separate tickets between operators",
+      "text": "Line 1 (Metro One), Line 3 (MMRCL) and Lines 2A, 2B, 7 and 9 (MMMOCL) are run by different operators. Changing between them means leaving the gates and paying a new fare. One MMMOCL ticket covers Lines 2A, 7 and 9."
+    },
+    {
+      "title": "Discounts and passes",
+      "text": "On 2A, 2B, 7 and 9 the Mumbai One stored-value card takes 5% off each trip, and 10% on Sundays and national holidays. 45- and 60-trip passes valid 30 days and 1-day or 3-day tourist passes are sold on MMMOCL lines and on Line 3. Students, senior citizens and persons with disabilities get concessions on passes. Children under 90 cm travel free with an adult."
+    },
+    {
+      "title": "Peak hours",
+      "text": "Trains are most crowded from 8 to 11 in the morning and 5 to 8 in the evening on weekdays. Trains then run every 3-6 minutes, and 8-10 minutes off-peak. Metro One asks riders to carry little luggage in these hours."
+    },
+    {
+      "title": "First and last trains",
+      "text": "Lines 2A, 7 and 9 start around 5:50-6:00 am and end around 11 pm; Line 2B runs about 6 am to 10:30 pm. Line 3 runs 5:55 am to 10:30 pm from both ends, and Line 1 from about 5:30 am to nearly midnight. Hours are extended for festivals like Ganeshotsav, so check the app on special days."
+    },
+    {
+      "title": "Changing lines",
+      "text": "Marol Naka links Line 1 and Line 3, and Dahisar East links Line 2A with Line 7 and 9. Some links are short walks outside the stations: D N Nagar to Andheri West, Western Express Highway to Gundavali, Andheri to MIDC-Andheri, and Aarey to Aarey JVLR. Allow 5-10 minutes for each walk."
+    },
+    {
+      "title": "Women's coach",
+      "text": "Every train has a coach or part of a coach reserved for women. On Line 1 it is at the rear going to Ghatkopar and at the front going to Versova. Check the signs on the platform for where it stops."
+    },
+    {
+      "title": "Luggage",
+      "text": "You may carry up to 25 kg of luggage, no bigger than 80 x 50 x 30 cm. Larger items need permission from the metro staff."
+    },
+    {
+      "title": "Time inside the system",
+      "text": "On Line 1 you must exit within 20 minutes at the same station and 75 minutes at another station, or pay a small overstay fine. Mumbai One app tickets for MMMOCL lines are valid only on the day they are bought, and a single-journey paper ticket must be used within 60 minutes."
+    }
+  ]
+}

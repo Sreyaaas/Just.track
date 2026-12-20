@@ -227,11 +227,15 @@ fun QuickEntrySheet(
         cardId: Long?,
         via: String?,
         boughtForTrip: String?,
+        fromStop: String?,
+        toStop: String?,
     ) -> Unit,
     onDelete: (Long) -> Unit,
     /** Names already in Friend Settle-Up, offered as one-tap chips when splitting. */
     friendSuggestions: List<String> = emptyList(),
     cards: CardsForExpense = CardsForExpense(),
+    /** A metro ride's stations; off on builds without it. */
+    metro: com.justtrack.app.ui.metro.MetroForEntry = com.justtrack.app.ui.metro.MetroForEntry(),
     /** Left the trip early, so not ticked on a new expense. Keyed by lowercase trip name. */
     tripMembersLeft: Map<String, List<String>> = emptyMap(),
     /** The order's tag when it was cancelled, sent back or swapped. */
@@ -746,6 +750,13 @@ fun QuickEntrySheet(
     var cardTicked by remember(request.requestNonce) { mutableStateOf<Boolean?>(null) }
     val paysWithCard = cardOnOffer != null &&
         (cardTicked ?: if (editing != null) editing.cardId == cardOnOffer.card.id else (!offeredByRide && remember(cardOnOffer.card.id) { cards.usedLastTime(cardOnOffer.card) }))
+
+    // A metro ride's stations: the note fills them in until one is picked by hand.
+    var fromStop by remember(request.requestNonce) { mutableStateOf(editing?.fromStop) }
+    var toStop by remember(request.requestNonce) { mutableStateOf(editing?.toStop) }
+    var stopsByHand by remember(request.requestNonce) { mutableStateOf(editing?.fromStop != null || editing?.toStop != null) }
+    val metroRide = metro.enabled && txType == TransactionType.EXPENSE &&
+        (via == "metro" || (via == null && paysWithCard && cardOnOffer?.card?.kind == CardKind.METRO))
 
     fun payWithCardId(): Long? = if (cardOnOffer != null) cardOnOffer.card.id.takeIf { paysWithCard } else editing?.cardId
 
@@ -1921,6 +1932,22 @@ fun QuickEntrySheet(
                         }
                     }
                 }
+                if (metroRide) {
+                    com.justtrack.app.ui.metro.MetroRideStops(
+                        metro = metro,
+                        note = description,
+                        fromKey = fromStop,
+                        toKey = toStop,
+                        pickedByHand = stopsByHand,
+                        onStops = { f, t, byHand ->
+                            if (byHand) { haptics.tick(); focusManager.clearFocus(); stopsByHand = true }
+                            fromStop = f; toStop = t
+                        },
+                        amountEmpty = editing == null && expression.isBlank(),
+                        onUsualFare = { expression = MoneyFormat.formatPlainNumber(it) },
+                        withCard = paysWithCard && cardOnOffer?.card?.kind == CardKind.METRO,
+                    )
+                }
                 if (txType == TransactionType.EXPENSE && editing == null && !paysWithCard) {
                     WorthUsing(
                         // Nothing to suggest once it's the one being paid with.
@@ -2005,6 +2032,8 @@ fun QuickEntrySheet(
                                 null,
                                 null,
                                 null,
+                                null,
+                                null,
                             )
                         },
                         enabled = hasValidAmount && fromId != toId,
@@ -2074,6 +2103,8 @@ fun QuickEntrySheet(
                                     payWithCardId(),
                                     viaToSave(),
                                     boughtFor,
+                                    fromStop.takeIf { metroRide },
+                                    toStop.takeIf { metroRide },
                                 )
                             },
                             enabled = hasValidAmount && computeTripSplitPayload(computeEffectiveMinor(evaluatedMinor ?: 0L)).isValid,

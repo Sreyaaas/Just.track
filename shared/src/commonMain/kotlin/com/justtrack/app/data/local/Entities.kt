@@ -107,6 +107,9 @@ data class TransactionEntity(
      * split: your own spending, only tagged so the trip can show what you bought for it.
      */
     val boughtForTrip: String? = null,
+    /** A metro ride's stations, as Metro.stopKey gives them ("bengaluru:mg-road"); null when not said. */
+    val fromStop: String? = null,
+    val toStop: String? = null,
 )
 
 enum class InvestmentKind(val label: String) {

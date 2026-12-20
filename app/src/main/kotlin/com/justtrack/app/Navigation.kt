@@ -126,6 +126,12 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val paybackChangeable by viewModel.paybackChangeable.collectAsStateWithLifecycle()
     val refunds by viewModel.refunds.collectAsStateWithLifecycle()
     val cards by sections.cards.collectAsStateWithLifecycle()
+    val metroRides by viewModel.metroRides.collectAsStateWithLifecycle()
+    // The city a metro ride is in: the metro card's, else the last ride's.
+    val metroCity = remember(cards, metroRides) {
+        cards.firstNotNullOfOrNull { com.justtrack.app.domain.Metro.cityFor(com.justtrack.app.domain.MetroDesign.of(it.card)) }
+            ?: metroRides.firstOrNull()?.let { com.justtrack.app.domain.Metro.splitStop(it.from)?.first }
+    }
     val cardMoves by sections.cardMoves.collectAsStateWithLifecycle()
     val coupons by sections.coupons.collectAsStateWithLifecycle()
     val places by sections.places.collectAsStateWithLifecycle()
@@ -677,6 +683,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 ),
                                 showCard = showCard,
                                 onShownCard = { showCard = null },
+                                onMetroMap = if (Experiments.METRO_ROUTES) ({ city -> backStack.add(MetroPage(city)) }) else null,
                             )
                         }
                     }
@@ -688,6 +695,23 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             onBack = { backStack.removeLastOrNull() },
                             onOpen = { tx -> viewModel.openQuickEntry(editing = tx) },
                         )
+                    }
+                    entry<MetroPage> { key ->
+                        ReadableWidthPage {
+                            com.justtrack.app.ui.metro.MetroScreen(
+                                startCity = key.city,
+                                startFrom = key.from,
+                                startTo = key.to,
+                                rides = metroRides,
+                                currency = uiState.preferences.defaultCurrency,
+                                onBack = { backStack.removeLastOrNull() },
+                                cardFor = { c ->
+                                    cards.firstOrNull { com.justtrack.app.domain.Metro.cityFor(com.justtrack.app.domain.MetroDesign.of(it.card)) == c }?.let { held ->
+                                        com.justtrack.app.ui.metro.MetroCardInfo(held.card.name, held.balanceMinor, held.isLow) { topUpAsk = held.card to 0L }
+                                    }
+                                },
+                            )
+                        }
                     }
                     entry<TicketsPage> {
                         ReadableWidthPage {
@@ -998,7 +1022,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
             onUnpinItemPreset = viewModel::unpinItemPreset,
             onSuggestCategoryForNote = viewModel::suggestCategoryForNote,
             onDismiss = viewModel::dismissQuickEntry,
-            onSave = { existingId, accountId, categoryId, type, transferAccountId, amountMinor, currency, dateEpochDay, description, tripTag, excludeFromBudget, tripSplitWith, tripOwedMinor, tripSplitShares, tripPaidBy, cardId, via, boughtForTrip ->
+            onSave = { existingId, accountId, categoryId, type, transferAccountId, amountMinor, currency, dateEpochDay, description, tripTag, excludeFromBudget, tripSplitWith, tripOwedMinor, tripSplitShares, tripPaidBy, cardId, via, boughtForTrip, fromStop, toStop ->
                 viewModel.saveTransaction(
                     existingId = existingId,
                     accountId = accountId,
@@ -1018,6 +1042,8 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                     cardId = cardId,
                     via = via,
                     boughtForTrip = boughtForTrip,
+                    fromStop = fromStop,
+                    toStop = toStop,
                 )
             },
             onLastViaFor = { categoryId -> viewModel.lastViaFor(categoryId) },
@@ -1043,6 +1069,17 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                 coupons = coupons,
                 usedLastTime = { card -> com.justtrack.app.domain.Cards.usedLastTime(card, allTransactionsForAnalysis) },
                 onTopUp = { card, amount -> topUpAsk = card to amount },
+            ),
+            metro = com.justtrack.app.ui.metro.MetroForEntry(
+                enabled = Experiments.METRO_ROUTES,
+                city = metroCity,
+                rides = metroRides,
+                onOpenRoute = { f, t ->
+                    com.justtrack.app.domain.Metro.splitStop(f)?.first?.let { city ->
+                        viewModel.dismissQuickEntry()
+                        backStack.add(MetroPage(city, f, t))
+                    }
+                },
             ),
         )
     }

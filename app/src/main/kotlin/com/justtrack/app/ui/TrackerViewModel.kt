@@ -337,6 +337,18 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         initialValue = emptyList(),
     )
 
+    /** Metro rides with both stations, newest first, for the routes and fares you usually take. */
+    val metroRides: StateFlow<List<com.justtrack.app.domain.MetroHabits.Ride>> = repository.db.transactionDao().observeMetroRides()
+        .map { list ->
+            val zone = java.time.ZoneId.systemDefault()
+            list.mapNotNull { t ->
+                val f = t.fromStop ?: return@mapNotNull null
+                val to = t.toStop ?: return@mapNotNull null
+                com.justtrack.app.domain.MetroHabits.Ride(f, to, t.dateEpochDay, java.time.Instant.ofEpochMilli(t.createdAtMillis).atZone(zone).hour, t.amountMinor)
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val tripExtras: StateFlow<com.justtrack.app.data.TripExtras> = repository.observeTripExtras()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), com.justtrack.app.data.TripExtras())
 
@@ -1331,6 +1343,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         cardId: Long? = null,
         via: String? = null,
         boughtForTrip: String? = null,
+        fromStop: String? = null,
+        toStop: String? = null,
     ) {
         AppLog.i("Do", "Saved an entry")
         val jobId = _entryRequest.value?.jobId
@@ -1364,6 +1378,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 _statusMessage.value = "Turned on 'Friends' shares' for your cards. You can turn it off in Settings."
             }
             if (type == TransactionType.EXPENSE) repository.db.transactionDao().setVia(savedId, via)
+            val stops = type == TransactionType.EXPENSE && fromStop != null && toStop != null && fromStop != toStop
+            repository.db.transactionDao().setStops(savedId, fromStop.takeIf { stops }, toStop.takeIf { stops })
             repository.db.transactionDao().setBoughtForTrip(savedId, boughtForTrip?.trim()?.takeIf { it.isNotEmpty() && type == TransactionType.EXPENSE && tripTag.isNullOrBlank() })
             repository.db.sideJobDao().linkTo(savedId, jobId.takeIf { type != TransactionType.TRANSFER })
             _entryRequest.value = null
