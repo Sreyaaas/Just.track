@@ -1,5 +1,8 @@
 package com.justtrack.app.ui.insights
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -465,8 +468,12 @@ fun SettleUpScreen(
         )
     }
 
-    val displayedPeople = remember(people, showSettled) {
-        if (showSettled) people else people.filter { it.netOwedToYouMinor != 0L }
+    var search by rememberSaveable { mutableStateOf("") }
+    // A search looks through everyone, settled too: names, what each entry was for, and amounts.
+    val displayedPeople = remember(people, showSettled, search) {
+        val q = search.trim()
+        if (q.isNotEmpty()) people.filter { settleMatches(it, q) }
+        else if (showSettled) people else people.filter { it.netOwedToYouMinor != 0L }
     }
 
     val totalOwedToYou = remember(people) { people.filter { it.netOwedToYouMinor > 0L }.sumOf { it.netOwedToYouMinor } }
@@ -1002,7 +1009,24 @@ fun SettleUpScreen(
                     }
                 }
 
-                item {
+                if (people.size > 3) item {
+                    OutlinedTextField(
+                        value = search,
+                        onValueChange = { search = it.take(40) },
+                        singleLine = true,
+                        placeholder = { Text("Search friends, what it was for, amounts") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (search.isNotEmpty()) IconButton(onClick = { search = "" }) { Icon(Icons.Rounded.Close, contentDescription = "Clear") }
+                        },
+                        shape = RoundedCornerShape(28.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (search.isNotBlank() && displayedPeople.isEmpty()) item {
+                    Text("No one matches \"${search.trim()}\".", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
+                }
+                if (search.isBlank()) item {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1368,3 +1392,19 @@ private fun TripsOwed(trips: List<com.justtrack.app.domain.TripSummary>, currenc
     }
 }
 
+/** Whether [person] fits a search: their name, what an entry was for, its category, or an amount. */
+internal fun settleMatches(person: SettleUpPerson, query: String): Boolean {
+    val q = query.trim().lowercase()
+    if (q.isEmpty()) return true
+    if (person.personName.lowercase().contains(q)) return true
+    val number = q.removePrefix("₹").replace(",", "").toBigDecimalOrNull()
+    fun amountFits(minor: Long): Boolean {
+        if (number == null) return false
+        val whole = kotlin.math.abs(minor) / 100
+        return java.math.BigDecimal(kotlin.math.abs(minor)).movePointLeft(2).compareTo(number) == 0 || whole.toString().startsWith(q.removePrefix("₹").replace(",", ""))
+    }
+    if (amountFits(person.netOwedToYouMinor)) return true
+    return person.recentEntries.any { e ->
+        e.description.lowercase().contains(q) || e.categoryName?.lowercase()?.contains(q) == true || amountFits(e.amountMinor)
+    }
+}
