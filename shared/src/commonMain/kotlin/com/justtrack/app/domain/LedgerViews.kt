@@ -11,6 +11,8 @@ data class SettleUpPerson(
     val givenMinor: Long,
     val receivedMinor: Long,
     val recentEntries: List<TransactionDetailRow>,
+    /** Their money you're holding, from an order of theirs that was refunded. Part of what you owe them. */
+    val heldMinor: Long = 0L,
 ) {
     val netOwedToYouMinor: Long get() = givenMinor - receivedMinor
 }
@@ -221,9 +223,15 @@ object SettleUp {
         }
 
         // Keep Friend Settle-Up strictly separate from Trips
+        val heldMap = linkedMapOf<String, Long>()
         allTxs
             .filter { it.tripTag.isNullOrBlank() }
             .forEach { tx ->
+            // Held money used up or given back: kept in their list as a log, counting nothing.
+            if (HeldMoney.isHeld(tx.type, tx.via) && tx.amountMinor <= 0L) {
+                tx.tripSplitWith?.trim()?.takeIf { it.isNotEmpty() }?.let { entriesMap.getOrPut(canonicalPerson(it)) { mutableListOf() }.add(tx) }
+                return@forEach
+            }
             val payerRaw = tx.tripPaidBy?.trim()?.takeIf { it.isNotEmpty() }
             if (tx.type == TransactionType.EXPENSE && payerRaw != null) {
                 val payer = canonicalPerson(payerRaw)
@@ -259,6 +267,12 @@ object SettleUp {
                     }
                     return@forEach
                 }
+                // A bill for friends refunded in full owes nothing now; it stays in their list as a log.
+                val named = tx.tripSplitWith?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+                if (named.isNotEmpty() && tx.tripPaidBy.isNullOrBlank() && tx.description.contains("refunded", ignoreCase = true)) {
+                    named.forEach { entriesMap.getOrPut(canonicalPerson(it)) { mutableListOf() }.add(tx) }
+                    return@forEach
+                }
             } else if (tx.type == TransactionType.INCOME) {
                 val splitList = tx.tripSplitWith
                     ?.split(",")
@@ -273,6 +287,7 @@ object SettleUp {
                         val person = canonicalPerson(rawName)
                         val share = perPerson + if (idx == 0) rem else 0L
                         receivedMap[person] = (receivedMap[person] ?: 0L) + share
+                        if (HeldMoney.isHeld(tx.type, tx.via)) heldMap[person] = (heldMap[person] ?: 0L) + share
                         entriesMap.getOrPut(person) { mutableListOf() }.add(tx)
                     }
                     return@forEach
@@ -303,6 +318,7 @@ object SettleUp {
                 personName = name,
                 givenMinor = givenMap[name] ?: 0L,
                 receivedMinor = receivedMap[name] ?: 0L,
+                heldMinor = heldMap[name] ?: 0L,
                 recentEntries = list
                     .sortedWith(compareByDescending<TransactionDetailRow> { it.dateEpochDay }.thenByDescending { it.createdAtMillis })
                     .take(20),

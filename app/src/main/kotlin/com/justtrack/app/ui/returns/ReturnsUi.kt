@@ -1,5 +1,18 @@
 package com.justtrack.app.ui.returns
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.animation.animateContentSize
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Block
+import com.justtrack.app.domain.ReturnKind
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.AssistChip
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -76,6 +89,172 @@ import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
 
 /** Which return sheet is open, from anywhere (Bills, Scan a bill). */
+/** Each expense's order tag ("Cancelled · refund due 22 Dec"), for the rows that show expenses. */
+val LocalOrderTags = androidx.compose.runtime.compositionLocalOf<Map<Long, String>> { emptyMap() }
+
+fun orderTags(items: List<ReturnItem>, today: Long): Map<Long, String> =
+    items.filter { it.sourceTxId != null }.sortedBy { it.id }.associate { it.sourceTxId!! to it.tag(today, ::dayText) }
+
+/** The small tag under an expense whose order went wrong. Nothing when it didn't. */
+@Composable
+fun OrderTag(txId: Long) {
+    val tag = LocalOrderTags.current[txId] ?: return
+    val done = tag.contains("refunded") || tag == "Replaced"
+    val late = tag.contains("late")
+    Text(
+        tag,
+        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+        color = when { late -> MaterialTheme.colorScheme.onErrorContainer; done -> LocalTrackerColors.current.income; else -> MaterialTheme.colorScheme.onSecondaryContainer },
+        modifier = Modifier.padding(top = 2.dp).clip(RoundedCornerShape(6.dp))
+            .background(when { late -> MaterialTheme.colorScheme.errorContainer; done -> colorsDone(); else -> MaterialTheme.colorScheme.secondaryContainer })
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+    )
+}
+
+/** On Home: refunds on their way and replacements coming, one tap from each. Nothing when there are none. */
+@Composable
+fun HomeOrdersStrip(items: List<ReturnItem>) {
+    val today = today()
+    val open = items.filter { it.isOpen && it.stage != ReturnStage.DECIDING }.sortedBy { it.refundDueEpoch ?: Long.MAX_VALUE }
+    if (open.isEmpty()) return
+    val coming = open.filter { it.kind != ReturnKind.REPLACEMENT }.sumOf { it.amountMinor }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            buildString {
+                append(if (coming > 0) "Refunds coming · ${MoneyFormat.formatCompact(coming, open.first().currency)}" else "Orders")
+                val swaps = open.count { it.kind == ReturnKind.REPLACEMENT }
+                if (swaps > 0) append(" · $swaps ${if (swaps == 1) "replacement" else "replacements"}")
+            },
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            open.forEach { r ->
+                val late = r.refundLate(today) > 0
+                val tag = r.tag(today, ::dayText)
+                val (icon, tint, _) = kindLook(r.kind)
+                Surface(
+                    onClick = { ReturnsTarget.openId = r.id }, shape = RoundedCornerShape(16.dp),
+                    color = if (late) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.widthIn(min = 180.dp, max = 260.dp).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(34.dp).clip(CircleShape).background(tint.copy(alpha = 0.16f))) {
+                            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f, fill = false)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(r.name, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                if (r.kind != ReturnKind.REPLACEMENT) Text("  " + money(r.amountMinor, r.currency), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold))
+                            }
+                            Text(
+                                tag.substringAfter(" · ", tag).replaceFirstChar { it.uppercase() },
+                                style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                color = if (late) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun colorsDone(): Color = LocalTrackerColors.current.income.copy(alpha = 0.16f)
+
+/** How each kind looks: icon, colour pair, the one-line "what it does". */
+@Composable
+private fun kindLook(kind: ReturnKind): Triple<ImageVector, Color, String> = when (kind) {
+    ReturnKind.CANCELLED -> Triple(Icons.Rounded.Block, MaterialTheme.colorScheme.error, "Refund to account")
+    ReturnKind.RETURN -> Triple(Icons.Rounded.AssignmentReturn, MaterialTheme.colorScheme.primary, "Pickup, then refund")
+    ReturnKind.REPLACEMENT -> Triple(Icons.Rounded.SwapHoriz, MaterialTheme.colorScheme.tertiary, "A new one instead")
+}
+
+/**
+ * In an expense's sheet: the order went wrong. Folded to one quiet line so it doesn't crowd the sheet; open,
+ * it offers Cancelled (asks if the money is already back), Return and Replacement. Once tracked, it's a status
+ * card that opens the order.
+ */
+@Composable
+fun OrderIssueRow(amountMinor: Long, currency: String, tag: String?, onPick: (ReturnKind, Long?) -> Unit) {
+    var cancelling by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(false) }
+    if (tag != null) {
+        val done = tag.contains("refunded") || tag == "Replaced"
+        val late = tag.contains("late")
+        val bg = when { late -> MaterialTheme.colorScheme.errorContainer; done -> colorsDone(); else -> MaterialTheme.colorScheme.secondaryContainer }
+        val fg = when { late -> MaterialTheme.colorScheme.onErrorContainer; done -> MaterialTheme.colorScheme.onSurface; else -> MaterialTheme.colorScheme.onSecondaryContainer }
+        Surface(onClick = { onPick(ReturnKind.RETURN, null) }, shape = RoundedCornerShape(16.dp), color = bg, modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                Icon(if (done) Icons.Rounded.CheckCircle else Icons.Rounded.AssignmentReturn, contentDescription = null, tint = fg, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(tag, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = fg)
+                    Text(if (done) "Tap to see or undo" else "Tap to update it", style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.75f))
+                }
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = fg)
+            }
+        }
+    } else {
+        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().animateContentSize()) {
+            Column {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 14.dp, vertical = 10.dp),
+                ) {
+                    Icon(Icons.Rounded.AssignmentReturn, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Cancelled, returned or replaced?", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                    Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = if (open) "Hide" else "Show", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (open) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) {
+                        listOf(ReturnKind.CANCELLED, ReturnKind.RETURN, ReturnKind.REPLACEMENT).forEach { kind ->
+                            val (icon, tint, line) = kindLook(kind)
+                            Surface(
+                                onClick = { if (kind == ReturnKind.CANCELLED) cancelling = true else onPick(kind, null) },
+                                shape = RoundedCornerShape(14.dp),
+                                color = tint.copy(alpha = 0.10f),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp)) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(36.dp).clip(CircleShape).background(tint.copy(alpha = 0.18f))) {
+                                        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(kind.label, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                                    Text(line, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 2)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (cancelling) {
+        var amount by remember { mutableStateOf(MoneyFormat.formatPlainNumber(amountMinor)) }
+        val minor = parseMinor(amount)
+        AlertDialog(
+            onDismissRequest = { cancelling = false },
+            icon = { Icon(Icons.Rounded.Block, contentDescription = null) },
+            title = { Text("Order cancelled") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Is the refund already in your account?", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+                    Text("Yes: it goes back into the account now, and the order stays in your list marked cancelled. Not yet: it's on Home until the refund comes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedTextField(amount, { amount = it.take(12) }, label = { Text("Refund") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                    if (minor != null && minor < amountMinor) Text("${money(amountMinor - minor, currency)} less than paid: that part stays spent", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = { Button(enabled = minor != null && minor > 0L, onClick = { cancelling = false; onPick(ReturnKind.CANCELLED, minor) }) { Text("Yes, it's back") } },
+            dismissButton = { TextButton(onClick = { cancelling = false; onPick(ReturnKind.CANCELLED, null) }) { Text("Not yet, follow it") } },
+        )
+    }
+}
+
 object ReturnsTarget {
     var openId by mutableStateOf<Long?>(null)
     var adding by mutableStateOf(false)
@@ -89,6 +268,7 @@ class ReturnsActions(
     val delete: (ReturnItem) -> Unit,
     val refundCame: (ReturnItem, Long, Long?, Boolean) -> Unit,
     val undoRefund: (ReturnItem) -> Unit,
+    val replaced: (ReturnItem) -> Unit = {},
 )
 
 private val reasons = listOf("Size", "Defective", "Not as shown", "Changed my mind", "Arrived late", "Better price")
@@ -97,7 +277,9 @@ private val reasons = listOf("Size", "Defective", "Not as shown", "Changed my mi
 private fun money(minor: Long, currency: String): String = MoneyFormat.format(minor, currency, masked = LocalPrivacyBlur.current)
 
 /** The deadline or the wait, in a few words, and whether it's urgent. */
-private fun status(item: ReturnItem, today: Long): Pair<String, Boolean> = when (item.stage) {
+private fun status(item: ReturnItem, today: Long): Pair<String, Boolean> =
+    if (item.kind != ReturnKind.RETURN && (item.stage == ReturnStage.REQUESTED || item.stage == ReturnStage.SENT)) item.tag(today, ::dayText) to (item.refundLate(today) > 0)
+    else when (item.stage) {
     ReturnStage.DECIDING -> {
         val left = item.daysLeft(today)
         when {
@@ -115,6 +297,7 @@ private fun status(item: ReturnItem, today: Long): Pair<String, Boolean> = when 
     ReturnStage.REFUNDED -> "Refunded ${item.reached(ReturnStage.REFUNDED)?.let(::dayText).orEmpty()}" + (if (item.shortMinor > 0) " · short" else "") to false
     ReturnStage.KEPT -> "Kept" to false
     ReturnStage.REJECTED -> "Refused by the shop" to false
+    ReturnStage.REPLACED -> "Replacement came ${item.reached(ReturnStage.REPLACED)?.let(::dayText).orEmpty()}" to false
 }
 
 /** The Returns block inside Bills & subscriptions: what's waiting, what needs doing, and the finished ones folded away. */
@@ -337,7 +520,7 @@ private fun ReturnDetail(item: ReturnItem, accounts: List<AccountEntity>, action
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(item.name, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
-                    Text("${item.store.ifBlank { "Shop" }} · bought ${dayText(item.boughtEpochDay)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${if (item.kind == ReturnKind.RETURN) "" else item.kind.label + " · "}${item.store.ifBlank { "Shop" }} · bought ${dayText(item.boughtEpochDay)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(money(item.amountMinor, item.currency), style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold))
                 IconButton(onClick = { deleting = true }) { Icon(Icons.Rounded.Delete, contentDescription = "Delete") }
@@ -345,16 +528,27 @@ private fun ReturnDetail(item: ReturnItem, accounts: List<AccountEntity>, action
 
             // The path, with the day each step happened.
             Row(Modifier.fillMaxWidth()) {
-                ReturnStage.path.forEach { stage ->
+                val path = when (item.kind) {
+                    ReturnKind.CANCELLED -> listOf(ReturnStage.REQUESTED, ReturnStage.REFUNDED)
+                    ReturnKind.REPLACEMENT -> listOf(ReturnStage.REQUESTED, ReturnStage.SENT, ReturnStage.REPLACED)
+                    ReturnKind.RETURN -> ReturnStage.path
+                }
+                path.forEach { stage ->
                     val day = item.reached(stage)
-                    val reached = day != null && (item.stage == stage || ReturnStage.path.indexOf(item.stage) > ReturnStage.path.indexOf(stage) || item.stage == ReturnStage.REFUNDED)
+                    val reached = day != null && (item.stage == stage || path.indexOf(item.stage) > path.indexOf(stage) || item.stage == ReturnStage.REFUNDED || item.stage == ReturnStage.REPLACED)
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier.size(26.dp).clip(CircleShape).background(if (reached) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest),
                         ) { if (reached) Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp)) }
                         Text(
-                            when (stage) { ReturnStage.DECIDING -> "Deciding"; ReturnStage.REQUESTED -> "Asked"; ReturnStage.SENT -> "Sent back"; else -> "Refunded" },
+                            when (stage) {
+                                ReturnStage.DECIDING -> "Deciding"
+                                ReturnStage.REQUESTED -> if (item.kind == ReturnKind.CANCELLED) "Cancelled" else "Asked"
+                                ReturnStage.SENT -> if (item.kind == ReturnKind.REPLACEMENT) "Picked up" else "Sent back"
+                                ReturnStage.REPLACED -> "New one came"
+                                else -> "Refunded"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                         )
                         Text(if (reached && day != null) dayText(day) else " ", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -364,7 +558,21 @@ private fun ReturnDetail(item: ReturnItem, accounts: List<AccountEntity>, action
             Text(line, style = MaterialTheme.typography.titleSmall, color = if (urgent) MaterialTheme.colorScheme.error else if (item.stage == ReturnStage.REFUNDED) colors.income else MaterialTheme.colorScheme.onSurface)
 
             // What to do next.
-            when (item.stage) {
+            when {
+                item.kind == ReturnKind.CANCELLED && item.stage == ReturnStage.REQUESTED -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { refunding = true }, modifier = Modifier.weight(1f)) { Text("Refund came") }
+                    OutlinedButton(onClick = { chase(context, item, today) }, modifier = Modifier.weight(1f)) { Text("Chase") }
+                }
+                item.kind == ReturnKind.REPLACEMENT && item.stage == ReturnStage.REQUESTED -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { actions.move(item, ReturnStage.SENT) }, modifier = Modifier.weight(1f)) { Text("Old one picked up") }
+                    OutlinedButton(onClick = { actions.replaced(item) }, modifier = Modifier.weight(1f)) { Text("New one came") }
+                }
+                item.kind == ReturnKind.REPLACEMENT && item.stage == ReturnStage.SENT -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { actions.replaced(item) }, modifier = Modifier.weight(1f)) { Text("New one came") }
+                    OutlinedButton(onClick = { refunding = true }, modifier = Modifier.weight(1f)) { Text("Refunded instead") }
+                }
+                item.stage == ReturnStage.REPLACED -> OutlinedButton(onClick = { actions.move(item, ReturnStage.REQUESTED) }) { Text("Reopen") }
+                else -> when (item.stage) {
                 ReturnStage.DECIDING -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { actions.move(item, ReturnStage.REQUESTED) }, modifier = Modifier.weight(1f)) { Text("Return it") }
                     OutlinedButton(onClick = { actions.move(item, ReturnStage.KEPT) }, modifier = Modifier.weight(1f)) { Text("Keep it") }
@@ -385,13 +593,15 @@ private fun ReturnDetail(item: ReturnItem, accounts: List<AccountEntity>, action
                 }
                 ReturnStage.REFUNDED -> Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "${money(item.refundedMinor, item.currency)} back" + if (item.shortMinor > 0) " · ${money(item.shortMinor, item.currency)} kept by the shop" else "" +
-                            if (item.refundTxId != null) " · logged" else "",
+                        "${money(item.refundedMinor, item.currency)} back" + (if (item.shortMinor > 0) " · ${money(item.shortMinor, item.currency)} kept by the shop" else "") +
+                            (if (item.sourceAmountBefore != null) " · put back in the account" else if (item.refundTxId != null) " · logged" else ""),
                         style = MaterialTheme.typography.bodyMedium, color = colors.income, modifier = Modifier.weight(1f),
                     )
                     TextButton(onClick = { actions.undoRefund(item) }) { Text("Undo") }
                 }
                 ReturnStage.KEPT, ReturnStage.REJECTED -> OutlinedButton(onClick = { actions.move(item, ReturnStage.DECIDING) }) { Text("Reopen") }
+                else -> {}
+            }
             }
 
             HorizontalDivider()

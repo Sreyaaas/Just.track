@@ -55,6 +55,7 @@ object DailyChecks {
         TrackerRepository(context.applicationContext).applyRecurringIous()
         ChatReminders.rearmAll(context)
         ListReminders.rearmAll(context)
+        TicketReminders.sync(context)
     }
 
     private suspend fun checkQuietDays(context: Context) {

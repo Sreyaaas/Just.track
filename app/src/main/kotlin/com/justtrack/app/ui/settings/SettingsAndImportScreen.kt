@@ -1,5 +1,7 @@
 package com.justtrack.app.ui.settings
 
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Vibration
 import com.justtrack.app.onThisBuild
 import com.justtrack.app.ui.icon
 import com.justtrack.app.data.local.Feature
@@ -242,6 +244,7 @@ fun SettingsAndImportScreen(
     onToggleKeypadCalculator: (Boolean) -> Unit = {},
     onToggleShowMonthStrip: (Boolean) -> Unit = {},
     onSetViaShown: (String, Boolean) -> Unit = { _, _ -> },
+    onCustomVia: (String, String, Boolean) -> Unit = { _, _, _ -> },
     onToggleShowBudgetRings: (Boolean) -> Unit = {},
     onSetCardShares: (Boolean) -> Unit = {},
     onSetEntryHints: (Boolean) -> Unit = {},
@@ -672,6 +675,9 @@ fun SettingsAndImportScreen(
                     uiState = uiState,
                     onOpen = { page = it },
                     onReportBug = reportBug,
+                    onToggleHaptics = onToggleHaptics,
+                    onToggleLock = onToggleBiometricLock,
+                    onToggleBackup = onToggleAutoBackup,
                 )
                 SettingsPage.CATEGORIES -> CategoriesDragGridTab(
                     allCategories = uiState.allCategories,
@@ -731,6 +737,7 @@ fun SettingsAndImportScreen(
                     onToggleKeypadCalculator = onToggleKeypadCalculator,
                     onToggleShowMonthStrip = onToggleShowMonthStrip,
                     onSetViaShown = onSetViaShown,
+                    onCustomVia = onCustomVia,
                     onToggleShowBudgetRings = onToggleShowBudgetRings,
                     onSetCardShares = onSetCardShares,
                     onSetEntryHints = onSetEntryHints,
@@ -794,6 +801,9 @@ private fun SettingsIndex(
     uiState: TrackerUiState,
     onOpen: (SettingsPage) -> Unit,
     onReportBug: () -> Unit,
+    onToggleHaptics: (Boolean) -> Unit = {},
+    onToggleLock: (Boolean) -> Unit = {},
+    onToggleBackup: (Boolean) -> Unit = {},
 ) {
     val prefs = uiState.preferences
     var query by rememberSaveable { mutableStateOf("") }
@@ -817,6 +827,19 @@ private fun SettingsIndex(
         ).joinToString(" · ")
         SettingsPage.CATEGORIES -> "${uiState.allCategories.count { !it.isArchived }} categories"
         SettingsPage.WIDGET -> prefs.widgetStyle.displayName
+        SettingsPage.FEATURES -> {
+            val all = Feature.entries.filter { it.onThisBuild }
+            "${all.count { prefs.shows(it) }} of ${all.size} on · ${all.filter { prefs.shows(it) }.take(3).joinToString { it.title }}"
+        }
+        SettingsPage.DATA -> when {
+            !prefs.autoBackupEnabled -> "Weekly backup off"
+            prefs.lastAutoBackupEpochDay == 0L -> "No backup yet"
+            else -> when (val days = java.time.LocalDate.now().toEpochDay() - prefs.lastAutoBackupEpochDay) {
+                0L -> "Backed up today"
+                1L -> "Backed up yesterday"
+                else -> "Backed up $days days ago"
+            }
+        }
         else -> page.subtitle
     }
     Column(
@@ -863,6 +886,13 @@ private fun SettingsIndex(
                         Icon(Icons.Rounded.Close, contentDescription = "Clear search", modifier = Modifier.size(18.dp))
                     }
                 }
+            }
+        }
+        if (query.isBlank()) {
+            // The switches people flip most, without opening a page.
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                QuickToggle("Vibration", Icons.Rounded.Vibration, prefs.hapticsEnabled, Modifier.weight(1f)) { onToggleHaptics(!prefs.hapticsEnabled) }
+                QuickToggle("App lock", Icons.Rounded.Lock, prefs.biometricLockEnabled, Modifier.weight(1f)) { onToggleLock(!prefs.biometricLockEnabled) }
             }
         }
         if (query.isNotBlank()) {
@@ -928,6 +958,7 @@ private fun SettingsIndex(
                             title = page.title,
                             summary = summary(page),
                             onClick = { onOpen(page) },
+                            tint = settingsPageTint(page),
                         )
                     }
                     if (title == "Support") {
@@ -978,6 +1009,37 @@ private fun SettingsIndex(
     }
 }
 
+@Composable
+private fun QuickToggle(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier.semantics { contentDescription = "$label ${if (on) "on" else "off"}" },
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Icon(icon, contentDescription = null, tint = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.height(6.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
+            Text(if (on) "On" else "Off", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Each page gets its own colour so the list is quick to scan. */
+private fun settingsPageTint(page: SettingsPage): Color = when (page) {
+    SettingsPage.APPEARANCE -> Color(0xFF8E5BD6)
+    SettingsPage.HOME -> Color(0xFF2E7DD7)
+    SettingsPage.LOGGING -> Color(0xFF00897B)
+    SettingsPage.MONEY -> Color(0xFF2E9E57)
+    SettingsPage.REMINDERS -> Color(0xFFE6862A)
+    SettingsPage.FEATURES -> Color(0xFFD6457A)
+    SettingsPage.CATEGORIES -> Color(0xFFC9A227)
+    SettingsPage.WIDGET -> Color(0xFF3F51B5)
+    SettingsPage.DATA -> Color(0xFF546E7A)
+    SettingsPage.HELP -> Color(0xFF6D7B8A)
+}
+
 private fun settingsPageIcon(page: SettingsPage): androidx.compose.ui.graphics.vector.ImageVector = when (page) {
     SettingsPage.APPEARANCE -> Icons.Rounded.Palette
     SettingsPage.HOME -> Icons.Rounded.Home
@@ -997,6 +1059,7 @@ private fun SettingsIndexRow(
     title: String,
     summary: String,
     onClick: () -> Unit,
+    tint: Color? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1010,9 +1073,9 @@ private fun SettingsIndexRow(
             modifier = Modifier
                 .size(30.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .background(tint ?: MaterialTheme.colorScheme.primaryContainer),
         ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(17.dp))
+            Icon(icon, contentDescription = null, tint = if (tint != null) Color.White else MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(17.dp))
         }
         Column(modifier = Modifier.weight(1f).padding(start = 14.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
@@ -1034,19 +1097,26 @@ private fun SettingsIndexRow(
 
 @Composable
 private fun SettingsGroup(title: String?, content: @Composable ColumnScope.() -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(16.dp),
+    // Same look as the Settings home: a coloured label, then the card under it.
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        if (title != null) {
+            Text(
+                title,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = 6.dp, top = 4.dp),
+            )
+        }
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            if (title != null) {
-                Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
-            }
-            content()
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                content = content,
+            )
         }
     }
 }
@@ -1179,6 +1249,7 @@ private fun SettingsPageContent(
     onToggleKeypadCalculator: (Boolean) -> Unit,
     onToggleShowMonthStrip: (Boolean) -> Unit,
     onSetViaShown: (String, Boolean) -> Unit,
+    onCustomVia: (String, String, Boolean) -> Unit = { _, _, _ -> },
     onToggleShowBudgetRings: (Boolean) -> Unit,
     onSetCardShares: (Boolean) -> Unit,
     onSetEntryHints: (Boolean) -> Unit,
@@ -1360,7 +1431,7 @@ private fun SettingsPageContent(
                 if (com.justtrack.app.Experiments.ON) SettingsGroup("Adding expenses") {
                     var appsPage by remember { mutableStateOf(false) }
                     AppsOnExpensesRow(prefs.hiddenVia) { appsPage = true }
-                    if (appsPage) AppsOnExpensesPage(prefs.hiddenVia, onSetViaShown) { appsPage = false }
+                    if (appsPage) AppsOnExpensesPage(prefs.hiddenVia, onSetViaShown, onCustomVia) { appsPage = false }
                     SettingSwitchRow(
                         title = "Helpful hints",
                         subtitle = "A short tip when an entry looks like a payback, a refund or a transfer",
@@ -1576,6 +1647,9 @@ private fun SettingsPageContent(
                         )
                     }
                 }
+                if (prefs.shows(Feature.TICKETS)) SettingsGroup("Tickets") {
+                    com.justtrack.app.notifications.TicketReminderSettings(::withNotificationPermission)
+                }
                 SettingsGroup("In the evening") {
                     var quietOn by remember { mutableStateOf(NudgeStore.enabled(context)) }
                     SettingSwitchRow(
@@ -1593,6 +1667,7 @@ private fun SettingsPageContent(
                     listOf(
                         Triple(NudgeStore.Extra.BUDGET, "Budget running out", "Once a month, when 80% of it is used"),
                         Triple(NudgeStore.Extra.TRIP_DAY, "On a trip", "What you spent that day, each evening between the trip's dates"),
+                        Triple(NudgeStore.Extra.PACKING, "Packing", "The evening before a trip, what's still to pack"),
                         Triple(NudgeStore.Extra.TRIP_OVER, "After a trip", "Who still owes you, the day after it ends"),
                         Triple(NudgeStore.Extra.MONTH, "Last month", "What you spent, on the 1st"),
                         Triple(NudgeStore.Extra.CARD_LOW, "Cards running low", "Once, when a balance drops below the limit you set"),
@@ -1626,14 +1701,27 @@ private fun SettingsPageContent(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Feature.entries.filter { !it.startsOff && it.onThisBuild }.forEach { feature ->
+                    Feature.entries.filter { !it.startsOff && !it.beta && it.onThisBuild }.forEach { feature ->
                         FeatureRow(feature, prefs.shows(feature), kept[feature] ?: 0, { onShowFeature(feature, it) })
                     }
                 }
-                val extra = Feature.entries.filter { it.startsOff && it.onThisBuild }
+                val extra = Feature.entries.filter { it.startsOff && !it.beta && it.onThisBuild }
                 if (extra.isNotEmpty()) {
                     SettingsGroup("Beyond money") {
                         extra.forEach { feature ->
+                            FeatureRow(feature, prefs.shows(feature), kept[feature] ?: 0, { onShowFeature(feature, it) })
+                        }
+                    }
+                }
+                val beta = Feature.entries.filter { it.beta && it.onThisBuild }
+                if (beta.isNotEmpty()) {
+                    SettingsGroup("Beta") {
+                        Text(
+                            "Still being worked out, so they may change. Off until you turn them on; anything you put in is kept.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        beta.forEach { feature ->
                             FeatureRow(feature, prefs.shows(feature), kept[feature] ?: 0, { onShowFeature(feature, it) })
                         }
                     }
@@ -2390,17 +2478,18 @@ internal fun SettingSwitchRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
             .clickable { onCheckedChange(!checked) }
-            .padding(vertical = 2.dp),
+            .padding(vertical = 6.dp),
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
             )
-            Text(
+            if (subtitle.isNotBlank()) Text(
                 text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

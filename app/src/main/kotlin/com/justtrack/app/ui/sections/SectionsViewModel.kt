@@ -1,5 +1,6 @@
 package com.justtrack.app.ui.sections
 
+import com.justtrack.app.ui.returns.ReturnsTarget
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -262,6 +263,56 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
         return id
     }
 
+    /**
+     * An order from an expense went wrong. A cancelled one whose money is already back has it taken off the
+     * expense at once, so the account gets it back and the expense stays, marked, at what it really cost.
+     */
+    fun orderIssue(tx: com.justtrack.app.data.local.TransactionDetailRow, kind: com.justtrack.app.domain.ReturnKind, refundedNowMinor: Long?) = act {
+        _returns.value.filter { it.sourceTxId == tx.id }.maxByOrNull { it.id }?.let { ReturnsTarget.openId = it.id; return@act }
+        val id = System.currentTimeMillis()
+        val name = tx.description.substringBefore(" · ").ifBlank { tx.categoryName ?: "Order" }
+        val store = tx.via?.let { com.justtrack.app.ui.components.SpendVia.of(it)?.label } ?: name
+        // What was paid for it, even when friends have paid you back their part.
+        val paid = tx.amountMinor + if (tx.tripPaidBy.isNullOrBlank()) tx.tripSettledMinor else 0L
+        val item = com.justtrack.app.domain.Returns.fromOrder(kind, id, name, store, paid, tx.currency, tx.dateEpochDay, today(), _returns.value, tx.id, tx.accountId)
+        storeReturns(_returns.value + item)
+        if (refundedNowMinor != null && refundedNowMinor > 0L) {
+            val held = refundOnExpense(item, refundedNowMinor)
+            message.value = "Cancelled. ${MoneyFormat.formatCompact(refundedNowMinor, tx.currency)} back in ${tx.accountName}" + heldSaid(held, tx.currency)
+        } else {
+            message.value = when (kind) {
+                com.justtrack.app.domain.ReturnKind.CANCELLED -> "Marked cancelled. Refund due by ${dayText(today() + item.refundDays)}"
+                com.justtrack.app.domain.ReturnKind.RETURN -> "Return started. Tap it on Home to follow the pickup and refund"
+                com.justtrack.app.domain.ReturnKind.REPLACEMENT -> "Replacement asked for"
+            }
+        }
+    }
+
+    /** Takes the refund off the expense it was bought with; the account gets it back and spend drops. */
+    private suspend fun refundOnExpense(item: com.justtrack.app.domain.ReturnItem, amountMinor: Long): Map<String, Long> {
+        val src = item.sourceTxId ?: return emptyMap()
+        val (amountBefore, noteBefore) = repository.amountAndNote(src) ?: return emptyMap()
+        val (owedBefore, sharesBefore) = repository.splitState(src) ?: return emptyMap()
+        val settledBefore = repository.db.transactionDao().findById(src)
+        val change = repository.refundExpense(src, amountMinor) ?: return emptyMap()
+        val now = _returns.value.firstOrNull { it.id == item.id } ?: item
+        updateReturn(com.justtrack.app.domain.Returns.move(now, com.justtrack.app.domain.ReturnStage.REFUNDED, today()).copy(
+            refundedMinor = change.appliedMinor, refundTxId = null, sourceAmountBefore = amountBefore, sourceNoteBefore = noteBefore,
+            sourceOwedBefore = owedBefore, sourceSharesBefore = sharesBefore,
+            sourceSettledBefore = settledBefore?.tripSettledMinor, sourceSettledSharesBefore = settledBefore?.tripSettledShares, heldTxIds = change.createdIds,
+        ))
+        return change.held
+    }
+
+    private fun heldSaid(held: Map<String, Long>, currency: String): String =
+        if (held.isEmpty()) "" else ". " + held.entries.joinToString(" and ") { (who, minor) -> "$who's ${MoneyFormat.formatCompact(minor, currency)}" } +
+            " stays theirs: it goes to the next thing you buy for them, or give it back in Settle up"
+
+    fun replacementCame(item: com.justtrack.app.domain.ReturnItem) {
+        updateReturn(com.justtrack.app.domain.Returns.move(item, com.justtrack.app.domain.ReturnStage.REPLACED, today()))
+        message.value = "Replacement came"
+    }
+
     fun updateReturn(item: com.justtrack.app.domain.ReturnItem) = storeReturns(_returns.value.map { if (it.id == item.id) item else it })
 
     fun moveReturn(item: com.justtrack.app.domain.ReturnItem, stage: com.justtrack.app.domain.ReturnStage) {
@@ -282,6 +333,14 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
      * to [accountId], unless it was store credit or [log] is off.
      */
     fun refundCame(item: com.justtrack.app.domain.ReturnItem, amountMinor: Long, accountId: Long?, log: Boolean) = act {
+        // Bought with an expense here: the refund comes off that expense, so the money is back in its account
+        // and the order shows what it really cost, instead of the spend staying and an income being added.
+        val source = item.sourceTxId
+        if (log && amountMinor > 0L && source != null && repository.amountAndNote(source) != null) {
+            val held = refundOnExpense(item, amountMinor)
+            message.value = "Refund of ${MoneyFormat.formatCompact(amountMinor, item.currency)} put back" + (if (amountMinor < item.amountMinor) " (${MoneyFormat.formatCompact(item.amountMinor - amountMinor, item.currency)} kept by the shop)" else "") + heldSaid(held, item.currency)
+            return@act
+        }
         var txId: Long? = null
         if (log && amountMinor > 0L) {
             val accounts = db.accountDao().getAll()
@@ -302,8 +361,13 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
     /** Back to waiting for the money; the refund entry it logged goes. */
     fun undoRefundCame(item: com.justtrack.app.domain.ReturnItem) = act("Back to waiting for the refund") {
         item.refundTxId?.let { repository.deleteTransaction(it) }
+        val src = item.sourceTxId
+        val before = item.sourceAmountBefore
+        if (src != null && before != null) repository.restoreAmountAndNote(src, before, item.sourceNoteBefore.orEmpty(), item.sourceOwedBefore, item.sourceSharesBefore, item.sourceSettledBefore, item.sourceSettledSharesBefore)
+        // Friends' money the refund kept for them goes too.
+        if (item.heldTxIds.isNotEmpty()) repository.deleteCreated(item.heldTxIds)
         val back = item.history.dropLast(1)
-        updateReturn(item.copy(stage = back.lastOrNull()?.stage ?: com.justtrack.app.domain.ReturnStage.SENT, history = back, refundedMinor = 0L, refundTxId = null))
+        updateReturn(item.copy(stage = back.lastOrNull()?.stage ?: com.justtrack.app.domain.ReturnStage.SENT, history = back, refundedMinor = 0L, refundTxId = null, sourceAmountBefore = null, sourceNoteBefore = null, sourceOwedBefore = null, sourceSharesBefore = null, sourceSettledBefore = null, sourceSettledSharesBefore = null, heldTxIds = emptyList()))
     }
 
     /** Undo: takes the bill's entries back out of your spending, and it waits for you again. */
@@ -343,6 +407,44 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
                 if (draft.merchant.isNotBlank()) putLong("shop:" + draft.merchant.trim().lowercase(), account.id)
             }.apply()
             storeDrafts(_billDrafts.value.map { if (it.id == draft.id) it.copy(loggedIds = ids, loggedAtMillis = System.currentTimeMillis()) else it })
+        }
+    }
+
+    /** A bill split by who had what: you paid → the whole bill, with what each friend owes you; a friend paid → your share, owed to them. */
+    fun approveBillSplit(draft: com.justtrack.app.domain.BillDraft, result: com.justtrack.app.domain.BillSplit.Result) {
+        val plan = draft.split ?: return
+        if (draft.isLogged) return
+        val me = com.justtrack.app.domain.DraftItem.ME
+        val mine = result.of(me)?.totalMinor ?: 0L
+        val payer = plan.paidBy
+        val clean = { n: String -> n.replace(",", " ").replace(";", " ").replace("=", " ").trim() }
+        act("Logged ${draft.merchant.ifBlank { "the bill" }}: your share ${MoneyFormat.formatCompact(mine, draft.currency)}") {
+            val accounts = db.accountDao().getAll()
+            val account = accounts.firstOrNull { it.id == draft.accountId } ?: accounts.first()
+            val myLines = result.of(me)?.lines.orEmpty()
+            val category = myLines.maxByOrNull { it.amountMinor }?.let { l -> draft.items.firstOrNull { it.id == l.itemId }?.categoryId }
+                ?: draft.items.firstNotNullOfOrNull { it.categoryId }
+            val note = "${draft.merchant.ifBlank { "Bill" }} · split ${plan.people.size} ways" +
+                myLines.joinToString(", ", prefix = ": ") { it.name }.takeIf { myLines.isNotEmpty() }.orEmpty()
+            val id = if (payer == me) {
+                val owed = result.owedTo(me).mapKeys { clean(it.key) }.filterKeys { it.isNotEmpty() }
+                repository.saveTransaction(
+                    accountId = account.id, categoryId = category, type = com.justtrack.app.data.local.TransactionType.EXPENSE,
+                    amountMinor = result.totalMinor, currency = draft.currency, dateEpochDay = draft.dateEpochDay, description = note.take(240),
+                    tripTag = draft.tripTag,
+                    tripSplitWith = owed.keys.joinToString(",").ifEmpty { null },
+                    tripOwedMinor = owed.values.sum(),
+                    tripSplitShares = owed.takeIf { it.isNotEmpty() }?.let { com.justtrack.app.domain.TripSplitCodec.encodeShares(it) },
+                )
+            } else {
+                val who = clean(payer)
+                repository.saveTransaction(
+                    accountId = account.id, categoryId = category, type = com.justtrack.app.data.local.TransactionType.EXPENSE,
+                    amountMinor = mine, currency = draft.currency, dateEpochDay = draft.dateEpochDay, description = note.take(240),
+                    tripTag = draft.tripTag, tripSplitWith = who, tripOwedMinor = mine, tripPaidBy = who,
+                )
+            }
+            storeDrafts(_billDrafts.value.map { if (it.id == draft.id) it.copy(loggedIds = listOf(id), loggedAtMillis = System.currentTimeMillis()) else it })
         }
     }
 

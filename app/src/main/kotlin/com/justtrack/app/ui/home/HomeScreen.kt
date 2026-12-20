@@ -221,6 +221,8 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onTogglePrivacyBlur: (Boolean) -> Unit,
     pinnedLists: List<com.justtrack.app.ui.todo.PinnedList> = emptyList(),
+    /** Refunds on their way and replacements coming. */
+    ordersStrip: (@Composable () -> Unit)? = null,
     /** IPOs whose result day has come and that haven't been marked yet. */
     dueIpos: List<com.justtrack.app.data.local.InvestmentEntity> = emptyList(),
     onIpoNotAllotted: (com.justtrack.app.data.local.InvestmentEntity) -> Unit = {},
@@ -681,7 +683,9 @@ fun HomeScreen(
                                 }
                             },
                             icon = { Icon(feature.icon, contentDescription = null) },
-                            badge = if (feature == Feature.BILLS && dueSubscriptionsCount > 0) {
+                            badge = if (feature.beta) {
+                                { Text("BETA", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary) }
+                            } else if (feature == Feature.BILLS && dueSubscriptionsCount > 0) {
                                 {
                                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
                                         Text(
@@ -696,10 +700,7 @@ fun HomeScreen(
                             modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                         )
                     }
-                    val order = listOf(
-                        Feature.TRIPS, Feature.INVESTMENTS, Feature.WISHLIST, Feature.CHATS, Feature.SETTLE_UP, Feature.BILLS,
-                        Feature.LISTS, Feature.CARDS, Feature.SIDE_INCOME, Feature.PLACES, Feature.WATCHLIST,
-                    )
+                    val order = Feature.inMenu
                     if (order.any { uiState.preferences.shows(it) }) {
                         HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
                         heading("TRACKERS")
@@ -984,6 +985,7 @@ fun HomeScreen(
                         onClick = { showMonthInsights = true },
                     )
                     com.justtrack.app.ui.todo.PinnedListsStrip(pinnedLists) { onOpenSection(Feature.LISTS) }
+                    ordersStrip?.invoke()
                     com.justtrack.app.ui.investments.IpoResultCards(dueIpos, onGotIt = { onOpenSection(Feature.INVESTMENTS) }, onNotAllotted = onIpoNotAllotted)
                 }
             },
@@ -1636,6 +1638,7 @@ private fun PieCategoryDroplistCard(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                com.justtrack.app.ui.returns.OrderTag(tx.id)
                                 Text(
                                     text = "${d.format(dayFmt)} • ${tx.accountName}",
                                     style = MaterialTheme.typography.labelSmall,
@@ -1997,6 +2000,7 @@ private fun HomeMinimalCardsView(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        com.justtrack.app.ui.returns.OrderTag(tx.id)
                         Text(
                             text = "${d.format(dayFmt)} • ${tx.categoryName ?: tx.type.name} • ${tx.accountName}",
                             style = MaterialTheme.typography.labelSmall,
@@ -2124,6 +2128,7 @@ private fun HomePiePlusRecentView(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            com.justtrack.app.ui.returns.OrderTag(tx.id)
                             Text(
                                 text = "${d.format(dayFmt)} • ${tx.categoryName ?: tx.type.name}",
                                 style = MaterialTheme.typography.labelSmall,
@@ -2257,6 +2262,7 @@ private fun HomeDailyTimelineView(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                com.justtrack.app.ui.returns.OrderTag(tx.id)
                                 Text(
                                     text = "${tx.categoryName ?: tx.type.name} • ${tx.accountName}",
                                     style = MaterialTheme.typography.labelSmall,

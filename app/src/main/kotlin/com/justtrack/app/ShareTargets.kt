@@ -47,6 +47,15 @@ object ShareTargets {
      */
     fun publish(context: Context) {
         val prefs = AppPreferences(context).state.value
+        // "Add to tickets" shows in the share sheet only while Tickets is on.
+        runCatching {
+            context.packageManager.setComponentEnabledSetting(
+                android.content.ComponentName(context, "com.justtrack.app.AddToTickets"),
+                if (prefs.shows(Feature.TICKETS)) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                android.content.pm.PackageManager.DONT_KILL_APP,
+            )
+        }
         ShortcutManagerCompat.setDynamicShortcuts(
             context,
             listOfNotNull(

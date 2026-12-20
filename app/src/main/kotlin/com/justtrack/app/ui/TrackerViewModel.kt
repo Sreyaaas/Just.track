@@ -20,6 +20,7 @@ import com.justtrack.app.data.local.AppThemeStyle
 import com.justtrack.app.data.local.CategoryEntity
 import com.justtrack.app.data.local.CategoryType
 import com.justtrack.app.data.local.Feature
+import com.justtrack.app.ui.tickets.unlinkTrip
 import com.justtrack.app.data.local.InvestmentEntity
 import com.justtrack.app.data.local.InvestmentKind
 import com.justtrack.app.data.local.RecurringBillEntity
@@ -792,8 +793,12 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         tripTag: String? = null,
         jobId: Long? = null,
         accountId: Long? = null,
+        /** From Home: on a day other than today, the entry starts on that day. */
+        onShownDay: Boolean = false,
     ) {
         AppLog.i("Do", "Opened an entry")
+        val shownDay = periodFlow.value.takeIf { onShownDay && editing == null && it.filter == PeriodFilter.DAY }
+            ?.anchorDate?.toJavaLocalDate()?.toEpochDay()
         _entryRequest.value = EntrySheetRequest(
             type = editing?.type ?: type,
             preselectedCategoryId = editing?.categoryId ?: categoryId,
@@ -803,6 +808,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             tripTag = tripTag,
             jobId = jobId ?: editing?.jobId,
             preselectedAccountId = accountId,
+            initialEpochDay = shownDay,
         )
     }
 
@@ -903,6 +909,23 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         } else {
             null
         }
+        // Shared with "Add to tickets": always the tickets wallet, whatever it looks like.
+        if (intent.component?.className?.endsWith(".AddToTickets") == true && intent.action == Intent.ACTION_SEND) {
+            val text = listOfNotNull(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getStringExtra(Intent.EXTRA_TEXT)).filter { it.isNotBlank() }.distinct().joinToString("\n")
+            when {
+                stream != null -> { com.justtrack.app.ui.tickets.TicketsTarget.incomingFileText = text.ifBlank { null }; openTicketFile(stream) }
+                text.isNotBlank() -> com.justtrack.app.ui.tickets.TicketsTarget.incoming = text
+                else -> _statusMessage.value = "Nothing came with that share"
+            }
+            intent.action = null
+            return
+        }
+        // A PDF e-ticket, shared or opened from a mail attachment.
+        if (stream != null && (intent.type == "application/pdf" || stream.toString().endsWith(".pdf", true)) && prefs.state.value.shows(Feature.TICKETS)) {
+            openTicketFile(stream)
+            intent.action = null
+            return
+        }
         if (stream != null && intent.action == Intent.ACTION_SEND && intent.type?.startsWith("image/") == true) {
             openReceipt(stream)
             intent.action = null
@@ -931,6 +954,12 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 return
             }
             val pickedSection = intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID) != null
+            // A booking mail or SMS goes to the tickets wallet.
+            if (!pickedSection && prefs.state.value.shows(Feature.TICKETS) && com.justtrack.app.domain.Tickets.looksLikeTicket(listOfNotNull(sharedSubject, sharedText).joinToString("\n"))) {
+                com.justtrack.app.ui.tickets.TicketsTarget.incoming = listOfNotNull(sharedSubject?.takeIf { !sharedText.contains(it) }, sharedText).joinToString("\n")
+                intent.action = null
+                return
+            }
             val receipt = if (pickedSection) null else com.justtrack.app.domain.ReceiptReader.readText(sharedText, LocalDate.now().toEpochDay())
             if (receipt != null) {
                 viewModelScope.launch { openReceipt(receipt, "message") }
@@ -985,6 +1014,13 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         if (data.scheme == "justtrack" && data.host == "list") {
             _openListRequest.value = data.getQueryParameter("id")?.toLongOrNull()
             _openPageRequest.value = Feature.LISTS
+            intent.data = null
+            return
+        }
+        if (data.scheme == "justtrack" && data.host == "ticket") {
+            // From a ticket reminder: straight to that ticket and its QR.
+            data.getQueryParameter("id")?.toLongOrNull()?.takeIf { it != 0L }?.let { com.justtrack.app.ui.tickets.TicketsTarget.openId = it }
+            _openPageRequest.value = Feature.TICKETS
             intent.data = null
             return
         }
@@ -1058,11 +1094,38 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     internal var readPicture: suspend (android.net.Uri) -> com.justtrack.app.PictureText.Result = { com.justtrack.app.PictureText.read(appContext, it) }
 
+    /** Reads a PDF ticket on the phone and opens it in the tickets wallet. */
+    /** The tickets page reads it: its barcodes and QR codes first, then its words, and keeps the file. */
+    private fun openTicketFile(uri: android.net.Uri) {
+        com.justtrack.app.ui.tickets.TicketsTarget.incomingFile = uri
+    }
+
     /** Reads a payment screenshot and opens an entry with what it says. */
     private fun openReceipt(uri: android.net.Uri) {
         viewModelScope.launch {
+            // A ticket's barcode or QR says it's a ticket, even where the phone can't read the words.
+            if (prefs.state.value.shows(Feature.TICKETS)) {
+                val ticketCode = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    runCatching {
+                        com.justtrack.app.PictureText.pictures(appContext, uri, 1).flatMap { com.justtrack.app.ui.tickets.TicketCodes.find(it) }
+                            .any { (code, _) -> com.justtrack.app.domain.TicketReader.fromCode(code, LocalDate.now().toEpochDay())?.ticket?.kind.let { it != null && it != com.justtrack.app.domain.TicketKind.OTHER } }
+                    }.getOrDefault(false)
+                }
+                if (ticketCode) {
+                    com.justtrack.app.ui.tickets.TicketsTarget.incomingFile = uri
+                    return@launch
+                }
+            }
             val blank = when (val result = readPicture(uri)) {
                 is com.justtrack.app.PictureText.Result.Found -> {
+                    // A screenshot of a ticket or booking goes to the tickets wallet, not a new expense.
+                    if (prefs.state.value.shows(Feature.TICKETS)) {
+                        val text = com.justtrack.app.PictureText.rows(result.lines)
+                        if (com.justtrack.app.domain.Tickets.looksLikeTicket(text)) {
+                            com.justtrack.app.ui.tickets.TicketsTarget.incomingFile = uri
+                            return@launch
+                        }
+                    }
                     val receipt = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                         com.justtrack.app.domain.ReceiptReader.read(result.lines, LocalDate.now().toEpochDay(), result.picture)
                     }
@@ -1304,6 +1367,23 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             repository.db.transactionDao().setBoughtForTrip(savedId, boughtForTrip?.trim()?.takeIf { it.isNotEmpty() && type == TransactionType.EXPENSE && tripTag.isNullOrBlank() })
             repository.db.sideJobDao().linkTo(savedId, jobId.takeIf { type != TransactionType.TRANSFER })
             _entryRequest.value = null
+            // Bought for a friend whose money you're holding: it goes towards this, and they owe the rest.
+            val used = if (existingId == null && type == TransactionType.EXPENSE && tripTag.isNullOrBlank() && tripPaidBy.isNullOrBlank() && !tripSplitWith.isNullOrBlank()) {
+                repository.useHeldMoney(savedId)
+            } else null
+            if (used != null) {
+                undoJournal.add(
+                    UndoEntry(
+                        id = undoJournal.newId(), kind = UndoKind.FRIEND_SETTLEMENT, createdAtMillis = System.currentTimeMillis(),
+                        title = "Used money you held", amountMinor = used.appliedMinor, currency = currency,
+                        personName = used.held.keys.joinToString(", "), txBefore = used.before, txAfter = used.after,
+                    ),
+                )
+                val after = repository.db.transactionDao().findById(savedId)
+                _statusMessage.value = "Saved. Used " + used.held.entries.joinToString(" and ") { (who, minor) -> "${MoneyFormat.formatCompact(minor, currency)} of $who's" } +
+                    " you were holding" + (after?.tripOwedMinor?.takeIf { it > 0L }?.let { ". ${used.held.keys.singleOrNull() ?: "They"} owes ${MoneyFormat.formatCompact(it, currency)} more" } ?: ". All paid")
+                return@launch
+            }
             if (paidBill != null) {
                 repository.linkBillPayment(savedId, paidBill.id)
                 val states = repository.advanceRecurringBill(paidBill.id, paidOnEpochDay = dateEpochDay)
@@ -1834,6 +1914,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     fun setShowMonthStrip(enabled: Boolean) = prefs.setShowMonthStrip(enabled)
 
     fun setViaShown(id: String, shown: Boolean) = prefs.setViaShown(id, shown)
+    fun setCustomVia(group: String, name: String, add: Boolean) = prefs.setCustomVia(group, name, add)
     fun setShowCardShares(on: Boolean) = prefs.setShowCardShares(on)
     fun setEntryHints(on: Boolean) = prefs.setEntryHints(on)
     fun closeHint(kind: String) = prefs.closeHint(kind)
@@ -2085,6 +2166,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     fun deleteTrip(trip: TripEntity) {
         viewModelScope.launch {
             repository.deleteTrip(trip)
+            com.justtrack.app.ui.tickets.TicketStore.unlinkTrip(appContext, trip.id)
             if (prefs.state.value.activeTripTag.equals(trip.name, ignoreCase = true)) {
                 prefs.setActiveTripTag(null)
             }
@@ -2316,11 +2398,17 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                     refundId = fromTracker?.id,
                     txBefore = change.before,
                     txAfter = change.after,
+                    createdTxIds = change.createdIds,
                 ),
             )
-            _statusMessage.value = "Refunded ${MoneyFormat.formatCompact(change.appliedMinor, change.currency)}"
+            _statusMessage.value = "Refunded ${MoneyFormat.formatCompact(change.appliedMinor, change.currency)}" + heldSaid(change.held, change.currency)
         }
     }
+
+    /** " · Ravi's ₹1,000 is kept for him in Settle up", when a refund left friends' money with you. */
+    private fun heldSaid(held: Map<String, Long>, currency: String): String =
+        if (held.isEmpty()) "" else ". " + held.entries.joinToString(" and ") { (who, minor) -> "$who's ${MoneyFormat.formatCompact(minor, currency)}" } +
+            " stays theirs: it goes to the next thing you buy for them, or give it back in Settle up"
 
     /** You paid [person] back from [accountId]: clears what you owe without adding spend. */
     fun payFriendBack(person: String, amountMinor: Long, currency: String, accountId: Long? = null, note: String = "") {

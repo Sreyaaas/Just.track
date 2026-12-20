@@ -82,6 +82,7 @@ private fun pageOf(feature: Feature): androidx.navigation3.runtime.NavKey = when
     Feature.LISTS -> ListsPage
     Feature.SIDE_INCOME -> SideIncome
     Feature.WATCHLIST -> WatchlistPage
+    Feature.TICKETS -> TicketsPage
     Feature.TRENDS -> Main
 }
 
@@ -93,6 +94,16 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val autoBackupLocked by viewModel.autoBackupLocked.collectAsStateWithLifecycle()
     val globalSearchResults by viewModel.globalSearchResults.collectAsStateWithLifecycle()
     val allTransactionsForAnalysis by viewModel.allTransactionsForAnalysis.collectAsStateWithLifecycle()
+    // A booking mail shared to the app opens the tickets wallet.
+    LaunchedEffect(com.justtrack.app.ui.tickets.TicketsTarget.incoming, com.justtrack.app.ui.tickets.TicketsTarget.incomingFile) {
+        val waiting = com.justtrack.app.ui.tickets.TicketsTarget.incoming != null || com.justtrack.app.ui.tickets.TicketsTarget.incomingFile != null
+        if (waiting && backStack.lastOrNull() != TicketsPage) backStack.add(TicketsPage)
+    }
+    LaunchedEffect(uiState.preferences.customVia) {
+        com.justtrack.app.ui.components.SpendVia.custom = uiState.preferences.customVia
+            .mapNotNull { id -> id.split("|", limit = 2).takeIf { it.size == 2 }?.let { (g, n) -> com.justtrack.app.ui.components.ViaGroup.entries.firstOrNull { it.name == g }?.let { it to n } } }
+            .groupBy({ it.first }, { it.second })
+    }
     val trips by viewModel.trips.collectAsStateWithLifecycle()
     val tripExtras by viewModel.tripExtras.collectAsStateWithLifecycle()
     val monthlyPace by viewModel.monthlyPace.collectAsStateWithLifecycle()
@@ -134,13 +145,14 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
             actions = remember(sections) {
                 com.justtrack.app.ui.bills.BillScanActions(
                     add = sections::addBillDraft, update = sections::updateBillDraft,
-                    delete = sections::deleteBillDraft, approve = sections::approveBillDraft, undo = sections::unlogBillDraft,
+                    delete = sections::deleteBillDraft, approve = sections::approveBillDraft, undo = sections::unlogBillDraft, approveSplit = sections::approveBillSplit,
                     returnItem = { name, shop, amount, cur, day, acc -> sections.startReturn(name, shop, amount, cur, day, null, acc) },
                 )
             },
         )
     }
     val returnItems by sections.returns.collectAsStateWithLifecycle()
+    val orderTagMap = remember(returnItems) { com.justtrack.app.ui.returns.orderTags(returnItems, java.time.LocalDate.now().toEpochDay()) }
     if (Experiments.ON) {
         val returnBuys by sections.recentBuys.collectAsStateWithLifecycle()
         val returnAccounts by sections.accounts.collectAsStateWithLifecycle()
@@ -150,6 +162,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                 com.justtrack.app.ui.returns.ReturnsActions(
                     start = sections::startReturn, update = sections::updateReturn, move = sections::moveReturn,
                     delete = sections::deleteReturn, refundCame = sections::refundCame, undoRefund = sections::undoRefundCame,
+                    replaced = sections::replacementCame,
                 )
             },
         )
@@ -324,7 +337,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val windowLayout = remember(configuration.screenWidthDp, configuration.screenHeightDp) {
         WindowLayout(widthDp = configuration.screenWidthDp, heightDp = configuration.screenHeightDp)
     }
-    CompositionLocalProvider(LocalWindowLayout provides windowLayout) {
+    CompositionLocalProvider(LocalWindowLayout provides windowLayout, com.justtrack.app.ui.returns.LocalOrderTags provides orderTagMap) {
     Scaffold(
         // Above the add buttons, so the next spend can be added right away.
         snackbarHost = { SnackbarHost(hostState = snackbarHostState, modifier = Modifier.padding(bottom = 88.dp)) },
@@ -386,13 +399,13 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 } else {
                                     TransactionType.EXPENSE
                                 }
-                                viewModel.openQuickEntry(type = txType, categoryId = category.id)
+                                viewModel.openQuickEntry(type = txType, categoryId = category.id, onShownDay = true)
                             },
                             onCategoryFilterToggle = viewModel::setCategoryFilter,
                             onClearCategoryFilter = viewModel::clearCategoryFilter,
                             onOpenCategoryInsights = openCategoryInsights,
                             onOpenQuickEntry = { type, catId ->
-                                viewModel.openQuickEntry(type = type, categoryId = catId)
+                                viewModel.openQuickEntry(type = type, categoryId = catId, onShownDay = true)
                             },
                             onEditTransaction = { tx ->
                                 viewModel.openQuickEntry(editing = tx)
@@ -457,6 +470,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                     backStack.add(Settings)
                                 }
                             },
+                            ordersStrip = if (Experiments.ON) ({ com.justtrack.app.ui.returns.HomeOrdersStrip(returnItems) }) else null,
                             pinnedLists = if (!uiState.preferences.shows(Feature.LISTS)) emptyList() else remember(todoLists, todoItems) { com.justtrack.app.ui.todo.PinnedList.of(todoLists, todoItems) },
                         )
                     }
@@ -531,12 +545,13 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             onToggleMultiAccountTransfer = viewModel::setMultiAccountAndTransferEnabled,
                             onDeleteAccount = viewModel::deleteAccount,
                             onOpenTransfer = {
-                                viewModel.openQuickEntry(type = TransactionType.TRANSFER)
+                                viewModel.openQuickEntry(type = TransactionType.TRANSFER, onShownDay = true)
                             },
                             onToggleWeekStartsSunday = viewModel::setWeekStartsOnSunday,
                             onToggleKeypadCalculator = viewModel::setKeypadCalculatorLayout,
                             onToggleShowMonthStrip = viewModel::setShowMonthStrip,
                             onSetViaShown = viewModel::setViaShown,
+                            onCustomVia = viewModel::setCustomVia,
                             onSetCardShares = viewModel::setShowCardShares,
                             onSetEntryHints = viewModel::setEntryHints,
                             onResetHints = viewModel::resetHints,
@@ -673,6 +688,15 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             onBack = { backStack.removeLastOrNull() },
                             onOpen = { tx -> viewModel.openQuickEntry(editing = tx) },
                         )
+                    }
+                    entry<TicketsPage> {
+                        ReadableWidthPage {
+                            com.justtrack.app.ui.tickets.TicketsScreen(
+                                trips = remember(trips) { trips.map { com.justtrack.app.ui.tickets.TicketTrip(it.tripEntity.id, it.tripName, it.tripEntity.startDateEpochDay, it.tripEntity.endDateEpochDay) } },
+                                onOpenTrip = { name -> backStack.add(TripDetail(tripName = name)) },
+                                onBack = { backStack.removeLastOrNull() },
+                            )
+                        }
                     }
                     entry<WatchlistPage> {
                         ReadableWidthPage {
@@ -879,6 +903,22 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 com.justtrack.app.ui.todo.PinnedList.of(todoLists.filter { it.tripName.equals(matchedTrip.tripName, ignoreCase = true) && !it.isArchived }.map { it.copy(isPinned = true) }, todoItems)
                             },
                             onOpenList = { id -> viewModel.requestOpenList(id) },
+                            onMakePacking = if (matchedTrip == null || !uiState.preferences.shows(Feature.LISTS)) null else ({
+                                val trip = matchedTrip.tripEntity
+                                val mine = com.justtrack.app.ui.tickets.TicketStore.flow(appContext).value.orEmpty().filter { it.tripId == trip.id }
+                                val nights = trip.startDateEpochDay?.let { s -> trip.endDateEpochDay?.let { (it - s).toInt() } }
+                                val items = com.justtrack.app.domain.Packing.starter(mine.map { it.kind }.toSet(), nights)
+                                sections.saveList(com.justtrack.app.data.local.TodoListEntity(name = "Packing", emoji = "🎒", tripName = matchedTrip.tripName)) { id ->
+                                    sections.addItems(id, items.joinToString("\n"))
+                                    viewModel.requestOpenList(id)
+                                }
+                            }),
+                            ticketsCard = if (matchedTrip == null || !uiState.preferences.shows(Feature.TICKETS)) null else ({
+                                com.justtrack.app.ui.tickets.TripTicketsCard(matchedTrip.tripEntity.id, matchedTrip.tripName) { id ->
+                                    com.justtrack.app.ui.tickets.TicketsTarget.openId = id
+                                    backStack.add(TicketsPage)
+                                }
+                            }),
                             settleActions = com.justtrack.app.ui.trips.TripSettleActions(
                                 onPaid = { from, to, minor ->
                                     viewModel.recordTripPayment(key.tripName, from, to, minor, uiState.preferences.defaultCurrency)
@@ -927,6 +967,8 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                 .sortedByDescending { it.dateEpochDay }.take(200)
         }
         QuickEntrySheet(
+            orderTag = req.editingTransaction?.let { orderTagMap[it.id] },
+            onOrderIssue = if (Experiments.ON) ({ kind, back -> req.editingTransaction?.let { sections.orderIssue(it, kind, back) } }) else null,
             recentExpenses = recentExpenses,
             onRefund = { id, amt -> viewModel.refundExpense(id, amt, req.sourceRefund) },
             friendsYouOwe = settleUpPeople.filter { it.netOwedToYouMinor < 0L }.associate { it.personName to -it.netOwedToYouMinor },

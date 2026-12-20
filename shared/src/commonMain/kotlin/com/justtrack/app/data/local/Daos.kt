@@ -303,7 +303,7 @@ interface TransactionDao {
     @Query(
         """
         SELECT 
-            COALESCE(SUM(CASE WHEN type = 'INCOME' THEN amountMinor ELSE 0 END), 0) AS incomeMinor,
+            COALESCE(SUM(CASE WHEN type = 'INCOME' AND COALESCE(via, '') != 'held' THEN amountMinor ELSE 0 END), 0) AS incomeMinor,
             COALESCE(SUM(CASE WHEN type = 'EXPENSE' THEN $MY_SPEND_SQL ELSE 0 END), 0) AS expenseMinor
         FROM transactions
         WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay

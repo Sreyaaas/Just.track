@@ -49,7 +49,10 @@ data class BillDraft(
     val loggedAtMillis: Long? = null,
     /** One entry for each item (the default), or one for each category. */
     val perItem: Boolean = true,
-) {
+    /** Who had what, when this bill is split item by item (Split a bill). */
+    val split: SplitPlan? = null,
+)
+ {
     val isLogged: Boolean get() = loggedIds.isNotEmpty()
     val itemsMinor: Long get() = items.sumOf { it.amountMinor }
     val workedOutMinor: Long get() = itemsMinor + taxMinor + otherChargesMinor - discountMinor
@@ -158,3 +161,21 @@ object BillDrafts {
             it.merchant.trim().equals(draft.merchant.trim(), ignoreCase = true)
     }
 }
+
+/**
+ * A bill split by what each person had. [claims] is item id → person → portions: "2 of the 3 burgers" is 2,
+ * a shared starter is 1 each. Everyone in [people] is a name; [DraftItem.ME] is you.
+ */
+@Serializable
+data class SplitPlan(
+    val people: List<String> = listOf(DraftItem.ME),
+    val claims: Map<Long, Map<String, Int>> = emptyMap(),
+    /** A tip on top of the bill: [tipPercent] of the food, or a fixed [tipMinor] when the percent is null. */
+    val tipPercent: Int? = null,
+    val tipMinor: Long = 0L,
+    val paidBy: String = DraftItem.ME,
+    /** Everyone but whoever paid pays a round number; the payer takes the few rupees of difference. */
+    val roundRupees: Boolean = false,
+    /** People who have already paid their share back. */
+    val settled: List<String> = emptyList(),
+)

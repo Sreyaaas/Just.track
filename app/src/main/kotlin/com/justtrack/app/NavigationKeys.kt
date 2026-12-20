@@ -29,6 +29,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object SideIncome : NavKey
 
 @Serializable data object WatchlistPage : NavKey
+@Serializable data object TicketsPage : NavKey
 
 @Serializable
 data class TripDetail(

@@ -151,6 +151,10 @@ class LinkedEntriesTest {
             waitFor("Salary")
             compose.onAllNodes(hasText("Salary")).onLast().performClick()
             settle()
+            // Picking the category arms the button; the entry is kept on its tap.
+            waitFor("ADD • SALARY")
+            compose.onAllNodes(hasText("ADD • SALARY")).onLast().performClick()
+            settle()
             compose.waitUntil(10_000) { runBlocking { db.transactionDao().getAll().singleOrNull()?.jobId != null } }
             runBlocking {
                 val paid = db.transactionDao().getAll().single()

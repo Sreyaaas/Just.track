@@ -234,6 +234,10 @@ fun QuickEntrySheet(
     cards: CardsForExpense = CardsForExpense(),
     /** Left the trip early, so not ticked on a new expense. Keyed by lowercase trip name. */
     tripMembersLeft: Map<String, List<String>> = emptyMap(),
+    /** The order's tag when it was cancelled, sent back or swapped. */
+    orderTag: String? = null,
+    /** The order went wrong: cancelled (with the refund if it's already back), return or replacement. */
+    onOrderIssue: ((com.justtrack.app.domain.ReturnKind, Long?) -> Unit)? = null,
 ) {
     val trackerColors = LocalTrackerColors.current
     val haptics = rememberJustTrackHaptics()
@@ -905,6 +909,13 @@ fun QuickEntrySheet(
                                 tint = trackerColors.expense,
                             )
                         }
+                    }
+                }
+
+                if (editing != null && editing.type == TransactionType.EXPENSE && onOrderIssue != null) {
+                    com.justtrack.app.ui.returns.OrderIssueRow(editing.amountMinor, editing.currency, orderTag) { kind, back ->
+                        onOrderIssue(kind, back)
+                        onDismiss()
                     }
                 }
 

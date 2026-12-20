@@ -1,5 +1,9 @@
 package com.justtrack.app.ui.settings
 
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -61,7 +65,7 @@ internal fun AppsOnExpensesRow(hidden: Set<String>, onOpen: () -> Unit) {
 /** Its own page: each group of apps, with a tick for whether it's offered when adding an expense. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AppsOnExpensesPage(hidden: Set<String>, onSetShown: (String, Boolean) -> Unit, onClose: () -> Unit) {
+internal fun AppsOnExpensesPage(hidden: Set<String>, onSetShown: (String, Boolean) -> Unit, onCustom: (String, String, Boolean) -> Unit, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Scaffold(
             topBar = {
@@ -78,7 +82,7 @@ internal fun AppsOnExpensesPage(hidden: Set<String>, onSetShown: (String, Boolea
             ) {
                 item {
                     Text(
-                        "Ticked apps show as small chips when you add an expense in that kind of category.",
+                        "Ticked apps show as small chips when you add an expense in that kind of category. Untick the ones you never use, or add your own at the bottom of a group.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -104,9 +108,30 @@ internal fun AppsOnExpensesPage(hidden: Set<String>, onSetShown: (String, Boolea
                                     ViaMark(via, 28.dp)
                                     Spacer(Modifier.width(12.dp))
                                     Text(via.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                                    Checkbox(checked = on, onCheckedChange = { onSetShown(id, it) })
+                                    if (via.key.startsWith("c_")) {
+                                        IconButton(onClick = { onCustom(group.name, via.label, false) }) {
+                                            Icon(androidx.compose.material.icons.Icons.Rounded.Close, contentDescription = "Remove ${via.label}")
+                                        }
+                                    } else {
+                                        Checkbox(checked = on, onCheckedChange = { onSetShown(id, it) })
+                                    }
                                 }
                             }
+                            var draft by androidx.compose.runtime.saveable.rememberSaveable(group) { androidx.compose.runtime.mutableStateOf("") }
+                            androidx.compose.material3.OutlinedTextField(
+                                value = draft,
+                                onValueChange = { draft = it.take(30) },
+                                placeholder = { Text("Add an app or shop") },
+                                singleLine = true,
+                                trailingIcon = {
+                                    if (draft.isNotBlank()) IconButton(onClick = { onCustom(group.name, draft, true); draft = "" }) {
+                                        Icon(androidx.compose.material.icons.Icons.Rounded.Add, contentDescription = "Add")
+                                    }
+                                },
+                                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { onCustom(group.name, draft, true); draft = "" }),
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                            )
                         }
                     }
                 }

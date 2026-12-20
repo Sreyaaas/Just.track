@@ -74,7 +74,10 @@ enum class BackdropIntensity(val label: String, val factor: Float) {
 /** A new install starts with just these; the rest are a tap away in Settings → Features. */
 private val core: Set<Feature> = setOf(Feature.TRIPS, Feature.SETTLE_UP, Feature.CARDS, Feature.BILLS, Feature.TRENDS)
 /** What a new install starts with switched off: everything but the core. */
-internal val startingOff: Set<Feature> = Feature.entries.toSet() - core
+// The personal build shows every section, new ones included, without turning each on.
+// Beta sections start off on every build, until turned on.
+internal val startingOff: Set<Feature> = (if (com.justtrack.app.Experiments.PERSONAL) emptySet() else Feature.entries.toSet() - core) +
+    Feature.entries.filter { it.beta }
 /** What started off before the core-only change, so people who had the app keep what they saw. */
 private const val KEY_FEATURES_PICKED = "features_picked"
 
@@ -129,6 +132,8 @@ data class UserPreferences(
     val showBudgetRings: Boolean = true,
     /** Apps not offered when adding an expense, as "GROUP:key" (like "FOOD:swish"). */
     val hiddenVia: Set<String> = emptySet(),
+    /** Apps added by hand, as "GROUP|Name". */
+    val customVia: Set<String> = emptySet(),
     /** Who paid back what on each credit card's sheet. Turns itself on with the first split on a card. */
     val showCardShares: Boolean = false,
     /** Hints in the entry sheet (pay back, refund, transfer). */
@@ -266,6 +271,7 @@ class AppPreferences(context: Context) {
             showMonthStrip = prefs.getBoolean(KEY_SHOW_MONTH_STRIP, true),
             showBudgetRings = prefs.getBoolean(KEY_SHOW_BUDGET_RINGS, true),
             hiddenVia = prefs.getStringSet(KEY_HIDDEN_VIA, null).orEmpty().toSet(),
+            customVia = prefs.getStringSet(KEY_CUSTOM_VIA, null).orEmpty().toSet(),
             showCardShares = prefs.getBoolean("show_card_shares", false),
             entryHints = prefs.getBoolean("entry_hints", true),
             mutedHints = HINT_KINDS.filter { prefs.getInt("hint_closed_$it", 0) >= 3 }.toSet(),
@@ -561,6 +567,15 @@ class AppPreferences(context: Context) {
         _state.value = _state.value.copy(hiddenVia = hidden)
     }
 
+    fun setCustomVia(group: String, name: String, add: Boolean) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        val id = "$group|$clean"
+        val now = _state.value.customVia.filterNot { it.equals(id, ignoreCase = true) }.toSet() + if (add) setOf(id) else emptySet()
+        prefs.edit().putStringSet(KEY_CUSTOM_VIA, now).apply()
+        _state.value = _state.value.copy(customVia = now)
+    }
+
     fun setShowMonthStrip(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_SHOW_MONTH_STRIP, enabled).apply()
         _state.value = _state.value.copy(showMonthStrip = enabled)
@@ -615,6 +630,7 @@ class AppPreferences(context: Context) {
         private const val KEY_KEYPAD_CALCULATOR = "keypad_calculator_layout"
         private const val KEY_SHOW_MONTH_STRIP = "show_month_strip"
         private const val KEY_HIDDEN_VIA = "hidden_via"
+        private const val KEY_CUSTOM_VIA = "custom_via"
         val HINT_KINDS = listOf("owe", "payback", "refund", "transfer")
         private const val KEY_SHOW_BUDGET_RINGS = "show_budget_rings"
     }

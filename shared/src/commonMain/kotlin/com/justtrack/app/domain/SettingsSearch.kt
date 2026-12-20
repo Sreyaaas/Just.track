@@ -27,6 +27,7 @@ object SettingsSearch {
         Entry("Keypad layout", "LOGGING", "Logging & feel", listOf("keypad", "calculator", "numpad", "numbers", "layout")),
         Entry("Suggest category from note", "LOGGING", "Logging & feel", listOf("suggest", "category", "note", "auto", "smart")),
         Entry("Animations", "LOGGING", "Logging & feel", listOf("animations", "motion", "speed", "instant")),
+        Entry("Apps on expenses", "LOGGING", "Adding expenses", listOf("apps", "swiggy", "zomato", "zepto", "blinkit", "amazon", "uber", "ordered online", "add app", "custom app", "shop")),
         Entry("Vibration feedback", "LOGGING", "Logging & feel", listOf("vibration", "haptic", "feedback", "buzz")),
         Entry("Currency", "MONEY", "Budget & money", listOf("currency", "symbol", "money")),
         Entry("Monthly budget", "MONEY", "Budget & money", listOf("budget", "monthly", "limit", "spending")),

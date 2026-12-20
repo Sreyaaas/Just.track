@@ -74,10 +74,11 @@ class RefundSplitTest {
         val settled = db.transactionDao().findById(id)!!
         assertEquals(60_000L, settled.amountMinor)
         assertEquals(30_000L, settled.tripOwedMinor)
-        repository.refundExpense(id, 30_000) // a ₹900 bill becomes ₹600: everyone's share ₹200
+        val change = repository.refundExpense(id, 30_000)!! // a ₹900 bill becomes ₹600: everyone's share ₹200
         val tx = db.transactionDao().findById(id)!!
-        assertEquals(30_000L, tx.amountMinor)
+        assertEquals("your ₹200 and Ravi's unpaid ₹200", 40_000L, tx.amountMinor)
         assertEquals("Ravi owes ₹200; Asha already paid her ₹200 and more", 20_000L, tx.tripOwedMinor)
+        assertEquals("the ₹100 Asha paid beyond her new share stays hers", mapOf("Asha" to 10_000L), change.held)
         assertEquals(mapOf("Asha" to 20_000L, "Ravi" to 20_000L), TripSplitCodec.decodeShares(tx.tripSplitShares))
     }
 
@@ -86,9 +87,11 @@ class RefundSplitTest {
         val id = order()
         repository.settleFriendExpenseReduction("Asha", 30_000)
         repository.settleFriendExpenseReduction("Ravi", 20_000)
-        repository.refundExpense(id, 40_000)
+        val change = repository.refundExpense(id, 40_000)!! // ₹900 becomes ₹500
         val tx = db.transactionDao().findById(id)!!
-        assertEquals(0L, tx.amountMinor)
         assertEquals(0L, tx.tripOwedMinor)
+        assertEquals("the bill is what's left of it", 50_000L, tx.amountMinor + tx.tripSettledMinor)
+        assertEquals("they'd paid ₹500 between them; what's beyond their new shares stays theirs", 50_000L, tx.tripSettledMinor + change.held.values.sum())
+        assertEquals(setOf("Asha", "Ravi"), change.held.keys)
     }
 }

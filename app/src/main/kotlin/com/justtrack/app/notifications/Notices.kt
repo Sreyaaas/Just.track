@@ -20,7 +20,8 @@ import com.justtrack.app.R
 internal object Notices {
     const val KEY_REPLY = "reply"
 
-    enum class Channel(val id: String, val label: String, val about: String) {
+    /** [urgent] ones pop up on screen: a train about to leave can't wait in the shade. */
+    enum class Channel(val id: String, val label: String, val about: String, val urgent: Boolean = false) {
         DAILY("daily_tracking_reminder", "Daily reminder", "Reminds you at your chosen times to log today's spends"),
         BILLS("subscription_renewal_alerts", "Subscriptions and bills", "When a subscription or bill is due"),
         SETTLE("settle_up_reminders", "Settle up", "Reminders you set about a friend"),
@@ -31,6 +32,7 @@ internal object Notices {
         JOBS("side_income", "Side income", "When a payment for your work is late"),
         CHATS("saved_chat_reminders", "Saved chats", "Reminders you set on saved AI chats"),
         LISTS("list_reminders", "Lists", "Reminders you set on things in your lists"),
+        TICKETS("ticket_reminders", "Tickets", "Before a journey, a stay or a show in your tickets", urgent = true),
     }
 
     fun allowed(context: Context): Boolean =
@@ -57,7 +59,7 @@ internal object Notices {
         val manager = manager(context) ?: return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
-                NotificationChannel(channel.id, channel.label, NotificationManager.IMPORTANCE_DEFAULT).apply { description = channel.about },
+                NotificationChannel(channel.id, channel.label, if (channel.urgent) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT).apply { description = channel.about },
             )
         }
         manager.notify(id, notification)

@@ -30,6 +30,7 @@ object NudgeStore {
         COUPON("extra_coupon"),
         UNUSED("extra_unused"),
         JOB_LATE("extra_job_late"),
+        PACKING("extra_packing"),
     }
 
     fun enabled(context: Context, extra: Extra): Boolean = prefs(context).getBoolean(extra.key, true)

@@ -5,6 +5,7 @@ import com.justtrack.app.data.TrackerRepository
 import com.justtrack.app.data.local.AppPreferences
 import com.justtrack.app.data.local.Feature
 import com.justtrack.app.data.local.NudgeStore
+import com.justtrack.app.data.local.getInstance
 import com.justtrack.app.data.local.NudgeStore.Extra
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.domain.NoticeText
@@ -28,6 +29,7 @@ internal object EveningNotices {
     private const val BUDGET_ID = 4310
     private const val MONTH_ID = 4311
     private const val TRIP_DAY_ID = 4312
+    private const val PACKING_ID = 4313
     private const val TRIP_OVER_ID = NoticeIds.TRIP_OVER
 
     suspend fun check(context: Context, today: LocalDate = todayLocal()) {
@@ -77,6 +79,30 @@ internal object EveningNotices {
                         .setSilent(spent > 0L)
                         .build(),
                 )
+            }
+        }
+        if (NudgeStore.enabled(context, Extra.PACKING) && prefs.shows(Feature.LISTS)) {
+            // The evening before a trip: what's still to pack, or a nudge to make the list.
+            trips.filter { it.tripEntity.startDateEpochDay == day + 1 }.forEach { trip ->
+                val key = "${trip.tripEntity.id}:${day + 1}"
+                if (key in NudgeStore.shownFor(context, Extra.PACKING)) return@forEach
+                val dao = com.justtrack.app.data.local.JustTrackDatabase.getInstance(context).todoDao()
+                val lists = dao.getLists().filter { it.tripName.equals(trip.tripName, ignoreCase = true) && !it.isArchived }
+                val items = dao.getItems().filter { i -> lists.any { it.id == i.listId } }
+                val left = items.filterNot { it.isDone }
+                if (lists.isNotEmpty() && left.isEmpty()) return@forEach
+                val title = if (lists.isEmpty()) "${trip.tripName} starts tomorrow" else "Still to pack for ${trip.tripName}: ${left.size}"
+                val text = if (lists.isEmpty()) "Make a packing list, started from your tickets" else left.take(4).joinToString(", ") { it.text } + if (left.size > 4) " and ${left.size - 4} more" else ""
+                val target = lists.firstOrNull { l -> left.any { it.listId == l.id } }
+                val open = Notices.open(context, if (target != null) "justtrack://list?id=${target.id}" else link("justtrack://trip", "name" to trip.tripName))
+                val shown = Notices.post(
+                    context, Notices.Channel.TRIPS, PACKING_ID,
+                    Notices.builder(context, Notices.Channel.TRIPS, title, text, "Packing")
+                        .setContentIntent(open)
+                        .addAction(Notices.openAction(if (target != null) "Open the list" else "Open the trip", open))
+                        .build(),
+                )
+                if (shown) NudgeStore.setShownFor(context, Extra.PACKING, key)
             }
         }
         if (NudgeStore.enabled(context, Extra.TRIP_OVER)) {

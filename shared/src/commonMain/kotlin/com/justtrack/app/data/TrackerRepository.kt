@@ -187,7 +187,7 @@ class TrackerRepository(
             tripPaidBy = if (theyOweMe) null else name,
             tripOwedMinor = amountMinor,
             tripSplitShares = if (theyOweMe) com.justtrack.app.domain.TripSplitCodec.encodeShares(mapOf(name to amountMinor)) else null,
-        )
+        ).also { id -> if (theyOweMe) useHeldMoney(id) }
     }
 
     /** Adds any monthly settle-up entries that have come due. Returns how many were added. */
@@ -1150,43 +1150,59 @@ class TrackerRepository(
      * Takes a refund off an expense; it can't go below nothing. The note says how much came back.
      * Returns what was taken off and its currency.
      */
-    suspend fun refundExpense(expenseId: Long, amountMinor: Long): EntryChange? = db.inTransaction {
-        val tx = transactionDao.findById(expenseId) ?: return@inTransaction null
-        if (tx.type != TransactionType.EXPENSE) return@inTransaction null
-        val back = amountMinor.coerceAtMost(tx.amountMinor)
-        if (back <= 0L) return@inTransaction null
-        val note = tx.description.trim().let { if (it.isEmpty()) it else "$it · " } +
-            "refunded " + com.justtrack.app.domain.MoneyFormat.format(back, tx.currency)
-        val left = tx.amountMinor - back
-        // A split bill shrinks for everyone by the same share. Settling takes money off the expense, so the bill as
-        // it was is what's left plus what's been settled (when you paid); [tripSplitShares] are everyone's shares
-        // of that whole bill. Each share shrinks alike, and what's still owed is the new share less what each
-        // already paid, never below nothing.
-        val youPaid = tx.tripPaidBy.isNullOrBlank()
-        val wholeBefore = tx.amountMinor + if (youPaid) tx.tripSettledMinor else 0L
-        val wholeAfter = wholeBefore - back
-        val old = com.justtrack.app.domain.TripSplitCodec.decodeShares(tx.tripSplitShares)
-        val newShares = if (old.isEmpty()) null else {
-            val names = old.keys.toList()
-            val parts = names.map { scaled(old.getValue(it), wholeAfter, wholeBefore) }.toMutableList()
-            // Odd paise go to the biggest share, so the shares add up to the whole, shrunk alike.
-            val target = scaled(old.values.sum(), wholeAfter, wholeBefore)
-            if (parts.isNotEmpty()) { val big = parts.indices.maxBy { parts[it] }; parts[big] += target - parts.sum() }
-            names.zip(parts).toMap()
+    suspend fun refundExpense(expenseId: Long, amountMinor: Long): EntryChange? {
+        val result = db.inTransaction {
+            val tx = transactionDao.findById(expenseId) ?: return@inTransaction null
+            val plan = com.justtrack.app.domain.HeldMoney.refund(tx, amountMinor) ?: return@inTransaction null
+            val note = tx.description.trim().let { if (it.isEmpty()) it else "$it · " } +
+                "refunded " + com.justtrack.app.domain.MoneyFormat.format(plan.appliedMinor, tx.currency)
+            val updated = plan.tx.copy(description = note)
+            transactionDao.update(updated)
+            // What friends had paid you for it stays theirs, in the account their payback went to.
+            val into = paybackAccountOf(tx)
+            val what = tx.description.substringBefore(" · ").trim().ifEmpty { "an order" }
+            val held = plan.held.map { (name, minor) ->
+                transactionDao.insert(
+                    com.justtrack.app.data.local.TransactionEntity(
+                        accountId = into, categoryId = null, type = TransactionType.INCOME, amountMinor = minor, currency = tx.currency,
+                        dateEpochDay = todayLocal().toEpochDay(), description = "$name's money: $what was refunded",
+                        excludeFromBudget = true, tripSplitWith = name, via = com.justtrack.app.domain.HeldMoney.VIA,
+                    ),
+                )
+            }
+            EntryChange(plan.appliedMinor, listOf(SettledTxState.withNote(tx)), listOf(SettledTxState.withNote(updated)), held, tx.currency, plan.held)
         }
-        val shares = if (newShares == null) tx.tripSplitShares else com.justtrack.app.domain.TripSplitCodec.encodeShares(newShares)
-        val owed = when {
-            tx.tripOwedMinor <= 0L && tx.tripSettledMinor <= 0L -> tx.tripOwedMinor
-            newShares != null && youPaid -> com.justtrack.app.domain.TripSettlementEngine.remainingMemberShares(
-                type = tx.type, tripOwedMinor = 0L, tripSettledMinor = tx.tripSettledMinor, tripSplitWith = tx.tripSplitWith,
-                tripSplitShares = shares, tripPaidBy = tx.tripPaidBy, tripSettledShares = tx.tripSettledShares,
-            ).values.sum()
-            else -> (scaled(tx.tripOwedMinor + tx.tripSettledMinor, wholeAfter, wholeBefore) - tx.tripSettledMinor).coerceAtLeast(0L)
+        if (result != null) notifyChanged()
+        return result
+    }
+
+    /** Where friends' paybacks for [tx] land: the account picked, or for a credit card the first ordinary account. */
+    private suspend fun paybackAccountOf(tx: com.justtrack.app.data.local.TransactionEntity): Long {
+        tx.paybackAccountId?.let { return it }
+        val credit = cardDao.getAll().filter { it.kind == com.justtrack.app.data.local.CardKind.CREDIT }.mapNotNull { it.accountId }.toSet()
+        if (tx.accountId !in credit) return tx.accountId
+        return accountDao.getAll().filter { it.id !in credit }.minWithOrNull(compareBy({ it.sortOrder }, { it.id }))?.id ?: tx.accountId
+    }
+
+    /**
+     * Puts money you're holding for friends towards [txId], a bill you paid for them. Returns how much of whose was
+     * used, and what to put back on undo; null when there was none to use.
+     */
+    suspend fun useHeldMoney(txId: Long): EntryChange? {
+        val result = db.inTransaction {
+            val tx = transactionDao.findById(txId) ?: return@inTransaction null
+            if (tx.tripSplitWith.isNullOrBlank()) return@inTransaction null
+            val held = transactionDao.getAll().filter { com.justtrack.app.domain.HeldMoney.isHeld(it.type, it.via) && it.amountMinor > 0L }
+            if (held.isEmpty()) return@inTransaction null
+            val plan = com.justtrack.app.domain.HeldMoney.use(tx, held) ?: return@inTransaction null
+            transactionDao.update(plan.tx)
+            plan.heldAfter.forEach { transactionDao.update(it) }
+            val before = listOf(SettledTxState.of(tx)) + held.filter { h -> plan.heldAfter.any { it.id == h.id } }.map { SettledTxState.of(it) }
+            val after = listOf(SettledTxState.of(plan.tx)) + plan.heldAfter.map { SettledTxState.of(it) }
+            EntryChange(plan.used.values.sum(), before, after, emptyList(), tx.currency, plan.used)
         }
-        val updated = tx.copy(amountMinor = left, description = note, tripOwedMinor = owed, tripSplitShares = shares)
-        transactionDao.update(updated)
-        notifyChanged()
-        EntryChange(back, listOf(SettledTxState.withNote(tx)), listOf(SettledTxState.withNote(updated)), emptyList(), tx.currency)
+        if (result != null) notifyChanged()
+        return result
     }
 
     /** [part] times [whole] over [of], rounded down, for amounts of zero or more. Works on every platform. */
@@ -1199,9 +1215,14 @@ class TrackerRepository(
     suspend fun splitState(txId: Long): Pair<Long, String?>? = transactionDao.findById(txId)?.let { it.tripOwedMinor to it.tripSplitShares }
 
     /** Puts an expense back as it was before a refund was taken off it. */
-    suspend fun restoreAmountAndNote(txId: Long, amountMinor: Long, note: String, owedMinor: Long? = null, shares: String? = null) {
+    suspend fun restoreAmountAndNote(txId: Long, amountMinor: Long, note: String, owedMinor: Long? = null, shares: String? = null, settledMinor: Long? = null, settledShares: String? = null) {
         val tx = transactionDao.findById(txId) ?: return
-        transactionDao.update(tx.copy(amountMinor = amountMinor, description = note, tripOwedMinor = owedMinor ?: tx.tripOwedMinor, tripSplitShares = if (owedMinor != null) shares else tx.tripSplitShares))
+        transactionDao.update(
+            tx.copy(
+                amountMinor = amountMinor, description = note, tripOwedMinor = owedMinor ?: tx.tripOwedMinor, tripSplitShares = if (owedMinor != null) shares else tx.tripSplitShares,
+                tripSettledMinor = settledMinor ?: tx.tripSettledMinor, tripSettledShares = if (settledMinor != null) settledShares else tx.tripSettledShares,
+            ),
+        )
         notifyChanged()
     }
 
@@ -1212,6 +1233,8 @@ class TrackerRepository(
         val after: List<SettledTxState>,
         val createdIds: List<Long>,
         val currency: String = "INR",
+        /** Friends' money this kept for them (a refund) or used (a new bill for them). */
+        val held: Map<String, Long> = emptyMap(),
     )
 
     /**
@@ -1227,6 +1250,28 @@ class TrackerRepository(
         val after = mutableListOf<SettledTxState>()
         val created = mutableListOf<Long>()
         db.inTransaction {
+            // Their own money you were holding goes back first: it leaves the account it was in. Paid from another
+            // account, it moves there first, so each account shows what really left it.
+            val heldRows = transactionDao.getAll()
+                .filter { com.justtrack.app.domain.HeldMoney.isHeld(it.type, it.via) && it.amountMinor > 0L && it.tripTag.isNullOrBlank() && it.tripSplitWith?.trim().equals(name, ignoreCase = true) }
+                .sortedWith(compareBy({ it.dateEpochDay }, { it.id }))
+            for (h in heldRows) {
+                if (left <= 0L) break
+                val take = minOf(left, h.amountMinor)
+                val updated = h.copy(amountMinor = h.amountMinor - take)
+                transactionDao.update(updated)
+                before.add(SettledTxState.of(h))
+                after.add(SettledTxState.of(updated))
+                if (h.accountId != accountId) {
+                    created += transactionDao.insert(
+                        com.justtrack.app.data.local.TransactionEntity(
+                            accountId = accountId, transferAccountId = h.accountId, categoryId = null, type = TransactionType.TRANSFER,
+                            amountMinor = take, currency = h.currency, dateEpochDay = dateEpochDay, description = "Gave $name's money back",
+                        ),
+                    )
+                }
+                left -= take
+            }
             val owedBills = transactionDao.getAll()
                 .filter { it.type == TransactionType.EXPENSE && it.tripTag.isNullOrBlank() && it.tripPaidBy?.trim().equals(name, ignoreCase = true) && it.tripOwedMinor > 0L }
                 .sortedWith(compareBy({ it.dateEpochDay }, { it.id }))

@@ -90,7 +90,9 @@ class SavedChatsTest {
     fun `Saved chats comes before Wishlist in the share sheet`() {
         com.justtrack.app.ShareTargets.publish(context)
         val targets = androidx.core.content.pm.ShortcutManagerCompat.getDynamicShortcuts(context).sortedBy { it.rank }
-        assertEquals(listOf("Saved chats", "Wishlist", "Lists", "New expense").filter { it != "Lists" || Experiments.PERSONAL }, targets.map { it.shortLabel.toString() })
+        // Places, Lists and Watchlist are beta, off until turned on, so every build starts with these.
+        val expected = listOf("Saved chats", "Wishlist", "New expense")
+        assertEquals(expected, targets.map { it.shortLabel.toString() })
     }
 
     @Test

@@ -387,6 +387,7 @@ class Tracker(
                 if (ok) "Undid ${entry.title}" else "Nothing to undo"
             }
             UndoKind.REFUND -> {
+                repository.deleteCreated(entry.createdTxIds)
                 val expense = repository.undoSettlement(entry.txBefore, entry.txAfter) > 0
                 if (entry.refundId?.let { repository.undoRefund(it, entry.loggedTransactionId) } == true || expense) "Undid ${entry.title}" else "Nothing to undo"
             }

@@ -1,5 +1,7 @@
 package com.justtrack.app.ui.components
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -72,11 +74,8 @@ private val food = listOf(
     Via("swish", "Swish", tile = Color(0xFF6C2BD9), pkg = "com.swishapp"),
     Via("eatsure", "EatSure", logo = BrandLogo(R.drawable.logo_eatsure)),
     Via("hungerbox", "HungerBox", listOf("hungerbox", "hunger box"), logo = BrandLogo(R.drawable.logo_hungerbox)),
-    // Snacks and drinks come from the quick-commerce apps too.
-    Via("amazonnow", "Amazon Now", listOf("amazon now", "amazonnow", "amazon fresh"), logo = BrandLogo(R.drawable.logo_amazon)),
-    Via("blinkit", "Blinkit", logo = BrandLogo(R.drawable.logo_blinkit)),
-    Via("zepto", "Zepto", logo = BrandLogo(R.drawable.logo_zepto)),
-    Via("instamart", "Instamart", logo = BrandLogo(R.drawable.logo_instamart)),
+    // Only food-delivery apps here. Blinkit, Zepto and the like sit under Groceries; anyone who
+    // orders snacks from them can add them to this list in Settings → Apps on expenses.
 )
 
 private val groceries = listOf(
@@ -93,7 +92,7 @@ private val transport = listOf(
     Via("uber", "Uber", logo = BrandLogo(R.drawable.logo_uber, Color(0xFF000000))),
     Via("rapido", "Rapido", logo = BrandLogo(R.drawable.logo_rapido)),
     Via("ola", "Ola", logo = BrandLogo(R.drawable.logo_ola)),
-    Via("nammayatri", "Namma Yatri", listOf("namma yatri", "nammayatri"), tile = Color(0xFF1C1C1C)),
+    Via("nammayatri", "Namma Yatri", listOf("namma yatri", "nammayatri"), logo = BrandLogo(R.drawable.logo_nammayatri)),
     Via("auto", "Auto", listOf("auto"), icon = Icons.Rounded.ElectricRickshaw),
     Via("bus", "Bus", listOf("bus", "bmtc"), icon = Icons.Rounded.DirectionsBus),
     Via("metro", "Metro", listOf("metro"), icon = Icons.Rounded.DirectionsSubway),
@@ -119,12 +118,21 @@ private val travel = listOf(
     Via("airbnb", "Airbnb", logo = BrandLogo(R.drawable.logo_airbnb)),
     Via("ixigo", "ixigo", logo = BrandLogo(R.drawable.logo_ixigo)),
     Via("easemytrip", "EaseMyTrip", logo = BrandLogo(R.drawable.logo_easemytrip)),
-    Via("irctc", "IRCTC", tile = Color(0xFF213D77)),
-    Via("redbus", "redBus", logo = BrandLogo(R.drawable.logo_redbus, Color(0xFFD84E55))),
+    Via("irctc", "IRCTC", logo = BrandLogo(R.drawable.logo_irctc)),
+    Via("redbus", "redBus", logo = BrandLogo(R.drawable.logo_redbus)),
+    Via("abhibus", "AbhiBus", logo = BrandLogo(R.drawable.logo_abhibus)),
+    Via("intrcity", "IntrCity SmartBus", listOf("intrcity", "intr city"), logo = BrandLogo(R.drawable.logo_intrcity)),
+    Via("zingbus", "zingbus", logo = BrandLogo(R.drawable.logo_zingbus)),
+    Via("nuego", "NueGo", logo = BrandLogo(R.drawable.logo_nuego)),
     Via("oyo", "OYO", logo = BrandLogo(R.drawable.logo_oyo)),
-    Via("zostel", "Zostel", tile = Color(0xFFF15824)),
+    Via("zostel", "Zostel", logo = BrandLogo(R.drawable.logo_zostel)),
     Via("hosteller", "The Hosteller", listOf("hosteller", "the hosteller"), logo = BrandLogo(R.drawable.logo_hosteller)),
+    Via("gostops", "goSTOPS", listOf("gostops", "go stops"), logo = BrandLogo(R.drawable.logo_gostops)),
+    Via("hostelworld", "Hostelworld", logo = BrandLogo(R.drawable.logo_hostelworld)),
     Via("indigo", "IndiGo", logo = BrandLogo(R.drawable.logo_indigo)),
+    Via("airindia", "Air India", listOf("air india", "airindia"), logo = BrandLogo(R.drawable.logo_airindia)),
+    Via("akasa", "Akasa Air", listOf("akasa", "akasa air"), logo = BrandLogo(R.drawable.logo_akasa)),
+    Via("spicejet", "SpiceJet", logo = BrandLogo(R.drawable.logo_spicejet)),
 )
 
 private val tech = listOf(
@@ -152,9 +160,9 @@ private val medicine = listOf(
 )
 
 private val tickets = listOf(
-    Via("bookmyshow", "BookMyShow", listOf("bookmyshow", "bms"), logo = BrandLogo(R.drawable.logo_bookmyshow)),
-    Via("district", "District", listOf("district"), tile = Color(0xFF1B1B1B)),
-    Via("pvr", "PVR INOX", listOf("pvr", "inox"), tile = Color(0xFFD71920)),
+    Via("bookmyshow", "BookMyShow", listOf("bookmyshow", "bms"), logo = BrandLogo(R.drawable.logo_bookmyshow, Color(0xFFC4242B))),
+    Via("district", "District", listOf("district", "paytm insider", "insider.in"), logo = BrandLogo(R.drawable.logo_district)),
+    Via("pvr", "PVR INOX", listOf("pvr", "inox"), logo = BrandLogo(R.drawable.logo_pvr)),
     Via("counter", "At the counter", listOf("counter", "box office"), icon = Icons.Rounded.Storefront),
 )
 
@@ -178,7 +186,16 @@ object SpendVia {
         }
     }
 
-    fun options(group: ViaGroup): List<Via> = when (group) {
+    /** Apps people added themselves, by group (Settings → Apps on expenses). */
+    var custom by androidx.compose.runtime.mutableStateOf<Map<ViaGroup, List<String>>>(emptyMap())
+
+    fun customKey(name: String) = "c_" + name.trim().lowercase().replace(Regex("[^a-z0-9]+"), "")
+
+    private fun customVia(name: String) = Via(customKey(name), name.trim(), listOf(name.trim().lowercase()), tile = Color(0xFF4E6B5E))
+
+    fun options(group: ViaGroup): List<Via> = builtIn(group) + custom[group].orEmpty().map(::customVia)
+
+    fun builtIn(group: ViaGroup): List<Via> = when (group) {
         ViaGroup.FOOD -> food
         ViaGroup.GROCERIES -> groceries
         ViaGroup.TRANSPORT -> transport
@@ -199,7 +216,7 @@ object SpendVia {
         ViaGroup.SHOPPING, ViaGroup.TECH -> "Bought online"
     }
 
-    fun of(key: String?): Via? = if (!com.justtrack.app.Experiments.ON) null else key?.let { all[it] }
+    fun of(key: String?): Via? = if (!com.justtrack.app.Experiments.ON) null else key?.let { k -> all[k] ?: custom.values.flatten().firstOrNull { customKey(it) == k }?.let(::customVia) }
 
     /** The option a note names, like "rapido to office". */
     fun guess(group: ViaGroup, note: String): Via? {
