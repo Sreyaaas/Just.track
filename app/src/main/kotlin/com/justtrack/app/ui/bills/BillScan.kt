@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -110,10 +111,10 @@ class BillScanActions(
     val setPaid: ((BillDraft, String, Boolean) -> Unit)? = null,
 )
 
-private enum class Assistant(val label: String, val pkg: String, val web: String?) {
-    CHATGPT("ChatGPT", "com.openai.chatgpt", "https://chatgpt.com/?q="),
-    CLAUDE("Claude", "com.anthropic.claude", "https://claude.ai/new?q="),
-    GEMINI("Gemini", "com.google.android.apps.bard", null),
+private enum class Assistant(val label: String, val pkg: String, val web: String?, val app: com.justtrack.app.domain.AiApp) {
+    CHATGPT("ChatGPT", "com.openai.chatgpt", "https://chatgpt.com/?q=", com.justtrack.app.domain.AiApp.CHATGPT),
+    CLAUDE("Claude", "com.anthropic.claude", "https://claude.ai/new?q=", com.justtrack.app.domain.AiApp.CLAUDE),
+    GEMINI("Gemini", "com.google.android.apps.bard", null, com.justtrack.app.domain.AiApp.GEMINI),
 }
 
 private fun copy(context: Context, text: String) =
@@ -235,37 +236,18 @@ private fun DraftList(drafts: List<BillDraft>, categories: List<CategoryEntity>,
             SplitList(drafts, masked, splitPaid, onSplit, onPaste = { take(clipboard(context)) }, onAi = { openAssistant(context, it) }, problem = problem)
             return@Column
         }
-        LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.navigationBarsPadding()) {
-            item {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)).padding(18.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.ReceiptLong, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(10.dp))
-                        Text("New scan", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-                    }
-                    Step("1", "Open an AI with the prompt ready", "Attach the bill photo there and send.")
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Assistant.entries.forEach { ai -> OutlinedButton(onClick = { openAssistant(context, ai) }) { Text(ai.label) } }
-                        TextButton(onClick = { copy(context, BillScan.prompt); Toast.makeText(context, "Prompt copied", Toast.LENGTH_SHORT).show() }) {
-                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Copy prompt")
-                        }
-                    }
-                    Step("2", "Copy its whole answer, then paste", "It waits here as a draft. Nothing is logged until you approve it.")
-                    Button(onClick = { take(clipboard(context)) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(50.dp)) {
-                        Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Paste the answer")
-                    }
-                    OutlinedTextField(value = pasted, onValueChange = { pasted = it }, label = { Text("Or paste it here") }, minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth())
-                    if (pasted.isNotBlank()) TextButton(onClick = { take(pasted) }) { Text("Read it") }
-                    problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
-                }
+        LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.navigationBarsPadding()) {
+            item(key = "hero") {
+                ScanHero(
+                    split = false,
+                    onAi = { openAssistant(context, it) },
+                    onCopy = { copy(context, BillScan.prompt); Toast.makeText(context, "Prompt copied", Toast.LENGTH_SHORT).show() },
+                    onPaste = { take(clipboard(context)) },
+                    pasted = pasted, onPasted = { pasted = it }, onRead = { take(pasted) },
+                    problem = problem,
+                )
             }
+            if (drafts.isNotEmpty()) item(key = "tally") { Tally(waiting, logged, masked) }
             if (waiting.isNotEmpty()) {
                 item { Header("Waiting for you · ${waiting.size}") }
                 items(waiting, key = { it.id }) { DraftCard(it, masked) { onOpen(it.id) } }
@@ -274,16 +256,6 @@ private fun DraftList(drafts: List<BillDraft>, categories: List<CategoryEntity>,
                 item { Header("Logged") }
                 items(logged.take(15), key = { it.id }) { DraftCard(it, masked) { onOpen(it.id) } }
             }
-            if (drafts.isEmpty()) {
-                item {
-                    Text(
-                        "Scanned bills show up here. Each becomes one entry per category (groceries, household…) with every item listed in it.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
-            }
         }
     }
 }
@@ -291,24 +263,16 @@ private fun DraftList(drafts: List<BillDraft>, categories: List<CategoryEntity>,
 /** The Split tab: scan a new bill, or pick one already scanned, then split it by who had what. */
 @Composable
 private fun SplitList(drafts: List<BillDraft>, masked: Boolean, splitPaid: Map<Long, Set<String>>, onSplit: (Long) -> Unit, onPaste: () -> Unit, onAi: (Assistant) -> Unit, problem: String?) {
-    LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.navigationBarsPadding()) {
-        item {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)).padding(18.dp),
-            ) {
-                Text("Split a bill by who had what", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-                Text("Scan the bill, add everyone, tick what each person had. Tax, service charge and tip are shared fairly, to the paisa, and each person gets a QR for their share.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Step("1", "Read the bill with an AI", "Attach the photo there and send.")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Assistant.entries.forEach { ai -> OutlinedButton(onClick = { onAi(ai) }) { Text(ai.label) } } }
-                Step("2", "Copy its answer, then paste", "The split opens straight away.")
-                Button(onClick = onPaste, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(50.dp)) {
-                    Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Paste and split")
-                }
-                problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
-            }
+    LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.navigationBarsPadding()) {
+        item(key = "hero") {
+            val context = LocalContext.current
+            ScanHero(
+                split = true,
+                onAi = onAi,
+                onCopy = { copy(context, BillScan.prompt); Toast.makeText(context, "Prompt copied", Toast.LENGTH_SHORT).show() },
+                onPaste = onPaste,
+                problem = problem,
+            )
         }
         val splits = drafts.filter { it.split != null }
         val others = drafts.filter { it.split == null && !it.isLogged }
@@ -368,8 +332,10 @@ private fun DraftCard(draft: BillDraft, masked: Boolean, onClick: () -> Unit) {
     val colors = LocalTrackerColors.current
     Surface(onClick = onClick, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(14.dp)) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer)) {
-                Text(draft.merchant.trim().take(1).uppercase().ifBlank { "₹" }, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black))
+            val brand = remember(draft.merchant) { com.justtrack.app.ui.components.brandLogoFor(draft.merchant) }
+            if (brand != null) com.justtrack.app.ui.components.BrandLogoImage(brand, 40.dp)
+            else Box(contentAlignment = Alignment.Center, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.secondaryContainer)) {
+                Icon(Icons.Rounded.ReceiptLong, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(22.dp))
             }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(draft.merchant.ifBlank { "Bill" }, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -819,4 +785,165 @@ private fun CategoryPicker(title: String, categories: List<CategoryEntity>, onDi
         confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+
+/**
+ * The top of both tabs: a little paper receipt that shows what you'll get, then the three moves (pick an AI,
+ * send the photo, paste its answer) as a numbered track, the AIs shown with their own logos.
+ */
+@Composable
+private fun ScanHero(
+    split: Boolean,
+    onAi: (Assistant) -> Unit,
+    onCopy: () -> Unit,
+    onPaste: () -> Unit,
+    pasted: String? = null,
+    onPasted: (String) -> Unit = {},
+    onRead: () -> Unit = {},
+    problem: String?,
+) {
+    var typing by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        ReceiptPreview(split)
+        Column {
+            TrackStep(1, "Pick an AI", "The prompt goes with it, ready to send.", last = false) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Assistant.entries.forEach { ai ->
+                        Surface(
+                            onClick = { onAi(ai) },
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 12.dp)) {
+                                com.justtrack.app.ui.chats.AiAppLogo(ai.app, 36.dp)
+                                Spacer(Modifier.height(6.dp))
+                                Text(ai.label, style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                }
+                TextButton(onClick = onCopy, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Using another AI? Copy the prompt", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            TrackStep(2, "Attach the bill photo and send", "A clear photo of the whole bill works best. Long bills can go in two photos.", last = false)
+            TrackStep(3, "Copy its whole answer, come back", if (split) "The split opens straight away." else "It waits here as a draft. Nothing is logged until you approve it.", last = true) {
+                Button(onClick = onPaste, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                    Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (split) "Paste and split" else "Paste the answer", style = MaterialTheme.typography.titleSmall)
+                }
+                if (pasted != null) {
+                    if (typing || pasted.isNotBlank()) {
+                        OutlinedTextField(value = pasted, onValueChange = onPasted, label = { Text("Paste it here") }, minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                        if (pasted.isNotBlank()) TextButton(onClick = onRead) { Text("Read it") }
+                    } else {
+                        TextButton(onClick = { typing = true }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Paste didn't work? Put it in by hand", style = MaterialTheme.typography.labelMedium) }
+                    }
+                }
+                problem?.let {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                        Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** One step on the track: a numbered dot, a thin line down to the next, and whatever the step needs. */
+@Composable
+private fun TrackStep(number: Int, title: String, text: String, last: Boolean, content: @Composable () -> Unit = {}) {
+    val line = MaterialTheme.colorScheme.outlineVariant
+    Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(28.dp).fillMaxHeight()) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(26.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)) {
+                Text("$number", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onPrimary)
+            }
+            if (!last) Box(Modifier.padding(vertical = 4.dp).width(2.dp).weight(1f).clip(RoundedCornerShape(1.dp)).background(line))
+        }
+        Column(Modifier.weight(1f).padding(start = 12.dp, bottom = if (last) 0.dp else 18.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.padding(top = 3.dp))
+            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(10.dp))
+            content()
+        }
+    }
+}
+
+/**
+ * A paper slip with a torn edge: a few lines of a bill grouped the way they'll land (log), or ticked
+ * against people (split). Says what the page does without a paragraph.
+ */
+@Composable
+private fun ReceiptPreview(split: Boolean) {
+    val paper = MaterialTheme.colorScheme.surfaceContainerHigh
+    val ink = MaterialTheme.colorScheme.onSurface
+    val soft = MaterialTheme.colorScheme.onSurfaceVariant
+    val accent = MaterialTheme.colorScheme.primary
+    val torn = androidx.compose.foundation.shape.GenericShape { size, _ ->
+        val tooth = 14f
+        moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width, size.height - tooth)
+        var x = size.width
+        var down = true
+        while (x > 0f) { x -= tooth; lineTo(x.coerceAtLeast(0f), if (down) size.height else size.height - tooth); down = !down }
+        close()
+    }
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).clip(torn).background(paper).padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 26.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (split) "Split by who had what" else "A bill, sorted", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = ink, modifier = Modifier.weight(1f))
+                Icon(Icons.Rounded.ReceiptLong, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+            }
+            val rows = if (split) listOf(
+                Triple("Paneer tikka", "A  M", "₹320"),
+                Triple("Butter naan ×4", "A  M  K", "₹180"),
+                Triple("Cold coffee", "K", "₹150"),
+            ) else listOf(
+                Triple("Groceries", "Atta, dal, milk", "₹612"),
+                Triple("Household", "Soap, foil", "₹238"),
+                Triple("Snacks", "Chips, biscuits", "₹96"),
+            )
+            rows.forEach { (a, b, c) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(a, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = ink)
+                    Text("  $b", style = MaterialTheme.typography.labelSmall, color = if (split) accent else soft, maxLines = 1, modifier = Modifier.weight(1f))
+                    Text(c, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = ink)
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(soft.copy(alpha = 0.3f)))
+            Text(
+                if (split) "Tax, service and tip shared fairly. Each friend gets a QR for their part." else "One entry per category, every item kept inside it.",
+                style = MaterialTheme.typography.labelMedium, color = soft,
+            )
+        }
+    }
+}
+
+/** How things stand: bills waiting for you, and what scanned bills have logged this month. */
+@Composable
+private fun Tally(waiting: List<BillDraft>, logged: List<BillDraft>, masked: Boolean) {
+    val month = java.time.LocalDate.now().withDayOfMonth(1).toEpochDay()
+    val thisMonth = logged.filter { it.dateEpochDay >= month }
+    val currency = (thisMonth.firstOrNull() ?: waiting.firstOrNull() ?: logged.firstOrNull())?.currency ?: return
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        TallyTile("${waiting.size}", if (waiting.size == 1) "bill to check" else "bills to check", waiting.isNotEmpty(), Modifier.weight(1f))
+        TallyTile(MoneyFormat.format(thisMonth.sumOf { it.totalMinor }, currency, masked = masked), "logged this month · ${thisMonth.size}", false, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun TallyTile(value: String, label: String, hot: Boolean, modifier: Modifier) {
+    Surface(shape = RoundedCornerShape(16.dp), color = if (hot) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerLow, modifier = modifier) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Text(value, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), maxLines = 1, color = if (hot) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurface)
+            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, color = if (hot) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }

@@ -275,6 +275,7 @@ data class SavedItemPresetEntity(
 enum class RecurringBillKind(val label: String) {
     SUBSCRIPTION("Subscription"),
     RECURRING_BILL("Recurring Bill"),
+    RECHARGE("Recharge"),
 }
 
 enum class BillingCycle(val label: String) {
@@ -304,6 +305,14 @@ data class RecurringBillEntity(
     val anchorDayOfMonth: Int? = null,
     /** A free trial: [nextDueEpochDay] is the day it starts charging. Paying or keeping it ends the trial. */
     val isTrial: Boolean = false,
+    /** A recharge's operator, by [com.justtrack.app.domain.RechargeOperator] name (JIO, TATA_PLAY…). */
+    val rechargeOperator: String? = null,
+    /** The mobile number or DTH subscriber id it's for. */
+    val rechargeNumber: String? = null,
+    /** How many days a recharge lasts; the next one is due this many days after paying. */
+    val validityDays: Int? = null,
+    /** What the plan gives, like "2 GB/day" or "Unlimited". */
+    val dataPerDay: String? = null,
 )
 
 /** Money a shop owes you back. [receivedEpochDay] is null while you're still waiting. */

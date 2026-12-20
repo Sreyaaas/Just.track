@@ -2655,7 +2655,7 @@ internal fun buildMonthInsights(
             var guard = 0
             while (due <= monthEnd.toEpochDay() && guard < 10) {
                 if (due > todayDay || dates.isEmpty()) dates += LocalDate.ofEpochDay(maxOf(due, todayDay))
-                due = com.justtrack.app.domain.BillingCycleHelper.advanceDueDate(due, bill.billingCycle, com.justtrack.app.domain.BillingCycleHelper.anchorDayFor(bill))
+                due = com.justtrack.app.domain.BillingCycleHelper.nextAfter(bill, due)
                 guard++
             }
             dates.map { UpcomingBillRow(bill, it) }

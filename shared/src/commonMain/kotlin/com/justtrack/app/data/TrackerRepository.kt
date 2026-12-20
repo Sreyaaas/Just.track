@@ -587,7 +587,8 @@ class TrackerRepository(
      */
     suspend fun addPaidRecurringBill(bill: RecurringBillEntity, paidOnEpochDay: Long): Long {
         val anchor = BillingCycleHelper.anchorForNewDueDate(bill.billingCycle, paidOnEpochDay)
-        val nextDue = BillingCycleHelper.advanceDueDate(paidOnEpochDay, bill.billingCycle, anchor)
+        val nextDue = bill.validityDays?.takeIf { it > 0 }?.let { paidOnEpochDay + it }
+            ?: BillingCycleHelper.advanceDueDate(paidOnEpochDay, bill.billingCycle, anchor)
         val billId = recurringBillDao.upsert(
             bill.copy(nextDueEpochDay = nextDue, anchorDayOfMonth = anchor, lastPaidEpochDay = paidOnEpochDay, isTrial = false),
         )
@@ -1581,6 +1582,10 @@ class TrackerRepository(
                             createdAtMillis = dto.createdAtMillis,
                             anchorDayOfMonth = dto.anchorDayOfMonth,
                             isTrial = dto.isTrial,
+                            rechargeOperator = dto.rechargeOperator,
+                            rechargeNumber = dto.rechargeNumber,
+                            validityDays = dto.validityDays,
+                            dataPerDay = dto.dataPerDay,
                         ),
                     )
                 }

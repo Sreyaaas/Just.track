@@ -127,6 +127,7 @@ private enum class BillFilterTab(val label: String) {
     ALL("All"),
     SUBSCRIPTIONS("Subscriptions"),
     BILLS("Bills"),
+    RECHARGES("Recharges"),
     REFUNDS("Refunds"),
     RETURNS("Returns"),
 }
@@ -145,9 +146,20 @@ private enum class DueGroup(val title: String) {
 internal fun isPaidThisCycle(bill: RecurringBillEntity, todayEpoch: Long): Boolean {
     val paid = bill.lastPaidEpochDay ?: return false
     if (bill.nextDueEpochDay <= todayEpoch) return false
-    val cycleStart = BillingCycleHelper.previousDueDate(bill.nextDueEpochDay, bill.billingCycle, BillingCycleHelper.anchorDayFor(bill))
-    return paid >= cycleStart
+    return paid >= BillingCycleHelper.cycleStart(bill)
 }
+
+internal fun paidLabel(bill: RecurringBillEntity): String =
+    if (bill.kind == RecurringBillKind.RECHARGE) "Recharged" else paidLabel(bill.billingCycle)
+
+/** The real logo for a bill: its operator for a recharge, otherwise the brand named in it. */
+internal fun billLogo(bill: RecurringBillEntity): com.justtrack.app.ui.components.BrandLogo? =
+    com.justtrack.app.domain.RechargeOperator.of(bill.rechargeOperator)?.let { com.justtrack.app.ui.components.operatorLogo(it) }
+        ?: brandLogoFor(bill.name, bill.notes)
+
+/** How often it comes round, said the way the bill says it: "28 days" for a recharge. */
+internal fun cycleText(bill: RecurringBillEntity): String =
+    bill.validityDays?.let { com.justtrack.app.domain.Recharges.validityText(it) } ?: bill.billingCycle.label
 
 internal fun paidLabel(cycle: BillingCycle): String = when (cycle) {
     BillingCycle.WEEKLY -> "Paid this week"
@@ -237,6 +249,7 @@ fun SubscriptionsScreen(
             BillFilterTab.ALL -> bills
             BillFilterTab.SUBSCRIPTIONS -> bills.filter { it.kind == RecurringBillKind.SUBSCRIPTION }
             BillFilterTab.BILLS -> bills.filter { it.kind == RecurringBillKind.RECURRING_BILL }
+            BillFilterTab.RECHARGES -> bills.filter { it.kind == RecurringBillKind.RECHARGE }
             BillFilterTab.REFUNDS, BillFilterTab.RETURNS -> emptyList()
         }
     }
@@ -737,7 +750,7 @@ private fun BillRow(
         ) {
             Column(modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val logo = remember(bill.name, bill.notes) { brandLogoFor(bill.name, bill.notes) }
+                    val logo = remember(bill) { billLogo(bill) }
                     if (logo != null) {
                         BrandLogoImage(logo, 40.dp, Modifier.alpha(if (bill.isActive) 1f else 0.45f))
                     } else Box(
@@ -766,12 +779,14 @@ private fun BillRow(
                             text = if (bill.isActive && paid) {
                                 val date = LocalDate.ofEpochDay(bill.nextDueEpochDay)
                                     .format(DateTimeFormatter.ofPattern(if (daysLeft > 60L) "d MMM yyyy" else "d MMM"))
-                                "${paidLabel(bill.billingCycle)} ✓ · renews $date"
+                                if (bill.kind == RecurringBillKind.RECHARGE) "Recharged ✓ · runs out $date" else "${paidLabel(bill.billingCycle)} ✓ · renews $date"
                             } else if (bill.isActive) {
                                 val date = LocalDate.ofEpochDay(bill.nextDueEpochDay).format(DateTimeFormatter.ofPattern("d MMM"))
-                                "${countdownLabel(daysLeft)} · $date · ${bill.billingCycle.label}"
+                                if (bill.kind == RecurringBillKind.RECHARGE) {
+                                    listOfNotNull(if (daysLeft < 0L) countdownLabel(daysLeft) else if (daysLeft == 0L) "Runs out today" else "Runs out in $daysLeft ${if (daysLeft == 1L) "day" else "days"}", bill.dataPerDay).joinToString(" · ")
+                                } else "${countdownLabel(daysLeft)} · $date · ${bill.billingCycle.label}"
                             } else {
-                                if (bill.isTrial) "Cancelled before it charged" else "Paused · ${bill.billingCycle.label}"
+                                if (bill.isTrial) "Cancelled before it charged" else "Paused · ${cycleText(bill)}"
                             },
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = if (overdue || dueSoon) FontWeight.SemiBold else FontWeight.Normal,
@@ -833,7 +848,7 @@ private fun BillRow(
                             .padding(top = 10.dp, end = 8.dp),
                     ) {
                         LinearProgressIndicator(
-                            progress = { BillingCycleHelper.cycleProgress(bill.nextDueEpochDay, bill.billingCycle, todayEpoch, BillingCycleHelper.anchorDayFor(bill)) },
+                            progress = { BillingCycleHelper.cycleProgress(bill, todayEpoch) },
                             color = if (overdue) trackerColors.expense else accent,
                             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                             drawStopIndicator = {},
@@ -849,7 +864,7 @@ private fun BillRow(
                             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 4.dp),
                             modifier = Modifier.height(34.dp),
                         ) {
-                            Text("Pay", style = MaterialTheme.typography.labelLarge)
+                            Text(if (bill.kind == RecurringBillKind.RECHARGE) "Recharge" else "Pay", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -908,21 +923,32 @@ private fun RecurringBillEditorSheet(
     var isActive by remember { mutableStateOf(initial?.isActive ?: true) }
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
     var showDatePicker by remember { mutableStateOf(false) }
+    // A recharge: who with, for which number, how long it lasts and what it gives.
+    var operator by remember { mutableStateOf(com.justtrack.app.domain.RechargeOperator.of(initial?.rechargeOperator)) }
+    var number by remember { mutableStateOf(initial?.rechargeNumber.orEmpty()) }
+    var validityText by remember { mutableStateOf(initial?.validityDays?.toString() ?: "28") }
+    var data by remember { mutableStateOf(initial?.dataPerDay.orEmpty()) }
+    // When adding, the day it was recharged (most people add it right after); its run-out day follows from validity.
+    var rechargedOn by remember { mutableLongStateOf(LocalDate.now().toEpochDay()) }
+    var logIt by remember { mutableStateOf(true) }
+    val recharge = kind == RecurringBillKind.RECHARGE
+    val validity = validityText.toIntOrNull()?.takeIf { it in 1..1100 }
 
     val amountMinor = amountDraft.trim().replace(",", "").toBigDecimalOrNull()
         ?.multiply(BigDecimal(100))?.setScale(0, RoundingMode.HALF_UP)?.toLong() ?: 0L
-    val canSave = name.trim().isNotEmpty() && amountMinor > 0L
+    val canSave = if (recharge) operator != null && validity != null && amountMinor > 0L else name.trim().isNotEmpty() && amountMinor > 0L
 
     if (showDatePicker) {
         val pickerState = rememberDatePickerState(
-            initialSelectedDateMillis = LocalDate.ofEpochDay(nextDueEpoch).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+            initialSelectedDateMillis = LocalDate.ofEpochDay(if (recharge && initial == null) rechargedOn else nextDueEpoch).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
         )
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
                 TextButton(onClick = {
                     pickerState.selectedDateMillis?.let { millis ->
-                        nextDueEpoch = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toEpochDay()
+                        val picked = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toEpochDay()
+                        if (recharge && initial == null) rechargedOn = picked else nextDueEpoch = picked
                     }
                     showDatePicker = false
                 }) { Text("OK") }
@@ -946,7 +972,7 @@ private fun RecurringBillEditorSheet(
                 .animateContentSize(),
         ) {
             Text(
-                text = if (initial == null) (if (startAsTrial) "New free trial" else "New subscription or bill") else "Edit ${initial.name}",
+                text = if (initial == null) (if (startAsTrial) "New free trial" else if (recharge) "New recharge" else "New subscription or bill") else "Edit ${initial.name}",
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
             )
 
@@ -956,11 +982,62 @@ private fun RecurringBillEditorSheet(
                         selected = kind == k,
                         onClick = { kind = k },
                         shape = SegmentedButtonDefaults.itemShape(index, RecurringBillKind.entries.size),
-                    ) { Text(if (k == RecurringBillKind.SUBSCRIPTION) "Subscription" else "Bill") }
+                    ) { Text(when (k) { RecurringBillKind.SUBSCRIPTION -> "Subscription"; RecurringBillKind.RECHARGE -> "Recharge"; else -> "Bill" }) }
                 }
             }
 
-            if (initial == null) {
+            if (recharge) {
+                RechargeFields(
+                    operator = operator, onOperator = { op ->
+                        operator = op
+                        if (validity == null || validity !in op.validities) validityText = op.validities.first().toString()
+                        if (op.dth) data = ""
+                        categories.firstOrNull { c -> listOf("Phone", "Recharge", "Mobile", "Bills", "Utilities").any { c.name.contains(it, ignoreCase = true) } }?.let { selectedCategoryId = it.id }
+                    },
+                    number = number, onNumber = { number = it },
+                    validityText = validityText, onValidity = { validityText = it },
+                    data = data, onData = { data = it },
+                    amountDraft = amountDraft, onAmount = { amountDraft = it },
+                    currency = currency,
+                )
+                if (initial == null) {
+                    SectionLabel("Recharged on")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val today = LocalDate.now().toEpochDay()
+                        listOf(today to "Today", today - 1 to "Yesterday").forEach { (d, label) ->
+                            FilterChip(selected = rechargedOn == d, onClick = { rechargedOn = d }, label = { Text(label) })
+                        }
+                        FilterChip(selected = rechargedOn < today - 1, onClick = { showDatePicker = true }, label = { Text(if (rechargedOn < today - 1) LocalDate.ofEpochDay(rechargedOn).format(DateTimeFormatter.ofPattern("d MMM")) else "Earlier…") })
+                    }
+                    validity?.let { v ->
+                        val runsOut = LocalDate.ofEpochDay(rechargedOn + v).format(DateTimeFormatter.ofPattern("d MMM yyyy"))
+                        Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp)) {
+                                Text("Runs out on $runsOut", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                if (amountMinor > 0L) Text(
+                                    "About ${MoneyFormat.format((amountMinor * 365L) / (12L * v), currency)} a month. You'll be reminded before it ends.",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Log it as spent", style = MaterialTheme.typography.bodyLarge)
+                            Text("Adds this recharge to your spending on that day", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = logIt, onCheckedChange = { logIt = it })
+                    }
+                } else {
+                    OutlinedButton(onClick = { showDatePicker = true }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Rounded.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Runs out " + LocalDate.ofEpochDay(nextDueEpoch).format(DateTimeFormatter.ofPattern("d MMM yyyy")))
+                    }
+                }
+            }
+
+            if (initial == null && !recharge) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -979,7 +1056,7 @@ private fun RecurringBillEditorSheet(
                 }
             }
 
-            OutlinedTextField(
+            if (!recharge) OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
                 label = { Text("Name") },
@@ -987,7 +1064,7 @@ private fun RecurringBillEditorSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            if (askPaid) {
+            if (askPaid && !recharge) {
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     listOf(false to "Not paid yet", true to "Already paid").forEachIndexed { index, (value, label) ->
                         SegmentedButton(
@@ -1005,7 +1082,7 @@ private fun RecurringBillEditorSheet(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!recharge) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = amountDraft,
                     onValueChange = { amountDraft = it },
@@ -1024,7 +1101,7 @@ private fun RecurringBillEditorSheet(
                     Text(LocalDate.ofEpochDay(nextDueEpoch).format(DateTimeFormatter.ofPattern("d MMM yyyy")))
                 }
             }
-            if (!trial) {
+            if (!trial && !recharge) {
                 val fmt = DateTimeFormatter.ofPattern("d MMM yyyy")
                 Text(
                     text = if (askPaid && alreadyPaid) {
@@ -1048,8 +1125,8 @@ private fun RecurringBillEditorSheet(
                 }
             }
 
-            SectionLabel("Repeats")
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            if (!recharge) SectionLabel("Repeats")
+            if (!recharge) SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 BillingCycle.entries.forEachIndexed { index, c ->
                     SegmentedButton(
                         selected = cycle == c,
@@ -1096,7 +1173,7 @@ private fun RecurringBillEditorSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            if (initial != null || startAsTrial) {
+            if ((initial != null || startAsTrial) && !recharge) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Free trial", style = MaterialTheme.typography.bodyLarge)
@@ -1127,6 +1204,36 @@ private fun RecurringBillEditorSheet(
             Button(
                 enabled = canSave,
                 onClick = {
+                    if (recharge) {
+                        val v = validity ?: return@Button
+                        val paidOn = rechargedOn.takeIf { initial == null && logIt }
+                        onSave(
+                            RecurringBillEntity(
+                                id = initial?.id ?: 0L,
+                                name = com.justtrack.app.domain.Recharges.defaultName(operator, number),
+                                kind = kind,
+                                amountMinor = amountMinor,
+                                currency = initial?.currency ?: currency,
+                                categoryId = selectedCategoryId,
+                                accountId = initial?.accountId ?: defaultAccountId,
+                                billingCycle = BillingCycle.MONTHLY,
+                                // Logged: the repository moves it on by the validity from the paid day.
+                                nextDueEpochDay = when { initial != null -> nextDueEpoch; paidOn != null -> paidOn; else -> rechargedOn + v },
+                                lastPaidEpochDay = initial?.lastPaidEpochDay ?: rechargedOn.takeIf { paidOn == null },
+                                reminderDaysBefore = reminderDays,
+                                isActive = isActive,
+                                notes = notes.trim(),
+                                createdAtMillis = initial?.createdAtMillis ?: System.currentTimeMillis(),
+                                anchorDayOfMonth = null,
+                                rechargeOperator = operator?.name,
+                                rechargeNumber = number.trim().ifBlank { null },
+                                validityDays = v,
+                                dataPerDay = data.trim().ifBlank { null },
+                            ),
+                            paidOn,
+                        )
+                        return@Button
+                    }
                     val paidOn = nextDueEpoch.takeIf { askPaid && alreadyPaid }
                     onSave(
                         RecurringBillEntity(
@@ -1159,7 +1266,7 @@ private fun RecurringBillEditorSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp),
-            ) { Text(if (askPaid && alreadyPaid) "Save and log payment" else "Save") }
+            ) { Text(if (recharge) (if (initial == null && logIt) "Save and log recharge" else "Save") else if (askPaid && alreadyPaid) "Save and log payment" else "Save") }
 
             if (initial != null) {
                 TextButton(
@@ -1211,7 +1318,7 @@ private fun BillDetailsSheet(
                 .navigationBarsPadding(),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val logo = brandLogoFor(bill.name, bill.notes)
+                val logo = billLogo(bill)
                 if (logo != null) {
                     BrandLogoImage(logo, 48.dp)
                 } else Box(
@@ -1225,8 +1332,9 @@ private fun BillDetailsSheet(
                     Text(bill.name, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         listOfNotNull(
-                            if (bill.kind == RecurringBillKind.SUBSCRIPTION) "Subscription" else "Bill",
-                            bill.billingCycle.label,
+                            when (bill.kind) { RecurringBillKind.SUBSCRIPTION -> "Subscription"; RecurringBillKind.RECHARGE -> "Recharge"; else -> "Bill" },
+                            cycleText(bill),
+                            bill.dataPerDay,
                             category?.name,
                         ).joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium,
@@ -1241,7 +1349,7 @@ private fun BillDetailsSheet(
                     Text(
                         text = when {
                             !bill.isActive -> "Paused"
-                            paid -> "${paidLabel(bill.billingCycle)} ✓"
+                            paid -> "${paidLabel(bill)} ✓"
                             else -> countdownLabel(daysLeft)
                         },
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -1253,7 +1361,8 @@ private fun BillDetailsSheet(
                         },
                     )
                     Text(
-                        "${if (paid) "Renews" else "Due"} ${LocalDate.ofEpochDay(bill.nextDueEpochDay).format(fmt)}",
+                        if (bill.kind == RecurringBillKind.RECHARGE) "Runs out ${LocalDate.ofEpochDay(bill.nextDueEpochDay).format(fmt)}" + (bill.rechargeNumber?.takeIf { it.isNotBlank() }?.let { " · for $it" } ?: "")
+                        else "${if (paid) "Renews" else "Due"} ${LocalDate.ofEpochDay(bill.nextDueEpochDay).format(fmt)}",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     bill.lastPaidEpochDay?.let {
@@ -1268,7 +1377,7 @@ private fun BillDetailsSheet(
             if (bill.isActive) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(onClick = onPay, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
-                        Text(if (paid) "Pay next early" else "Pay now")
+                        Text(if (bill.kind == RecurringBillKind.RECHARGE) (if (paid) "Recharge early" else "Recharge now") else if (paid) "Pay next early" else "Pay now")
                     }
                     OutlinedButton(onClick = onSkip, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) { Text("Skip cycle") }
                 }
@@ -1319,4 +1428,85 @@ private fun undoLabel(entry: UndoEntry): String = when (entry.kind) {
     UndoKind.BILL_SKIP -> "Skipped ${entry.title}"
     UndoKind.REFUND -> "Refund for ${entry.title}"
     else -> entry.title
+}
+
+
+/** A recharge's own fields: the operator by its logo, the number, the plan price, how long it lasts and its data. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RechargeFields(
+    operator: com.justtrack.app.domain.RechargeOperator?,
+    onOperator: (com.justtrack.app.domain.RechargeOperator) -> Unit,
+    number: String,
+    onNumber: (String) -> Unit,
+    validityText: String,
+    onValidity: (String) -> Unit,
+    data: String,
+    onData: (String) -> Unit,
+    amountDraft: String,
+    onAmount: (String) -> Unit,
+    currency: String,
+) {
+    val ops = com.justtrack.app.domain.RechargeOperator.entries
+    listOf(false to "Mobile", true to "DTH").forEach { (dth, title) ->
+        SectionLabel(title)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            ops.filter { it.dth == dth }.forEach { op ->
+                val on = op == operator
+                Surface(
+                    onClick = { onOperator(op) },
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = if (on) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 10.dp)) {
+                        BrandLogoImage(com.justtrack.app.ui.components.operatorLogo(op), 34.dp)
+                        Spacer(Modifier.height(4.dp))
+                        Text(op.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+    val dth = operator?.dth == true
+    OutlinedTextField(
+        value = number,
+        onValueChange = { v -> onNumber(v.filter { it.isDigit() || it == ' ' || it == '+' }.take(16)) },
+        label = { Text(if (dth) "Subscriber ID" else "Mobile number") },
+        placeholder = { Text(if (dth) "From the TV screen or SMS" else "98765 43210") },
+        keyboardOptions = KeyboardOptions(keyboardType = if (dth) KeyboardType.Number else KeyboardType.Phone),
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    OutlinedTextField(
+        value = amountDraft,
+        onValueChange = onAmount,
+        label = { Text("Plan price (${MoneyFormat.symbolFor(currency).trim()})") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    SectionLabel("Validity")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        (operator?.validities ?: listOf(28, 56, 84, 365)).forEach { d ->
+            FilterChip(selected = validityText == d.toString(), onClick = { onValidity(d.toString()) }, label = { Text(com.justtrack.app.domain.Recharges.validityText(d)) })
+        }
+        OutlinedTextField(
+            value = validityText,
+            onValueChange = { v -> onValidity(v.filter { it.isDigit() }.take(4)) },
+            label = { Text("Days") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true,
+            modifier = Modifier.width(96.dp),
+        )
+    }
+    if (!dth) {
+        SectionLabel("Data")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            com.justtrack.app.domain.Recharges.dataOptions.forEach { d ->
+                FilterChip(selected = data == d, onClick = { onData(if (data == d) "" else d) }, label = { Text(d) })
+            }
+        }
+    }
 }

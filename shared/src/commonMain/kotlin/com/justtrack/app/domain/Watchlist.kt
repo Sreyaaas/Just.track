@@ -63,7 +63,7 @@ object Watchlist {
         }
     }
 
-    private fun monthly(bill: RecurringBillEntity): Long = when (bill.billingCycle) {
+    private fun monthly(bill: RecurringBillEntity): Long = if (bill.validityDays != null) BillingCycleHelper.monthlyEquivalentMinor(bill) else when (bill.billingCycle) {
         BillingCycle.WEEKLY -> bill.amountMinor * 52 / 12
         BillingCycle.MONTHLY -> bill.amountMinor
         BillingCycle.QUARTERLY -> bill.amountMinor / 3

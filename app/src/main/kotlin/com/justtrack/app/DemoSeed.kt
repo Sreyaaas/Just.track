@@ -185,6 +185,8 @@ object DemoSeed {
         bills.upsert(RecurringBillEntity(name = "Netflix", amountMinor = rupees(649), categoryId = cat("Entertainment"), accountId = hdfc, nextDueEpochDay = ago(-12), anchorDayOfMonth = LocalDate.ofEpochDay(ago(-12)).dayOfMonth))
         bills.upsert(RecurringBillEntity(name = "Spotify", amountMinor = rupees(119), categoryId = cat("Entertainment"), accountId = hdfc, nextDueEpochDay = ago(-3)))
         bills.upsert(RecurringBillEntity(name = "Rent", kind = RecurringBillKind.RECURRING_BILL, amountMinor = rupees(18_000), categoryId = cat("House"), accountId = hdfc, nextDueEpochDay = ago(-8)))
+        bills.upsert(RecurringBillEntity(name = "Jio · 98•••••210", kind = RecurringBillKind.RECHARGE, amountMinor = rupees(349), categoryId = cat("Bills"), accountId = hdfc, nextDueEpochDay = ago(-4), lastPaidEpochDay = ago(24), rechargeOperator = "JIO", rechargeNumber = "9876543210", validityDays = 28, dataPerDay = "2 GB/day"))
+        bills.upsert(RecurringBillEntity(name = "Tata Play", kind = RecurringBillKind.RECHARGE, amountMinor = rupees(1_050), categoryId = cat("Entertainment"), accountId = hdfc, nextDueEpochDay = ago(-61), lastPaidEpochDay = ago(29), rechargeOperator = "TATA_PLAY", rechargeNumber = "1234567890", validityDays = 90))
         bills.upsert(RecurringBillEntity(name = "Airtel postpaid", kind = RecurringBillKind.RECURRING_BILL, amountMinor = rupees(399), categoryId = cat("Communications"), accountId = hdfc, nextDueEpochDay = ago(-14)))
         bills.upsert(RecurringBillEntity(name = "Gym", kind = RecurringBillKind.RECURRING_BILL, amountMinor = rupees(4_500), billingCycle = BillingCycle.QUARTERLY, accountId = hdfc, nextDueEpochDay = ago(-40)))
 

@@ -186,8 +186,13 @@ private val brands: List<Pair<List<String>, BrandLogo>> = listOf(
     listOf("supabase") to glyph(R.drawable.logo_supabase, 0xFF3FCF8E),
     listOf("firebase") to glyph(R.drawable.logo_firebase, 0xFFDD2C00),
     // Phone, payments
+    listOf("tata play", "tataplay") to icon(R.drawable.logo_tataplay),
+    listOf("dish tv", "dishtv", "d2h") to icon(R.drawable.logo_dishtv),
+    listOf("sun direct") to icon(R.drawable.logo_sundirect),
+    listOf("bsnl") to icon(R.drawable.logo_bsnl),
     listOf("airtel") to glyph(R.drawable.logo_airtel, 0xFFE40000),
-    listOf("vodafone", "vi postpaid", "vi prepaid") to glyph(R.drawable.logo_vodafone, 0xFFE60000),
+    listOf("vi postpaid", "vi prepaid", "vi recharge") to icon(R.drawable.logo_vi),
+    listOf("vodafone") to glyph(R.drawable.logo_vodafone, 0xFFE60000),
     listOf("jio") to glyph(R.drawable.logo_jio, 0xFF0A2885),
     listOf("paytm") to glyph(R.drawable.logo_paytm, 0xFF20336B),
     listOf("phonepe") to glyph(R.drawable.logo_phonepe, 0xFF5F259F),
@@ -221,4 +226,16 @@ fun BrandLogoImage(logo: BrandLogo, size: Dp, modifier: Modifier = Modifier) {
             Image(painterResource(logo.res), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
     }
+}
+
+
+/** A recharge operator's own logo. */
+fun operatorLogo(op: com.justtrack.app.domain.RechargeOperator): BrandLogo = when (op) {
+    com.justtrack.app.domain.RechargeOperator.JIO -> BrandLogo(R.drawable.logo_jio, Color(0xFF0A2885))
+    com.justtrack.app.domain.RechargeOperator.AIRTEL, com.justtrack.app.domain.RechargeOperator.AIRTEL_DTH -> BrandLogo(R.drawable.logo_airtel, Color(0xFFE40000))
+    com.justtrack.app.domain.RechargeOperator.VI -> BrandLogo(R.drawable.logo_vi)
+    com.justtrack.app.domain.RechargeOperator.BSNL -> BrandLogo(R.drawable.logo_bsnl)
+    com.justtrack.app.domain.RechargeOperator.TATA_PLAY -> BrandLogo(R.drawable.logo_tataplay)
+    com.justtrack.app.domain.RechargeOperator.DISH_TV -> BrandLogo(R.drawable.logo_dishtv)
+    com.justtrack.app.domain.RechargeOperator.SUN_DIRECT -> BrandLogo(R.drawable.logo_sundirect)
 }

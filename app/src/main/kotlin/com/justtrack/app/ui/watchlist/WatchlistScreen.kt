@@ -116,6 +116,14 @@ private val WatchKind.icon: ImageVector
         WatchKind.GAME -> Icons.Rounded.SportsEsports
     }
 
+/** The word for doing it: you read a book and play a game, you don't watch them. */
+internal val WatchKind.doing: String
+    get() = when (this) { WatchKind.BOOK -> "reading"; WatchKind.GAME -> "playing"; else -> "watching" }
+
+/** And for having done it. */
+internal val WatchKind.done: String
+    get() = when (this) { WatchKind.BOOK -> "Read"; WatchKind.GAME -> "Played"; else -> "Watched" }
+
 private val WatchStatus.label: String
     get() = when (this) {
         WatchStatus.WAITING -> "Up next"
@@ -232,7 +240,8 @@ fun WatchlistScreen(
         if (tab == WatchStatus.WAITING && watching.isNotEmpty()) {
             item(key = "watching") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GroupTitle("Continue watching")
+                    val kinds = watching.map { it.kind }.toSet()
+                    GroupTitle(kinds.singleOrNull()?.let { "Continue ${it.doing}" } ?: "Pick up where you left off")
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(watching, key = { it.id }) { item ->
                             ContinueCard(
@@ -278,7 +287,7 @@ fun WatchlistScreen(
                 when {
                     needle.isNotEmpty() || serviceNow != null -> EmptyNote(Icons.Rounded.Search, "Nothing matches", "Try a friend's name, another service, or clear the search.")
                     tab == WatchStatus.WAITING -> EmptyNote(kindNow?.icon ?: Icons.Rounded.Movie, "Nothing lined up", "When a friend tells you about a film or a show, add it with their name so you remember who said it. Share one from Netflix, Hotstar, IMDb or Google, or type its name.")
-                    tab == WatchStatus.STARTED -> EmptyNote(Icons.Rounded.LiveTv, "Nothing on the go", "Start something and it remembers the episode you're on.")
+                    tab == WatchStatus.STARTED -> EmptyNote(kindNow?.icon ?: Icons.Rounded.LiveTv, "Nothing on the go", when (kindNow) { WatchKind.BOOK -> "Start a book and it stays here till you finish it."; WatchKind.GAME -> "Start a game and it stays here till you finish it."; else -> "Start something and it remembers the episode you're on." })
                     else -> EmptyNote(Icons.Rounded.Star, "Nothing finished yet", "What you've finished, and what you thought of it.")
                 }
             }
@@ -355,7 +364,7 @@ fun WatchlistScreen(
             onSave = onSave,
             onFinish = { finishing = opened },
             outings = outings[Posters.key(opened)].orEmpty(),
-            onWatchedWith = onRecordOuting?.let { { partyFor = opened.id } },
+            onWatchedWith = onRecordOuting?.takeIf { opened.kind == WatchKind.MOVIE || opened.kind == WatchKind.SERIES }?.let { { partyFor = opened.id } },
         )
     }
     val party = items.firstOrNull { it.id == partyFor }
@@ -563,7 +572,7 @@ private fun PosterCard(item: WatchItemEntity, showFriend: Boolean, modifier: Mod
                     }
                     Text(
                         when {
-                            item.status == WatchStatus.FINISHED -> item.finishedEpochDay?.let { "Watched ${dayText(it)}" } ?: "Watched"
+                            item.status == WatchStatus.FINISHED -> item.finishedEpochDay?.let { "${item.kind.done} ${dayText(it)}" } ?: item.kind.done
                             who.isNotEmpty() && showFriend -> "$who · ${agoText(item.createdAtMillis)}"
                             else -> "Added ${agoText(item.createdAtMillis)}"
                         },
@@ -640,11 +649,11 @@ private fun SeriesCard(
                     listOfNotNull(
                         item.whereTo.trim().ifBlank { null },
                         when (item.status) {
-                            WatchStatus.STARTED -> item.touchedEpochDay?.let { "last watched ${dayText(it)}" }
+                            WatchStatus.STARTED -> item.touchedEpochDay?.let { "last ${if (item.kind == WatchKind.BOOK) "read" else if (item.kind == WatchKind.GAME) "played" else "watched"} ${dayText(it)}" }
                             WatchStatus.FINISHED -> item.finishedEpochDay?.let { "finished ${dayText(it)}" }
                             WatchStatus.WAITING -> null
                         },
-                    ).joinToString(" · ").ifEmpty { "Series" },
+                    ).joinToString(" · ").ifEmpty { item.kind.label },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -663,10 +672,10 @@ private fun SeriesCard(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     when (item.status) {
-                        WatchStatus.WAITING -> SmallButton("Start watching", onClick = onStart)
+                        WatchStatus.WAITING -> SmallButton("Start ${item.kind.doing}", onClick = onStart)
                         WatchStatus.STARTED -> {
-                            SmallButton("+1 episode", onClick = onNext)
-                            SmallButton("Finished", filled = false, onClick = onFinish)
+                            if (item.kind == WatchKind.SERIES) SmallButton("+1 episode", onClick = onNext)
+                            SmallButton("Finished", filled = item.kind != WatchKind.SERIES, onClick = onFinish)
                         }
                         WatchStatus.FINISHED -> {
                             val ctx = LocalContext.current
@@ -796,7 +805,7 @@ private fun ContinueCard(item: WatchItemEntity, onOpen: () -> Unit, onNext: () -
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(item.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(Watchlist.progress(item), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(if (item.kind == WatchKind.SERIES) Watchlist.progress(item) else item.kind.doing.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -950,7 +959,7 @@ private fun FriendSheet(name: String, items: List<WatchItemEntity>, onDismiss: (
                     Stat(average?.let { "%.1f★".format(it) } ?: "–", "your average", Modifier.weight(1f))
                 }
             }
-            listOf(WatchStatus.STARTED to "Watching", WatchStatus.WAITING to "Still up next", WatchStatus.FINISHED to "Finished").forEach { (status, label) ->
+            listOf(WatchStatus.STARTED to "On the go", WatchStatus.WAITING to "Still up next", WatchStatus.FINISHED to "Finished").forEach { (status, label) ->
                 val group = picks.filter { it.status == status }.sortedByDescending { it.createdAtMillis }
                 if (group.isNotEmpty()) {
                     item(key = "h-$status") { GroupTitle("$label · ${group.size}") }

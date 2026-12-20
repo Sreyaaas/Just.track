@@ -462,10 +462,8 @@ fun TripTapSyncSheet(
                 )
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            // Side actions stack on the left; Close always sits on its own full-width line, so long labels never push it about.
+            Column(modifier = Modifier.fillMaxWidth()) {
                 // Works the same with or without NFC on either phone: the file opens straight into the trip.
                 val sendFile = latestOnSendFile
                 if (tripName != null && mode == TapSyncMode.SEND && sendFile != null) {
@@ -494,8 +492,7 @@ fun TripTapSyncSheet(
                         }
                     }) { Text("Play the tap") }
                 }
-                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                TextButton(onClick = onDismiss) { Text("Close") }
+                androidx.compose.material3.OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) { Text("Close") }
             }
         }
     }
