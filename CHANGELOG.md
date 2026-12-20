@@ -2,7 +2,7 @@
 
 All notable changes to just.track. Each version is on the [Releases page](https://github.com/Sreyaaas/Just.track/releases), with the APK attached.
 
-## Unreleased
+## v1.6.0
 
 ### New
 - **Tickets (beta).** One wallet for flights, trains, buses, stays, films and events. Add one from a screenshot, a PDF or a pasted email: barcodes and labels are read first, then checked before saving. Each person on a booking gets their own seat, return trips and connections become separate tickets, and reminders come before you leave. Share a ticket, or send it by tapping phones. Turn it on in Settings → Features.
