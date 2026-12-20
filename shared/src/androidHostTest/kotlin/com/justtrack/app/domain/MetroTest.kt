@@ -51,6 +51,28 @@ class MetroTest {
     }
 
     @Test
+    fun `planning a ride for later`() {
+        val net = city("bengaluru")
+        val route = net.route("indiranagar", "mg-road")!!
+        val ride = MetroTimes.minutes(route)
+        // A weekday, 6 am now, leaving at 10:30.
+        val leave = MetroTimes.leaveAt(net, route, 10 * 60 + 30, 3)!!
+        assertTrue(leave.board in 10 * 60 + 30..10 * 60 + 45)
+        assertEquals(leave.board + ride, leave.arrive)
+        assertEquals(2, leave.later.size)
+        assertTrue(leave.later.zipWithNext().all { (a, b) -> b > a } && leave.later.first() > leave.board)
+        // Getting in by 10:45: the train makes it, the one after doesn't.
+        val by = MetroTimes.arriveBy(net, route, 10 * 60 + 45, 3)!!
+        assertTrue(by.arrive <= 10 * 60 + 45)
+        assertTrue(by.later.all { it + ride > 10 * 60 + 45 })
+        // Before the first train: the plan starts at the first one.
+        val early = MetroTimes.leaveAt(net, route, 3 * 60, 3)!!
+        assertTrue(early.board >= 4 * 60)
+        // After the last: nothing tonight.
+        assertEquals(null, MetroTimes.leaveAt(net, route, 23 * 60 + 59, 3)?.takeIf { it.board < 24 * 60 })
+    }
+
+    @Test
     fun `bengaluru exits come with gate letters and where they go`() {
         val net = city("bengaluru")
         assertTrue(net.stations.count { it.exits.isNotEmpty() } >= 60)

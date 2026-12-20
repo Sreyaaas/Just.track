@@ -25,6 +25,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Logout
+import androidx.compose.material.icons.rounded.DirectionsBus
+import androidx.compose.material.icons.rounded.LocalParking
+import androidx.compose.material.icons.rounded.Accessible
+import androidx.compose.material.icons.rounded.NoFood
+import androidx.compose.material.icons.rounded.SupportAgent
+import androidx.compose.material.icons.rounded.Luggage
+import androidx.compose.material.icons.rounded.Woman
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.Flight
+import androidx.compose.material.icons.rounded.SyncAlt
+import androidx.compose.material.icons.rounded.Elevator
+import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -156,31 +173,20 @@ fun MetroScreen(
                     if (route == null) item { Text("No way between these two yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     else route.legs.forEachIndexed { i, leg ->
                         route.walks[i]?.let { w ->
-                            item {
-                                Text(
-                                    "Walk to ${net.station(w.to)?.name} (about ${w.minutes} min)" + if (i < route.legs.size) " for the ${leg.line.name}" else "",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    modifier = Modifier.padding(vertical = 4.dp),
-                                )
-                            }
+                            item { Step(Icons.AutoMirrored.Rounded.DirectionsWalk, "Walk to ${net.station(w.to)?.name}", "about ${w.minutes} min, outside the gates") }
                         }
                         if (i > 0 && i !in route.walks) item {
-                            Text(
-                                "Change to the ${leg.line.name} at ${net.station(leg.from)?.name}",
-                                style = MaterialTheme.typography.titleSmall,
-                                modifier = Modifier.padding(vertical = 4.dp),
-                            )
+                            Step(Icons.Rounded.SyncAlt, "Change at ${net.station(leg.from)?.name}", "to the ${leg.line.name}", leg.line.tint)
                         }
-                        item {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                LineTag(leg.line, towards(net, leg.line, leg.from, leg.to).let { if (it == "the ring") "round the ring via ${net.station(leg.stationIds[1])?.name}" else "towards $it" })
-                                LineTimes(leg.line)
-                                Strip(net, leg.stationIds, leg.line.tint, ends = true)
-                            }
+                        item(key = "leg$i") {
+                            LegCard(net, leg, towards(net, leg.line, leg.from, leg.to).let { if (it == "the ring") "round the ring via ${net.station(leg.stationIds[1])?.name}" else "towards $it" })
                         }
                     }
                     route?.walks?.get(route.legs.size)?.let { w ->
-                        item { Text("Walk to ${net.station(w.to)?.name} (about ${w.minutes} min)", style = MaterialTheme.typography.titleSmall) }
+                        item { Step(Icons.AutoMirrored.Rounded.DirectionsWalk, "Walk to ${net.station(w.to)?.name}", "about ${w.minutes} min") }
+                    }
+                    net.station(end)?.takeIf { it.exits.isNotEmpty() }?.let { st ->
+                        item { ExitsCard(st) }
                     }
                     val key = Metro.stopKey(city, start) to Metro.stopKey(city, end)
                     val taken = cityRides.count { setOf(it.from, it.to) == setOf(key.first, key.second) }
@@ -273,7 +279,7 @@ fun MetroScreen(
                         if (net.guide.isNotEmpty() || net.fareTables.isNotEmpty()) {
                             item { Label("Riding in ${net.name}") }
                             if (net.fareTables.isNotEmpty()) item { FaresCard(net) }
-                            items(net.guide, key = { "g" + it.title }) { tip -> GuideCard(tip.title, tip.text) }
+                            items(net.guide, key = { "g" + it.title }) { tip -> GuideCard(tip) }
                         }
                         item { Text(asOf(net), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
@@ -351,22 +357,92 @@ private fun LineCard(net: MetroNetwork, line: MetroLine, city: String, onClick: 
 
 @Composable
 private fun RouteHeader(net: MetroNetwork, from: String, to: String, route: MetroRoute?, onSwap: () -> Unit) {
-    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(net.station(from)?.name.orEmpty(), style = MaterialTheme.typography.titleMedium)
-                Text(net.station(to)?.name.orEmpty(), style = MaterialTheme.typography.titleMedium)
-                if (route != null) {
-                    val km = com.justtrack.app.domain.MetroTimes.km(route)
-                    Text(
-                        "${route.stops} stops · ${"%.1f".format(km)} km · about ${com.justtrack.app.domain.MetroTimes.minutes(route)} min · " +
-                            when (route.changes) { 0 -> "no change"; 1 -> "1 change"; else -> "${route.changes} changes" },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
+    val first = route?.legs?.firstOrNull()?.line?.tint ?: MaterialTheme.colorScheme.primary
+    val last = route?.legs?.lastOrNull()?.line?.tint ?: first
+    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    EndRow(first, net.station(from)?.name.orEmpty())
+                    Box(Modifier.padding(start = 5.dp).width(2.dp).height(14.dp).background(MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.3f)))
+                    EndRow(last, net.station(to)?.name.orEmpty())
+                }
+                IconButton(onClick = onSwap) { Icon(Icons.Rounded.SwapVert, contentDescription = "Swap") }
+            }
+            if (route != null) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                Pill("~${com.justtrack.app.domain.MetroTimes.minutes(route)} min")
+                Pill("${route.stops} stops")
+                Pill("${"%.1f".format(com.justtrack.app.domain.MetroTimes.km(route))} km")
+                Pill(when (route.changes) { 0 -> "No change"; 1 -> "1 change"; else -> "${route.changes} changes" })
+            }
+        }
+    }
+}
+
+@Composable
+private fun EndRow(tint: Color, name: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.size(12.dp).border(3.dp, tint, CircleShape))
+        Text(name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+    }
+}
+
+@Composable
+private fun Pill(text: String) {
+    Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)) {
+        Text(text, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+    }
+}
+
+/** A step between rides: a change of line, or a walk. */
+@Composable
+private fun Step(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, detail: String, tint: Color? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 2.dp)) {
+        Surface(shape = CircleShape, color = (tint ?: MaterialTheme.colorScheme.tertiary).copy(alpha = 0.2f)) {
+            Icon(icon, contentDescription = null, modifier = Modifier.padding(6.dp).size(18.dp), tint = tint ?: MaterialTheme.colorScheme.tertiary)
+        }
+        Column {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** One ride on one line: where you get on and off, with the stops between folded away. */
+@Composable
+private fun LegCard(net: MetroNetwork, leg: com.justtrack.app.domain.MetroLeg, towardsText: String) {
+    var open by rememberSaveable(leg.from, leg.to) { mutableStateOf(false) }
+    val between = leg.stationIds.size - 2
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LineTag(leg.line, towardsText)
+            Strip(net, if (open || between <= 1) leg.stationIds else listOf(leg.stationIds.first(), leg.stationIds.last()), leg.line.tint, ends = true)
+            if (between > 1) androidx.compose.material3.TextButton(onClick = { open = !open }) {
+                Text(if (open) "Hide the stops" else "$between stops in between")
+            }
+        }
+    }
+}
+
+/** Where to get out at the end: each gate and what it's near. */
+@Composable
+private fun ExitsCard(station: com.justtrack.app.domain.MetroStation) {
+    var open by rememberSaveable(station.id) { mutableStateOf(false) }
+    Surface(onClick = { open = !open }, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Exits at ${station.name}", style = MaterialTheme.typography.titleSmall)
+            val shown = if (open) station.exits else station.exits.take(3)
+            shown.forEach { exit ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(6.dp)) {
+                        Text(exit.gate, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+                    }
+                    Text(exit.towards ?: "—", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    if (exit.lift) Icon(Icons.Rounded.Elevator, contentDescription = "Lift", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            IconButton(onClick = onSwap) { Icon(Icons.Rounded.SwapVert, contentDescription = "Swap") }
+            if (station.exits.size > 3) Text(if (open) "Less" else "All ${station.exits.size} exits", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Text("Unofficial, from OpenStreetMap", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -449,31 +525,112 @@ private fun fareText(fare: com.justtrack.app.domain.MetroTimes.Fare, currency: S
 }
 
 /** Right now on this route: the next train from where you start, what it costs, and what your card has. */
+private enum class PlanMode { NOW, LEAVE, ARRIVE }
+
+/**
+ * The ride, now or later: the next train and when you get in; or, for a time you pick, the train to take,
+ * when to be at the station, and the trains either side. Then the fare and your card.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RideNow(net: MetroNetwork, route: MetroRoute, now: java.time.LocalDateTime, currency: String, usualMinor: Long?, card: MetroCardInfo?) {
-    val minute = now.hour * 60 + now.minute
-    val sunday = now.dayOfWeek.value == 7
-    val fare = com.justtrack.app.domain.MetroTimes.fare(net, route, sunday, offPeak = !com.justtrack.app.domain.MetroTimes.isPeak(net, minute, sunday))
-    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            route.legs.firstOrNull()?.let { leg ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.size(10.dp).background(leg.line.tint, CircleShape))
-                    Text("From ${net.station(leg.from)?.name}, towards ${towards(net, leg.line, leg.from, leg.to)}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                NextTrainLine(net, leg, now, big = true)
+    var mode by rememberSaveable { mutableStateOf(PlanMode.NOW) }
+    var picked by rememberSaveable { mutableStateOf<Int?>(null) }
+    var asking by remember { mutableStateOf<PlanMode?>(null) }
+    val nowMin = now.hour * 60 + now.minute
+    val at = picked ?: nowMin
+    // A time well before now is for tomorrow.
+    val tomorrow = mode != PlanMode.NOW && at < nowMin - 30
+    val day = if (tomorrow) now.dayOfWeek.value % 7 + 1 else now.dayOfWeek.value
+    val sunday = day == 7
+    val fareMinute = if (mode == PlanMode.NOW) nowMin else at
+    val fare = com.justtrack.app.domain.MetroTimes.fare(net, route, sunday, offPeak = !com.justtrack.app.domain.MetroTimes.isPeak(net, fareMinute, sunday))
+    val leg = route.legs.firstOrNull()
+    val clock = com.justtrack.app.domain.MetroTimes::clock
+    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                FilterChip(selected = mode == PlanMode.NOW, onClick = { mode = PlanMode.NOW; picked = null }, label = { Text("Now") })
+                FilterChip(
+                    selected = mode == PlanMode.LEAVE,
+                    onClick = { asking = PlanMode.LEAVE },
+                    label = { Text(if (mode == PlanMode.LEAVE) "Leave at ${clock(at)}" else "Leave at…") },
+                )
+                FilterChip(
+                    selected = mode == PlanMode.ARRIVE,
+                    onClick = { asking = PlanMode.ARRIVE },
+                    label = { Text(if (mode == PlanMode.ARRIVE) "Get in by ${clock(at)}" else "Get in by…") },
+                )
             }
-            val arrive = now.plusMinutes(com.justtrack.app.domain.MetroTimes.minutes(route).toLong())
-            Text("Get in around ${"%02d:%02d".format(arrive.hour, arrive.minute)} if you leave now", style = MaterialTheme.typography.bodyMedium)
-            if (fare != null || usualMinor != null) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    if (fare != null) Text("Fare ${fareText(fare, currency)}", style = MaterialTheme.typography.titleSmall)
-                    if (usualMinor != null) Text("You usually pay ${MoneyFormat.format(usualMinor, currency)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (fare != null && fare.tickets > 1) Text("Different operators or a walk outside: separate tickets.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (leg != null) {
+                val towardsText = "${net.station(leg.from)?.name} · towards ${towards(net, leg.line, leg.from, leg.to)}"
+                if (mode == PlanMode.NOW) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        LegLabel(leg.line.tint, towardsText)
+                        NextTrainLine(net, leg, now, big = true)
+                    }
+                    val arrive = now.plusMinutes(com.justtrack.app.domain.MetroTimes.minutes(route).toLong())
+                    Text("Leave now and you're in by about ${"%02d:%02d".format(arrive.hour, arrive.minute)}", style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    val plan = if (mode == PlanMode.LEAVE) com.justtrack.app.domain.MetroTimes.leaveAt(net, route, at, day)
+                    else com.justtrack.app.domain.MetroTimes.arriveBy(net, route, at, day)
+                    if (plan == null) {
+                        Text(
+                            if (mode == PlanMode.LEAVE) "No trains after ${clock(at)}${if (tomorrow) " tomorrow" else ""}." else "No train gets you in by ${clock(at)}. The first ones start later.",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    } else Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        LegLabel(leg.line.tint, towardsText + if (tomorrow) " · tomorrow" else "")
+                        Text("Take the ${clock(plan.board)}", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold))
+                        Text(
+                            "Be at the station by ${clock(plan.board - BUFFER_MIN)} · in by about ${clock(plan.arrive)}",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        val others = buildList {
+                            if (plan.earlier.isNotEmpty()) add("earlier ${plan.earlier.joinToString(", ") { clock(it) }}")
+                            if (plan.later.isNotEmpty()) add(if (mode == PlanMode.ARRIVE) "${clock(plan.later.first())} is too late" else "then ${plan.later.joinToString(", ") { clock(it) }}")
+                        }
+                        if (others.isNotEmpty()) Text(others.joinToString(" · ").replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
-            if (card != null) CardLine(card, fare?.cardFare?.let { it * 100L } ?: usualMinor, currency)
+            if (fare != null || usualMinor != null || card != null) {
+                androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                if (fare != null || usualMinor != null) Row(verticalAlignment = Alignment.Top) {
+                    Text("Fare", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    Column(horizontalAlignment = Alignment.End) {
+                        if (fare != null) Text(fareText(fare, currency), style = MaterialTheme.typography.titleSmall)
+                        if (usualMinor != null) Text("you usually pay ${MoneyFormat.format(usualMinor, currency)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (fare != null && fare.tickets > 1) Text("separate tickets", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (card != null) CardLine(card, fare?.cardFare?.let { it * 100L } ?: usualMinor, currency)
+            }
+            Text("Estimated from the timetable, not live.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+    asking?.let { which ->
+        val start = picked ?: ((nowMin / 15 + 2) * 15).coerceAtMost(23 * 60 + 45)
+        val state = androidx.compose.material3.rememberTimePickerState(initialHour = start / 60, initialMinute = start % 60)
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { asking = null },
+            title = { Text(if (which == PlanMode.LEAVE) "Leave at" else "Get in by") },
+            text = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { androidx.compose.material3.TimePicker(state) } },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { mode = which; picked = state.hour * 60 + state.minute; asking = null }) { Text("OK") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { asking = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** Minutes to get through the gates and down to the platform. */
+private const val BUFFER_MIN = 5
+
+@Composable
+private fun LegLabel(tint: Color, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(10.dp).background(tint, CircleShape))
+        Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 
@@ -554,12 +711,43 @@ private fun FaresCard(net: MetroNetwork) {
 private fun Double.fmt(): String = if (this % 1.0 == 0.0) toInt().toString() else toString()
 
 @Composable
-private fun GuideCard(title: String, text: String) {
+private fun GuideCard(tip: com.justtrack.app.domain.MetroTip) {
     var open by remember { mutableStateOf(false) }
-    Surface(onClick = { open = !open }, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (open) Int.MAX_VALUE else 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    val quick = tip.quick ?: tip.text.substringBefore(". ").let { if (it.length < tip.text.length) "$it." else it }
+    Surface(onClick = { open = !open }, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                Icon(guideIcon(tip.title), contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(8.dp).size(20.dp))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(tip.title, style = MaterialTheme.typography.titleMedium)
+                Text(quick, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+                if (open && tip.text != quick) Text(tip.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
+
+/** A picture for each kind of tip, from its title. */
+private fun guideIcon(title: String): androidx.compose.ui.graphics.vector.ImageVector {
+    val t = title.lowercase()
+    val i = androidx.compose.material.icons.Icons.Rounded
+    return when {
+        "airport" in t -> i.Flight
+        "card" in t || "saving" in t || "pass" in t -> i.CreditCard
+        "pay" in t || "ticket" in t || "token" in t || "qr" in t -> i.QrCode2
+        "rush" in t || "peak" in t || "crowd" in t -> i.Groups
+        "first" in t || "last" in t || "hour" in t || "timing" in t || "time" in t -> i.Schedule
+        "chang" in t || "interchange" in t || "transfer" in t -> i.SyncAlt
+        "women" in t || "ladies" in t -> i.Woman
+        "bag" in t || "luggage" in t -> i.Luggage
+        "help" in t || "lost" in t || "emergenc" in t -> i.SupportAgent
+        "food" in t || "eat" in t || "rules" in t -> i.NoFood
+        "lift" in t || "access" in t || "wheelchair" in t -> i.Accessible
+        "park" in t -> i.LocalParking
+        "bus" in t || "feeder" in t || "last mile" in t || "getting" in t -> i.DirectionsBus
+        "exit" in t || "gate" in t -> i.Logout
+        else -> i.Info
+    }
+}
+

@@ -2072,35 +2072,68 @@
   "guide": [
     {
       "title": "Paying for a ride",
-      "text": "Buy a QR ticket in the Namma Metro app, on the WhatsApp chatbot (81055 56677) or in apps like Paytm, or get a token at the station counter. A QR ticket is for one journey on the day you buy it. Regular riders save with a Namma Metro smart card, topped up at stations or online."
+      "text": "Buy a QR ticket in the Namma Metro app, on the WhatsApp chatbot (81055 56677) or in apps like Paytm, or get a token at the station counter. A QR ticket is for one journey on the day you buy it. Regular riders save with a Namma Metro smart card, topped up at stations or online.",
+      "quick": "QR ticket in the Namma Metro app or WhatsApp (81055 56677), a token at the counter, or a smart card."
     },
     {
       "title": "Smart card savings",
-      "text": "The card costs Rs 50 and gives 5% off every ride. Enter off-peak on a weekday (before 8 am, 12-4 pm, after 9 pm) or any time on a Sunday or national holiday and it is 10% off. You need at least Rs 90 on the card to enter the gates."
+      "text": "The card costs Rs 50 and gives 5% off every ride. Enter off-peak on a weekday (before 8 am, 12-4 pm, after 9 pm) or any time on a Sunday or national holiday and it is 10% off. You need at least Rs 90 on the card to enter the gates.",
+      "quick": "5% off every ride, 10% off-peak and on Sundays. Keep ₹90 on it to get through the gates."
     },
     {
       "title": "Rush hours",
-      "text": "Weekday rush is about 8 am to 12 noon and 4 pm to 9 pm, and trains come more often then. Majestic, MG Road and the Whitefield and Silk Board stretches get packed. Stand away from the doors at interchanges, where most people get off."
+      "text": "Weekday rush is about 8 am to 12 noon and 4 pm to 9 pm, and trains come more often then. Majestic, MG Road and the Whitefield and Silk Board stretches get packed. Stand away from the doors at interchanges, where most people get off.",
+      "quick": "Weekdays 8 am–12 noon and 4–9 pm. Majestic and MG Road get packed."
     },
     {
       "title": "First and last trains",
-      "text": "Most lines start at 5 am on weekdays and 7 am on Sundays. On Mondays the Purple and Green lines start at 4:15 am for people returning after the weekend. Last trains leave terminals between about 10:45 and 11:05 pm; gates close shortly before the last train, so don't cut it fine."
+      "text": "Most lines start at 5 am on weekdays and 7 am on Sundays. On Mondays the Purple and Green lines start at 4:15 am for people returning after the weekend. Last trains leave terminals between about 10:45 and 11:05 pm; gates close shortly before the last train, so don't cut it fine.",
+      "quick": "From 5 am (7 am Sundays, 4:15 am Mondays on Purple and Green) to about 11 pm."
     },
     {
       "title": "Changing lines",
-      "text": "Majestic joins the Purple and Green lines, RV Road the Green and Yellow lines, and Jayadeva Hospital the Yellow and Pink lines. Follow the coloured signs to the other platform without exiting; one ticket covers the whole trip and the fare is for the total distance."
+      "text": "Majestic joins the Purple and Green lines, RV Road the Green and Yellow lines, and Jayadeva Hospital the Yellow and Pink lines. Follow the coloured signs to the other platform without exiting; one ticket covers the whole trip and the fare is for the total distance.",
+      "quick": "Majestic (Purple ↔ Green), RV Road (Green ↔ Yellow), Jayadeva (Yellow ↔ Pink). No need to exit."
     },
     {
       "title": "Time inside the station",
-      "text": "After you tap in you have up to 120 minutes to exit at another station, or 20 minutes if you leave from the same station. Staying longer than that is fined at the exit gate."
+      "text": "After you tap in you have up to 120 minutes to exit at another station, or 20 minutes if you leave from the same station. Staying longer than that is fined at the exit gate.",
+      "quick": "Up to 120 minutes between tapping in and out; 20 minutes if you leave where you came in."
     },
     {
       "title": "Women's coach",
-      "text": "One coach in every train, the first in the direction of travel, is reserved for women. Platform markings show where it stops."
+      "text": "One coach in every train, the first in the direction of travel, is reserved for women. Platform markings show where it stops.",
+      "quick": "The first coach in the direction of travel."
     },
     {
       "title": "Bags",
-      "text": "One normal-size bag that fits the scanner is free. Big suitcases or extra bags need a luggage ticket from the counter, and you can be fined at the exit without one."
+      "text": "One normal-size bag that fits the scanner is free. Big suitcases or extra bags need a luggage ticket from the counter, and you can be fined at the exit without one.",
+      "quick": "One normal bag is free; big suitcases need a luggage ticket."
+    },
+    {
+      "title": "Exits",
+      "quick": "Each gate has a letter. Tap a station on a line, or look at the end of a route, to see where each one comes out.",
+      "text": "Stations have several exits, lettered A, B, C and so on, each on a different side of the road. Pick the gate before you go up and you won't have to cross the road outside. The exits in this app are from OpenStreetMap, unofficial, as of December 2026, and not every station has them yet: check the signs at the station."
+    },
+    {
+      "title": "Getting to the station",
+      "quick": "BMTC metro feeder buses run from many stations; bikes and autos wait outside the busy ones.",
+      "text": "BMTC runs feeder buses from many metro stations into the areas around them. Bike taxis and autos wait outside the busier stations, and some stations have paid parking for two-wheelers and cars. Feeder routes change, so check the BMTC app or the board at the station."
+    },
+    {
+      "title": "Food and rules",
+      "quick": "No eating or drinking on trains or platforms.",
+      "text": "Eating and drinking aren't allowed inside the paid area or on trains. Don't sit on the floor, cross the yellow line on the platform, or hold the doors. Security checks your bags at the entrance."
+    },
+    {
+      "title": "Help and lost things",
+      "quick": "BMRCL helpline 1800-425-12345, or ask the station controller.",
+      "text": "For help, lost property or a problem with a card, call the BMRCL helpline on 1800-425-12345 or go to the customer care counter or the station controller's room. Each coach has an emergency intercom near the doors."
+    },
+    {
+      "title": "To the airport",
+      "quick": "No metro to the airport yet: take the airport bus (Vayu Vajra) or a cab.",
+      "text": "The Blue Line to Kempegowda Airport is still being built. For now, BMTC's Vayu Vajra airport buses leave from places like Majestic, Hebbal and other hubs, and cabs and airport taxis go from anywhere."
     }
   ]
 }
