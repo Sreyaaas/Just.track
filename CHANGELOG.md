@@ -2,6 +2,11 @@
 
 All notable changes to just.track. Each version is on the [Releases page](https://github.com/Sreyaaas/Just.track/releases), with the APK attached.
 
+## v1.6.1
+
+### Fixed
+- **Tickets:** a booking that says "BLR to DEL 28 Dec" no longer puts the date in the destination.
+
 ## v1.6.0
 
 ### New
