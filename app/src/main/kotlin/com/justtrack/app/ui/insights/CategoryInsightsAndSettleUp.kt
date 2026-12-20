@@ -997,7 +997,7 @@ fun SettleUpScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item { OwedTotals(totalOwedToYou, totalYouOwe, currency, privacyBlur) }
+                item { OwedTotals(totalOwedToYou, totalYouOwe, currency, privacyBlur, people.count { it.netOwedToYouMinor > 0L }, people.count { it.netOwedToYouMinor < 0L }) }
 
                 val openPools = giftPools.filter { !it.complete }
                 val finishedPools = giftPools.filter { it.complete }
@@ -1070,7 +1070,21 @@ fun SettleUpScreen(
                     }
                 }
 
-                items(displayedPeople, key = { it.personName }) { person ->
+                // Grouped: who owes you, who you owe, then the settled ones, each under its own heading.
+                val grouped = if (search.isBlank()) listOf(
+                    "Owe you" to displayedPeople.filter { it.netOwedToYouMinor > 0L },
+                    "You owe" to displayedPeople.filter { it.netOwedToYouMinor < 0L },
+                    "Settled" to displayedPeople.filter { it.netOwedToYouMinor == 0L },
+                ).filter { it.second.isNotEmpty() } else listOf("" to displayedPeople)
+                grouped.forEach { (heading, group) ->
+                if (heading.isNotEmpty()) item(key = "h-$heading") {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                        Text(heading, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                        Spacer(Modifier.width(8.dp))
+                        Text("${group.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                items(group, key = { it.personName }) { person ->
                     // A search that found an entry (not just the name) opens the person, with that entry lit up.
                     val hits = remember(person, search) { settleHits(person, search) }
                     val isExpanded = expanded[person.personName] ?: hits.isNotEmpty()
@@ -1116,6 +1130,16 @@ fun SettleUpScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                    // How long it's been waiting: the oldest entry still open.
+                                    if (net != 0L && !holding) {
+                                        val oldest = person.recentEntries.minOfOrNull { it.dateEpochDay }
+                                        val days = oldest?.let { LocalDate.now().toEpochDay() - it } ?: 0L
+                                        if (days >= 7L) Text(
+                                            if (days >= 60L) "Waiting ${days / 30} months" else "Waiting ${days / 7} ${if (days / 7 == 1L) "week" else "weeks"}",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = if (days >= 30L) trackerColors.expense else MaterialTheme.colorScheme.tertiary,
+                                        )
+                                    }
                                     if (reminderAt != null && net != 0L) {
                                         Text(
                                             text = "Reminder " + SettleReminderTimes.describe(
@@ -1128,19 +1152,21 @@ fun SettleUpScreen(
                                     }
                                 }
                                 Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 8.dp)) {
-                                    Text(
-                                        if (net > 0L) "owes you" else if (holding) "theirs, with you" else if (net < 0L) "you owe" else "Settled",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
                                     if (net != 0L) {
                                         Text(
                                             MoneyFormat.format(kotlin.math.abs(net), currency, masked = privacyBlur),
-                                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                            color = netColor,
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = if (net > 0L) trackerColors.onIncomeContainer else trackerColors.onExpenseContainer,
                                             maxLines = 1,
+                                            modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(if (net > 0L) trackerColors.incomeContainer else trackerColors.expenseContainer).padding(horizontal = 10.dp, vertical = 4.dp),
                                         )
                                     }
+                                    Text(
+                                        if (net > 0L) "owes you" else if (holding) "theirs, with you" else if (net < 0L) "you owe" else "Settled",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (net == 0L) trackerColors.income else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 2.dp),
+                                    )
                                 }
                                 Icon(
                                     if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
@@ -1168,7 +1194,7 @@ fun SettleUpScreen(
                                         label = if (net > 0L) PayMessages.ask(person.personName, LocalDate.now().toEpochDay()) else "Pay",
                                         modifier = Modifier.weight(1f).height(38.dp),
                                     )
-                                    OutlinedButton(
+                                    androidx.compose.material3.FilledTonalButton(
                                         onClick = { settleTarget = person },
                                         shape = RoundedCornerShape(50),
                                         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -1235,6 +1261,10 @@ fun SettleUpScreen(
                                                 .clickable { peek = tx to person.personName }
                                                 .padding(vertical = 6.dp, horizontal = if (hit) 8.dp else 0.dp),
                                         ) {
+                                            val catColor = tx.categoryColorHex?.let { Color(it) } ?: MaterialTheme.colorScheme.primary
+                                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(end = 10.dp).size(32.dp).clip(CircleShape).background(catColor.copy(alpha = 0.16f))) {
+                                                Icon(com.justtrack.app.data.local.CategoryIconCatalog.iconFor(tx.categoryIconKey), null, tint = catColor, modifier = Modifier.size(17.dp))
+                                            }
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
                                                     text = litUp(tx.description.ifBlank { tx.categoryName ?: person.personName }, if (hit) search else "", MaterialTheme.colorScheme.primary),
@@ -1330,37 +1360,65 @@ fun SettleUpScreen(
                         }
                     }
                 }
+                }
             }
         }
     }
 }
 
-/** Both sides at once, with a bar that shows which is bigger. */
+/**
+ * Where you stand overall: the net as one big number (up or down), then each side as a tile with how many
+ * people it is, and a bar showing which is bigger.
+ */
 @Composable
-private fun OwedTotals(toYou: Long, byYou: Long, currency: String, masked: Boolean) {
+private fun OwedTotals(toYou: Long, byYou: Long, currency: String, masked: Boolean, owingCount: Int = 0, owedCount: Int = 0) {
     val colors = LocalTrackerColors.current
-    val back = if (toYou > 0L && byYou == 0L) colors.incomeContainer else if (byYou > 0L && toYou == 0L) colors.expenseContainer else MaterialTheme.colorScheme.surfaceContainerLow
-    Surface(shape = RoundedCornerShape(24.dp), color = back, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp)) {
+    val net = toYou - byYou
+    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (toYou == 0L && byYou == 0L) {
-                Text("All settled", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold))
-                Text("Nobody owes anybody.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(44.dp).clip(CircleShape).background(colors.incomeContainer)) {
+                        Icon(Icons.Rounded.Handshake, null, tint = colors.onIncomeContainer, modifier = Modifier.size(24.dp))
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text("All settled", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold))
+                        Text("Nobody owes anybody.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
                 return@Column
             }
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column {
+                Text(
+                    when { net > 0L -> "You're owed, all told"; net < 0L -> "You owe, all told"; else -> "It evens out" },
+                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    MoneyFormat.format(kotlin.math.abs(net), currency, masked = masked),
+                    style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
+                    color = when { net > 0L -> colors.income; net < 0L -> colors.expense; else -> MaterialTheme.colorScheme.onSurface },
+                    maxLines = 1,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 @Composable
-                fun side(label: String, amount: Long, color: Color, end: Boolean, modifier: Modifier) = Column(modifier, horizontalAlignment = if (end) Alignment.End else Alignment.Start) {
-                    Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
-                    Text(MoneyFormat.format(amount, currency, masked = masked), style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold), color = color, maxLines = 1)
-                }
-                if (toYou > 0L) side("Friends owe you", toYou, colors.income, false, Modifier.weight(1f))
-                if (byYou > 0L) side("You owe", byYou, colors.expense, toYou > 0L, Modifier.weight(1f))
+                fun tile(label: String, amount: Long, people: Int, back: Color, ink: Color, modifier: Modifier) =
+                    Surface(shape = RoundedCornerShape(18.dp), color = back, modifier = modifier) {
+                        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                            Text(label, style = MaterialTheme.typography.labelMedium, color = ink)
+                            Text(MoneyFormat.format(amount, currency, masked = masked), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = ink, maxLines = 1)
+                            if (people > 0) Text(if (people == 1) "1 person" else "$people people", style = MaterialTheme.typography.labelSmall, color = ink.copy(alpha = 0.75f))
+                        }
+                    }
+                tile("Coming to you", toYou, owingCount, colors.incomeContainer, colors.onIncomeContainer, Modifier.weight(1f))
+                tile("You're to pay", byYou, owedCount, colors.expenseContainer, colors.onExpenseContainer, Modifier.weight(1f))
             }
             if (toYou > 0L && byYou > 0L) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 14.dp).fillMaxWidth().height(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().height(6.dp)) {
                     val part = (toYou.toFloat() / (toYou + byYou)).coerceIn(0.04f, 0.96f)
-                    Box(Modifier.weight(part).height(8.dp).clip(CircleShape).background(colors.income))
-                    Box(Modifier.weight(1f - part).height(8.dp).clip(CircleShape).background(colors.expense))
+                    Box(Modifier.weight(part).height(6.dp).clip(CircleShape).background(colors.income))
+                    Box(Modifier.weight(1f - part).height(6.dp).clip(CircleShape).background(colors.expense))
                 }
             }
         }
@@ -1370,15 +1428,12 @@ private fun OwedTotals(toYou: Long, byYou: Long, currency: String, masked: Boole
 /** A friend's first letter on a colour of their own, so they're easy to tell apart. */
 @Composable
 private fun FriendBadge(name: String) {
-    val scheme = MaterialTheme.colorScheme
-    val looks = listOf(
-        scheme.primaryContainer to scheme.onPrimaryContainer,
-        scheme.secondaryContainer to scheme.onSecondaryContainer,
-        scheme.tertiaryContainer to scheme.onTertiaryContainer,
-    )
-    val (back, front) = looks[name.trim().lowercase().hashCode().mod(looks.size)]
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(back)) {
-        Text(name.trim().firstOrNull()?.uppercase() ?: "?", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = front)
+    // A hue of their own from their name, so the same friend is always the same colour.
+    val hue = (name.trim().lowercase().hashCode().mod(360)).toFloat()
+    val back = Color.hsl(hue, 0.55f, 0.52f)
+    val initials = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2).joinToString("") { it.first().uppercase() }.ifEmpty { "?" }
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(46.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(back, Color.hsl((hue + 30f) % 360f, 0.6f, 0.42f))))) {
+        Text(initials, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = Color.White)
     }
 }
 

@@ -170,6 +170,10 @@ Single activity, Navigation 3. Sections can each be turned on or off (`Feature`)
 
 ### 6.4 Friend Settle-Up (`ui/insights/CategoryInsightsAndSettleUp.kt`)
 
+- **Top:** the net as one big number ("You're owed, all told"), then two tiles, *Coming to you* and *You're to pay*, each with how many people, and a bar when both are there.
+- **People** grouped under *Owe you*, *You owe* and *Settled*, each a round avatar in a colour of their own, the amount in a coloured pill, and "Waiting 3 weeks" once the oldest open entry is a week old (red past a month).
+- **Entries** inside carry their category icon; tapping one opens the peek card first.
+
 - One card per person: "Owes you", "You owe" or "All settled", expandable to the entries behind it.
 - Settle all at once, or one entry at a time.
 - **Last 24 hours** strip (`RecentUndoStrip`): each settle-up with its amount, time left and an **Undo** button. It survives closing the app.
@@ -177,6 +181,9 @@ Single activity, Navigation 3. Sections can each be turned on or off (`Feature`)
 ### 6.5 Trips (`ui/trips/`)
 
 **List (`TripsScreen.kt`):**
+- Stat tiles on top: trips, your share across all of them, and what's still to collect.
+- Trips grouped under *Coming up*, *This year*, then each earlier year.
+- Each trip is a **postcard**: a cover in two colours from its name (the same trip always gets the same cover) with faint rings, the name and dates in white, a status chip ("In 4 days", "Day 2 of 5") and friends' avatars; the money, budget bar and actions sit underneath.
 - The active trip is a **hero card**: name, dates, day count, your spend, owed to you, member avatars (initial circles), and Log / Open / End buttons.
 - Past trips are compact cards with a category colour bar, total and date range.
 

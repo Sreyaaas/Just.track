@@ -70,6 +70,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
@@ -1177,6 +1178,36 @@ private fun AmountField(
     }
 }
 
+/** An amount with its currency sign in front, and a tick to save once it's changed. */
+@Composable
+private fun MoneyInput(symbol: String, value: String, onValueChange: (String) -> Unit, placeholder: String, changed: Boolean, onSave: () -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { v -> onValueChange(v.filter { it.isDigit() || it == '.' || it == ',' }.take(12)) },
+        placeholder = { Text(placeholder) },
+        prefix = { Text(symbol, style = MaterialTheme.typography.titleLarge) },
+        textStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        singleLine = true,
+        trailingIcon = if (changed) ({ androidx.compose.material3.FilledTonalButton(onClick = onSave, modifier = Modifier.padding(end = 6.dp)) { Text("Save") } }) else null,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** What a setting means in practice, worked out from what's typed. */
+@Composable
+private fun Preview(text: String) {
+    Row(
+        verticalAlignment = Alignment.Top,
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)).padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Icon(Icons.Rounded.Lightbulb, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp).padding(top = 2.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
 private fun parseAmountMinor(text: String): Long =
     text.trim().replace(",", "").toBigDecimalOrNull()
         ?.takeIf { it.signum() >= 0 }
@@ -1519,25 +1550,43 @@ private fun SettingsPageContent(
             }
 
             SettingsPage.MONEY -> {
+                val cur = prefs.defaultCurrency.uppercase()
+                val sym = MoneyFormat.symbolFor(cur).trim()
                 SettingsGroup("Currency") {
-                    ChoiceChips(
-                        options = listOf("INR", "USD", "EUR", "GBP"),
-                        selected = prefs.defaultCurrency.uppercase(),
-                        label = { "$it ${MoneyFormat.symbolFor(it)}" },
-                        onSelect = onSelectCurrency,
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf("INR" to "Rupee", "USD" to "Dollar", "EUR" to "Euro", "GBP" to "Pound").forEach { (code, name) ->
+                            val on = cur == code
+                            Surface(
+                                onClick = { onSelectCurrency(code) },
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                                border = if (on) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 10.dp)) {
+                                    Text(MoneyFormat.symbolFor(code).trim(), style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
+                                    Text(name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                    Text("New entries start in this. Each entry keeps its own currency.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+
                 SettingsGroup("Monthly budget") {
-                    Text(
-                        text = "Sets the daily pace on Home. Leave empty or 0 to turn it off. Per-category budgets are under This month, in the menu or by tapping the month strip on Home.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    val saved = prefs.monthlyBudgetMinor
+                    val draft = parseAmountMinor(budgetDraft)
+                    val daysInMonth = LocalDate.now().lengthOfMonth()
+                    MoneyInput(sym, budgetDraft, { budgetDraft = it }, "No budget", changed = draft != saved) { onSetMonthlyBudgetMinor(draft) }
+                    ChoiceChips(
+                        options = listOf(15_000L, 25_000L, 35_000L, 50_000L),
+                        selected = if (saved % 100 == 0L) saved / 100 else -1L,
+                        label = { "$sym${MoneyFormat.formatPlainNumber(it * 100).substringBefore('.')}" },
+                        onSelect = { v -> budgetDraft = v.toString(); onSetMonthlyBudgetMinor(v * 100) },
                     )
-                    AmountField(
-                        value = budgetDraft,
-                        onValueChange = { budgetDraft = it },
-                        placeholder = "e.g. 25000",
-                        onSet = { onSetMonthlyBudgetMinor(parseAmountMinor(budgetDraft)) },
+                    Preview(
+                        if (draft > 0L) "About ${MoneyFormat.format(draft / daysInMonth, cur)} a day this month. Home shows how you're keeping to it."
+                        else "No budget: Home shows what you spend without a daily pace.",
                     )
                     SettingSwitchRow(
                         title = "Leave rent and EMIs out",
@@ -1545,35 +1594,36 @@ private fun SettingsPageContent(
                         checked = prefs.excludeOutliersFromDailyAvg,
                         onCheckedChange = onToggleExcludeOutliersAvg,
                     )
+                    Text("Budgets per category are in This month, from the menu or the month strip on Home.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+
                 SettingsGroup("Cost in hours of work") {
-                    Text(
-                        text = "Shows how many hours of work an expense costs. Leave income empty to turn it off.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    val income = parseAmountMinor(incomeDraft)
                     FieldLabel("Monthly income")
-                    AmountField(
-                        value = incomeDraft,
-                        onValueChange = { incomeDraft = it },
-                        placeholder = "e.g. 50000",
-                        onSet = { onSetMonthlyIncomeMinor(parseAmountMinor(incomeDraft)) },
-                    )
-                    FieldLabel("Hours worked per month (${prefs.monthlyWorkHours})")
-                    AmountField(
-                        value = workHoursDraft,
-                        onValueChange = { workHoursDraft = it.filter { ch -> ch.isDigit() } },
-                        placeholder = "e.g. 160",
-                        onSet = { onSetMonthlyWorkHours(workHoursDraft.toIntOrNull()?.coerceIn(1, 744) ?: 160) },
-                    )
+                    MoneyInput(sym, incomeDraft, { incomeDraft = it }, "Off", changed = income != prefs.monthlyIncomeMinor) { onSetMonthlyIncomeMinor(income) }
+                    FieldLabel("Hours you work in a month")
                     ChoiceChips(
                         options = listOf(120, 160, 180, 200),
                         selected = prefs.monthlyWorkHours,
-                        label = { "${it}h" },
+                        label = { "${it} h" },
                         onSelect = { preset ->
                             workHoursDraft = preset.toString()
                             onSetMonthlyWorkHours(preset)
                         },
+                    )
+                    AmountField(
+                        value = workHoursDraft,
+                        onValueChange = { workHoursDraft = it.filter { ch -> ch.isDigit() } },
+                        placeholder = "Or type them",
+                        onSet = { onSetMonthlyWorkHours(workHoursDraft.toIntOrNull()?.coerceIn(1, 744) ?: 160) },
+                    )
+                    val hours = prefs.monthlyWorkHours.coerceAtLeast(1)
+                    Preview(
+                        if (income > 0L) {
+                            val perHour = income / hours
+                            val example = 50_000L // ₹500
+                            "You earn about ${MoneyFormat.format(perHour, cur)} an hour, so a ${MoneyFormat.format(example, cur)} spend is ${"%.1f".format(example.toDouble() / perHour)} hours of work."
+                        } else "Add your income and each spend shows how many hours of work it cost.",
                     )
                 }
             }
@@ -1672,18 +1722,28 @@ private fun SettingsPageContent(
                             if (on) withNotificationPermission { set() } else set()
                         },
                     )
-                    listOf(
-                        Triple(NudgeStore.Extra.BUDGET, "Budget running out", "Once a month, when 80% of it is used"),
-                        Triple(NudgeStore.Extra.TRIP_DAY, "On a trip", "What you spent that day, each evening between the trip's dates"),
-                        Triple(NudgeStore.Extra.PACKING, "Packing", "The evening before a trip, what's still to pack"),
-                        Triple(NudgeStore.Extra.TRIP_OVER, "After a trip", "Who still owes you, the day after it ends"),
-                        Triple(NudgeStore.Extra.MONTH, "Last month", "What you spent, on the 1st"),
-                        Triple(NudgeStore.Extra.CARD_LOW, "Cards running low", "Once, when a balance drops below the limit you set"),
-                        Triple(NudgeStore.Extra.CARD_DUE, "Credit cards", "Bills, limits and yearly fees. Pick which in Cards & coupons"),
-                        Triple(NudgeStore.Extra.COUPON, "Coupons ending", "Three days before, and on the last day"),
-                        Triple(NudgeStore.Extra.JOB_LATE, "Late payments for side work", "Once, after the day a payment was due"),
-                        Triple(NudgeStore.Extra.UNUSED, "Subscriptions you don't use", "When nothing on one was watched in two months, going by your watchlist"),
-                    ).forEach { (extra, title, subtitle) ->
+                    // Grouped by what they're about, so ten switches don't read as one long wall.
+                    val groups = listOf(
+                        "Money" to listOf(
+                            Triple(NudgeStore.Extra.BUDGET, "Budget running out", "Once a month, when 80% of it is used"),
+                            Triple(NudgeStore.Extra.MONTH, "Last month", "What you spent, on the 1st"),
+                            Triple(NudgeStore.Extra.JOB_LATE, "Late payments for side work", "Once, after the day a payment was due"),
+                        ),
+                        "Trips" to listOf(
+                            Triple(NudgeStore.Extra.TRIP_DAY, "On a trip", "What you spent that day, each evening between the trip's dates"),
+                            Triple(NudgeStore.Extra.PACKING, "Packing", "The evening before a trip, what's still to pack"),
+                            Triple(NudgeStore.Extra.TRIP_OVER, "After a trip", "Who still owes you, the day after it ends"),
+                        ),
+                        "Cards & subscriptions" to listOf(
+                            Triple(NudgeStore.Extra.CARD_LOW, "Cards running low", "Once, when a balance drops below the limit you set"),
+                            Triple(NudgeStore.Extra.CARD_DUE, "Credit cards", "Bills, limits and yearly fees. Pick which in Cards & coupons"),
+                            Triple(NudgeStore.Extra.COUPON, "Coupons ending", "Three days before, and on the last day"),
+                            Triple(NudgeStore.Extra.UNUSED, "Subscriptions you don't use", "When nothing on one was watched in two months, going by your watchlist"),
+                        ),
+                    )
+                    groups.forEach { (heading, items) ->
+                    Text(heading, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                    items.forEach { (extra, title, subtitle) ->
                         var on by remember { mutableStateOf(NudgeStore.enabled(context, extra)) }
                         SettingSwitchRow(
                             title = title,
@@ -1697,6 +1757,7 @@ private fun SettingsPageContent(
                                 if (wanted) withNotificationPermission { set() } else set()
                             },
                         )
+                    }
                     }
                 }
             }

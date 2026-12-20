@@ -111,7 +111,7 @@ class BillScanActions(
     val setPaid: ((BillDraft, String, Boolean) -> Unit)? = null,
 )
 
-private enum class Assistant(val label: String, val pkg: String, val web: String?, val app: com.justtrack.app.domain.AiApp) {
+internal enum class Assistant(val label: String, val pkg: String, val web: String?, val app: com.justtrack.app.domain.AiApp) {
     CHATGPT("ChatGPT", "com.openai.chatgpt", "https://chatgpt.com/?q=", com.justtrack.app.domain.AiApp.CHATGPT),
     CLAUDE("Claude", "com.anthropic.claude", "https://claude.ai/new?q=", com.justtrack.app.domain.AiApp.CLAUDE),
     GEMINI("Gemini", "com.google.android.apps.bard", null, com.justtrack.app.domain.AiApp.GEMINI),
@@ -124,17 +124,18 @@ private fun clipboard(context: Context): String =
     (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
         ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
 
-private fun openAssistant(context: Context, ai: Assistant) {
-    copy(context, BillScan.prompt)
-    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, BillScan.prompt).setPackage(ai.pkg)
+/** Opens [ai] with [prompt] already typed (copied too, for an AI that drops it); its web page when the app isn't here. */
+internal fun openAssistant(context: Context, ai: Assistant, prompt: String = BillScan.prompt, what: String = "the bill photo") {
+    copy(context, prompt)
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, prompt).setPackage(ai.pkg)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     val opened = runCatching { context.startActivity(send) }.isSuccess ||
         (ai.web != null && runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ai.web + Uri.encode(BillScan.prompt))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ai.web + Uri.encode(prompt))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }.isSuccess)
     Toast.makeText(
         context,
-        if (opened) "Prompt's in. Attach the bill photo, send, then copy its answer" else "${ai.label} isn't on this phone. The prompt is copied: paste it in any AI with the photo",
+        if (opened) "Prompt's in. Attach $what, send, then copy its answer" else "${ai.label} isn't on this phone. The prompt is copied: paste it in any AI with $what",
         Toast.LENGTH_LONG,
     ).show()
 }

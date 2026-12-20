@@ -297,18 +297,18 @@ fun TripsScreen(
 
             if (trips.isNotEmpty()) {
                 item(key = "summary") {
-                    Text(
-                        text = buildString {
-                            append("${trips.size} ${if (trips.size == 1) "trip" else "trips"} · your share ")
-                            append(MoneyFormat.formatCompact(lifetimeTripSpend, currency, masked = privacyBlur))
-                            if (totalOwedAcrossTrips > 0L) {
-                                append(" · ${MoneyFormat.formatCompact(totalOwedAcrossTrips, currency, masked = privacyBlur)} to collect")
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        @Composable
+                        fun tile(value: String, label: String, tint: Color, modifier: Modifier) = Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = modifier) {
+                            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                                Text(value, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = tint, maxLines = 1)
+                                Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                             }
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp, top = 4.dp),
-                    )
+                        }
+                        tile("${trips.size}", if (trips.size == 1) "trip" else "trips", MaterialTheme.colorScheme.onSurface, Modifier.weight(0.7f))
+                        tile(MoneyFormat.formatCompact(lifetimeTripSpend, currency, masked = privacyBlur), "your share, all trips", MaterialTheme.colorScheme.onSurface, Modifier.weight(1.2f))
+                        if (totalOwedAcrossTrips > 0L) tile(MoneyFormat.formatCompact(totalOwedAcrossTrips, currency, masked = privacyBlur), "to collect", LocalTrackerColors.current.income, Modifier.weight(1f))
+                    }
                 }
             }
 
@@ -355,7 +355,24 @@ fun TripsScreen(
                     }
                 }
             } else {
-                items(trips, key = { it.tripName }) { trip ->
+                val todayDay = LocalDate.now()
+                val upcoming = trips.filter { t -> t.startDate?.toJavaLocalDate()?.isAfter(todayDay) == true }
+                val rest = trips - upcoming.toSet()
+                val groups = buildList {
+                    if (upcoming.isNotEmpty()) add("Coming up" to upcoming.sortedBy { it.startDate?.toJavaLocalDate() })
+                    rest.groupBy { it.startDate?.toJavaLocalDate()?.year }
+                        .toSortedMap(compareByDescending { it ?: Int.MIN_VALUE })
+                        .forEach { (year, list) -> add((if (year == null) "Undated" else if (year == todayDay.year) "This year" else "$year") to list) }
+                }
+                groups.forEach { (heading, list) ->
+                item(key = "h-$heading") {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 6.dp)) {
+                        Text(heading, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                        Spacer(Modifier.width(8.dp))
+                        Text("${list.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                items(list, key = { it.tripName }) { trip ->
                     TripCard(
                         trip = trip,
                         isActive = trip.tripName.equals(activeTripTag, ignoreCase = true),
@@ -373,6 +390,7 @@ fun TripsScreen(
                             showTripEditor = true
                         },
                     )
+                }
                 }
             }
         }
@@ -420,25 +438,25 @@ private fun MemberStack(members: List<String>) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(26.dp)
+                    .size(28.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .background(Color.White)
                     .padding(2.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.tertiaryContainer),
+                    .background(Color.hsl((name.trim().lowercase().hashCode().mod(360)).toFloat(), 0.5f, 0.5f)),
             ) {
                 Text(
                     text = name.trim().take(1).uppercase(),
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    color = Color.White,
                 )
             }
         }
         if (members.size > shown.size) {
             Text(
                 text = "  +${members.size - shown.size}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = Color.White,
             )
         }
     }
@@ -493,65 +511,41 @@ private fun TripCard(
     val unsettledYouOwe = (-trip.group.you.netMinor).coerceAtLeast(0L)
     val hasUnsettled = unsettledOwedToYou > 0L || unsettledYouOwe > 0L
 
+    // A postcard: a cover in the trip's own colours with its name and dates, and the money underneath.
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier
             .fillMaxWidth()
-            .then(
-                if (isActive) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp))
-                else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), RoundedCornerShape(18.dp)),
-            )
-            .clip(RoundedCornerShape(18.dp))
+            .then(if (isActive) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(24.dp)) else Modifier)
+            .clip(RoundedCornerShape(24.dp))
             .clickable(onClick = onOpenOverview),
     ) {
+        Column {
+            Box(Modifier.fillMaxWidth().height(112.dp).background(tripCover(trip.tripName))) {
+                // A faint compass of rings, so each cover has some texture without a photo.
+                androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                    val c = androidx.compose.ui.geometry.Offset(size.width * 0.86f, size.height * 0.1f)
+                    for (r in 1..4) drawCircle(Color.White.copy(alpha = 0.10f), radius = r * 34.dp.toPx(), center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                }
+                if (statusLabel != null) {
+                    Text(
+                        statusLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                        modifier = Modifier.align(Alignment.TopStart).padding(12.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.28f)).padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+                Box(Modifier.align(Alignment.TopEnd).padding(12.dp)) { MemberStack(trip.members) }
+                Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+                    Text(trip.tripName, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(dateLine, style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.88f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(16.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                TripDateTile(date = trip.startDate?.toJavaLocalDate(), highlighted = isActive)
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = trip.tripName,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (statusLabel != null) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = if (isActive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            ) {
-                                Text(
-                                    text = statusLabel,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = if (isActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                )
-                            }
-                        }
-                    }
-                    Text(
-                        text = dateLine,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                MemberStack(trip.members)
-            }
-
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom,
@@ -667,7 +661,16 @@ private fun TripCard(
                 }
             }
         }
+        }
     }
+}
+
+/** Two colours from the trip's name: the same trip always gets the same cover. */
+internal fun tripCover(name: String): androidx.compose.ui.graphics.Brush {
+    val hue = (name.trim().lowercase().hashCode().mod(360)).toFloat()
+    return androidx.compose.ui.graphics.Brush.linearGradient(
+        listOf(Color.hsl(hue, 0.55f, 0.42f), Color.hsl((hue + 40f) % 360f, 0.6f, 0.30f)),
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

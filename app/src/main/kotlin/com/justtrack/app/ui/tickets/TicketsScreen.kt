@@ -979,38 +979,103 @@ private fun Line(label: String, value: String) = Row {
     Text(value, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f))
 }
 
+/**
+ * Adding a ticket. Asking an AI comes first: it reads any booking, even a pile at once. Then reading it on the phone
+ * from a screenshot, PDF or text, and last filling it in or receiving one by tap.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun AddTicketSheet(onReceive: () -> Unit, onPaste: () -> Unit, onFile: () -> Unit, onText: (String) -> Unit, onManual: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     var text by remember { mutableStateOf("") }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    var typing by remember { mutableStateOf(false) }
+    var many by remember { mutableStateOf(false) }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
             Text("Add a ticket", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
-            Text("Read on your phone, nothing goes online. From Gmail: open the PDF ticket and share it here, or screenshot the mail.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(onClick = onFile, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(50.dp)) {
-                Icon(Icons.Rounded.Image, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Pick a screenshot or PDF")
+
+            // 1. The AI: the way most tickets come in.
+            Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Let an AI read it", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f))
+                        Text("Best", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.primary).padding(horizontal = 6.dp, vertical = 2.dp))
+                    }
+                    Text("Pick an AI: the prompt goes with it. Attach the ticket there, send, then copy its whole answer.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        listOf(false to "One ticket", true to "Several at once").forEachIndexed { i, (v, label) ->
+                            SegmentedButton(selected = many == v, onClick = { many = v }, shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, 2)) { Text(label) }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        com.justtrack.app.ui.bills.Assistant.entries.forEach { ai ->
+                            Surface(
+                                onClick = { com.justtrack.app.ui.bills.openAssistant(context, ai, if (many) Tickets.promptMany else Tickets.prompt, if (many) "the tickets" else "the ticket") },
+                                shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.weight(1f),
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 12.dp)) {
+                                    com.justtrack.app.ui.chats.AiAppLogo(ai.app, 36.dp)
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(ai.label, style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
+                        }
+                    }
+                    Button(onClick = onPaste, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                        Icon(Icons.Rounded.ContentPaste, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Paste its answer", style = MaterialTheme.typography.titleSmall)
+                    }
+                    TextButton(
+                        onClick = {
+                            copy(context, if (many) Tickets.promptMany else Tickets.prompt, "Prompt")
+                            runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, if (many) Tickets.promptMany else Tickets.prompt), "Open an AI app")) }
+                        },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
+                    ) { Text("Another AI app…", style = MaterialTheme.typography.labelMedium) }
+                }
             }
-            FilledTonalButton(onClick = onPaste, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(50.dp)) {
-                Icon(Icons.Rounded.ContentPaste, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Paste copied text")
+
+            // 2. On the phone, nothing goes online.
+            Text("Or read it on this phone", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                AddWay(Icons.Rounded.Image, "Screenshot or PDF", "From the gallery or files", Modifier.weight(1f), onFile)
+                AddWay(Icons.Rounded.ContentPaste, "Copied text", "From an SMS or mail", Modifier.weight(1f)) { if (text.isBlank() && !typing) onPaste() else typing = true }
             }
-            OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("Or paste it here") }, minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth())
-            if (text.isNotBlank()) TextButton(onClick = { onText(text) }) { Text("Read it") }
+            if (typing || text.isNotBlank()) {
+                OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("Paste it here") }, minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth())
+                if (text.isNotBlank()) Button(onClick = { onText(text) }, modifier = Modifier.fillMaxWidth()) { Text("Read it") }
+            } else {
+                TextButton(onClick = { typing = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) {
+                    Text("Type or paste it in a box instead", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            Text("From Gmail: open the PDF and share it here, or screenshot the mail.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
             HorizontalDivider()
-            Text(
-                "Something it reads wrong, or a pile of bookings? Let an AI read them: the prompt is copied, open your AI app, paste it and attach the tickets. Then copy its whole answer and paste it above: each ticket in it opens to check.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            fun ask(prompt: String) {
-                copy(context, prompt, "Prompt")
-                runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, prompt), "Open an AI app")) }
+            // 3. The rest.
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = onManual, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) { Icon(Icons.Rounded.Edit, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Fill in myself") }
+                OutlinedButton(onClick = onReceive, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) { Icon(Icons.Rounded.Contactless, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Receive by tap") }
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                OutlinedButton(onClick = { ask(Tickets.prompt) }) { Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Ask an AI") }
-                OutlinedButton(onClick = { ask(Tickets.promptMany) }) { Icon(Icons.Rounded.Collections, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Several at once") }
-                TextButton(onClick = onManual) { Text("Fill in myself") }
-                TextButton(onClick = onReceive) { Icon(Icons.Rounded.Contactless, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Receive by tap") }
+        }
+    }
+}
+
+/** A square-ish way in: icon, what it is, where it comes from. */
+@Composable
+private fun AddWay(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String, modifier: Modifier, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = modifier) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.secondaryContainer)) {
+                Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(20.dp))
             }
+            Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+            Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
