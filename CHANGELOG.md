@@ -2,9 +2,45 @@
 
 All notable changes to just.track. Each version is on the [Releases page](https://github.com/Sreyaaas/Just.track/releases), with the APK attached.
 
+## v1.6.1
+
+### Fixed
+- **Tickets:** a booking that says "BLR to DEL 28 Dec" no longer puts the date in the destination.
+
+## v1.6.0
+
+### New
+- **Tickets (beta).** One wallet for flights, trains, buses, stays, films and events. Add one from a screenshot, a PDF or a pasted email: barcodes and labels are read first, then checked before saving. Each person on a booking gets their own seat, return trips and connections become separate tickets, and reminders come before you leave. Share a ticket, or send it by tapping phones. Turn it on in Settings → Features.
+- **Split a bill by who had what.** Tick each item for the people who had it; tax and the rest are shared the same way.
+- **Order problems.** Cancelled, returned or replaced orders right from the expense. A friend's money from a refunded order stays theirs and pays for their next thing, and Settle up keeps a log of it.
+- **Trip day plans and packing lists**, with sharing.
+- **Weekend vs weekday** spending, and **apps per category** you choose.
+- **More food apps** with their logos: Ownly, toing, magicpin, Bistro, EatClub, Domino's, McDonald's, KFC, Pizza Hut and Burger King.
+- **Search in Settle up** by name, what it was for, or an amount.
+
+### Fixed
+- **Back on the first screen could crash the app.** It now just closes the app.
+- **Saved card details could be locked for good** after adding a new fingerprint. A retired key is now replaced before saving.
+- **App lock could open with no check** if its stored check was damaged. It now always asks.
+- **Restoring a backup** kept bills' numbers and points paid-back-from and SIP accounts at the right accounts.
+- **Money Manager import with Replace** set opening balances on top of the old ones; now it sets them.
+- **Refunds on split bills** shrink everyone's share alike, also after someone has settled, and undo puts the split back.
+- **Notifications replaced each other** (a list reminder could wipe out a bill reminder). Every kind now has its own numbers.
+- **A coupon on a scanned bill** was dropped; it now comes off the other items.
+- **Fixed costs** (rent, EMI, PG…) match whole words, so "Gemini Pro" or "Chemist" aren't taken out of the daily average. "chai 20,auto 60" is two items.
+- **Picking a category saved the entry** before you could set the account, app or split. It now waits for Add.
+- **The side menu missed new sections**; it now lists every one.
+- **Category names on the chart** were hidden under the donut or the strip above it when the chart was short. It shows icons instead when there isn't room.
+- Split with friends, custom amounts: the people you haven't typed for now share what's left, and a box you clear stays empty so you can retype it. Friends you split with most come first, with the rest behind More.
+- **Metro card top-up failing.** UPI apps refuse many merchant payments (like metro cards) when another app opens them. Top up now saves the card's QR to your gallery and opens your UPI app: tap Scan, pick the QR from the gallery, type the amount and pay. Back in just.track, say how much went through.
+- **Custom split needed manual maths.** Type only the amounts you know; everyone you haven't typed shares what's left, so the shares always add up to the bill.
+
 ## v1.5.0
 
 ### New
+- **Move from Money Manager.** Bring years of data from Money Manager (Realbyte) using its own backup file: every account with its balance, income, expenses, transfers, fees, card instalments, notes, and all your categories with their emoji, your own ones too. Tested on five years of entries, with balances matching to the paisa. Settings → Backup & import shows each app's real icon and a guide on how to export from it.
+- **Account history.** Every entry for one bank account or card, with money in, money out, money moved, a running balance and a balance chart. Pick today, a week, a month, a day, 3 or 6 months, a year, everything or your own dates. See where the money went, search, and share a statement. Open it from the menu, under your accounts.
+- **Trips, easier with friends.** Bringing in a friend's trip shows your share of the new bills and adds them all in one tap. Your name is remembered for each trip, with a check for near spellings. Send any friend their share in a message, and see what you paid, your share and what you owe at the top of the trip.
 - **Which app it went through.** For food, snacks, groceries, rides, trips, shopping, gifts, tech, medicines and movies, first say if it was online, then pick the app: Swiggy, Zomato, Blinkit, Zepto, Instamart, Amazon Now, Uber, Rapido, Amazon, Flipkart, Myntra, Tata 1mg, BookMyShow and more. The app's logo shows next to the amount everywhere, and By category shows how much went through each one. Choose which apps show in Settings → Home → Apps on expenses.
 - **Watchlist.** Films, series, books and games with posters from your gallery, which service each is on, who recommended it, and tonight's pick. Recommend a title to a friend with a ready-made message, or split a cinema trip (District, BookMyShow, PVR) straight into Settle up. Film links shared from Google, Hotstar or Netflix land here. Turn it on in Settings → Features.
 - **Scan a bill (beta).** Photograph a bill, let any AI app you already use read it, and paste the answer back. Each item becomes a draft with its share of tax, who it was for, category, bank and trip, ready to approve. The app itself never goes online.
@@ -22,6 +58,11 @@ All notable changes to just.track. Each version is on the [Releases page](https:
 - **Smarter categories.** A small model on your phone guesses the category from your note and learns your own categories.
 
 ### Changed
+- **Paying your credit card isn't spending.** Moving money from your bank to your card no longer counts as spent for the day.
+- **A friend paid? Everyone's in.** When a friend pays a trip bill, everyone on the trip is ticked by default.
+- **Trip categories match yours.** Bills from a friend's trip land in your matching category, or a new one, instead of the wrong one.
+- **A clearer menu and Appearance page.** More features opens the Features page, and Appearance has a live preview.
+- **A guide to everything.** Settings → Help explains every part of the app step by step.
 - **Settle up.** Archive a friend without deleting their entries, "I paid for them" with the account it came from, entries by month, and a rebuilt Repaid.
 - **Bills.** New bills ask if they're already paid, paid bills show as paid, and payments are linked to their bill.
 - **Logos** for shops and services in Wishlist and Bills, and shop badges on Wishlist items.

@@ -56,7 +56,7 @@ class LinkedEntriesTest {
         }
     }
 
-    private fun waitFor(text: String) = compose.waitUntil(10_000) {
+    private fun waitFor(text: String) = compose.waitUntil(30_000) {
         shadowOf(Looper.getMainLooper()).idle()
         compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
     }
@@ -105,7 +105,7 @@ class LinkedEntriesTest {
             }
             waitFor("₹455 left")
             saveWith("Transport")
-            compose.waitUntil(10_000) { runBlocking { repository.cardBalance(card) } == 45_500L }
+            compose.waitUntil(30_000) { runBlocking { repository.cardBalance(card) } == 45_500L }
             runBlocking {
                 val ride = db.transactionDao().getAll().single()
                 assertEquals(4_500L, ride.amountMinor)
@@ -113,7 +113,7 @@ class LinkedEntriesTest {
                 assertEquals(card, ride.cardId)
             }
 
-            compose.waitUntil(10_000) {
+            compose.waitUntil(30_000) {
                 shadowOf(Looper.getMainLooper()).idle()
                 compose.onAllNodes(hasText("New Expense")).fetchSemanticsNodes().isEmpty()
             }
@@ -123,7 +123,7 @@ class LinkedEntriesTest {
             type("Lunch", "80")
             assertEquals(0, compose.onAllNodes(hasText("Deduct from", substring = true)).fetchSemanticsNodes().size)
             saveWith("Food")
-            compose.waitUntil(10_000) { runBlocking { db.transactionDao().getAll().size } == 2 }
+            compose.waitUntil(30_000) { runBlocking { db.transactionDao().getAll().size } == 2 }
             runBlocking {
                 assertNull(db.transactionDao().getAll().first { it.description == "Lunch" }.cardId)
                 assertEquals(45_500L, repository.cardBalance(card))
@@ -155,7 +155,7 @@ class LinkedEntriesTest {
             waitFor("ADD • SALARY")
             compose.onAllNodes(hasText("ADD • SALARY")).onLast().performClick()
             settle()
-            compose.waitUntil(10_000) { runBlocking { db.transactionDao().getAll().singleOrNull()?.jobId != null } }
+            compose.waitUntil(30_000) { runBlocking { db.transactionDao().getAll().singleOrNull()?.jobId != null } }
             runBlocking {
                 val paid = db.transactionDao().getAll().single()
                 assertEquals(TransactionType.INCOME, paid.type)

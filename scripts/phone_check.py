@@ -30,9 +30,13 @@ def shell(command):
 
 
 def nodes():
-    for _ in range(8):
+    for attempt in range(12):
         # Remove the old dump first: a failed dump would otherwise show the previous screen.
-        shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")
+        # On a slow emulator an earlier dump can hang and block every one after it, so clear it out.
+        if attempt >= 3:
+            shell("pkill -f uiautomator")
+        cmd = "uiautomator dump --compressed /sdcard/ui.xml" if attempt % 2 else "uiautomator dump /sdcard/ui.xml"
+        shell(f"rm -f /sdcard/ui.xml; {cmd}")
         raw = adb("exec-out", "cat", "/sdcard/ui.xml")
         start = raw.find("<?xml")
         if start >= 0:

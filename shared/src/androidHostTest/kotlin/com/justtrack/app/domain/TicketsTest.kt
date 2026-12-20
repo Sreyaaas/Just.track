@@ -10,6 +10,14 @@ class TicketsTest {
     private fun day(y: Int, m: Int, d: Int) = LocalDate(y, m, d).toEpochDays().toLong()
 
     @Test
+    fun `a one-line flight with BLR to DEL doesn't take the date as the city`() {
+        val t = Tickets.read("IndiGo PNR ABC123 Flight 6E 2134 BLR to DEL 28 Dec 2026 Dep 06:15 Passenger Sreyas Seat 12A", 9, 0)
+        assertEquals("BLR", t.fromCode); assertEquals("DEL", t.toCode)
+        assertEquals("", t.from); assertEquals("", t.to)
+        assertEquals(day(2026, 12, 28), t.startDay)
+    }
+
+    @Test
     fun `an IRCTC mail`() {
         val text = """
             Booking Confirmation on IRCTC, Train: 12627, 15-Jan-2027, SL, SBC - NDLS

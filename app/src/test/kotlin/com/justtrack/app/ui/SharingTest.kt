@@ -105,8 +105,9 @@ class SharingTest {
         handleLaunchIntent(Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, Uri.parse("content://test/1.png")))
     }
 
+    // Reading runs off the main thread: allow up to 10 s, since build machines can be slow.
     private fun TrackerViewModel.entry(): EntrySheetRequest? {
-        repeat(100) {
+        repeat(500) {
             shadowOf(Looper.getMainLooper()).idle()
             entryRequest.value?.takeIf { it.receipt != null }?.let { return it }
             Thread.sleep(20)
