@@ -238,6 +238,8 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
 
     var showLedgerView by rememberSaveable { mutableStateOf(false) }
+
+    val ledgerSheet = com.justtrack.app.ui.components.rememberPullSheet()
     LaunchedEffect(showLedgerView) {
         if (showLedgerView) com.justtrack.app.diagnostics.AppLog.i("Do", "Opened the list of entries")
     }
@@ -812,6 +814,16 @@ fun HomeScreen(
                             },
                             shape = RoundedCornerShape(24.dp),
                             color = MaterialTheme.colorScheme.secondaryContainer,
+                            // Pull up from here to bring the list up with the finger; down to put it away.
+                            modifier = Modifier.draggable(
+                                orientation = Orientation.Vertical,
+                                state = rememberDraggableState { delta ->
+                                    ledgerSheet.pullFromOutside(delta, showLedgerView) { haptics.tick(); showLedgerView = true }
+                                },
+                                onDragStopped = { velocity ->
+                                    ledgerSheet.releaseFromOutside(velocity, showLedgerView) { showLedgerView = false }
+                                },
+                            ),
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1145,7 +1157,10 @@ fun HomeScreen(
                     androidx.compose.animation.AnimatedContent(
                         targetState = showLedgerView,
                         transitionSpec = {
-                            if (targetState) {
+                            if (targetState && ledgerSheet.risingByHand) {
+                                // Pulled up from the Spent pill: it's already rising with the finger.
+                                androidx.compose.animation.EnterTransition.None togetherWith fadeOut(tween(220))
+                            } else if (targetState) {
                                 (androidx.compose.animation.slideInVertically(tween(280, easing = FastOutSlowInEasing)) { it / 8 } + fadeIn(tween(220))) togetherWith
                                     fadeOut(tween(140))
                             } else {
@@ -1154,7 +1169,7 @@ fun HomeScreen(
                             }
                         },
                         label = "ledger",
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().onSizeChanged { ledgerSheet.height = it.height.toFloat() },
                     ) { ledgerShown ->
                     if (ledgerShown) {
                         TransactionsLedgerList(
@@ -1184,7 +1199,7 @@ fun HomeScreen(
                             onOpenCategoryInsights = onOpenCategoryInsights,
                             showTrends = uiState.preferences.shows(Feature.TRENDS),
                             // Pull it down from the top to go back to the chart.
-                            modifier = Modifier.fillMaxSize().pullDownToClose { haptics.tick(); showLedgerView = false },
+                            modifier = Modifier.fillMaxSize().pullDownToClose(ledgerSheet) { haptics.tick(); showLedgerView = false },
                         )
                     } else {
                         when (uiState.preferences.mainLayoutStyle) {
