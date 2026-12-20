@@ -705,53 +705,12 @@ fun HomeScreen(
                             modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                         )
                     }
-                    // Your own order for the trackers: "Arrange" shows grips to drag them by.
-                    val menuContext = androidx.compose.ui.platform.LocalContext.current
-                    val menuPrefs = remember { menuContext.getSharedPreferences("just_track_drawer", android.content.Context.MODE_PRIVATE) }
-                    var menuOrder by remember { mutableStateOf(menuPrefs.getString("menu_order", "").orEmpty().split(',').filter { it.isNotBlank() }) }
-                    var arranging by remember { mutableStateOf(false) }
-                    val order = Feature.inMenu.sortedBy { f -> menuOrder.indexOf(f.name).let { if (it < 0) Int.MAX_VALUE else it } }
+                    // In the order set in Settings → Home screen → Side menu order.
+                    val order = com.justtrack.app.ui.settings.MenuOrder.sorted(Feature.inMenu)
                     if (order.any { uiState.preferences.shows(it) }) {
                         HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(end = 12.dp)) {
-                            Box(Modifier.weight(1f)) { heading("TRACKERS") }
-                            androidx.compose.material3.TextButton(onClick = { haptics.tick(); arranging = !arranging }) {
-                                Text(if (arranging) "Done" else "Arrange")
-                            }
-                        }
-                        androidx.compose.animation.AnimatedContent(
-                            targetState = arranging,
-                            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
-                            label = "arrange",
-                        ) { editing ->
-                            if (editing) {
-                                com.justtrack.app.ui.components.ReorderableColumn(
-                                    items = order.filter { uiState.preferences.shows(it) },
-                                    keyOf = { it.name },
-                                    onPickUp = { haptics.tick() },
-                                    onOrder = { now ->
-                                        val names = now.map { it.name }
-                                        menuOrder = names + order.map { it.name }.filterNot { it in names }
-                                        menuPrefs.edit().putString("menu_order", menuOrder.joinToString(",")).apply()
-                                    },
-                                ) { f, handle, lifted ->
-                                    Surface(
-                                        shape = RoundedCornerShape(28.dp),
-                                        color = if (lifted) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp).height(48.dp)) {
-                                            Icon(f.icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Spacer(Modifier.width(12.dp))
-                                            Text(f.title, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                                            com.justtrack.app.ui.components.DragGrip(handle)
-                                        }
-                                    }
-                                }
-                            } else {
-                                Column { order.forEach { page(it) } }
-                            }
-                        }
+                        heading("TRACKERS")
+                        order.forEach { page(it) }
                     }
                     if (Feature.entries.any { it != Feature.TRENDS && it.onThisBuild && !uiState.preferences.shows(it) }) {
                         NavigationDrawerItem(

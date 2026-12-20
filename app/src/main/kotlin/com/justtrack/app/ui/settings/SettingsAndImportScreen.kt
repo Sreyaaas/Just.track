@@ -1427,6 +1427,9 @@ private fun SettingsPageContent(
                         checked = prefs.showBottomCategoryStrip,
                         onCheckedChange = onToggleShowBottomStrip,
                     )
+                    var menuPage by remember { mutableStateOf(false) }
+                    SideMenuOrderRow { menuPage = true }
+                    if (menuPage) SideMenuOrderPage(shows = { prefs.shows(it) }) { menuPage = false }
                 }
                 if (com.justtrack.app.Experiments.ON) SettingsGroup("Adding expenses") {
                     var appsPage by remember { mutableStateOf(false) }
