@@ -203,7 +203,12 @@ data class MetroFareSlab(val upToKm: Double? = null, val upToStations: Int? = nu
 data class MetroPairFare(val from: List<String>, val to: List<String>, val fare: Int)
 
 @Serializable
-data class MetroTip(val title: String, val text: String)
+data class MetroTip(
+    val title: String,
+    val text: String,
+    /** The one thing to remember, shown before the rest is opened. */
+    val quick: String? = null,
+)
 
 @Serializable
 data class MetroWalk(val from: String, val to: String, val minutes: Int)

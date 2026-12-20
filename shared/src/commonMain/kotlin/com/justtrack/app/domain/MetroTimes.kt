@@ -168,4 +168,49 @@ object MetroTimes {
             }
         }
     }
+
+    /**
+     * Estimated trains leaving [leg]'s first station from [from] to [until] (minutes after midnight), in order.
+     * Built on [nextTrain], so it follows the first and last trains and peak and off-peak gaps.
+     */
+    fun departures(network: MetroNetwork, leg: MetroLeg, from: Int, until: Int, day: Int): List<Int> {
+        val out = mutableListOf<Int>()
+        var m = from
+        repeat(60) {
+            if (m > until) return out
+            when (val n = nextTrain(network, leg, m, day)) {
+                is NextTrain.Running -> {
+                    val t = m + n.inMin
+                    if (t > until) return out
+                    out += t
+                    m = t + 1
+                }
+                is NextTrain.First -> if (n.at > until || n.at <= m) return out else m = n.at
+                else -> return out
+            }
+        }
+        return out
+    }
+
+    /** A planned ride: the train to take, when you get in, and the trains either side of it. */
+    data class Plan(val board: Int, val arrive: Int, val earlier: List<Int>, val later: List<Int>)
+
+    /** Leaving at [minute]: the first train from then, and the two after it. */
+    fun leaveAt(network: MetroNetwork, route: MetroRoute, minute: Int, day: Int): Plan? {
+        val leg = route.legs.firstOrNull() ?: return null
+        val trains = departures(network, leg, minute, minute + 180, day)
+        val board = trains.firstOrNull() ?: return null
+        return Plan(board, board + minutes(route), emptyList(), trains.drop(1).take(2))
+    }
+
+    /** Getting in by [minute]: the last train that makes it, the two before it, and the one after (too late). */
+    fun arriveBy(network: MetroNetwork, route: MetroRoute, minute: Int, day: Int): Plan? {
+        val leg = route.legs.firstOrNull() ?: return null
+        val ride = minutes(route)
+        val latest = minute - ride
+        val trains = departures(network, leg, latest - 120, latest + 30, day)
+        val board = trains.lastOrNull { it <= latest } ?: return null
+        val i = trains.indexOf(board)
+        return Plan(board, board + ride, trains.subList(maxOf(0, i - 2), i), trains.drop(i + 1).take(1))
+    }
 }
