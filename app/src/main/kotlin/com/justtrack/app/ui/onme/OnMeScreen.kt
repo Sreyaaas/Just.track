@@ -4,6 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -184,6 +188,19 @@ fun whenLabel(item: OnMeItem, today: Long = LocalDate.now().toEpochDay()): Strin
     }
 }
 
+private enum class OnMeView(val label: String) { ALL("All"), MINE("On me"), WAITING("Waiting"), THEIRS("On them") }
+
+/** Starters that fill the box with the start of a line, so a new one takes a few words. */
+private fun starters(people: List<String>): List<Pair<String, String>> {
+    val someone = people.firstOrNull { it.isNotBlank() }?.trim()?.substringBefore(' ')
+    return listOf(
+        (if (someone != null) "$someone asked me to " else "asked me to ") to "Someone asked me…",
+        "I promised to " to "I promised…",
+        (if (someone != null) "$someone said they'll " else "waiting on ") to "They said they'd…",
+        "waiting on " to "Waiting on…",
+    ).distinctBy { it.first }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OnMeScreen(people: List<String>, onBack: () -> Unit) {
@@ -195,7 +212,9 @@ fun OnMeScreen(people: List<String>, onBack: () -> Unit) {
     var editing by remember { mutableStateOf<OnMeItem?>(null) }
     var justDone by remember { mutableStateOf<OnMeItem?>(null) }
     var showAllDone by remember { mutableStateOf(false) }
+    var view by remember { mutableStateOf(OnMeView.ALL) }
 
+    LaunchedEffect(Unit) { runCatching { com.justtrack.app.notifications.OnMeReminders.syncAll(context) } }
     // Shared in from another app, or opened from a reminder.
     LaunchedEffect(OnMeTarget.incoming) {
         val text = OnMeTarget.incoming ?: return@LaunchedEffect
@@ -215,14 +234,20 @@ fun OnMeScreen(people: List<String>, onBack: () -> Unit) {
         OnMeStore.put(context, OnMeStore.from(d))
         typed = ""
     }
+    fun done(item: OnMeItem) {
+        if (item.way == OnMeWay.ON_ME && item.state == OnMeState.OPEN) justDone = item
+        OnMeStore.done(context, item.id)
+    }
+    fun tomorrow(item: OnMeItem) = OnMeStore.put(context, item.copy(dueDay = today + 1, nudgedAtMillis = null, snoozedUntilMillis = null))
 
     val open = list.filter { it.state == OnMeState.OPEN && it.way == OnMeWay.ON_ME }
     val dueNow = open.filter { it.dueDay != null && it.dueDay!! <= today }.sortedWith(compareBy({ it.dueDay }, { it.dueMinute ?: 24 * 60 }))
     val later = open.filter { it.dueDay != null && it.dueDay!! > today }.sortedWith(compareBy({ it.dueDay }, { it.dueMinute ?: 24 * 60 }))
     val noDay = open.filter { it.dueDay == null }.sortedBy { it.createdAtMillis }
-    val onThem = list.filter { it.state == OnMeState.WAITING || (it.state == OnMeState.OPEN && it.way == OnMeWay.ON_THEM) }
-        .sortedBy { it.followUpDay ?: it.dueDay ?: Long.MAX_VALUE }
+    val waiting = list.filter { it.state == OnMeState.WAITING }.sortedBy { it.followUpDay ?: Long.MAX_VALUE }
+    val theirs = list.filter { it.state == OnMeState.OPEN && it.way == OnMeWay.ON_THEM }.sortedBy { it.dueDay ?: it.followUpDay ?: Long.MAX_VALUE }
     val done = list.filter { it.state == OnMeState.DONE }.sortedByDescending { it.doneAtMillis ?: 0L }
+    val doneThisWeek = done.count { (it.doneAtMillis ?: 0L) > System.currentTimeMillis() - 7 * 86_400_000L }
 
     Scaffold(
         topBar = {
@@ -235,54 +260,80 @@ fun OnMeScreen(people: List<String>, onBack: () -> Unit) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().imePadding(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding() + 32.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item {
-                OutlinedTextField(
-                    value = typed,
-                    onValueChange = { typed = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("What did you say yes to?") },
-                    supportingText = {
-                        val d = draft
-                        Text(
-                            if (d == null) "Like: Vishal asked me to send the form on the portal by tomorrow"
-                            else listOfNotNull(
-                                if (d.way == OnMeWay.ON_THEM) "On ${d.who.ifBlank { "them" }}" else d.who.takeIf { it.isNotBlank() }?.let { "For $it" },
-                                whenLabel(OnMeStore.from(d), today) ?: "No day",
-                                "link".takeIf { d.link.isNotBlank() },
-                            ).joinToString(" · "),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    trailingIcon = {
-                        IconButton(onClick = ::add, enabled = draft != null) { Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Add") }
-                    },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { add() }),
-                )
+            item(key = "today") {
+                TodayCard(dueNow, later.firstOrNull(), today, doneThisWeek, onOpen = { editing = it }, onDone = ::done, onTomorrow = ::tomorrow)
+            }
+            item(key = "add") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(
+                        value = typed,
+                        onValueChange = { typed = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(28.dp),
+                        placeholder = { Text("What did you say yes to?") },
+                        supportingText = draft?.let { d ->
+                            {
+                                Text(
+                                    listOfNotNull(
+                                        if (d.way == OnMeWay.ON_THEM) "On ${d.who.ifBlank { "them" }}" else d.who.takeIf { it.isNotBlank() }?.let { "For $it" },
+                                        whenLabel(OnMeStore.from(d), today) ?: "No day",
+                                        "link".takeIf { d.link.isNotBlank() },
+                                    ).joinToString(" · "),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        },
+                        trailingIcon = {
+                            IconButton(onClick = ::add, enabled = draft != null) { Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Add") }
+                        },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { add() }),
+                    )
+                    if (typed.isBlank()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                        starters(people).forEach { (start, label) ->
+                            androidx.compose.material3.SuggestionChip(onClick = { typed = start }, label = { Text(label) })
+                        }
+                    }
+                }
+            }
+            if (list.isNotEmpty()) item(key = "views") {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    OnMeView.entries.forEach { v ->
+                        val n = when (v) {
+                            OnMeView.ALL -> open.size + waiting.size + theirs.size
+                            OnMeView.MINE -> open.size
+                            OnMeView.WAITING -> waiting.size
+                            OnMeView.THEIRS -> theirs.size
+                        }
+                        FilterChip(selected = view == v, onClick = { view = v }, label = { Text(if (n > 0) "${v.label} · $n" else v.label) })
+                    }
+                }
             }
             if (list.isEmpty()) item {
                 Text(
-                    "Things people ask you to do, and things they said they'd do for you. Share a WhatsApp message here, or type it above. You'll get a nudge the night before, the morning of, and before it's due, and one tap tells them it's done.",
+                    "Share a WhatsApp message here (Share → On me), or type it above. You'll get a nudge the night before, the morning of and before it's due, and when it's done one tap lets them know.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 16.dp),
+                    modifier = Modifier.padding(vertical = 8.dp),
                 )
             }
-            section("Due now", dueNow, today, { editing = it }) { justDone = it; OnMeStore.done(context, it.id) }
-            section("Coming up", later, today, { editing = it }) { justDone = it; OnMeStore.done(context, it.id) }
-            section("Some day", noDay, today, { editing = it }) { justDone = it; OnMeStore.done(context, it.id) }
-            section("Waiting on them", onThem, today, { editing = it }) { OnMeStore.done(context, it.id) }
-            if (done.isNotEmpty()) {
-                item {
-                    TextButton(onClick = { showAllDone = !showAllDone }, modifier = Modifier.padding(top = 8.dp)) {
+            val mine = view == OnMeView.ALL || view == OnMeView.MINE
+            if (mine) section("Coming up", later, today, { editing = it }, ::done)
+            if (mine) section("Some day", noDay, today, { editing = it }, ::done)
+            if (mine && view == OnMeView.MINE) section("Due now", dueNow, today, { editing = it }, ::done)
+            if (view == OnMeView.ALL || view == OnMeView.WAITING) section("Waiting to hear back", waiting, today, { editing = it }, ::done)
+            if (view == OnMeView.ALL || view == OnMeView.THEIRS) section("On them", theirs, today, { editing = it }, ::done)
+            if (done.isNotEmpty() && view == OnMeView.ALL) {
+                item(key = "doneh") {
+                    TextButton(onClick = { showAllDone = !showAllDone }) {
                         Text(if (showAllDone) "Hide done" else "Done · ${done.size}")
                     }
                 }
                 if (showAllDone) items(done.take(50), key = { "d" + it.id }) { item ->
-                    Row_(item, today, onOpen = { editing = item }, onTick = { OnMeStore.reopen(context, item.id) })
+                    PromiseRow(item, today, onOpen = { editing = item }, onTick = { OnMeStore.reopen(context, item.id) })
                 }
             }
         }
@@ -317,6 +368,82 @@ fun OnMeScreen(people: List<String>, onBack: () -> Unit) {
     }
 }
 
+/** The top of the page: what's on you today and what's late, each with Done and Tomorrow; or a calm "all clear". */
+@Composable
+private fun TodayCard(
+    due: List<OnMeItem>,
+    next: OnMeItem?,
+    today: Long,
+    doneThisWeek: Int,
+    onOpen: (OnMeItem) -> Unit,
+    onDone: (OnMeItem) -> Unit,
+    onTomorrow: (OnMeItem) -> Unit,
+) {
+    val late = due.count { (it.dueDay ?: today) < today }
+    val clear = due.isEmpty()
+    androidx.compose.material3.Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = if (clear) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer,
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                when {
+                    clear -> "Nothing on you today"
+                    due.size == 1 -> "1 thing on you today"
+                    else -> "${due.size} things on you today"
+                },
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            )
+            val sub = buildList {
+                if (late > 0) add("$late late")
+                if (clear && next != null) add("Next: ${next.what} · ${whenLabel(next, today)}")
+                if (doneThisWeek > 0) add("$doneThisWeek done this week")
+            }.joinToString(" · ")
+            if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            due.forEach { item ->
+                androidx.compose.material3.Surface(
+                    onClick = { onOpen(item) },
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)) {
+                        Avatar(item.who)
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(item.what, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                listOfNotNull(item.who.takeIf { it.isNotBlank() }?.let { "For $it" }, whenLabel(item, today)).joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if ((item.dueDay ?: today) < today) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        val context = LocalContext.current
+                        if (item.link.isNotBlank()) IconButton(onClick = { openLink(context, item.link) }) {
+                            Icon(Icons.Rounded.Link, contentDescription = "Open the link", tint = MaterialTheme.colorScheme.primary)
+                        }
+                        TextButton(onClick = { onTomorrow(item) }) { Text("Tomorrow") }
+                        IconButton(onClick = { onDone(item) }) {
+                            Icon(Icons.Rounded.CheckCircle, contentDescription = "Done", tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A round initial in a colour of its own for each person; a tick when it's just for you. */
+@Composable
+private fun Avatar(who: String) {
+    val palette = listOf(0xFF5B8DEF, 0xFF2BAE66, 0xFFE8A33D, 0xFFD9534F, 0xFF8E6BD6, 0xFF1FA3A3, 0xFFDB6FA4)
+    val color = if (who.isBlank()) MaterialTheme.colorScheme.outline else androidx.compose.ui.graphics.Color(palette[(who.lowercase().hashCode() and 0x7fffffff) % palette.size])
+    Box(Modifier.size(36.dp).background(color, CircleShape), contentAlignment = Alignment.Center) {
+        if (who.isBlank()) Icon(Icons.Rounded.TaskAlt, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(18.dp))
+        else Text(who.trim().first().uppercase(), color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+    }
+}
+
 private fun androidx.compose.foundation.lazy.LazyListScope.section(
     title: String,
     rows: List<OnMeItem>,
@@ -326,59 +453,69 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
 ) {
     if (rows.isEmpty()) return
     item(key = "h$title") {
-        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
+        Text("$title · ${rows.size}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp))
     }
-    items(rows, key = { it.id }) { item -> Row_(item, today, onOpen = { onOpen(item) }, onTick = { onTick(item) }) }
+    items(rows, key = { it.id }) { item -> PromiseRow(item, today, onOpen = { onOpen(item) }, onTick = { onTick(item) }) }
 }
 
 @Composable
-private fun Row_(item: OnMeItem, today: Long, onOpen: () -> Unit, onTick: () -> Unit) {
+private fun PromiseRow(item: OnMeItem, today: Long, onOpen: () -> Unit, onTick: () -> Unit) {
     val context = LocalContext.current
     val done = item.state == OnMeState.DONE
     val late = OnMe.isDueBy(item, today - 1)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onOpen),
+    androidx.compose.material3.Surface(
+        onClick = onOpen,
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        IconButton(onClick = onTick) {
-            Icon(
-                when {
-                    done -> Icons.Rounded.CheckCircle
-                    item.state == OnMeState.WAITING || item.way == OnMeWay.ON_THEM -> Icons.Rounded.HourglassTop
-                    else -> Icons.Rounded.RadioButtonUnchecked
-                },
-                contentDescription = if (done) "Not done" else "Done",
-                tint = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-            Text(
-                item.what,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (done) FontWeight.Normal else FontWeight.Medium,
-                textDecoration = if (done) TextDecoration.LineThrough else null,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val sub = listOfNotNull(
-                when {
-                    item.state == OnMeState.WAITING -> "Waiting on ${item.who.ifBlank { "them" }}" + (item.followUpDay?.let { " · ask " + (whenLabel(item.copy(dueDay = it, dueMinute = null), today) ?: "") } ?: "")
-                    item.way == OnMeWay.ON_THEM -> "On ${item.who.ifBlank { "them" }}"
-                    item.who.isNotBlank() -> "For ${item.who}"
-                    else -> null
-                },
-                if (item.state == OnMeState.OPEN) whenLabel(item, today) else null,
-            ).joinToString(" · ")
-            if (sub.isNotEmpty()) Text(
-                sub,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (item.link.isNotBlank() && !done) IconButton(onClick = { openLink(context, item.link) }) {
-            Icon(Icons.Rounded.Link, contentDescription = "Open the link", tint = MaterialTheme.colorScheme.primary)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp)) {
+            Avatar(item.who)
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(
+                    item.what,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (done) FontWeight.Normal else FontWeight.Medium,
+                    textDecoration = if (done) TextDecoration.LineThrough else null,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val sub = listOfNotNull(
+                    when {
+                        item.state == OnMeState.WAITING -> "Waiting on ${item.who.ifBlank { "them" }}" + (item.followUpDay?.let { " · ask " + (whenLabel(item.copy(dueDay = it, dueMinute = null), today)?.lowercase() ?: "") } ?: "")
+                        item.way == OnMeWay.ON_THEM -> "${item.who.ifBlank { "They" }} said they'd do it"
+                        item.who.isNotBlank() -> "For ${item.who}"
+                        else -> null
+                    },
+                    if (item.state == OnMeState.OPEN) whenLabel(item, today) else null,
+                ).joinToString(" · ")
+                if (sub.isNotEmpty()) Text(
+                    sub,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (item.link.isNotBlank() && !done) IconButton(onClick = { openLink(context, item.link) }) {
+                Icon(Icons.Rounded.Link, contentDescription = "Open the link", tint = MaterialTheme.colorScheme.primary)
+            }
+            IconButton(onClick = onTick) {
+                Icon(
+                    when {
+                        done -> Icons.Rounded.CheckCircle
+                        item.state == OnMeState.WAITING || item.way == OnMeWay.ON_THEM -> Icons.Rounded.HourglassTop
+                        else -> Icons.Rounded.RadioButtonUnchecked
+                    },
+                    contentDescription = when {
+                        done -> "Not done"
+                        item.state == OnMeState.WAITING -> "Heard back"
+                        item.way == OnMeWay.ON_THEM -> "They did it"
+                        else -> "Done"
+                    },
+                    tint = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
