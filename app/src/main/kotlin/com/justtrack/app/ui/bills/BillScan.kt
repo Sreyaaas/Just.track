@@ -120,12 +120,12 @@ internal enum class Assistant(val label: String, val pkg: String, val web: Strin
 private fun copy(context: Context, text: String) =
     (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Bill prompt", text))
 
-private fun clipboard(context: Context): String =
+internal fun clipboard(context: Context): String =
     (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
         ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
 
 /** Opens [ai] with [prompt] already typed (copied too, for an AI that drops it); its web page when the app isn't here. */
-internal fun openAssistant(context: Context, ai: Assistant, prompt: String = BillScan.prompt, what: String = "the bill photo") {
+internal fun openAssistant(context: Context, ai: Assistant, prompt: String = BillScan.prompt, what: String = "the bill photo", toast: String? = null) {
     copy(context, prompt)
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, prompt).setPackage(ai.pkg)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -135,7 +135,7 @@ internal fun openAssistant(context: Context, ai: Assistant, prompt: String = Bil
         }.isSuccess)
     Toast.makeText(
         context,
-        if (opened) "Prompt's in. Attach $what, send, then copy its answer" else "${ai.label} isn't on this phone. The prompt is copied: paste it in any AI with $what",
+        if (opened) toast ?: "Prompt's in. Attach $what, send, then copy its answer" else "${ai.label} isn't on this phone. The prompt is copied: paste it in any AI with $what",
         Toast.LENGTH_LONG,
     ).show()
 }

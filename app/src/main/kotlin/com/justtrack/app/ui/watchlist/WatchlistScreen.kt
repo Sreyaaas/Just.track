@@ -1196,6 +1196,10 @@ internal fun WatchEditor(
     var format by remember { mutableStateOf(start.format) }
     var progressText by remember { mutableStateOf(if (start.progress > 0) start.progress.toString() else "") }
     var totalText by remember { mutableStateOf(if (start.progressTotal > 0) start.progressTotal.toString() else "") }
+    // The details an AI fills in (year, cast, scores…); editable under "More about it".
+    var more by remember { mutableStateOf(start) }
+    var showMore by remember { mutableStateOf(WatchFacts.any(start)) }
+    var aiNote by remember { mutableStateOf<String?>(null) }
     val posterContext = LocalContext.current
     val posterKey = Posters.key(start)
     val hadPoster = remember { Posters.has(posterContext, posterKey) }
@@ -1234,6 +1238,9 @@ internal fun WatchEditor(
                 format = if (kind == WatchKind.BOOK || kind == WatchKind.GAME) format else "",
                 progress = if (kind == WatchKind.BOOK || kind == WatchKind.GAME) progressText.toIntOrNull()?.coerceIn(0, 99_999) ?: 0 else 0,
                 progressTotal = if (kind == WatchKind.BOOK || kind == WatchKind.GAME) totalText.toIntOrNull()?.coerceIn(0, 99_999) ?: 0 else 0,
+                year = more.year, genres = more.genres.trim(), runtimeMinutes = more.runtimeMinutes, language = more.language.trim(),
+                castNames = more.castNames.trim(), synopsis = more.synopsis.trim(), scores = more.scores.trim(), ageRating = more.ageRating.trim(),
+                vibe = more.vibe.trim(), similar = more.similar.trim(), awards = more.awards.trim(), trivia = more.trivia.trim(),
             ).let { e -> if (kind == WatchKind.SERIES) Watchlist.withLengths(e, seasonLengths.map { it.toIntOrNull() ?: 0 }) else e.copy(seasonLengths = "") }
                 .let { if (start.id != 0L && (it.season != start.season || it.episode != start.episode || it.progress != start.progress)) it.copy(touchedEpochDay = today()) else it }
             savedIt = true
@@ -1244,6 +1251,30 @@ internal fun WatchEditor(
     ) {
         header?.invoke()
         Field(title, { title = it.take(120) }, "Title", capitals = KeyboardCapitalization.Words, placeholder = "Past Lives")
+        AskAiCard(
+            name = title,
+            kind = kind,
+            filled = WatchFacts.any(more),
+            note = aiNote,
+            onPaste = {
+                val current = start.copy(title = title, kind = kind, creator = creator, whereTo = where,
+                    progressTotal = totalText.toIntOrNull() ?: 0, seasonLengths = "").let { e ->
+                    if (kind == WatchKind.SERIES) Watchlist.withLengths(e, seasonLengths.map { it.toIntOrNull() ?: 0 }) else e
+                }.copy(year = more.year, genres = more.genres, runtimeMinutes = more.runtimeMinutes, language = more.language, castNames = more.castNames,
+                    synopsis = more.synopsis, scores = more.scores, ageRating = more.ageRating, vibe = more.vibe, similar = more.similar, awards = more.awards, trivia = more.trivia)
+                val got = com.justtrack.app.domain.WatchAi.apply(current, com.justtrack.app.ui.bills.clipboard(context))
+                if (got == null) aiNote = "Couldn't read that. Copy the AI's whole answer, then tap Paste again"
+                else {
+                    aiNote = null
+                    title = got.title; kind = got.kind; creator = got.creator
+                    if (where.isBlank()) where = got.whereTo
+                    if (got.progressTotal > 0) totalText = got.progressTotal.toString()
+                    if (got.kind == WatchKind.SERIES) { seasonLengths.clear(); seasonLengths.addAll(Watchlist.lengths(got).map { if (it > 0) it.toString() else "" }) }
+                    more = got
+                    showMore = true
+                }
+            },
+        )
         if (twin != null) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1316,6 +1347,7 @@ internal fun WatchEditor(
                 Stars(rating) { rating = it }
             }
         }
+        MoreAboutIt(more, kind, showMore, { showMore = !showMore }) { more = it }
         Field(who, { who = it }, "Who recommended it", capitals = KeyboardCapitalization.Words, placeholder = "A friend's name",
             leading = if (who.isNotBlank()) ({ FriendAvatar(who, 24.dp) }) else null)
         val others = friends.filter { !it.equals(who.trim(), ignoreCase = true) }.take(8)

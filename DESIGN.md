@@ -170,13 +170,17 @@ Single activity, Navigation 3. Sections can each be turned on or off (`Feature`)
 
 ### 6.4 Friend Settle-Up (`ui/insights/CategoryInsightsAndSettleUp.kt`)
 
-- **Top:** the net as one big number ("You're owed, all told"), then two tiles, *Coming to you* and *You're to pay*, each with how many people, and a bar when both are there.
-- **People** grouped under *Owe you*, *You owe* and *Settled*, each a round avatar in a colour of their own, the amount in a coloured pill, and "Waiting 3 weeks" once the oldest open entry is a week old (red past a month).
-- **Entries** inside carry their category icon; tapping one opens the peek card first.
+- **Top:** what friends owe you and what you owe, each with how many friends.
+- **List:** calm rows, one per friend, grouped under *Owe you*, *You owe* and *Settled* in one card per group (rounded only at its ends). A row is the friend's round initial, their name, what it's for, and the amount in income or expense colour. No buttons on the list.
+- **A friend, opened:** a sheet with their big amount, Ask / Settle / Remind, and every entry by month, each with Ask, Settle or Undo. Archive sits at the bottom.
 
 - One card per person: "Owes you", "You owe" or "All settled", expandable to the entries behind it.
 - Settle all at once, or one entry at a time.
 - **Last 24 hours** strip (`RecentUndoStrip`): each settle-up with its amount, time left and an **Undo** button. It survives closing the app.
+
+### 6.4b Watchlist: Ask an AI
+
+Under the title, a card: pick ChatGPT, Claude or Gemini and the prompt goes straight in with the name (nothing to copy). The AI answers in plain `Key: value` lines; *Paste its answer* fills the kind, year, creator, length, seasons, cast, where to watch, synopsis, scores, age rating, vibe, similar titles, awards and a fun fact. The details live under *More about it* in the editor; on the detail page they show as a fact strip, genre and vibe chips, score tiles, and the fun fact on a tinted card.
 
 ### 6.5 Trips (`ui/trips/`)
 

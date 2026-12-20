@@ -319,6 +319,7 @@ internal fun WatchDetail(
                 )
                 Text(dayText(java.time.Instant.ofEpochMilli(item.createdAtMillis).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay()), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            FactsBlock(item)
             if (item.notes.isNotBlank()) {
                 Text("“${item.notes.trim()}”", style = MaterialTheme.typography.bodyLarge.copy(fontStyle = FontStyle.Italic))
             }

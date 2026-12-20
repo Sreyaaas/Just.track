@@ -176,6 +176,30 @@ data class WatchItemEntity(
     @ColumnInfo(defaultValue = "0") val progress: Int = 0,
     /** And out of how many: pages or chapters in all, or hours to finish a game; 0 when not known. */
     @ColumnInfo(defaultValue = "0") val progressTotal: Int = 0,
+    /** The year it came out; 0 when not known. */
+    @ColumnInfo(defaultValue = "0") val year: Int = 0,
+    /** Comma-separated, such as "Drama, Romance". */
+    @ColumnInfo(defaultValue = "") val genres: String = "",
+    /** A film's length, or a series episode's; 0 when not known. */
+    @ColumnInfo(defaultValue = "0") val runtimeMinutes: Int = 0,
+    /** The original language. */
+    @ColumnInfo(defaultValue = "") val language: String = "",
+    /** The leads, comma-separated (a game's voice cast, a book's narrator). */
+    @ColumnInfo(defaultValue = "") val castNames: String = "",
+    /** Two lines on what it's about, without spoilers. */
+    @ColumnInfo(defaultValue = "") val synopsis: String = "",
+    /** What critics and people gave it, such as "IMDb 8.4 · RT 96%". */
+    @ColumnInfo(defaultValue = "") val scores: String = "",
+    /** Such as "U/A 13+" or "M". */
+    @ColumnInfo(defaultValue = "") val ageRating: String = "",
+    /** A few mood words, comma-separated: "slow, tender, bittersweet". */
+    @ColumnInfo(defaultValue = "") val vibe: String = "",
+    /** Titles like it, comma-separated. */
+    @ColumnInfo(defaultValue = "") val similar: String = "",
+    /** Its biggest wins. */
+    @ColumnInfo(defaultValue = "") val awards: String = "",
+    /** One fun fact about it. */
+    @ColumnInfo(defaultValue = "") val trivia: String = "",
 )
 
 /**
