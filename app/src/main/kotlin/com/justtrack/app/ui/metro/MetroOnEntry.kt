@@ -2,6 +2,7 @@ package com.justtrack.app.ui.metro
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -126,6 +127,18 @@ fun MetroRideStops(
                 Icon(Icons.Rounded.SwapHoriz, contentDescription = "Swap stations", modifier = Modifier.size(20.dp))
             }
         }
+        // Where today's last ride ended is likely where this one starts: a tiny guess, one tap to take, easy to ignore.
+        val endedAt = remember(rides, today) { rides.firstOrNull { it.epochDay == today }?.to }
+        if (endedAt != null && endedAt != fromKey && endedAt != toKey && !pickedByHand) {
+            name(endedAt)?.let { station ->
+                Text(
+                    "From $station?",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 24.dp).clickable { onStops(endedAt, toKey, true) }.padding(vertical = 2.dp),
+                )
+            }
+        }
         val from = Metro.splitStop(fromKey)?.second
         val to = Metro.splitStop(toKey)?.second
         val route = remember(network, from, to) { if (from != null && to != null) network.route(from, to) else null }
@@ -233,6 +246,10 @@ fun LineDots(network: MetroNetwork, stationId: String) {
     }
 }
 
+/**
+ * Picking a station: one tab per line in its colour, with that line's stations in order from one end to the
+ * other, the way they're listed at the station. "Yours" comes first once you've ridden; search finds any name.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StationPicker(
@@ -245,10 +262,12 @@ private fun StationPicker(
     onDismiss: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
+    val yours = remember(recent, network) { recent.mapNotNull { network.station(it) } }
+    var tab by remember(network) { mutableStateOf(if (yours.isNotEmpty()) YOURS else network.lines.first().id) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, style = MaterialTheme.typography.titleLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 Metro.CITIES.forEach { c -> FilterChip(selected = c == city, onClick = { onCity(c) }, label = { Text(cityLabel(c)) }) }
             }
             OutlinedTextField(
@@ -256,20 +275,72 @@ private fun StationPicker(
                 onValueChange = { query = it },
                 singleLine = true,
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                placeholder = { Text("Station") },
+                placeholder = { Text("Any station") },
                 modifier = Modifier.fillMaxWidth(),
             )
-            val yours = if (query.isBlank()) recent.mapNotNull { network.station(it) } else emptyList()
-            val all = network.search(query).filter { s -> yours.none { it.id == s.id } }
-            LazyColumn(Modifier.heightIn(max = 520.dp)) {
-                if (yours.isNotEmpty()) {
-                    item { Text("Yours", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 6.dp)) }
-                    items(yours, key = { "y" + it.id }) { StationRow(network, it.id, it.name) { onPick(it.id) } }
-                    item { Text("All stations", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp)) }
+            if (query.isBlank()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    if (yours.isNotEmpty()) FilterChip(selected = tab == YOURS, onClick = { tab = YOURS }, label = { Text("Yours") })
+                    network.lines.forEach { line ->
+                        FilterChip(
+                            selected = tab == line.id,
+                            onClick = { tab = line.id },
+                            leadingIcon = { Box(Modifier.size(12.dp).background(line.tint, CircleShape)) },
+                            label = { Text(line.name.removeSuffix(" Line")) },
+                            colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = line.tint.copy(alpha = 0.28f)),
+                        )
+                    }
                 }
-                items(all, key = { it.id }) { StationRow(network, it.id, it.name) { onPick(it.id) } }
+            }
+            val line = network.lines.firstOrNull { it.id == tab }
+            LazyColumn(Modifier.heightIn(max = 520.dp)) {
+                when {
+                    query.isNotBlank() -> items(network.search(query), key = { "q" + it.id }) { StationRow(network, it.id, it.name) { onPick(it.id) } }
+                    line == null -> items(yours, key = { "y" + it.id }) { StationRow(network, it.id, it.name) { onPick(it.id) } }
+                    else -> line.segments.forEachIndexed { i, segment ->
+                        // A ring closes on its first station: list that once.
+                        val stops = if (segment.size > 1 && segment.last() == segment.first()) segment.dropLast(1) else segment
+                        if (i > 0) item(key = "b$i") {
+                            Text("Branch from ${network.station(stops.first())?.name}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                        }
+                        stops.forEachIndexed { j, id ->
+                            if (i > 0 && j == 0) return@forEachIndexed
+                            item(key = "s$i-$id") {
+                                LineStationRow(network, line, id, first = j == 0 || (i > 0 && j == 1), last = j == stops.lastIndex) { onPick(id) }
+                            }
+                        }
+                    }
+                }
             }
             Spacer(Modifier.size(12.dp))
+        }
+    }
+}
+
+private const val YOURS = "__yours"
+
+/** A stop on the line's strip: the line in its colour through a dot, and the other lines' dots where you can change. */
+@Composable
+private fun LineStationRow(network: MetroNetwork, line: com.justtrack.app.domain.MetroLine, id: String, first: Boolean, last: Boolean, onClick: () -> Unit) {
+    val change = network.linesAt(id).filter { it.id != line.id }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick),
+    ) {
+        Box(Modifier.width(24.dp).heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+            Column(Modifier.size(width = 6.dp, height = 48.dp)) {
+                Box(Modifier.fillMaxWidth().weight(1f).background(if (first) androidx.compose.ui.graphics.Color.Transparent else line.tint))
+                Box(Modifier.fillMaxWidth().weight(1f).background(if (last) androidx.compose.ui.graphics.Color.Transparent else line.tint))
+            }
+            Box(
+                Modifier.size(if (change.isEmpty()) 10.dp else 14.dp)
+                    .background(if (change.isEmpty()) line.tint else MaterialTheme.colorScheme.surface, CircleShape)
+                    .then(if (change.isEmpty()) Modifier else Modifier.border(3.dp, line.tint, CircleShape)),
+            )
+        }
+        Text(network.station(id)?.name ?: id, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(start = 10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            change.forEach { Box(Modifier.size(10.dp).background(it.tint, CircleShape)) }
         }
     }
 }

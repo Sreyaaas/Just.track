@@ -114,6 +114,10 @@ class MetroTest {
         assertEquals("majestic", net.findStation("kempegowda")?.id)
         assertEquals("sg-palya", net.findStation("tavarekere")?.id)
         assertNull(net.findStation("xyzzy"))
+        // Spelt as it sounds.
+        assertEquals("singayyanapalya", net.findStation("singanallapalli")?.id)
+        assertEquals("whitefield", net.findStation("whitefeild")?.id)
+        assertEquals(MetroNote.Stops(toId = "singayyanapalya"), MetroNote.read("metro to singanallapalli", net))
     }
 
     @Test

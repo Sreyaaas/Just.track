@@ -755,8 +755,12 @@ fun QuickEntrySheet(
     var fromStop by remember(request.requestNonce) { mutableStateOf(editing?.fromStop) }
     var toStop by remember(request.requestNonce) { mutableStateOf(editing?.toStop) }
     var stopsByHand by remember(request.requestNonce) { mutableStateOf(editing?.fromStop != null || editing?.toStop != null) }
-    val metroRide = metro.enabled && txType == TransactionType.EXPENSE &&
-        (via == "metro" || (via == null && paysWithCard && cardOnOffer?.card?.kind == CardKind.METRO))
+    // A metro ride: Via says so, the metro card paid, or the note says "metro" (older rides had no Via).
+    val isMetroRide = metro.enabled && txType == TransactionType.EXPENSE && (
+        via == "metro" ||
+            (via == null && paysWithCard && cardOnOffer?.card?.kind == CardKind.METRO) ||
+            (via == null && METRO_WORD.containsMatchIn(description))
+        )
 
     fun payWithCardId(): Long? = if (cardOnOffer != null) cardOnOffer.card.id.takeIf { paysWithCard } else editing?.cardId
 
@@ -1932,7 +1936,7 @@ fun QuickEntrySheet(
                         }
                     }
                 }
-                if (metroRide) {
+                if (isMetroRide) {
                     com.justtrack.app.ui.metro.MetroRideStops(
                         metro = metro,
                         note = description,
@@ -2103,8 +2107,8 @@ fun QuickEntrySheet(
                                     payWithCardId(),
                                     viaToSave(),
                                     boughtFor,
-                                    fromStop.takeIf { metroRide },
-                                    toStop.takeIf { metroRide },
+                                    fromStop.takeIf { isMetroRide },
+                                    toStop.takeIf { isMetroRide },
                                 )
                             },
                             enabled = hasValidAmount && computeTripSplitPayload(computeEffectiveMinor(evaluatedMinor ?: 0L)).isValid,
@@ -2653,3 +2657,5 @@ private fun RefundPicker(
 
 /** The rides a metro card can pay for. */
 private val RIDES_ON_CARD = setOf("bus", "metro")
+
+private val METRO_WORD = Regex("\\bmetro\\b", RegexOption.IGNORE_CASE)

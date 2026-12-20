@@ -48,8 +48,13 @@ data class MetroNetwork(
         // "seetharam" for Seetharampalya, "mg road metro" for MG Road: the shortest name that starts with, or is in, what was typed.
         val starts = stations.mapNotNull { s -> names(s).filter { it.startsWith(wanted) }.minOfOrNull { it.length }?.let { s to it } }
         if (wanted.length >= 4) starts.minByOrNull { it.second }?.let { return it.first }
-        return stations.mapNotNull { s -> names(s).filter { it.length >= 4 && wanted.startsWith(it) }.maxOfOrNull { it.length }?.let { s to it } }
-            .maxByOrNull { it.second }?.first
+        stations.mapNotNull { s -> names(s).filter { it.length >= 4 && wanted.startsWith(it) }.maxOfOrNull { it.length }?.let { s to it } }
+            .maxByOrNull { it.second }?.first?.let { return it }
+        // Spelt the way it sounds ("singanallapalli", "whitefeild"): the closest name that starts the same.
+        if (wanted.length < 5) return null
+        return stations.mapNotNull { s ->
+            names(s).filter { it.take(3) == wanted.take(3) }.maxOfOrNull { Metro.likeness(wanted, it) }?.let { s to it }
+        }.filter { it.second >= 0.6 }.maxByOrNull { it.second }?.first
     }
 
     /** Stations whose name or other spelling has [query] in it, best first; all of them when it's blank. */
@@ -245,6 +250,18 @@ object Metro {
         MetroDesign.MUMBAI -> "mumbai"
         MetroDesign.DELHI -> "delhi"
         else -> null
+    }
+
+    /** 1 for the same word, less the more letters differ (edit distance over the longer length). */
+    internal fun likeness(a: String, b: String): Double {
+        var prev = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val cur = IntArray(b.length + 1)
+            cur[0] = i
+            for (j in 1..b.length) cur[j] = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+            prev = cur
+        }
+        return 1.0 - prev[b.length].toDouble() / maxOf(a.length, b.length, 1)
     }
 
     /** Lower case letters and digits only, so "M.G. Road" and "mg road" are the same. */
