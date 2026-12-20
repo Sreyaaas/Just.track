@@ -671,7 +671,9 @@ fun TransactionRowCard(
                 val paidInfo = payer?.takeIf { tx.amountMinor != tx.mySpendMinor }
                     ?.let { "$it paid ${MoneyFormat.formatCompact(tx.amountMinor, tx.currency, masked = privacyBlur)}" }
                 // A metro ride shows its route instead of just "Metro".
+                // Its note already names the route once saved ("Metro · A → B · with Ravi"): show that as it is.
                 val ride = com.justtrack.app.ui.metro.metroRideLabel(tx.fromStop, tx.toStop)
+                    ?.takeUnless { tx.description.startsWith("Metro · ") }
                 val subtitle = listOfNotNull(
                     ride ?: tx.description.takeIf { it.isNotBlank() },
                     paidInfo,

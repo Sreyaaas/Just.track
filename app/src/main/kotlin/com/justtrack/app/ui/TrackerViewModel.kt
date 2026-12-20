@@ -302,7 +302,23 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             if (added > 0) _statusMessage.value = "Added $added monthly settle-up ${if (added == 1) "entry" else "entries"}"
             val sips = runCatching { repository.applyDueSips() }.getOrDefault(0)
             if (sips > 0) _statusMessage.value = "Put in $sips SIP ${if (sips == 1) "instalment" else "instalments"}"
+            runCatching { nameMetroRides() }
         }
+    }
+
+    /**
+     * Once: metro rides saved with From and To before their note followed them ("metro") get "Metro · A → B",
+     * so a month's notes and searches show the route. New and edited rides get it when saved.
+     */
+    private suspend fun nameMetroRides() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val prefs = appContext.getSharedPreferences("metro_prefs", android.content.Context.MODE_PRIVATE)
+        if (prefs.getBoolean("ride_notes_named", false)) return@withContext
+        val dao = repository.db.transactionDao()
+        dao.metroRidesWithStops().forEach { t ->
+            val named = com.justtrack.app.ui.metro.metroRideNote(appContext, t.description, t.fromStop, t.toStop)
+            if (named != t.description) dao.setDescription(t.id, named)
+        }
+        prefs.edit().putBoolean("ride_notes_named", true).apply()
     }
 
     private val transactionsFlow = combine(periodFlow, selectedAccountIdFlow) { period, accountId ->

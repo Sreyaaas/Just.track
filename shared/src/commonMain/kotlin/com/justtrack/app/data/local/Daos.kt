@@ -299,6 +299,12 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE fromStop IS NOT NULL AND toStop IS NOT NULL ORDER BY dateEpochDay DESC, id DESC LIMIT 400")
     fun observeMetroRides(): Flow<List<TransactionEntity>>
 
+    @Query("SELECT * FROM transactions WHERE fromStop IS NOT NULL AND toStop IS NOT NULL")
+    suspend fun metroRidesWithStops(): List<TransactionEntity>
+
+    @Query("UPDATE transactions SET description = :description WHERE id = :id")
+    suspend fun setDescription(id: Long, description: String)
+
     @Query("UPDATE transactions SET fromStop = :fromStop, toStop = :toStop WHERE id = :id")
     suspend fun setStops(id: Long, fromStop: String?, toStop: String?)
 

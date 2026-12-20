@@ -55,3 +55,14 @@ fun metroRideLabel(fromStop: String?, toStop: String?): String? {
     val b = net.station(to.second)?.name ?: return null
     return "Metro · $a → $b"
 }
+
+/** A ride's note once From and To are set: "Metro · A → B", keeping anything else it said. Unchanged otherwise. */
+fun metroRideNote(context: Context, note: String, fromStop: String?, toStop: String?): String {
+    val from = com.justtrack.app.domain.Metro.splitStop(fromStop) ?: return note
+    val to = com.justtrack.app.domain.Metro.splitStop(toStop) ?: return note
+    if (from.first != to.first) return note
+    val net = MetroData.network(context, from.first) ?: return note
+    val a = net.station(from.second)?.name ?: return note
+    val b = net.station(to.second)?.name ?: return note
+    return com.justtrack.app.domain.MetroNote.rideNote(note, a, b, net)
+}

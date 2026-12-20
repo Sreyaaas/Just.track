@@ -752,6 +752,7 @@ fun QuickEntrySheet(
         (cardTicked ?: if (editing != null) editing.cardId == cardOnOffer.card.id else (!offeredByRide && remember(cardOnOffer.card.id) { cards.usedLastTime(cardOnOffer.card) }))
 
     // A metro ride's stations: the note fills them in until one is picked by hand.
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     var fromStop by remember(request.requestNonce) { mutableStateOf(editing?.fromStop) }
     var toStop by remember(request.requestNonce) { mutableStateOf(editing?.toStop) }
     var stopsByHand by remember(request.requestNonce) { mutableStateOf(editing?.fromStop != null || editing?.toStop != null) }
@@ -2018,7 +2019,7 @@ fun QuickEntrySheet(
                             val amt = evaluatedMinor ?: return@Button
                             haptics.confirm()
                             val effectiveAmt = computeEffectiveMinor(amt)
-                            val effectiveDesc = computeEffectiveDescription(description, amt)
+                            val effectiveDesc = computeEffectiveDescription(description, amt).let { if (isMetroRide) com.justtrack.app.ui.metro.metroRideNote(appContext, it, fromStop, toStop) else it }
                             onSave(
                                 editing?.id,
                                 fromId,
@@ -2088,7 +2089,7 @@ fun QuickEntrySheet(
                                 val amt = evaluatedMinor ?: return@Button
                                 haptics.confirm()
                                 val effectiveAmt = computeEffectiveMinor(amt)
-                                val effectiveDesc = computeEffectiveDescription(description, amt)
+                                val effectiveDesc = computeEffectiveDescription(description, amt).let { if (isMetroRide) com.justtrack.app.ui.metro.metroRideNote(appContext, it, fromStop, toStop) else it }
                                 val payload = computeTripSplitPayload(effectiveAmt)
                                 onSave(
                                     editing?.id,
