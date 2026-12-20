@@ -991,6 +991,14 @@ fun HomeScreen(
                             }
                         }
 
+                        // What's on you today: a small icon with a count up here, not a row over the list.
+                        if (onMeDue > 0) IconButton(onClick = { onOpenSection(Feature.ON_ME) }) {
+                            androidx.compose.material3.BadgedBox(badge = {
+                                androidx.compose.material3.Badge { Text(if (onMeDue > 9) "9+" else "$onMeDue") }
+                            }) {
+                                Icon(com.justtrack.app.ui.onMeIcon, contentDescription = if (onMeDue == 1) "1 thing on you today" else "$onMeDue things on you today")
+                            }
+                        }
                         IconButton(onClick = { showGlobalSearch = true }) {
                             Icon(Icons.Rounded.Search, contentDescription = "Search transactions")
                         }
@@ -1016,11 +1024,6 @@ fun HomeScreen(
                         onClick = { showMonthInsights = true },
                     )
                     com.justtrack.app.ui.todo.PinnedListsStrip(pinnedLists) { onOpenSection(Feature.LISTS) }
-                    if (onMeDue > 0) androidx.compose.material3.AssistChip(
-                        onClick = { onOpenSection(Feature.ON_ME) },
-                        label = { androidx.compose.material3.Text(if (onMeDue == 1) "1 thing on you today" else "$onMeDue things on you today") },
-                        leadingIcon = { androidx.compose.material3.Icon(com.justtrack.app.ui.onMeIcon, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    )
                     ordersStrip?.invoke()
                     com.justtrack.app.ui.investments.IpoResultCards(dueIpos, onGotIt = { onOpenSection(Feature.INVESTMENTS) }, onNotAllotted = onIpoNotAllotted)
                 }

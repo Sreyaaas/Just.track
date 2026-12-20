@@ -289,6 +289,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
     suspend fun findById(id: Long): TransactionEntity?
 
+    @Query("SELECT * FROM transactions WHERE id IN (:ids)")
+    fun observeByIds(ids: List<Long>): kotlinx.coroutines.flow.Flow<List<TransactionEntity>>
+
     @Query("UPDATE transactions SET paybackAccountId = :accountId WHERE id IN (:ids)")
     suspend fun setPaybackAccount(ids: List<Long>, accountId: Long?)
 

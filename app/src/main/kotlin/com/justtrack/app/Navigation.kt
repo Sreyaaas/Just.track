@@ -158,13 +158,15 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
         val billAccounts by sections.accounts.collectAsStateWithLifecycle()
         val billDrafts by sections.billDrafts.collectAsStateWithLifecycle()
         val billFriends by sections.friendNames.collectAsStateWithLifecycle()
+        val billSplitPaid by sections.billSplitPaid.collectAsStateWithLifecycle()
         com.justtrack.app.ui.bills.BillScanPage(
             drafts = billDrafts, accounts = billAccounts, categories = billCategories, friends = billFriends,
             currentTrip = uiState.preferences.currentTrip,
+            splitPaid = billSplitPaid,
             actions = remember(sections) {
                 com.justtrack.app.ui.bills.BillScanActions(
                     add = sections::addBillDraft, update = sections::updateBillDraft,
-                    delete = sections::deleteBillDraft, approve = sections::approveBillDraft, undo = sections::unlogBillDraft, approveSplit = sections::approveBillSplit,
+                    delete = sections::deleteBillDraft, approve = sections::approveBillDraft, undo = sections::unlogBillDraft, approveSplit = sections::approveBillSplit, setPaid = sections::setBillSplitPaid,
                     returnItem = { name, shop, amount, cur, day, acc -> sections.startReturn(name, shop, amount, cur, day, null, acc) },
                 )
             },
@@ -1076,6 +1078,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
             },
             onLastViaFor = { categoryId -> viewModel.lastViaFor(categoryId) },
             hiddenVia = uiState.preferences.hiddenVia,
+            onAddShop = { group, name -> viewModel.setCustomVia(group.name, com.justtrack.app.ui.components.SpendVia.SHOP_MARK + name, true) },
             onDelete = viewModel::deleteTransaction,
             // Most-split-with first: each time someone is on a split counts, recent ones count more.
             friendSuggestions = remember(settleUpPeople, allTransactionsForAnalysis) {

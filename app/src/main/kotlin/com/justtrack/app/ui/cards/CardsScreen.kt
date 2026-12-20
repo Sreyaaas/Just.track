@@ -197,6 +197,7 @@ fun CardsScreen(
     var payingBill by remember { mutableStateOf<Long?>(null) }
     var topMenu by remember { mutableStateOf(false) }
     var showArchived by rememberSaveable { mutableStateOf(false) }
+    var metroTileHidden by remember { mutableStateOf(context.getSharedPreferences("cards_ui", Context.MODE_PRIVATE).getBoolean("metro_tile_hidden", false)) }
     androidx.compose.runtime.LaunchedEffect(CardsTarget.incomingText) {
         val incoming = CardsTarget.incomingText ?: return@LaunchedEffect
         CardsTarget.incomingText = null
@@ -250,6 +251,16 @@ fun CardsScreen(
         item { Choices(Tab.entries, tab, { it.label }) { chosen = it } }
         if (!onCoupons) {
             val (withMoney, bank) = others.partition { it.card.kind.hasBalance }
+            // Metro for anyone: no card needed. Shown until closed, and only when there's no metro card to open it from.
+            if (tab == Tab.OTHER && onMetroMap != null && !metroTileHidden && others.none { it.card.kind == CardKind.METRO }) {
+                item(key = "metro-no-card") {
+                    MetroNoCardTile(onOpen = onMetroMap, onHide = {
+                        context.getSharedPreferences("cards_ui", Context.MODE_PRIVATE).edit().putBoolean("metro_tile_hidden", true).apply()
+                        metroTileHidden = true
+                        Toast.makeText(context, "Hidden. Add a metro card to see the map there", Toast.LENGTH_SHORT).show()
+                    })
+                }
+            }
             if (tab == Tab.OTHER && others.isEmpty()) {
                 item {
                     EmptyNote(
@@ -453,6 +464,28 @@ private fun BalanceCard(held: Cards.WithBalance, transactions: List<TransactionD
     val masked = LocalPrivacyBlur.current
     val rides = remember(held, transactions) { ridesLeft(held, transactions) }
     val design = MetroDesign.of(card)
+    if (card.kind == CardKind.GIFT) {
+        val details = remember(card.tip) { GiftCardDetails.parse(card.tip) }
+        val logo = remember(card.name, card.words) { brandLogoFor(card.name, card.words) }
+        val expiry = card.expiryEpochDay
+        val now = today()
+        GiftCardFace(
+            name = card.name,
+            balance = MoneyFormat.format(held.balanceMinor, card.currency, masked = masked),
+            logo = logo,
+            code = details.codeOrNumber.takeIf { it.isNotBlank() }?.let { maskGiftCode(it) },
+            badge = when {
+                held.balanceMinor <= 0L -> "Used"
+                expiry != null && expiry < now -> "Expired"
+                expiry != null && expiry - now <= 7 -> "${expiry - now}d left"
+                else -> null
+            },
+            footer = expiry?.let { "Valid till ${dayText(it)}" },
+            used = held.balanceMinor <= 0L || (expiry != null && expiry < now),
+            onClick = onOpen,
+        )
+        return
+    }
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = when {
@@ -1413,57 +1446,29 @@ private fun CouponRow(coupon: CouponEntity, masked: Boolean, now: Long, onOpen: 
     ).joinToString(", ").replaceFirstChar { it.uppercase() }
     val trailing = coupon.valueMinor?.let { MoneyFormat.format(it, coupon.currency, masked = masked) }
     val urgent = onUse != null && left != null && left <= 3L
-    if (logo == null) {
-        ItemCard(
-            icon = coupon.kind.icon,
-            title = coupon.title,
-            subtitle = subtitle,
-            trailing = trailing,
-            urgent = urgent,
-            about = coupon.notes,
-            onOpen = onOpen,
-            buttons = if (onUse == null) null else ({
+    CouponTicket(
+        title = coupon.title,
+        brand = coupon.store,
+        logo = logo,
+        icon = coupon.kind.icon,
+        value = trailing,
+        kindLabel = coupon.kind.label,
+        subtitle = subtitle,
+        subtitleWarn = urgent,
+        faded = onUse == null,
+        onClick = onOpen,
+    ) {
+        if (coupon.notes.isNotBlank()) {
+            Text(coupon.notes, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (onUse != null) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (coupon.code.isNotEmpty()) {
                     SmallButton("Copy ${coupon.code.take(16)}") {
                         (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Coupon", coupon.code))
                     }
                 }
                 SmallButton(if (cashback) "Got it" else "Used it", filled = coupon.code.isEmpty(), onClick = onUse)
-            }),
-        )
-        return
-    }
-    Surface(
-        onClick = onOpen,
-        shape = RoundedCornerShape(18.dp),
-        color = if (urgent) LocalTrackerColors.current.expenseContainer.copy(alpha = 0.55f) else cs.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                BrandLogoImage(logo, 38.dp)
-                Column(Modifier.weight(1f)) {
-                    Text(coupon.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (subtitle.isNotEmpty()) {
-                        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = if (urgent) LocalTrackerColors.current.expense else cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                if (trailing != null) {
-                    Text(trailing, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
-                }
-            }
-            if (coupon.notes.isNotBlank()) {
-                Text(coupon.notes, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            if (onUse != null) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (coupon.code.isNotEmpty()) {
-                        SmallButton("Copy ${coupon.code.take(16)}") {
-                            (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Coupon", coupon.code))
-                        }
-                    }
-                    SmallButton(if (cashback) "Got it" else "Used it", filled = coupon.code.isEmpty(), onClick = onUse)
-                }
             }
         }
     }

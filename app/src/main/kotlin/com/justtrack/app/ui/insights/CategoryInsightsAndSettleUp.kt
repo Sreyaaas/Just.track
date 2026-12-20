@@ -1023,14 +1023,14 @@ fun SettleUpScreen(
                                 if (search.isEmpty()) Text("Search", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 androidx.compose.foundation.text.BasicTextField(
                                     value = search,
-                                    onValueChange = { search = it.take(40) },
+                                    onValueChange = { search = it.take(40); expanded.clear() },
                                     singleLine = true,
                                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
                                     cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
-                            if (search.isNotEmpty()) IconButton(onClick = { search = "" }, modifier = Modifier.size(32.dp)) {
+                            if (search.isNotEmpty()) IconButton(onClick = { search = ""; expanded.clear() }, modifier = Modifier.size(32.dp)) {
                                 Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
                             }
                         }
@@ -1058,7 +1058,9 @@ fun SettleUpScreen(
                 }
 
                 items(displayedPeople, key = { it.personName }) { person ->
-                    val isExpanded = expanded[person.personName] == true
+                    // A search that found an entry (not just the name) opens the person, with that entry lit up.
+                    val hits = remember(person, search) { settleHits(person, search) }
+                    val isExpanded = expanded[person.personName] ?: hits.isNotEmpty()
                     val net = person.netOwedToYouMinor
                     val netColor = when {
                         net > 0L -> trackerColors.income
@@ -1209,18 +1211,20 @@ fun SettleUpScreen(
                                         val held = com.justtrack.app.domain.HeldMoney.isHeld(tx.type, tx.via)
                                         val refunded = !held && tx.type == TransactionType.EXPENSE && remainingShare == 0L && settledForPerson == 0L && tx.description.contains("refunded", ignoreCase = true)
 
+                                        val hit = tx.id in hits
                                         Row(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically,
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(8.dp))
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .then(if (hit) Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)) else Modifier)
                                                 .clickable { onEditTransaction(tx) }
-                                                .padding(vertical = 6.dp),
+                                                .padding(vertical = 6.dp, horizontal = if (hit) 8.dp else 0.dp),
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    text = tx.description.ifBlank { tx.categoryName ?: person.personName },
+                                                    text = litUp(tx.description.ifBlank { tx.categoryName ?: person.personName }, if (hit) search else "", MaterialTheme.colorScheme.primary),
                                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
@@ -1405,19 +1409,45 @@ private fun TripsOwed(trips: List<com.justtrack.app.domain.TripSummary>, currenc
     }
 }
 
+private fun amountFits(minor: Long, q: String): Boolean {
+    val plain = q.removePrefix("₹").replace(",", "")
+    val number = plain.toBigDecimalOrNull() ?: return false
+    val whole = kotlin.math.abs(minor) / 100
+    return java.math.BigDecimal(kotlin.math.abs(minor)).movePointLeft(2).compareTo(number) == 0 || whole.toString().startsWith(plain)
+}
+
+private fun entryFits(e: com.justtrack.app.data.local.TransactionDetailRow, q: String) =
+    e.description.lowercase().contains(q) || e.categoryName?.lowercase()?.contains(q) == true || amountFits(e.amountMinor, q)
+
 /** Whether [person] fits a search: their name, what an entry was for, its category, or an amount. */
 internal fun settleMatches(person: SettleUpPerson, query: String): Boolean {
     val q = query.trim().lowercase()
     if (q.isEmpty()) return true
     if (person.personName.lowercase().contains(q)) return true
-    val number = q.removePrefix("₹").replace(",", "").toBigDecimalOrNull()
-    fun amountFits(minor: Long): Boolean {
-        if (number == null) return false
-        val whole = kotlin.math.abs(minor) / 100
-        return java.math.BigDecimal(kotlin.math.abs(minor)).movePointLeft(2).compareTo(number) == 0 || whole.toString().startsWith(q.removePrefix("₹").replace(",", ""))
-    }
-    if (amountFits(person.netOwedToYouMinor)) return true
-    return person.recentEntries.any { e ->
-        e.description.lowercase().contains(q) || e.categoryName?.lowercase()?.contains(q) == true || amountFits(e.amountMinor)
+    if (amountFits(person.netOwedToYouMinor, q)) return true
+    return person.recentEntries.any { entryFits(it, q) }
+}
+
+/** The entries of [person] a search found, by id: none when the search is blank or only names them. */
+internal fun settleHits(person: SettleUpPerson, query: String): Set<Long> {
+    val q = query.trim().lowercase()
+    if (q.isEmpty() || person.personName.lowercase().contains(q)) return emptySet()
+    return person.recentEntries.filter { entryFits(it, q) }.map { it.id }.toSet()
+}
+
+/** [text] with every place [query] appears in bold and [color]. */
+private fun litUp(text: String, query: String, color: androidx.compose.ui.graphics.Color): androidx.compose.ui.text.AnnotatedString {
+    val q = query.trim()
+    if (q.isEmpty()) return androidx.compose.ui.text.AnnotatedString(text)
+    return androidx.compose.ui.text.buildAnnotatedString {
+        var at = 0
+        while (true) {
+            val i = text.indexOf(q, at, ignoreCase = true)
+            if (i < 0) { append(text.substring(at)); break }
+            append(text.substring(at, i))
+            pushStyle(androidx.compose.ui.text.SpanStyle(color = color, fontWeight = FontWeight.Bold))
+            append(text.substring(i, i + q.length)); pop()
+            at = i + q.length
+        }
     }
 }

@@ -50,6 +50,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -105,6 +106,8 @@ class BillScanActions(
     val returnItem: ((String, String, Long, String, Long, Long?) -> Unit)? = null,
     /** Logs a bill split by who had what: your share, and what the others owe. */
     val approveSplit: ((BillDraft, com.justtrack.app.domain.BillSplit.Result) -> Unit)? = null,
+    /** Marks someone on a split as paid back, or undoes it; keeps a logged split's entry in step. */
+    val setPaid: ((BillDraft, String, Boolean) -> Unit)? = null,
 )
 
 private enum class Assistant(val label: String, val pkg: String, val web: String?) {
@@ -164,6 +167,7 @@ fun BillScanPage(
     friends: List<String>,
     currentTrip: String?,
     actions: BillScanActions,
+    splitPaid: Map<Long, Set<String>> = emptyMap(),
 ) {
     if (!BillScanTarget.open) return
     var openId by remember { mutableStateOf<Long?>(null) }
@@ -176,10 +180,14 @@ fun BillScanPage(
             val open = drafts.firstOrNull { it.id == openId }
             val splitting = drafts.firstOrNull { it.id == splitId }
             if (splitting != null) {
-                SplitBillPage(splitting, friends, onUpdate = actions.update, onLog = { d, r -> actions.approveSplit?.invoke(d, r) }, onBack = { splitId = null })
+                SplitBillPage(
+                    splitting, friends, onUpdate = actions.update, onLog = { d, r -> actions.approveSplit?.invoke(d, r) }, onBack = { splitId = null },
+                    paidOnEntry = splitPaid[splitting.id],
+                    onPaid = { p, on -> actions.setPaid?.invoke(splitting, p, on) },
+                )
             } else if (open == null) {
                 BackHandler { BillScanTarget.open = false }
-                DraftList(drafts, categories, actions, onBack = { BillScanTarget.open = false }, onOpen = { openId = it }, onSplit = { splitId = it })
+                DraftList(drafts, categories, actions, onBack = { BillScanTarget.open = false }, onOpen = { openId = it }, onSplit = { splitId = it }, splitPaid = splitPaid)
             } else {
                 BackHandler { openId = null }
                 Review(open, drafts, accounts, categories, friends, currentTrip, actions, onBack = { openId = null })
@@ -199,7 +207,7 @@ private fun TopBar(title: String, onBack: () -> Unit, trailing: @Composable () -
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DraftList(drafts: List<BillDraft>, categories: List<CategoryEntity>, actions: BillScanActions, onBack: () -> Unit, onOpen: (Long) -> Unit, onSplit: (Long) -> Unit = {}) {
+private fun DraftList(drafts: List<BillDraft>, categories: List<CategoryEntity>, actions: BillScanActions, onBack: () -> Unit, onOpen: (Long) -> Unit, onSplit: (Long) -> Unit = {}, splitPaid: Map<Long, Set<String>> = emptyMap()) {
     var splitTab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val masked = LocalPrivacyBlur.current
@@ -224,7 +232,7 @@ private fun DraftList(drafts: List<BillDraft>, categories: List<CategoryEntity>,
             androidx.compose.material3.Tab(selected = splitTab, onClick = { splitTab = true }, text = { Text("Split with friends") })
         }
         if (splitTab) {
-            SplitList(drafts, masked, onSplit, onPaste = { take(clipboard(context)) }, onAi = { openAssistant(context, it) }, problem = problem)
+            SplitList(drafts, masked, splitPaid, onSplit, onPaste = { take(clipboard(context)) }, onAi = { openAssistant(context, it) }, problem = problem)
             return@Column
         }
         LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.navigationBarsPadding()) {
@@ -282,7 +290,7 @@ private fun DraftList(drafts: List<BillDraft>, categories: List<CategoryEntity>,
 
 /** The Split tab: scan a new bill, or pick one already scanned, then split it by who had what. */
 @Composable
-private fun SplitList(drafts: List<BillDraft>, masked: Boolean, onSplit: (Long) -> Unit, onPaste: () -> Unit, onAi: (Assistant) -> Unit, problem: String?) {
+private fun SplitList(drafts: List<BillDraft>, masked: Boolean, splitPaid: Map<Long, Set<String>>, onSplit: (Long) -> Unit, onPaste: () -> Unit, onAi: (Assistant) -> Unit, problem: String?) {
     LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.navigationBarsPadding()) {
         item {
             Column(
@@ -310,14 +318,36 @@ private fun SplitList(drafts: List<BillDraft>, masked: Boolean, onSplit: (Long) 
                 val plan = d.split ?: return@items
                 val r = remember(d) { com.justtrack.app.domain.BillSplit.split(d, plan) }
                 val owing = r.shares.count { it.person != plan.paidBy && it.totalMinor > 0L }
-                val paid = r.shares.count { it.person != plan.paidBy && it.totalMinor > 0L && it.person in plan.settled }
+                val settled = splitPaid[d.id] ?: plan.settled.toSet()
+                val paid = r.shares.count { it.person != plan.paidBy && it.totalMinor > 0L && it.person in settled }
                 Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable { onSplit(d.id) }) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(14.dp)) {
-                        Column(Modifier.weight(1f)) {
-                            Text(d.merchant.ifBlank { "Bill" }, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
-                            Text("${plan.people.size} people · ${dayText(d.dateEpochDay)}" + if (owing > 0) " · $paid of $owing paid" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(d.merchant.ifBlank { "Bill" }, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    "${plan.people.size} people · ${dayText(d.dateEpochDay)}" + if (d.isLogged) " · logged" else "",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Text(MoneyFormat.format(r.totalMinor, d.currency, masked = masked), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
                         }
-                        Text(MoneyFormat.format(r.totalMinor, d.currency, masked = masked), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                        if (owing > 0) {
+                            Spacer(Modifier.height(10.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                LinearProgressIndicator(
+                                    progress = { paid / owing.toFloat() },
+                                    color = if (paid == owing) Color(0xFF2E9E57) else MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)),
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    if (paid == owing) "All paid" else "$paid of $owing paid",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (paid == owing) Color(0xFF2E9E57) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 }
             }

@@ -263,7 +263,7 @@ fun OnMeScreen(people: List<String>, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item(key = "today") {
-                TodayCard(dueNow, later.firstOrNull(), today, doneThisWeek, onOpen = { editing = it }, onDone = ::done, onTomorrow = ::tomorrow)
+                TodayCard(dueNow, later.firstOrNull(), today, doneThisWeek, onOpen = { editing = it }, onDone = ::done, onTomorrow = ::tomorrow, onMore = { view = OnMeView.MINE })
             }
             item(key = "add") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -378,6 +378,7 @@ private fun TodayCard(
     onOpen: (OnMeItem) -> Unit,
     onDone: (OnMeItem) -> Unit,
     onTomorrow: (OnMeItem) -> Unit,
+    onMore: () -> Unit = {},
 ) {
     val late = due.count { (it.dueDay ?: today) < today }
     val clear = due.isEmpty()
@@ -401,7 +402,8 @@ private fun TodayCard(
                 if (doneThisWeek > 0) add("$doneThisWeek done this week")
             }.joinToString(" · ")
             if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            due.forEach { item ->
+            // Three at most up here; the rest are a tap away, so the card stays small however busy the day is.
+            due.take(3).forEach { item ->
                 androidx.compose.material3.Surface(
                     onClick = { onOpen(item) },
                     shape = RoundedCornerShape(18.dp),
@@ -429,6 +431,7 @@ private fun TodayCard(
                     }
                 }
             }
+            if (due.size > 3) TextButton(onClick = onMore) { Text("See all ${due.size}") }
         }
     }
 }

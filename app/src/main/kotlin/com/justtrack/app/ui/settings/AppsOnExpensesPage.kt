@@ -115,9 +115,12 @@ internal fun AppsOnExpensesPage(hidden: Set<String>, onSetShown: (String, Boolea
                                         com.justtrack.app.ui.components.DragGrip(handle)
                                         ViaMark(via, 28.dp)
                                         Spacer(Modifier.width(12.dp))
-                                        Text(via.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(via.label, style = MaterialTheme.typography.bodyMedium)
+                                            if (via.store) Text("Shop · shows when it's not online", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
                                         if (via.key.startsWith("c_")) {
-                                            IconButton(onClick = { onCustom(group.name, via.label, false) }) {
+                                            IconButton(onClick = { onCustom(group.name, (if (via.store) com.justtrack.app.ui.components.SpendVia.SHOP_MARK else "") + via.label, false) }) {
                                                 Icon(androidx.compose.material.icons.Icons.Rounded.Close, contentDescription = "Remove ${via.label}")
                                             }
                                         } else {
@@ -127,17 +130,24 @@ internal fun AppsOnExpensesPage(hidden: Set<String>, onSetShown: (String, Boolea
                                 }
                             }
                             var draft by androidx.compose.runtime.saveable.rememberSaveable(group) { androidx.compose.runtime.mutableStateOf("") }
+                            val hasShops = group in setOf(ViaGroup.SHOPPING, ViaGroup.GROCERIES, ViaGroup.TECH, ViaGroup.MEDICINE)
+                            var asShop by androidx.compose.runtime.saveable.rememberSaveable(group) { androidx.compose.runtime.mutableStateOf(false) }
+                            fun add() { if (draft.isNotBlank()) onCustom(group.name, (if (asShop && hasShops) com.justtrack.app.ui.components.SpendVia.SHOP_MARK else "") + draft.trim(), true); draft = "" }
+                            if (hasShops) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(start = 16.dp, top = 6.dp)) {
+                                androidx.compose.material3.FilterChip(selected = !asShop, onClick = { asShop = false }, label = { Text("An app") })
+                                androidx.compose.material3.FilterChip(selected = asShop, onClick = { asShop = true }, label = { Text("A shop") })
+                            }
                             androidx.compose.material3.OutlinedTextField(
                                 value = draft,
                                 onValueChange = { draft = it.take(30) },
-                                placeholder = { Text("Add an app or shop") },
+                                placeholder = { Text(if (asShop && hasShops) "Add a shop you walk into" else "Add an app") },
                                 singleLine = true,
                                 trailingIcon = {
-                                    if (draft.isNotBlank()) IconButton(onClick = { onCustom(group.name, draft, true); draft = "" }) {
+                                    if (draft.isNotBlank()) IconButton(onClick = { add() }) {
                                         Icon(androidx.compose.material.icons.Icons.Rounded.Add, contentDescription = "Add")
                                     }
                                 },
-                                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { onCustom(group.name, draft, true); draft = "" }),
+                                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { add() }),
                                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                             )

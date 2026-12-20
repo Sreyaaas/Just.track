@@ -22,6 +22,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.material3.InputChip
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -193,6 +195,8 @@ fun QuickEntrySheet(
     onLastViaFor: suspend (Long) -> String? = { null },
     /** Apps turned off in Settings, as "GROUP:key". */
     hiddenVia: Set<String> = emptySet(),
+    /** Saves a shop typed in from the entry sheet, so it's offered next time. */
+    onAddShop: ((ViaGroup, String) -> Unit)? = null,
     /** Recent expenses, newest first, to take a refund off. */
     recentExpenses: List<com.justtrack.app.data.local.TransactionDetailRow> = emptyList(),
     /** A refund: [amountMinor] comes off expense [expenseId] instead of counting as income. */
@@ -735,7 +739,7 @@ fun QuickEntrySheet(
         via = SpendVia.guess(viaGroup, description)?.key
     }
     var onlineTapped by remember(request.requestNonce) { mutableStateOf<Boolean?>(null) }
-    val online = onlineTapped ?: (via != null && via !in SpendVia.OFFLINE)
+    val online = onlineTapped ?: (via != null && SpendVia.of(via)?.let { !SpendVia.isOffline(it) } ?: (via !in SpendVia.OFFLINE))
     fun viaToSave(): String? = via?.takeIf { key -> viaGroup != null && SpendVia.options(viaGroup).any { it.key == key } }
 
     // The card it was paid with stays on offer while editing, even if the note no longer matches.
@@ -1928,12 +1932,45 @@ fun QuickEntrySheet(
                             }
                         }
                         viaGroup?.let { group ->
-                            SpendVia.options(group).filter { (if (metroRide) it.key in RIDES_ON_CARD else (it.key in SpendVia.OFFLINE) != online) && "${group.name}:${it.key}" !in hiddenVia }.forEach { option ->
+                            val shown = if (!metroRide && !online) SpendVia.offlineOptions(group) else SpendVia.options(group)
+                            shown.filter { (if (metroRide) it.key in RIDES_ON_CARD else SpendVia.isOffline(it) != online) && "${group.name}:${it.key}" !in hiddenVia }.forEach { option ->
                                 ViaChip(option, selected = via == option.key) {
                                     haptics.tick()
                                     focusManager.clearFocus()
                                     viaPicked = true
                                     via = if (via == option.key) null else option.key
+                                }
+                            }
+                            // Shops you go to that aren't listed: add one here, it stays for next time.
+                            if (!metroRide && !online && onAddShop != null && group in setOf(ViaGroup.SHOPPING, ViaGroup.GROCERIES, ViaGroup.TECH, ViaGroup.MEDICINE)) {
+                                var naming by remember { mutableStateOf(false) }
+                                AssistChip(
+                                    onClick = { naming = true },
+                                    label = { Text("Shop") },
+                                    leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = "Add a shop", modifier = Modifier.size(16.dp)) },
+                                )
+                                if (naming) {
+                                    var name by remember { mutableStateOf("") }
+                                    AlertDialog(
+                                        onDismissRequest = { naming = false },
+                                        title = { Text("Add a shop") },
+                                        text = {
+                                            OutlinedTextField(
+                                                value = name, onValueChange = { name = it.take(30) }, singleLine = true,
+                                                placeholder = { Text("Like Westside, Lulu, a local store") },
+                                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                                            )
+                                        },
+                                        confirmButton = {
+                                            TextButton(enabled = name.isNotBlank(), onClick = {
+                                                onAddShop(group, name.trim())
+                                                via = SpendVia.customKey(name.trim())
+                                                viaPicked = true
+                                                naming = false
+                                            }) { Text("Add") }
+                                        },
+                                        dismissButton = { TextButton(onClick = { naming = false }) { Text("Cancel") } },
+                                    )
                                 }
                             }
                         }
