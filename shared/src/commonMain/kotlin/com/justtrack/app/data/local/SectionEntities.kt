@@ -168,6 +168,14 @@ data class WatchItemEntity(
     /** The last day it was started, moved on or finished. */
     val touchedEpochDay: Long? = null,
     val createdAtMillis: Long = nowMillis(),
+    /** Who made it: a book's author, a game's studio, a film's director. */
+    @ColumnInfo(defaultValue = "") val creator: String = "",
+    /** How you have it: Paper, Kindle or Audiobook for a book; PS5, PC… for a game. */
+    @ColumnInfo(defaultValue = "") val format: String = "",
+    /** Where you are: the page (a book), the chapter (an audiobook) or hours played (a game). */
+    @ColumnInfo(defaultValue = "0") val progress: Int = 0,
+    /** And out of how many: pages or chapters in all, or hours to finish a game; 0 when not known. */
+    @ColumnInfo(defaultValue = "0") val progressTotal: Int = 0,
 )
 
 /**

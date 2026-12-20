@@ -287,6 +287,8 @@ internal fun WatchDetail(
                     Text(
                         listOfNotNull(
                             if (item.status == WatchStatus.STARTED) Watchlist.progress(item) else item.kind.label,
+                            item.creator.ifBlank { null }?.let { (if (item.kind == WatchKind.BOOK) "by " else "") + it },
+                            item.format.ifBlank { null },
                             when (item.status) {
                                 WatchStatus.WAITING -> "Up next"
                                 WatchStatus.STARTED -> "In progress"
@@ -320,6 +322,21 @@ internal fun WatchDetail(
             if (item.notes.isNotBlank()) {
                 Text("“${item.notes.trim()}”", style = MaterialTheme.typography.bodyLarge.copy(fontStyle = FontStyle.Italic))
             }
+            if ((item.kind == WatchKind.BOOK || item.kind == WatchKind.GAME) && item.status == WatchStatus.STARTED) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        Watchlist.bookOrGameProgress(item) ?: (if (item.kind == WatchKind.BOOK) "Set the page you're on in Edit" else "Log hours as you play"),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    )
+                    Watchlist.fraction(item)?.let { f ->
+                        androidx.compose.material3.LinearProgressIndicator(progress = { f }, drawStopIndicator = {}, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)))
+                        Text(
+                            listOfNotNull("${(f * 100).toInt()}%", Watchlist.leftText(item)).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
             if (item.kind == WatchKind.SERIES && item.status == WatchStatus.STARTED) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.weight(1f)) {
@@ -345,6 +362,9 @@ internal fun WatchDetail(
                     WatchStatus.STARTED -> {
                         if (item.kind == WatchKind.SERIES) Button(onClick = { onSave(Watchlist.nextEpisode(item, today())) }, modifier = Modifier.weight(1f)) {
                             Text(if (Watchlist.seasonDone(item) && !Watchlist.caughtUp(item)) "+1 · season ${item.season + 1}" else "+1 episode")
+                        }
+                        if (item.kind == WatchKind.BOOK || item.kind == WatchKind.GAME) Button(onClick = { onSave(Watchlist.step(item, today())) }, modifier = Modifier.weight(1f)) {
+                            Text(Watchlist.stepLabel(item))
                         }
                         FilledTonalButton(onClick = onFinish, modifier = Modifier.weight(1f)) { Text("Finished") }
                     }

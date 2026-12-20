@@ -154,7 +154,54 @@ object Watchlist {
         return items.firstOrNull { it.id != except && it.kind == kind && key(it.title) == k }
     }
 
+    /** What a book or game counts in: pages, an audiobook's chapters, a game's hours. */
+    fun unit(item: WatchItemEntity): String = when {
+        item.kind == WatchKind.GAME -> "h"
+        item.format.equals("Audiobook", ignoreCase = true) -> "ch"
+        else -> "p"
+    }
+
+    /** The jump the quick button makes: 10 pages, 1 chapter, 1 hour. */
+    fun stepSize(item: WatchItemEntity): Int = if (item.kind == WatchKind.BOOK && unit(item) == "p") 10 else 1
+
+    /** "+10 pages", "+1 chapter", "+1 hour". */
+    fun stepLabel(item: WatchItemEntity): String = when (unit(item)) {
+        "h" -> "+1 hour"
+        "ch" -> "+1 chapter"
+        else -> "+10 pages"
+    }
+
+    /** One step on: for a series the next episode, for a book ten pages (never past the last), for a game an hour. */
+    fun step(item: WatchItemEntity, today: Long): WatchItemEntity = when (item.kind) {
+        WatchKind.SERIES -> nextEpisode(item, today)
+        WatchKind.BOOK, WatchKind.GAME -> start(item, today).copy(
+            progress = (item.progress + stepSize(item)).let { if (item.kind == WatchKind.BOOK && item.progressTotal > 0) it.coerceAtMost(item.progressTotal) else it },
+        )
+        else -> start(item, today)
+    }
+
+    /** Share done, 0..1, when the total is known. */
+    fun fraction(item: WatchItemEntity): Float? =
+        item.progressTotal.takeIf { it > 0 && item.kind != WatchKind.SERIES }?.let { (item.progress.toFloat() / it).coerceIn(0f, 1f) }
+
+    /** "p. 142 of 320", "Chapter 5 of 20", "12 h played". */
+    fun bookOrGameProgress(item: WatchItemEntity): String? = when {
+        item.kind == WatchKind.GAME && item.progress > 0 -> "${item.progress} h played" + (item.progressTotal.takeIf { it > 0 }?.let { " of ~$it" } ?: "")
+        item.kind == WatchKind.BOOK && item.progress > 0 && unit(item) == "ch" -> "Chapter ${item.progress}" + (item.progressTotal.takeIf { it > 0 }?.let { " of $it" } ?: "")
+        item.kind == WatchKind.BOOK && item.progress > 0 -> "p. ${item.progress}" + (item.progressTotal.takeIf { it > 0 }?.let { " of $it" } ?: "")
+        else -> null
+    }
+
+    /** What's left: "178 pages to go", "6 chapters to go". */
+    fun leftText(item: WatchItemEntity): String? {
+        if (item.kind != WatchKind.BOOK || item.progressTotal <= 0) return null
+        val left = item.progressTotal - item.progress
+        if (left <= 0) return "On the last page"
+        return if (unit(item) == "ch") "$left chapters to go" else "$left pages to go"
+    }
+
     fun progress(item: WatchItemEntity): String = when {
+        item.kind != WatchKind.SERIES -> bookOrGameProgress(item) ?: item.kind.label
         item.kind == WatchKind.SERIES && item.episode > 0 -> "S${item.season} E${item.episode}" + lengthOf(item).let { if (it > 0) "/$it" else "" }
         item.kind == WatchKind.SERIES -> "Season ${item.season}" + lengthOf(item).let { if (it > 0) " · $it eps" else "" }
         else -> item.kind.label
