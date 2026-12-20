@@ -135,8 +135,8 @@ fun CardsScreen(
     /** A card to show straight away. */
     showCard: Long? = null,
     onShownCard: () -> Unit = {},
-    /** Opens a city's metro map; null on builds without it. */
-    onMetroMap: ((city: String) -> Unit)? = null,
+    /** Opens the metro map, in the card's city when it has one; null on builds without it. */
+    onMetroMap: ((city: String?) -> Unit)? = null,
 ) {
     // Opens on credit cards, unless the only cards are of the other kind.
     var chosen by rememberSaveable { mutableStateOf<Tab?>(null) }
@@ -191,7 +191,8 @@ fun CardsScreen(
             items(withMoney, key = { "card${it.card.id}" }) { held ->
                 BalanceCard(
                     held, transactions, onOpen = { openCardId = held.card.id }, onTopUp = { onTopUp(held.card, it) }, onOther = { onTopUp(held.card, 0L) }, onPayNow = { payingQr = held.card },
-                    onMap = com.justtrack.app.domain.Metro.cityFor(MetroDesign.of(held.card))?.let { city -> onMetroMap?.let { open -> { open(city) } } },
+                    // Every metro card gets the map; one with no city of its own (Bharat Yatra) opens where you last rode.
+                    onMap = if (held.card.kind == CardKind.METRO) onMetroMap?.let { open -> { open(com.justtrack.app.domain.Metro.cityFor(MetroDesign.of(held.card))) } } else null,
                 )
             }
             if (bank.isNotEmpty()) {

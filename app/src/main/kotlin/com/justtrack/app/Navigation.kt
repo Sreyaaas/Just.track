@@ -683,7 +683,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 ),
                                 showCard = showCard,
                                 onShownCard = { showCard = null },
-                                onMetroMap = if (Experiments.METRO_ROUTES) ({ city -> backStack.add(MetroPage(city)) }) else null,
+                                onMetroMap = if (Experiments.METRO_ROUTES) ({ city -> backStack.add(MetroPage(city ?: metroCity ?: com.justtrack.app.domain.Metro.CITIES.first())) }) else null,
                             )
                         }
                     }
