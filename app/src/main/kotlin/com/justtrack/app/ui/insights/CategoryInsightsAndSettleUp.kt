@@ -1510,13 +1510,16 @@ private fun EntryPeek(
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            // One button per line, so a big amount never squeezes or wraps.
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 when {
-                    !theyPaid && left > 0L -> Button(onClick = { onSettle(left) }, modifier = Modifier.weight(1f).height(48.dp)) { Text("Mark paid · ${money(left)}") }
-                    !theyPaid && paid > 0L -> OutlinedButton(onClick = onUndo, modifier = Modifier.weight(1f).height(48.dp)) { Text("Undo paid back") }
+                    !theyPaid && left > 0L -> Button(onClick = { onSettle(left) }, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                        Text("Mark paid · ${money(left)}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    !theyPaid && paid > 0L -> OutlinedButton(onClick = onUndo, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("Undo paid back") }
                     else -> {}
                 }
-                OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f).height(48.dp)) { Text("Edit entry") }
+                OutlinedButton(onClick = onEdit, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("Edit entry") }
             }
         }
     }

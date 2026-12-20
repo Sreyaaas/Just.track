@@ -400,7 +400,8 @@ fun QuickEntrySheet(
                     val shares = TripSplitCodec.decodeShares(editing.tripSplitShares)
                     shares.forEach { (k, v) -> put(k, MoneyFormat.formatPlainNumber(v)) }
                     val mine = editing.amountMinor + editing.tripSettledMinor - shares.values.sum()
-                    if (mine > 0L) put(SPLIT_ME, MoneyFormat.formatPlainNumber(mine))
+                    // Your part even when it's nothing (you paid it all for them), so the boxes open as saved.
+                    put(SPLIT_ME, MoneyFormat.formatPlainNumber(mine.coerceAtLeast(0L)))
                 }
             }
         }
@@ -2450,8 +2451,13 @@ private fun FriendSplitPanel(
     val people = friends.size + 1
     var showAllFriends by remember { mutableStateOf(false) }
     // Custom amounts: type the ones you know; the rest share what's left of the bill.
-    val typed = remember { androidx.compose.runtime.mutableStateListOf<String>() }
     val rows = if (paidBy == null) listOf(SPLIT_ME) + friends else listOf(SPLIT_ME)
+    // An entry opened to edit keeps its saved amounts: they count as typed, so nothing is shared out again on opening.
+    val typed = remember {
+        androidx.compose.runtime.mutableStateListOf<String>().apply {
+            if (custom && rows.all { !customInputs[it].isNullOrBlank() }) addAll(rows)
+        }
+    }
     fun rebalance() {
         if (!custom || totalMinor <= 0L || paidBy != null) return
         typed.retainAll(rows)
@@ -2574,6 +2580,8 @@ private fun FriendSplitPanel(
                                     customInputs[key] = it
                                     // A box you clear stays empty (₹0) instead of refilling; clear them all to start over.
                                     if (key !in typed) typed.add(key)
+                                    // Every box set by hand leaves nowhere for the change to go: the others take it.
+                                    if (rows.all { it in typed }) typed.retainAll(listOf(key))
                                     if (rows.all { r -> customInputs[r].isNullOrBlank() }) typed.clear()
                                     rebalance()
                                 },
