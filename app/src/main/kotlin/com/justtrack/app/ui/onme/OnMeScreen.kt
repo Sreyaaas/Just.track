@@ -333,7 +333,7 @@ fun OnMeScreen(people: List<String>, onBack: () -> Unit) {
                     }
                 }
                 if (showAllDone) items(done.take(50), key = { "d" + it.id }) { item ->
-                    PromiseRow(item, today, onOpen = { editing = item }, onTick = { OnMeStore.reopen(context, item.id) })
+                    Box(Modifier.animateItem()) { PromiseRow(item, today, onOpen = { editing = item }, onTick = { OnMeStore.reopen(context, item.id) }) }
                 }
             }
         }
@@ -453,9 +453,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
 ) {
     if (rows.isEmpty()) return
     item(key = "h$title") {
-        Text("$title · ${rows.size}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp))
+        Text("$title · ${rows.size}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.animateItem().padding(top = 12.dp))
     }
-    items(rows, key = { it.id }) { item -> PromiseRow(item, today, onOpen = { onOpen(item) }, onTick = { onTick(item) }) }
+    items(rows, key = { it.id }) { item -> Box(Modifier.animateItem()) { PromiseRow(item, today, onOpen = { onOpen(item) }, onTick = { onTick(item) }) } }
 }
 
 @Composable
