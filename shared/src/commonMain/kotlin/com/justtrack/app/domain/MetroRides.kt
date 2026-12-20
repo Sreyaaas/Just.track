@@ -26,6 +26,27 @@ object MetroNote {
             else -> Stops()
         }
     }
+
+    private val label = Regex("""^metro\s*·\s*[^·]*?→[^·]*?(\s*·\s*|$)""", RegexOption.IGNORE_CASE)
+
+    /**
+     * The note a ride is saved with once From and To are known: "Metro · Indiranagar → MG Road", so the
+     * route reads the same everywhere, like in the ledger and in a month's notes. A note that only said where
+     * ("metro", "metro to mg road", an older "Metro · A → B") is replaced; anything else the person wrote
+     * stays after it: "Metro · A → B · with Ravi".
+     */
+    fun rideNote(note: String, fromName: String, toName: String, network: MetroNetwork): String {
+        val head = "Metro · $fromName → $toName"
+        val rest = note.trim().replace(label, "").trim().trimStart('·', '-', ',', ' ').trim()
+        if (rest.isEmpty()) return head
+        val text = rest.lowercase().replace(Regex("""[₹$]?\d+([.,]\d+)?"""), " ")
+        val words = text.split(Regex("""[^\p{L}\p{N}.]+""")).filter { it.isNotEmpty() && it !in filler && it != "to" && it != "from" }
+        if (words.isEmpty()) return head
+        val read = read(rest, network)
+        if (read.fromId != null || read.toId != null) return head
+        if (network.findStation(words.joinToString(" ")) != null) return head
+        return "$head · $rest"
+    }
 }
 
 /**

@@ -162,6 +162,21 @@ class MetroTest {
     }
 
     @Test
+    fun `a ride's note names its route`() {
+        val net = city("bengaluru")
+        val want = "Metro · Indiranagar → MG Road"
+        fun note(n: String) = MetroNote.rideNote(n, "Indiranagar", "MG Road", net)
+        assertEquals(want, note(""))
+        assertEquals(want, note("metro"))
+        assertEquals(want, note("Metro 40"))
+        assertEquals(want, note("metro to seetharampalya"))
+        assertEquals(want, note("Metro · Majestic → Whitefield"))
+        assertEquals(want, note("mg road"))
+        assertEquals("$want · with Ravi", note("with Ravi"))
+        assertEquals("$want · with Ravi", note("Metro · Majestic → Whitefield · with Ravi"))
+    }
+
+    @Test
     fun `habits rank routes, go back the other way and know the fare`() {
         val a = "bengaluru:indiranagar"
         val b = "bengaluru:mg-road"

@@ -68,11 +68,22 @@ enum class ViaGroup(val label: String) {
 }
 
 private val food = listOf(
-    Via("swiggy", "Swiggy", logo = BrandLogo(R.drawable.logo_swiggy, Color(0xFFFC8019))),
-    Via("zomato", "Zomato", logo = BrandLogo(R.drawable.logo_zomato, Color(0xFFE23744))),
+    Via("swiggy", "Swiggy", logo = BrandLogo(R.drawable.logo_swiggy, Color(0xFFFC8019)), pkg = "in.swiggy.android"),
+    Via("zomato", "Zomato", logo = BrandLogo(R.drawable.logo_zomato, Color(0xFFE23744)), pkg = "com.application.zomato"),
+    Via("ownly", "Ownly", listOf("ownly"), logo = BrandLogo(R.drawable.logo_ownly), pkg = "com.ownly.customer"),
+    Via("toing", "toing", listOf("toing"), logo = BrandLogo(R.drawable.logo_toing), pkg = "in.swiggy.android.toing"),
+    Via("magicpin", "magicpin", listOf("magicpin", "magic pin"), logo = BrandLogo(R.drawable.logo_magicpin), pkg = "com.magicpin.local"),
+    Via("bistro", "Bistro", listOf("blinkit bistro", "bistro by blinkit", "bistro app"), logo = BrandLogo(R.drawable.logo_bistro), pkg = "com.blinkit.bistro"),
     Via("zeptocafe", "Zepto Café", listOf("zepto cafe", "zepto café", "zeptocafe"), logo = BrandLogo(R.drawable.logo_zepto)),
     Via("swish", "Swish", tile = Color(0xFF6C2BD9), pkg = "com.swishapp"),
     Via("eatsure", "EatSure", logo = BrandLogo(R.drawable.logo_eatsure)),
+    Via("eatclub", "EatClub", listOf("eatclub", "eat club", "box8"), logo = BrandLogo(R.drawable.logo_eatclub), pkg = "com.poncho.eatclub"),
+    // Chains people order from on their own apps.
+    Via("dominos", "Domino's", listOf("dominos", "domino's", "domino"), logo = BrandLogo(R.drawable.logo_dominos), pkg = "com.Dominos"),
+    Via("mcdonalds", "McDonald's", listOf("mcdonalds", "mcdonald's", "mcd", "mcdelivery"), logo = BrandLogo(R.drawable.logo_mcdonalds), pkg = "com.il.mcdelivery"),
+    Via("kfc", "KFC", logo = BrandLogo(R.drawable.logo_kfc), pkg = "com.yum.kfc"),
+    Via("pizzahut", "Pizza Hut", listOf("pizza hut", "pizzahut"), logo = BrandLogo(R.drawable.logo_pizzahut), pkg = "com.phdv.universal"),
+    Via("burgerking", "Burger King", listOf("burger king", "burgerking"), logo = BrandLogo(R.drawable.logo_burgerking), pkg = "in.burgerking.android"),
     Via("hungerbox", "HungerBox", listOf("hungerbox", "hunger box"), logo = BrandLogo(R.drawable.logo_hungerbox)),
     // Only food-delivery apps here. Blinkit, Zepto and the like sit under Groceries; anyone who
     // orders snacks from them can add them to this list in Settings → Apps on expenses.
