@@ -83,6 +83,7 @@ private fun pageOf(feature: Feature): androidx.navigation3.runtime.NavKey = when
     Feature.SIDE_INCOME -> SideIncome
     Feature.WATCHLIST -> WatchlistPage
     Feature.TICKETS -> TicketsPage
+    Feature.ON_ME -> OnMePage
     Feature.TRENDS -> Main
 }
 
@@ -118,6 +119,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val recurringIous by viewModel.recurringIous.collectAsStateWithLifecycle()
     val giftPools by viewModel.giftPools.collectAsStateWithLifecycle()
     val settleUpPeople by viewModel.settleUpPeople.collectAsStateWithLifecycle()
+    val onMeItems by remember { com.justtrack.app.ui.onme.OnMeStore.flow(appContextForOnMe(viewModel)) }.collectAsStateWithLifecycle()
     val archivedFriends by viewModel.archivedFriends.collectAsStateWithLifecycle()
     val savedItemPresets by viewModel.savedItemPresets.collectAsStateWithLifecycle()
     val recurringBills by viewModel.recurringBills.collectAsStateWithLifecycle()
@@ -479,6 +481,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 }
                             },
                             ordersStrip = if (Experiments.ON) ({ com.justtrack.app.ui.returns.HomeOrdersStrip(returnItems) }) else null,
+                            onMeDue = if (!uiState.preferences.shows(Feature.ON_ME)) 0 else com.justtrack.app.ui.onme.onMeDueCount(onMeItems),
                             pinnedLists = if (!uiState.preferences.shows(Feature.LISTS)) emptyList() else remember(todoLists, todoItems) { com.justtrack.app.ui.todo.PinnedList.of(todoLists, todoItems) },
                         )
                     }
@@ -720,6 +723,14 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             com.justtrack.app.ui.tickets.TicketsScreen(
                                 trips = remember(trips) { trips.map { com.justtrack.app.ui.tickets.TicketTrip(it.tripEntity.id, it.tripName, it.tripEntity.startDateEpochDay, it.tripEntity.endDateEpochDay) } },
                                 onOpenTrip = { name -> backStack.add(TripDetail(tripName = name)) },
+                                onBack = { backStack.goBack() },
+                            )
+                        }
+                    }
+                    entry<OnMePage> {
+                        ReadableWidthPage {
+                            com.justtrack.app.ui.onme.OnMeScreen(
+                                people = remember(watchFriends, settleUpPeople) { (settleUpPeople.map { it.personName } + watchFriends).distinct() },
                                 onBack = { backStack.goBack() },
                             )
                         }
@@ -1116,3 +1127,5 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
 private fun <T> MutableList<T>.goBack() {
     if (size > 1) removeAt(lastIndex)
 }
+
+private fun appContextForOnMe(viewModel: TrackerViewModel): android.content.Context = viewModel.getApplication<android.app.Application>()

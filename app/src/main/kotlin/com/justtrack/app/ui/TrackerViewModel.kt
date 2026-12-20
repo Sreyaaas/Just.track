@@ -922,6 +922,18 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             null
         }
         // Shared with "Add to tickets": always the tickets wallet, whatever it looks like.
+        if (intent.component?.className?.endsWith(".AddToOnMe") == true && intent.action == Intent.ACTION_SEND) {
+            val text = listOfNotNull(
+                intent.getStringExtra(Intent.EXTRA_SUBJECT)?.takeIf { s -> intent.getStringExtra(Intent.EXTRA_TEXT)?.contains(s) != true },
+                intent.getStringExtra(Intent.EXTRA_TEXT),
+            ).joinToString("\n").trim()
+            if (text.isNotEmpty() && prefs.state.value.shows(Feature.ON_ME)) {
+                com.justtrack.app.ui.onme.OnMeTarget.incoming = text
+                _openPageRequest.value = Feature.ON_ME
+            }
+            intent.action = null
+            return
+        }
         if (intent.component?.className?.endsWith(".AddToTickets") == true && intent.action == Intent.ACTION_SEND) {
             val text = listOfNotNull(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getStringExtra(Intent.EXTRA_TEXT)).filter { it.isNotBlank() }.distinct().joinToString("\n")
             when {
@@ -1033,6 +1045,13 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             // From a ticket reminder: straight to that ticket and its QR.
             data.getQueryParameter("id")?.toLongOrNull()?.takeIf { it != 0L }?.let { com.justtrack.app.ui.tickets.TicketsTarget.openId = it }
             _openPageRequest.value = Feature.TICKETS
+            intent.data = null
+            return
+        }
+        if (data.scheme == "justtrack" && data.host == "onme") {
+            // From an On me reminder: straight to that promise.
+            data.getQueryParameter("id")?.toLongOrNull()?.let { com.justtrack.app.ui.onme.OnMeTarget.openId = it }
+            _openPageRequest.value = Feature.ON_ME
             intent.data = null
             return
         }
@@ -1850,6 +1869,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         prefs.setFeatureShown(feature, shown)
         com.justtrack.app.notifications.ReminderScheduler.sync(appContext, prefs.state.value)
         com.justtrack.app.ShareTargets.publish(appContext)
+        // On me's alarms follow the switch both ways.
+        if (feature == Feature.ON_ME) runCatching { com.justtrack.app.notifications.OnMeReminders.syncAll(appContext) }
         if (!shown) return
         when (feature) {
             Feature.SETTLE_UP -> com.justtrack.app.notifications.SettleUpReminders.rearmAll(appContext)

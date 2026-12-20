@@ -100,6 +100,20 @@
         </activity>
         <!-- "Add to tickets" in the share sheet: whatever is shared goes straight to the tickets wallet.
              Turned on and off with the Tickets feature. -->
+        <!-- "On me" in the share sheet: a message someone sent with something to do. On with the On me feature. -->
+        <activity-alias
+            android:name=".AddToOnMe"
+            android:targetActivity=".MainActivity"
+            android:label="On me"
+            android:icon="@mipmap/ic_launcher"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
         <activity-alias
             android:name=".AddToTickets"
             android:targetActivity=".MainActivity"
@@ -277,6 +291,9 @@
             android:exported="false" />
         <receiver
             android:name=".notifications.ListReminderReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".notifications.OnMeReminderReceiver"
             android:exported="false" />
 
         <receiver

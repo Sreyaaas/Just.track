@@ -60,6 +60,8 @@ internal object NoticeActions {
             }
             "list-done" -> ListReminders.done(context, long("id") ?: return)
             "list-later" -> ListReminders.later(context, long("id") ?: return)
+            "onme-done" -> OnMeReminders.done(context, long("id") ?: return)
+            "onme-later" -> OnMeReminders.snooze(context, long("id") ?: return, text("until") ?: "tomorrow")
             "chat-later" -> ChatReminders.snooze(context, long("id") ?: return, tonight = text("when") == "tonight")
             "undo" -> {
                 val journal = UndoJournal.get(context)

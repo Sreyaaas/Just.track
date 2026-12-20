@@ -56,6 +56,14 @@ object ShareTargets {
                 android.content.pm.PackageManager.DONT_KILL_APP,
             )
         }
+        runCatching {
+            context.packageManager.setComponentEnabledSetting(
+                android.content.ComponentName(context, "com.justtrack.app.AddToOnMe"),
+                if (prefs.shows(Feature.ON_ME)) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                android.content.pm.PackageManager.DONT_KILL_APP,
+            )
+        }
         ShortcutManagerCompat.setDynamicShortcuts(
             context,
             listOfNotNull(

@@ -1,6 +1,7 @@
 package com.justtrack.app.ui
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.ConfirmationNumber
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
@@ -32,5 +33,9 @@ internal val Feature.icon: ImageVector
         Feature.PLACES -> Icons.Rounded.Place
         Feature.WATCHLIST -> Icons.Rounded.LiveTv
         Feature.TICKETS -> Icons.Rounded.ConfirmationNumber
+        Feature.ON_ME -> Icons.Rounded.TaskAlt
         Feature.TRENDS -> Icons.Rounded.BarChart
     }
+
+/** On me's icon, for its chip on Home. */
+internal val onMeIcon: ImageVector get() = Icons.Rounded.TaskAlt

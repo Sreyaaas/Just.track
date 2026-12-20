@@ -245,6 +245,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
         DailyChecks.schedule(context)
         val pending = goAsync()
         runCatching { TicketReminders.sync(context) }
+        runCatching { OnMeReminders.syncAll(context) }
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 ChatReminders.rearmAll(context)

@@ -221,6 +221,8 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onTogglePrivacyBlur: (Boolean) -> Unit,
     pinnedLists: List<com.justtrack.app.ui.todo.PinnedList> = emptyList(),
+    /** Promises due today or late, from On me; 0 hides the chip. */
+    onMeDue: Int = 0,
     /** Refunds on their way and replacements coming. */
     ordersStrip: (@Composable () -> Unit)? = null,
     /** IPOs whose result day has come and that haven't been marked yet. */
@@ -985,6 +987,11 @@ fun HomeScreen(
                         onClick = { showMonthInsights = true },
                     )
                     com.justtrack.app.ui.todo.PinnedListsStrip(pinnedLists) { onOpenSection(Feature.LISTS) }
+                    if (onMeDue > 0) androidx.compose.material3.AssistChip(
+                        onClick = { onOpenSection(Feature.ON_ME) },
+                        label = { androidx.compose.material3.Text(if (onMeDue == 1) "1 thing on you today" else "$onMeDue things on you today") },
+                        leadingIcon = { androidx.compose.material3.Icon(com.justtrack.app.ui.onMeIcon, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    )
                     ordersStrip?.invoke()
                     com.justtrack.app.ui.investments.IpoResultCards(dueIpos, onGotIt = { onOpenSection(Feature.INVESTMENTS) }, onNotAllotted = onIpoNotAllotted)
                 }
