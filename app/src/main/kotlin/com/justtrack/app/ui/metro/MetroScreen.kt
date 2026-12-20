@@ -1,5 +1,6 @@
 package com.justtrack.app.ui.metro
 
+import androidx.compose.animation.animateContentSize
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -414,7 +415,7 @@ private fun LegCard(net: MetroNetwork, leg: com.justtrack.app.domain.MetroLeg, t
     var open by rememberSaveable(leg.from, leg.to) { mutableStateOf(false) }
     val between = leg.stationIds.size - 2
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.animateContentSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             LineTag(leg.line, towardsText)
             Strip(net, if (open || between <= 1) leg.stationIds else listOf(leg.stationIds.first(), leg.stationIds.last()), leg.line.tint, ends = true)
             if (between > 1) androidx.compose.material3.TextButton(onClick = { open = !open }) {
@@ -429,7 +430,7 @@ private fun LegCard(net: MetroNetwork, leg: com.justtrack.app.domain.MetroLeg, t
 private fun ExitsCard(station: com.justtrack.app.domain.MetroStation) {
     var open by rememberSaveable(station.id) { mutableStateOf(false) }
     Surface(onClick = { open = !open }, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.animateContentSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Exits at ${station.name}", style = MaterialTheme.typography.titleSmall)
             val shown = if (open) station.exits else station.exits.take(3)
             shown.forEach { exit ->
@@ -678,7 +679,7 @@ private fun CommuteCard(net: MetroNetwork, from: String, to: String, route: Metr
 private fun FaresCard(net: MetroNetwork) {
     var open by remember { mutableStateOf(false) }
     Surface(onClick = { open = !open }, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.animateContentSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Fares", style = MaterialTheme.typography.titleMedium)
             net.fareTables.firstOrNull { !it.slabs.isNullOrEmpty() }?.let { t ->
                 val slabs = t.slabs.orEmpty()

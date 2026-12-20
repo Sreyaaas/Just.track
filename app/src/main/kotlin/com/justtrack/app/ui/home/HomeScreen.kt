@@ -247,6 +247,7 @@ fun HomeScreen(
     var showMonthInsights by remember { mutableStateOf(false) }
     var expandedPieCategory by remember(uiState.period, uiState.breakdownMode) { mutableStateOf<CategoryEntity?>(null) }
     var isDroplistFullScreen by remember(expandedPieCategory) { mutableStateOf(false) }
+    var droplistRoomPx by remember { mutableFloatStateOf(0f) }
     var swipeSettleJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var dragOffsetPx by remember { mutableFloatStateOf(0f) }
     var crossedThresholdHaptic by remember { mutableStateOf(false) }
@@ -1175,6 +1176,7 @@ fun HomeScreen(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier
                                         .fillMaxSize()
+                                        .onSizeChanged { droplistRoomPx = it.height.toFloat() }
                                         .padding(horizontal = 8.dp),
                                 ) {
                                     AnimatedVisibility(
@@ -1245,11 +1247,17 @@ fun HomeScreen(
                                                     onOpenQuickEntry(txType, cat.id)
                                                 },
                                                 onEditTransaction = onEditTransaction,
+                                                roomPx = droplistRoomPx,
                                             )
                                         }
                                     }
 
-                                    if (!windowLayout.twoPane && expandedPieCategory == null && uiState.preferences.showBottomCategoryStrip && uiState.chartSlices.isNotEmpty()) {
+                                    // Comes back gently as the panel closes, rather than popping in.
+                                    AnimatedVisibility(
+                                        visible = !windowLayout.twoPane && expandedPieCategory == null && uiState.preferences.showBottomCategoryStrip && uiState.chartSlices.isNotEmpty(),
+                                        enter = expandVertically(tween(220, delayMillis = 60)) + fadeIn(tween(200, delayMillis = 80)),
+                                        exit = shrinkVertically(tween(160)) + fadeOut(tween(120)),
+                                    ) {
                                         Row(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             modifier = Modifier
@@ -1443,13 +1451,93 @@ private fun PieCategoryDroplistCard(
     onClose: () -> Unit,
     onAddExpense: () -> Unit,
     onEditTransaction: (TransactionDetailRow) -> Unit,
+    /** The height it can grow to, in px; 0 when it can't grow (it's already a pane of its own). */
+    roomPx: Float = 0f,
 ) {
     val trackerColors = LocalTrackerColors.current
     val catColor = Color(category.colorHex)
     val totalMinor = remember(transactions) { transactions.sumOf { it.mySpendMinor } }
     val dayFmt = remember { DateTimeFormatter.ofPattern("dd MMM") }
     val amountColor = if (category.type == CategoryType.INCOME) trackerColors.income else trackerColors.expense
-    var dragAccum by remember { mutableFloatStateOf(0f) }
+    // Like a real sheet: it follows the finger. Up grows it towards full height, down shrinks it back or,
+    // from its small size, slides it away. Let go and it settles where the drag and its speed point.
+    val density = LocalDensity.current
+    val sheetScope = rememberCoroutineScope()
+    var naturalPx by remember { mutableFloatStateOf(0f) }
+    var measuredPx by remember { mutableFloatStateOf(0f) }
+    var heightPx by remember { mutableStateOf<Float?>(null) } // set while it follows the finger or settles
+    var offsetPx by remember { mutableFloatStateOf(0f) }
+    var pull by remember { mutableFloatStateOf(0f) }
+    var startPx by remember { mutableFloatStateOf(0f) }
+    var settle by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val canResize = roomPx > naturalPx + 1f && naturalPx > 0f
+    val flingPx = with(density) { 800.dp.toPx() }
+    val sheetSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+    val tall = isFullScreen || heightPx != null
+
+    fun settleTo(full: Boolean, velocity: Float = 0f) {
+        val from = heightPx ?: measuredPx
+        if (heightPx == null) heightPx = from
+        if (!full && isFullScreen) onSetFullScreen(false)
+        settle = sheetScope.launch {
+            animate(from, if (full) roomPx else naturalPx, initialVelocity = velocity, animationSpec = sheetSpring) { v, _ -> heightPx = v }
+            if (full) onSetFullScreen(true)
+            heightPx = null
+        }
+    }
+
+    fun toggle() {
+        settle?.cancel()
+        if (!canResize) { onSetFullScreen(!isFullScreen); return }
+        settleTo(full = !(isFullScreen || (heightPx ?: 0f) > (naturalPx + roomPx) / 2f))
+    }
+
+    val sheetDrag = Modifier.draggable(
+        orientation = Orientation.Vertical,
+        state = rememberDraggableState { delta ->
+            pull += delta
+            when {
+                startPx > 0f -> heightPx = (startPx - pull).coerceIn(naturalPx, roomPx)
+                pull < 0f && canResize -> { offsetPx = 0f; heightPx = (naturalPx - pull).coerceAtMost(roomPx) }
+                pull < 0f -> offsetPx = pull * 0.15f // nowhere to grow: a little give
+                else -> { heightPx = null; offsetPx = pull }
+            }
+        },
+        onDragStarted = {
+            settle?.cancel()
+            pull = 0f
+            startPx = 0f
+            if (canResize && (isFullScreen || heightPx != null)) {
+                startPx = heightPx ?: measuredPx
+                heightPx = startPx
+                if (isFullScreen) onSetFullScreen(false)
+            }
+        },
+        onDragStopped = { velocity ->
+            val resizing = startPx > 0f || heightPx != null
+            startPx = 0f
+            if (resizing && heightPx != null) {
+                val h = heightPx!!
+                val full = when {
+                    velocity < -flingPx -> true
+                    velocity > flingPx -> false
+                    else -> h > (naturalPx + roomPx) / 2f
+                }
+                settleTo(full, -velocity)
+            } else {
+                val o = offsetPx
+                val away = o > 0f && (o > measuredPx * 0.3f || velocity > flingPx)
+                settle = sheetScope.launch {
+                    if (away) {
+                        animate(o, measuredPx, initialVelocity = velocity, animationSpec = tween(170, easing = FastOutSlowInEasing)) { v, _ -> offsetPx = v }
+                        onClose()
+                    } else {
+                        animate(o, 0f, initialVelocity = velocity, animationSpec = sheetSpring) { v, _ -> offsetPx = v }
+                    }
+                }
+            }
+        },
+    )
 
     Surface(
         shape = RoundedCornerShape(22.dp),
@@ -1457,9 +1545,23 @@ private fun PieCategoryDroplistCard(
         tonalElevation = 2.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (isFullScreen) Modifier.fillMaxSize() else Modifier)
+            .then(
+                when {
+                    heightPx != null -> Modifier.height(with(density) { heightPx!!.toDp() })
+                    isFullScreen -> Modifier.fillMaxSize()
+                    else -> Modifier
+                },
+            )
+            .onSizeChanged {
+                measuredPx = it.height.toFloat()
+                if (heightPx == null && !isFullScreen) naturalPx = it.height.toFloat()
+            }
+            .graphicsLayer {
+                translationY = offsetPx.coerceAtLeast(-24f)
+                if (offsetPx > 0f && measuredPx > 0f) alpha = 1f - 0.7f * (offsetPx / measuredPx).coerceIn(0f, 1f)
+            }
             .padding(horizontal = 6.dp, vertical = 6.dp)
-            .animateContentSize(),
+            .then(if (heightPx == null && offsetPx == 0f) Modifier.animateContentSize() else Modifier),
     ) {
         Column(
             modifier = Modifier
@@ -1471,22 +1573,8 @@ private fun PieCategoryDroplistCard(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .draggable(
-                        orientation = Orientation.Vertical,
-                        state = rememberDraggableState { delta ->
-                            dragAccum += delta
-                        },
-                        onDragStarted = { dragAccum = 0f },
-                        onDragStopped = {
-                            if (dragAccum < -45f && !isFullScreen) {
-                                onSetFullScreen(true)
-                            } else if (dragAccum > 45f) {
-                                if (isFullScreen) onSetFullScreen(false) else onClose()
-                            }
-                            dragAccum = 0f
-                        },
-                    )
-                    .clickable { onSetFullScreen(!isFullScreen) }
+                    .then(sheetDrag)
+                    .clickable { toggle() }
                     .padding(vertical = 6.dp),
             ) {
                 Box(
@@ -1502,21 +1590,7 @@ private fun PieCategoryDroplistCard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .draggable(
-                        orientation = Orientation.Vertical,
-                        state = rememberDraggableState { delta ->
-                            dragAccum += delta
-                        },
-                        onDragStarted = { dragAccum = 0f },
-                        onDragStopped = {
-                            if (dragAccum < -45f && !isFullScreen) {
-                                onSetFullScreen(true)
-                            } else if (dragAccum > 45f) {
-                                if (isFullScreen) onSetFullScreen(false) else onClose()
-                            }
-                            dragAccum = 0f
-                        },
-                    ),
+                    .then(sheetDrag),
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
@@ -1546,7 +1620,7 @@ private fun PieCategoryDroplistCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = { onSetFullScreen(!isFullScreen) }, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = { toggle() }, modifier = Modifier.size(32.dp)) {
                     Icon(
                         if (isFullScreen) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess,
                         contentDescription = if (isFullScreen) "Collapse" else "Expand",
@@ -1625,7 +1699,7 @@ private fun PieCategoryDroplistCard(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (isFullScreen) Modifier.weight(1f) else Modifier.heightIn(max = 190.dp))
+                        .then(if (tall) Modifier.weight(1f) else Modifier.heightIn(max = 190.dp))
                         .verticalScroll(rememberScrollState()),
                 ) {
                     shown.forEach { tx ->

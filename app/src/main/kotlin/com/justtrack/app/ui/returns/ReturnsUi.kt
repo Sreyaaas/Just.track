@@ -351,7 +351,11 @@ fun ReturnsSection(items: List<ReturnItem>, onAdd: () -> Unit, modifier: Modifie
         open.forEach { ReturnCard(it, today) }
         if (done.isNotEmpty()) {
             TextButton(onClick = { showDone = !showDone }) { Text(if (showDone) "Hide finished" else "Finished · ${done.size}" + if (summary.keptCount > 0) " (${summary.keptCount} kept)" else "") }
-            if (showDone) done.sortedByDescending { it.history.lastOrNull()?.epochDay ?: 0L }.take(20).forEach { ReturnCard(it, today) }
+            androidx.compose.animation.AnimatedVisibility(showDone, enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    done.sortedByDescending { it.history.lastOrNull()?.epochDay ?: 0L }.take(20).forEach { ReturnCard(it, today) }
+                }
+            }
         }
     }
 }
