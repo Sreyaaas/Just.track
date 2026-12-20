@@ -704,6 +704,10 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 startCity = key.city,
                                 startFrom = key.from,
                                 startTo = key.to,
+                                startLine = key.line,
+                                onOpen = { c, line, f, t ->
+                                    backStack.add(MetroPage(c, f?.let { com.justtrack.app.domain.Metro.stopKey(c, it) }, t?.let { com.justtrack.app.domain.Metro.stopKey(c, it) }, line))
+                                },
                                 rides = metroRides,
                                 currency = uiState.preferences.defaultCurrency,
                                 onBack = { backStack.goBack() },

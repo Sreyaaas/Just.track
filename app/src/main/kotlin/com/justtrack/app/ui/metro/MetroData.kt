@@ -44,3 +44,14 @@ fun cityLabel(city: String): String = when (city) {
     "delhi" -> "Delhi NCR"
     else -> city.replaceFirstChar { it.uppercase() }
 }
+
+/** "Metro · Kadugodi Tree Park → Indiranagar" for a ride with both stations, or null. */
+@androidx.compose.runtime.Composable
+fun metroRideLabel(fromStop: String?, toStop: String?): String? {
+    val from = com.justtrack.app.domain.Metro.splitStop(fromStop) ?: return null
+    val to = com.justtrack.app.domain.Metro.splitStop(toStop) ?: return null
+    val net = rememberMetro(from.first) ?: return null
+    val a = net.station(from.second)?.name ?: return null
+    val b = net.station(to.second)?.name ?: return null
+    return "Metro · $a → $b"
+}

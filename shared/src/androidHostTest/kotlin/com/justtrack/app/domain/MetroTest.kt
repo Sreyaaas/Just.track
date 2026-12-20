@@ -51,6 +51,15 @@ class MetroTest {
     }
 
     @Test
+    fun `bengaluru exits come with gate letters and where they go`() {
+        val net = city("bengaluru")
+        assertTrue(net.stations.count { it.exits.isNotEmpty() } >= 60)
+        val mg = net.station("mg-road")!!.exits
+        assertTrue(mg.any { it.gate == "C" && it.towards == "Brigade Road" })
+        net.stations.flatMap { it.exits }.forEach { assertTrue(it.gate.isNotBlank() && it.towards != "") }
+    }
+
+    @Test
     fun `bengaluru routes`() {
         val net = city("bengaluru")
         val purple = net.route("seetharampalya", "mg-road")!!

@@ -261,6 +261,8 @@ private fun StationPicker(
     onPick: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    MetroPrefs.flipped // redraw when flipped
     var query by remember { mutableStateOf("") }
     val yours = remember(recent, network) { recent.mapNotNull { network.station(it) } }
     var tab by remember(network) { mutableStateOf(if (yours.isNotEmpty()) YOURS else network.lines.first().id) }
@@ -297,7 +299,7 @@ private fun StationPicker(
                 when {
                     query.isNotBlank() -> items(network.search(query), key = { "q" + it.id }) { StationRow(network, it.id, it.name) { onPick(it.id) } }
                     line == null -> items(yours, key = { "y" + it.id }) { StationRow(network, it.id, it.name) { onPick(it.id) } }
-                    else -> line.segments.forEachIndexed { i, segment ->
+                    else -> MetroPrefs.segments(context, city, line).forEachIndexed { i, segment ->
                         // A ring closes on its first station: list that once.
                         val stops = if (segment.size > 1 && segment.last() == segment.first()) segment.dropLast(1) else segment
                         if (i > 0) item(key = "b$i") {

@@ -71,7 +71,12 @@ fun MetroScreen(
     onBack: () -> Unit,
     /** Your metro card for a city, if you have one: what's on it, and topping it up. */
     cardFor: (city: String) -> MetroCardInfo? = { null },
+    /** Opens on a line's page. */
+    startLine: String? = null,
+    /** A line's page or a route as a page of its own, so Back comes back here. */
+    onOpen: (city: String, line: String?, from: String?, to: String?) -> Unit = { _, _, _, _ -> },
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     // The clock the next-train times count from, moved on every 15 seconds.
     val now by androidx.compose.runtime.produceState(java.time.LocalDateTime.now()) {
         while (true) { kotlinx.coroutines.delay(15_000); value = java.time.LocalDateTime.now() }
@@ -79,22 +84,41 @@ fun MetroScreen(
     var city by rememberSaveable { mutableStateOf(Metro.splitStop(startFrom)?.first ?: startCity) }
     var from by rememberSaveable { mutableStateOf(Metro.splitStop(startFrom)?.second) }
     var to by rememberSaveable { mutableStateOf(Metro.splitStop(startTo)?.second) }
-    var openLine by rememberSaveable { mutableStateOf<String?>(null) }
+    val openLine = startLine
+    var stationSheet by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     val network = rememberMetro(city)
     val cityRides = remember(rides, city) { rides.filter { it.from.startsWith("$city:") && it.to.startsWith("$city:") } }
     val inRoute = from != null && to != null
 
-    BackHandler(enabled = openLine != null || inRoute) {
-        if (openLine != null) openLine = null else { from = null; to = null }
+    // A route picked on this page clears on Back; one opened as its own page goes back where it came from.
+    BackHandler(enabled = inRoute && startTo == null) { from = null; to = null }
+    val sheetNet = network
+    stationSheet?.let { id ->
+        if (sheetNet != null) StationSheet(
+            net = sheetNet,
+            id = id,
+            onFrom = { stationSheet = null; MetroPick.set(city, id, asFrom = true) { f, t -> onOpen(city, null, f, t) } },
+            onTo = { stationSheet = null; MetroPick.set(city, id, asFrom = false) { f, t -> onOpen(city, null, f, t) } },
+            onDismiss = { stationSheet = null },
+        )
     }
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(network?.lines?.firstOrNull { it.id == openLine }?.name ?: "Metro", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(onClick = { if (openLine != null) openLine = null else if (inRoute) { from = null; to = null } else onBack() }) {
+                    IconButton(onClick = { if (inRoute && startTo == null) { from = null; to = null } else onBack() }) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    val line = network?.lines?.firstOrNull { it.id == openLine }
+                    if (line != null) {
+                        MetroPrefs.flipped // redraw when flipped
+                        IconButton(onClick = { MetroPrefs.flip(context, city, line.id) }) {
+                            Icon(Icons.Rounded.SwapVert, contentDescription = "Turn the line round")
+                        }
                     }
                 },
             )
@@ -108,11 +132,13 @@ fun MetroScreen(
             val line = net.lines.firstOrNull { it.id == openLine }
             when {
                 line != null -> {
+                    MetroPick.banner(this, net, city)
                     item { LineTimes(line) }
                     line.note?.let { item { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
-                    line.segments.forEachIndexed { i, segment ->
+                    MetroPrefs.flipped // redraw when flipped
+                    MetroPrefs.segments(context, city, line).forEachIndexed { i, segment ->
                         if (i > 0) item { Text("Branch", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp)) }
-                        item { Strip(net, segment, line.tint) { id -> pickStation(id, from, to) { f, t -> from = f; to = t; openLine = null } } }
+                        item { Strip(net, segment, line.tint) { id -> stationSheet = id } }
                     }
                 }
                 inRoute -> {
@@ -187,6 +213,7 @@ fun MetroScreen(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
+                    MetroPick.banner(this, net, city)
                     if (query.isNotBlank()) {
                         items(net.search(query).take(12), key = { "s" + it.id }) { s ->
                             Row(
@@ -242,7 +269,7 @@ fun MetroScreen(
                             }
                         }
                         item { Label("Lines") }
-                        items(net.lines, key = { "l" + it.id }) { l -> LineCard(net, l) { openLine = l.id } }
+                        items(net.lines, key = { "l" + it.id }) { l -> LineCard(net, l, city) { onOpen(city, l.id, null, null) } }
                         if (net.guide.isNotEmpty() || net.fareTables.isNotEmpty()) {
                             item { Label("Riding in ${net.name}") }
                             if (net.fareTables.isNotEmpty()) item { FaresCard(net) }
@@ -306,13 +333,15 @@ private fun LineTimes(line: MetroLine) {
 }
 
 @Composable
-private fun LineCard(net: MetroNetwork, line: MetroLine, onClick: () -> Unit) {
+private fun LineCard(net: MetroNetwork, line: MetroLine, city: String, onClick: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    MetroPrefs.flipped // redraw when flipped
     Surface(onClick = onClick, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(Modifier.width(6.dp).height(44.dp).background(line.tint, RoundedCornerShape(3.dp)))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(line.name + if (line.isPartlyOpen) " · part open" else "", style = MaterialTheme.typography.titleMedium)
-                val ends = line.segments.first().let { "${net.station(it.first())?.name} – ${net.station(it.last())?.name}" }
+                val ends = MetroPrefs.ends(context, city, line) { net.station(it)?.name ?: it }.let { (a, b) -> "$a – $b" }
                 Text("$ends · ${line.stationIds.size} stations", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 LineTimes(line)
             }
