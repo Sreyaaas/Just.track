@@ -963,6 +963,21 @@ fun HomeScreen(
                                     maxLines = 1,
                                 )
                             }
+                            // What's on you today, a quiet line like Trip Mode's: tap it to open On me.
+                            if (onMeDue > 0) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onOpenSection(Feature.ON_ME) },
+                                ) {
+                                    Icon(com.justtrack.app.ui.onMeIcon, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(12.dp))
+                                    Text(
+                                        text = " " + if (onMeDue == 1) "1 thing on you today" else "$onMeDue things on you today",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.tertiary,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
                         }
 
                         if (uiState.upcomingScheduled.isNotEmpty()) {
@@ -991,14 +1006,6 @@ fun HomeScreen(
                             }
                         }
 
-                        // What's on you today: a small icon with a count up here, not a row over the list.
-                        if (onMeDue > 0) IconButton(onClick = { onOpenSection(Feature.ON_ME) }) {
-                            androidx.compose.material3.BadgedBox(badge = {
-                                androidx.compose.material3.Badge { Text(if (onMeDue > 9) "9+" else "$onMeDue") }
-                            }) {
-                                Icon(com.justtrack.app.ui.onMeIcon, contentDescription = if (onMeDue == 1) "1 thing on you today" else "$onMeDue things on you today")
-                            }
-                        }
                         IconButton(onClick = { showGlobalSearch = true }) {
                             Icon(Icons.Rounded.Search, contentDescription = "Search transactions")
                         }

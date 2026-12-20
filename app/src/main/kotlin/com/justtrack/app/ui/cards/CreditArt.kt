@@ -477,9 +477,9 @@ private fun rgb(hex: Long) = Color(0xFF000000 or hex)
 private fun look(from: Long, to: Long, ink: Long, motif: String, vararg marks: Long) = CreditLook(rgb(from), rgb(to), rgb(ink), marks.map(::rgb), motif)
 
 private val LOOKS: Map<CreditDesign, CreditLook> = mapOf(
-    CreditDesign.SWIGGY_ORANGE to look(0xFF5500, 0x104698, 0xFFFFFF, "SWIGGY", 0xFFFFFF, 0xEB001B, 0xF79E1B),
+    CreditDesign.SWIGGY_ORANGE to look(0xA83800, 0x104698, 0xFFFFFF, "SWIGGY", 0xFFFFFF, 0xEB001B, 0xF79E1B),
     CreditDesign.SUPERMONEY_AXIS to look(0x040406, 0x040406, 0xFFFFFF, "SUPER_AXIS", 0xFF1EA8, 0x7B2CFF, 0x223EFF),
-    CreditDesign.SUPERMONEY_UTKARSH to look(0x4F4FFF, 0x3E3EE8, 0xFFFFFF, "SUPER_UTKARSH", 0xFFFFFF),
+    CreditDesign.SUPERMONEY_UTKARSH to look(0x3D3DF0, 0x3E3EE8, 0xFFFFFF, "SUPER_UTKARSH", 0xFFFFFF),
     CreditDesign.HDFC_MILLENNIA to look(0x0B2A5B, 0x143F86, 0xFFFFFF, "PIXELS", 0x27C4D9, 0xF5A623, 0xE8466A, 0x5B8DEF, 0xFFFFFF),
     CreditDesign.HDFC_REGALIA to look(0x2A2118, 0x4A3A22, 0xF6E3B8, "MANDALA", 0xC89B3C, 0x8F6B24, 0x33281A, 0xF1D48A),
     CreditDesign.HDFC_INFINIA to look(0x121417, 0x23272D, 0xF2F2F2, "FACETS", 0x2B3037, 0x3D444E, 0x191C21, 0x59626E, 0x8A93A0),

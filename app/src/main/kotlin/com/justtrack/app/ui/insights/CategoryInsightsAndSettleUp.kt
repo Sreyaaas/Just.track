@@ -469,6 +469,19 @@ fun SettleUpScreen(
     }
 
     var search by rememberSaveable { mutableStateOf("") }
+    // Tapping an entry shows what it is and where it stands first; editing is one more tap, so nothing changes by accident.
+    var peek by remember { mutableStateOf<Pair<TransactionDetailRow, String>?>(null) }
+    peek?.let { (tx, who) ->
+        // The latest copy of the entry, so Mark paid and Undo show straight away.
+        val live = people.firstNotNullOfOrNull { p -> p.recentEntries.firstOrNull { it.id == tx.id } } ?: tx
+        EntryPeek(
+            tx = live, person = who, masked = privacyBlur,
+            onSettle = { amount -> onSettlePersonExpense(who, amount, live.currency, live.id) },
+            onUndo = { onUndoPersonExpenseSettlement(who, live.id) },
+            onEdit = { peek = null; onEditTransaction(live) },
+            onDismiss = { peek = null },
+        )
+    }
     // A search looks through everyone, settled too: names, what each entry was for, and amounts.
     val displayedPeople = remember(people, showSettled, search) {
         val q = search.trim()
@@ -1219,7 +1232,7 @@ fun SettleUpScreen(
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(10.dp))
                                                 .then(if (hit) Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)) else Modifier)
-                                                .clickable { onEditTransaction(tx) }
+                                                .clickable { peek = tx to person.personName }
                                                 .padding(vertical = 6.dp, horizontal = if (hit) 8.dp else 0.dp),
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
@@ -1449,5 +1462,70 @@ private fun litUp(text: String, query: String, color: androidx.compose.ui.graphi
             append(text.substring(i, i + q.length)); pop()
             at = i + q.length
         }
+    }
+}
+
+/** One entry with a friend, before anything changes: what it was, the whole bill, their part and where it stands. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EntryPeek(
+    tx: TransactionDetailRow,
+    person: String,
+    masked: Boolean,
+    onSettle: (Long) -> Unit,
+    onUndo: () -> Unit,
+    onEdit: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalTrackerColors.current
+    fun money(m: Long) = MoneyFormat.format(m, tx.currency, masked = masked)
+    val share = TripSettlementEngine.initialMemberShares(tx.type, tx.tripOwedMinor, tx.tripSettledMinor, tx.tripSplitWith, tx.tripSplitShares, tx.tripPaidBy)
+        .entries.firstOrNull { it.key.equals(person, ignoreCase = true) }?.value ?: 0L
+    val left = TripSettlementEngine.remainingMemberShares(tx.type, tx.tripOwedMinor, tx.tripSettledMinor, tx.tripSplitWith, tx.tripSplitShares, tx.tripPaidBy, tx.tripSettledShares)
+        .entries.firstOrNull { it.key.equals(person, ignoreCase = true) }?.value ?: 0L
+    val paid = TripSettlementEngine.settledMemberShares(tx.tripSettledShares).entries.firstOrNull { it.key.equals(person, ignoreCase = true) }?.value ?: 0L
+    val theyPaid = !tx.tripPaidBy.isNullOrBlank()
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(tx.description.ifBlank { tx.categoryName ?: "Entry" }, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                listOfNotNull(
+                    LocalDate.ofEpochDay(tx.dateEpochDay).format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy")),
+                    tx.categoryName, tx.accountName, tx.tripTag?.let { "Trip: $it" },
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (theyPaid) PeekLine("Paid by", person) else PeekLine("You paid", money(tx.amountMinor + tx.tripSettledMinor))
+                    if (share > 0L) PeekLine("$person's part", money(share))
+                    if (theyPaid) PeekLine("Your part", money(tx.tripOwedMinor))
+                    if (paid > 0L) PeekLine("Paid back", money(paid), colors.income)
+                    HorizontalDivider(Modifier.padding(vertical = 2.dp))
+                    when {
+                        theyPaid -> PeekLine("You owe $person", money(tx.tripOwedMinor), colors.expense, bold = true)
+                        left > 0L -> PeekLine("$person still owes", money(left), colors.expense, bold = true)
+                        share > 0L -> PeekLine("All paid back", "✓", colors.income, bold = true)
+                        else -> PeekLine("Nothing owed on it", "", bold = true)
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                when {
+                    !theyPaid && left > 0L -> Button(onClick = { onSettle(left) }, modifier = Modifier.weight(1f).height(48.dp)) { Text("Mark paid · ${money(left)}") }
+                    !theyPaid && paid > 0L -> OutlinedButton(onClick = onUndo, modifier = Modifier.weight(1f).height(48.dp)) { Text("Undo paid back") }
+                    else -> {}
+                }
+                OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f).height(48.dp)) { Text("Edit entry") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PeekLine(label: String, value: String, color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface, bold: Boolean = false) {
+    Row(Modifier.fillMaxWidth()) {
+        Text(label, style = if (bold) MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold) else MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium), color = color)
     }
 }

@@ -58,35 +58,35 @@ class Via(
     val store: Boolean = false,
 )
 
-private fun shop(key: String, label: String, color: Long, vararg words: String) =
-    Via(key, label, listOf(label.lowercase()) + words, tile = Color(color), store = true)
+private fun shop(key: String, label: String, logo: Int, vararg words: String) =
+    Via(key, label, listOf(label.lowercase()) + words, logo = BrandLogo(logo), store = true)
 
 /** Shops people walk into, offered when it wasn't bought online. Untick any in Settings → Apps on expenses. */
 private val clothesShops = listOf(
-    shop("styleunion", "Style Union", 0xFF1E2A44, "styleunion"),
-    Via("max", "Max", listOf("max fashion", "max store"), tile = Color(0xFFE4002B), store = true),
-    shop("trends", "Trends", 0xFFD71920, "reliance trends"),
-    shop("zudio", "Zudio", 0xFF111111),
-    shop("westside", "Westside", 0xFF2B2B2B),
-    shop("pantaloons", "Pantaloons", 0xFFE31E24),
-    shop("lifestyle", "Lifestyle", 0xFFF26522),
-    shop("shoppersstop", "Shoppers Stop", 0xFF1A1A1A, "shoppers stop"),
-    shop("hm", "H&M", 0xFFE50010, "h&m", "hnm"),
-    shop("zara", "Zara", 0xFF000000),
-    shop("uniqlo", "Uniqlo", 0xFFED1D24),
-    shop("decathlon", "Decathlon", 0xFF0082C3),
+    shop("styleunion", "Style Union", R.drawable.logo_styleunion, "styleunion"),
+    Via("max", "Max", listOf("max fashion", "max store"), logo = BrandLogo(R.drawable.logo_max), store = true),
+    shop("trends", "Trends", R.drawable.logo_trends, "reliance trends"),
+    shop("zudio", "Zudio", R.drawable.logo_zudio),
+    shop("westside", "Westside", R.drawable.logo_westside),
+    shop("pantaloons", "Pantaloons", R.drawable.logo_pantaloons),
+    shop("lifestyle", "Lifestyle", R.drawable.logo_lifestyle),
+    shop("shoppersstop", "Shoppers Stop", R.drawable.logo_shoppersstop, "shoppers stop"),
+    shop("hm", "H&M", R.drawable.logo_hm, "h&m", "hnm"),
+    shop("zara", "Zara", R.drawable.logo_zara),
+    shop("uniqlo", "Uniqlo", R.drawable.logo_uniqlo),
+    shop("decathlon", "Decathlon", R.drawable.logo_decathlon),
 )
 private val groceryShops = listOf(
-    shop("dmart", "DMart", 0xFF00843D, "d mart", "d-mart"),
-    Via("more", "More", listOf("more supermarket", "more store"), tile = Color(0xFFF47920), store = true),
-    shop("ratnadeep", "Ratnadeep", 0xFFD7282F),
-    shop("smartbazaar", "Smart Bazaar", 0xFF0F4C81, "reliance smart"),
-    shop("starbazaar", "Star Bazaar", 0xFF00A651),
+    shop("dmart", "DMart", R.drawable.logo_dmart, "d mart", "d-mart"),
+    Via("more", "More", listOf("more supermarket", "more store"), logo = BrandLogo(R.drawable.logo_more), store = true),
+    shop("ratnadeep", "Ratnadeep", R.drawable.logo_ratnadeep),
+    shop("smartbazaar", "Smart Bazaar", R.drawable.logo_smartbazaar, "reliance smart"),
+    shop("starbazaar", "Star", R.drawable.logo_starbazaar, "star bazaar", "star market"),
 )
 private val medicineShops = listOf(
-    shop("apollopharmacy", "Apollo Pharmacy", 0xFF0B6BA8, "apollo pharmacy"),
-    shop("medplus", "MedPlus", 0xFFE31837),
-    shop("wellness", "Wellness Forever", 0xFF00A0DF, "wellness forever"),
+    shop("apollopharmacy", "Apollo Pharmacy", R.drawable.logo_apollopharmacy, "apollo pharmacy"),
+    shop("medplus", "MedPlus", R.drawable.logo_medplus),
+    shop("wellness", "Wellness Forever", R.drawable.logo_wellness, "wellness forever"),
 )
 
 enum class ViaGroup(val label: String) {
