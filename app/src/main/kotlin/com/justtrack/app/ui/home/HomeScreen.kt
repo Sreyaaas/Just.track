@@ -1140,7 +1140,22 @@ fun HomeScreen(
                 },
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    if (showLedgerView) {
+                    // The Spent pill flips between the chart and the list: the list rises in, the chart fades back.
+                    androidx.compose.animation.AnimatedContent(
+                        targetState = showLedgerView,
+                        transitionSpec = {
+                            if (targetState) {
+                                (androidx.compose.animation.slideInVertically(tween(280, easing = FastOutSlowInEasing)) { it / 8 } + fadeIn(tween(220))) togetherWith
+                                    fadeOut(tween(140))
+                            } else {
+                                (fadeIn(tween(240)) + androidx.compose.animation.scaleIn(tween(280, easing = FastOutSlowInEasing), initialScale = 0.96f)) togetherWith
+                                    (androidx.compose.animation.slideOutVertically(tween(220)) { it / 8 } + fadeOut(tween(180)))
+                            }
+                        },
+                        label = "ledger",
+                        modifier = Modifier.fillMaxSize(),
+                    ) { ledgerShown ->
+                    if (ledgerShown) {
                         TransactionsLedgerList(
                             transactions = listed,
                             dayGroups = listedDays,
@@ -1359,6 +1374,7 @@ fun HomeScreen(
                                 )
                             }
                         }
+                    }
                     }
                 }
             }

@@ -189,7 +189,7 @@ fun RadialDonutDashboard(
         val space = minOf(maxWidth, maxHeight)
         val ring = when {
             space < 170.dp -> RingStyle.NONE
-            space < (if (compact) 210.dp else 260.dp) -> RingStyle.ICONS
+            space < (if (compact) 210.dp else 280.dp) -> RingStyle.ICONS
             else -> RingStyle.NAMED
         }
         val circleDp = if (compact || ring == RingStyle.ICONS) 34.dp else 44.dp
@@ -199,7 +199,12 @@ fun RadialDonutDashboard(
             else -> (minDimPx - iconSlotPx) / 2f - with(density) { 4.dp.toPx() }
         }
         val donutDiameterPx = when (ring) {
-            RingStyle.NAMED -> minDimPx * (if (compact) 0.54f else 0.61f)
+            // Each name sits under its circle, pointing in towards the chart: keep the donut inside them so
+            // it never covers a name or its share when the chart is short (a tall panel open below it).
+            RingStyle.NAMED -> minOf(
+                minDimPx * (if (compact) 0.54f else 0.61f),
+                2f * (ringRadiusPx - with(density) { (circleDp / 2 + 36.dp).toPx() }),
+            ).coerceAtLeast(minDimPx * 0.36f)
             RingStyle.ICONS -> 2f * ringRadiusPx - iconSlotPx - with(density) { 8.dp.toPx() }
             RingStyle.NONE -> minDimPx * 0.9f
         }
