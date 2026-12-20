@@ -387,10 +387,13 @@ Attach or paste all the bookings after this.
         } else if (arrow != null) {
             fromCode = arrow.groupValues[1]; toCode = arrow.groupValues[2]
         }
+        val routeText = arrow?.value.orEmpty()
         // "from Bangalore to Delhi on 5 March": each place stops where the next part of the sentence starts.
         val stop = Regex("""\s+(?:to|on|at|via|by|for|dep|departing|arriving|pnr|booking|ticket|seat|seats|coach|berth|class|date|departure|arrival)\b.*|[,;(].*""", RegexOption.IGNORE_CASE)
-        if (from.isBlank()) from = field(clean, """\bFrom|Boarding (?:Point|Station|At)|Origin|Source""", 40).replace(stop, "").trim()
-        if (to.isBlank()) to = field(clean, """\bTo\b|Dropping Point|Destination|Reservation Upto|Going to""", 40).replace(stop, "").trim()
+        // A label's value that is only the route again ("DEL 28 Dec") isn't a place.
+        fun notRoute(v: String) = v.takeUnless { routeText.isNotEmpty() && (v.uppercase().startsWith(toCode) || v.uppercase().startsWith(fromCode)) }.orEmpty()
+        if (from.isBlank()) from = notRoute(field(clean, """\bFrom|Boarding (?:Point|Station|At)|Origin|Source""", 40).replace(stop, "").trim())
+        if (to.isBlank()) to = notRoute(field(clean, """\bTo\b|Dropping Point|Destination|Reservation Upto|Going to""", 40).replace(stop, "").trim())
         if (from.isBlank() && to.isBlank() && fromCode.isBlank()) {
             Regex("""\b([A-Z][a-zA-Z]+(?:[ \t][A-Z][a-zA-Z]+)?)[ \t]+(?:to|→|->)[ \t]+([A-Z][a-zA-Z]+(?:[ \t][A-Z][a-zA-Z]+)?)\b""").find(clean)?.let { from = it.groupValues[1]; to = it.groupValues[2] }
         }
