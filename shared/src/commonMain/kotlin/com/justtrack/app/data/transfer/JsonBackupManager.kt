@@ -110,6 +110,8 @@ data class BackupInvestmentDto(
     val sipAccountId: Long? = null,
     val sipLastEpochDay: Long? = null,
     val platform: String? = null,
+    val ratePercent: Double? = null,
+    val maturityEpochDay: Long? = null,
 )
 
 @Serializable
@@ -336,6 +338,8 @@ object JsonBackupManager {
                     sipAccountId = it.sipAccountId,
                     sipLastEpochDay = it.sipLastEpochDay,
                     platform = it.platform,
+                    ratePercent = it.ratePercent,
+                    maturityEpochDay = it.maturityEpochDay,
                 )
             },
             trips = trips.map {

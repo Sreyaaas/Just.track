@@ -116,6 +116,14 @@ enum class InvestmentKind(val label: String) {
     MUTUAL_FUND("Mutual Fund"),
     STOCK("Stock"),
     OTHER("Other"),
+    FIXED_DEPOSIT("Fixed deposit"),
+    RECURRING_DEPOSIT("Recurring deposit"),
+    PPF("PPF"),
+    EPF("EPF / VPF"),
+    NPS("NPS"),
+    GOLD("Gold"),
+    BONDS("Bonds"),
+    CRYPTO("Crypto"),
 }
 
 @Entity(tableName = "investments")
@@ -145,6 +153,10 @@ data class InvestmentEntity(
     val sipLastEpochDay: Long? = null,
     /** The app it's held in, like "Kite" or "Groww"; null when not said. */
     val platform: String? = null,
+    /** A deposit's interest a year, in percent (7.1). Its worth is worked out from this. */
+    val ratePercent: Double? = null,
+    /** When a deposit matures, or a lock-in ends (PPF, NPS). */
+    val maturityEpochDay: Long? = null,
 )
 
 /** An IPO application: money blocked, then allotted or refunded. */

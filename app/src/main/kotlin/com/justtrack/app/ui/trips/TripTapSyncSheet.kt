@@ -476,6 +476,24 @@ fun TripTapSyncSheet(
                         },
                     ) { Text(if (nfc == null || !nfcOn || !canHost) "Send as a file" else "No NFC? Send as a file") }
                 }
+                // Show mode: the whole tap, played on this phone alone, to show a friend without a second phone.
+                if (com.justtrack.app.DemoMode.isOn(activity) && momentAt == null) {
+                    TextButton(onClick = {
+                        scope.launch {
+                            if (mode == TapSyncMode.RECEIVE) {
+                                for (i in 1..12) { closeness = i / 12f; if (i % 4 == 0) TapFeel.closer(activity, closeness); delay(110) }
+                            }
+                            startMoment()
+                            for (i in 1..10) { momentProgress = i / 10f; delay(110) }
+                            letItPlay()
+                            momentDone = true
+                            TapFeel.landed(activity)
+                            delay(1100)
+                            endMoment()
+                            closeness = 0f
+                        }
+                    }) { Text("Play the tap") }
+                }
                 androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                 TextButton(onClick = onDismiss) { Text("Close") }
             }

@@ -194,6 +194,10 @@ object DemoSeed {
         inv.upsert(InvestmentEntity(name = "Tata Motors", kind = InvestmentKind.STOCK, investedMinor = rupees(18_000), currentValueMinor = rupees(16_750), dateEpochDay = ago(120), platform = "Zerodha"))
         inv.upsert(InvestmentEntity(name = "Brightline Tech IPO", kind = InvestmentKind.OTHER, investedMinor = rupees(14_800), currentValueMinor = rupees(14_800), dateEpochDay = ago(2), ipoStatus = IpoStatus.APPLIED, ipoListingEpochDay = ago(-4), ipoAppliedMinor = rupees(14_800)))
 
+        inv.upsert(InvestmentEntity(name = "SBI FD", kind = InvestmentKind.FIXED_DEPOSIT, investedMinor = rupees(1_00_000), currentValueMinor = rupees(1_00_000), dateEpochDay = ago(200), ratePercent = 7.0, maturityEpochDay = ago(200 - 730)))
+        inv.upsert(InvestmentEntity(name = "Post office RD", kind = InvestmentKind.RECURRING_DEPOSIT, investedMinor = rupees(15_000), currentValueMinor = rupees(15_000), dateEpochDay = ago(95), ratePercent = 6.7, maturityEpochDay = ago(95 - 1826), sipAmountMinor = rupees(5_000), sipDay = 10, sipAccountId = sbi, sipLastEpochDay = ago(5)))
+        inv.upsert(InvestmentEntity(name = "PPF account", kind = InvestmentKind.PPF, investedMinor = rupees(1_50_000), currentValueMinor = rupees(1_71_300), dateEpochDay = ago(900), ratePercent = 7.1, maturityEpochDay = ago(900 - 5479)))
+        inv.upsert(InvestmentEntity(name = "SGB 2023 Series II", kind = InvestmentKind.GOLD, investedMinor = rupees(30_000), currentValueMinor = rupees(41_200), dateEpochDay = ago(500)))
         db.wishlistDao().upsert(WishlistItemEntity(title = "Kindle Paperwhite", storeName = "Amazon", priceMinor = rupees(14_999), createdAtEpochDay = ago(4)))
         db.wishlistDao().upsert(WishlistItemEntity(title = "Running shoes", storeName = "Decathlon", priceMinor = rupees(4_999), createdAtEpochDay = ago(10)))
         db.refundDao().upsert(RefundEntity(title = "Myntra return: shirt", amountMinor = rupees(1_299), expectedEpochDay = ago(-4)))

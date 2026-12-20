@@ -1529,6 +1529,8 @@ class TrackerRepository(
                         sipAccountId = dto.sipAccountId?.let { accIdMap[it] },
                         sipLastEpochDay = dto.sipLastEpochDay,
                         platform = dto.platform,
+                        ratePercent = dto.ratePercent,
+                        maturityEpochDay = dto.maturityEpochDay,
                     ),
                 )
                 investmentIds[dto.id] = newId

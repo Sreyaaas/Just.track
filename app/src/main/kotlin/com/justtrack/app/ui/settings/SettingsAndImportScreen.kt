@@ -894,7 +894,6 @@ private fun SettingsIndex(
                 QuickToggle("Vibration", Icons.Rounded.Vibration, prefs.hapticsEnabled, Modifier.weight(1f)) { onToggleHaptics(!prefs.hapticsEnabled) }
                 QuickToggle("App lock", Icons.Rounded.Lock, prefs.biometricLockEnabled, Modifier.weight(1f)) { onToggleLock(!prefs.biometricLockEnabled) }
             }
-            com.justtrack.app.ui.settings.ShowModeRow()
         }
         if (query.isNotBlank()) {
             val results = remember(query) { SettingsSearch.search(query) }
@@ -1582,6 +1581,8 @@ private fun SettingsPageContent(
             SettingsPage.REMINDERS -> {
                 SettingsGroup("App lock") {
                     com.justtrack.app.lock.LockSettings(prefs.biometricLockEnabled, onToggleBiometricLock)
+                    // Kept quiet, under the lock: a friend scrolling Settings won't trip over it.
+                    com.justtrack.app.ui.settings.ShowModeRow()
                 }
                 val reminderTimes = prefs.reminderTimes
                 val formatTimeLabel: (Int, Int) -> String = { h, m ->

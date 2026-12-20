@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -40,19 +41,18 @@ fun ShowModeRow() {
     val context = LocalContext.current
     val on = remember { DemoMode.isOn(context) }
     var asking by remember { mutableStateOf(false) }
-    Surface(onClick = { asking = true }, shape = RoundedCornerShape(20.dp), color = if (on) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Icon(Icons.Rounded.Slideshow, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Show mode", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
-                Text(
-                    if (on) "On: the app is showing sample data" else "Show the app to a friend on sample data, yours out of sight",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(checked = on, onCheckedChange = { asking = true })
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().clickable { asking = true }.padding(vertical = 8.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Show mode", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+            Text(
+                if (on) "On: showing sample data" else "Show the app on sample data, yours out of sight",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
+        Switch(checked = on, onCheckedChange = { asking = true })
     }
     if (asking) ShowModeAsk(on) { asking = false }
 }
@@ -82,7 +82,7 @@ private fun ShowModeAsk(on: Boolean, onDismiss: () -> Unit) {
                     "Your own data comes back and the sample data is deleted. The app opens again, behind your app lock if you use one."
                 } else {
                     "The app opens again on sample data: a Goa trip, friends to settle up with, tickets, cards and three months of spends. " +
-                        "Your own data is kept as it is and out of sight. Reminders, backups and widgets stay on your data. A thin frame shows while it's on; turn it off here at the top of Settings."
+                        "Your own data is kept as it is and out of sight. Reminders, backups and widgets stay on your data. A thin frame shows while it's on; turn it off in Settings › Reminders & lock."
                 },
             )
         },

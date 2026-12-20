@@ -29,6 +29,14 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Work
+import androidx.compose.material.icons.rounded.Elderly
+import androidx.compose.material.icons.rounded.Diamond
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.CurrencyBitcoin
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material3.AlertDialog
@@ -83,7 +91,25 @@ private val InvestmentKind.icon: ImageVector
         InvestmentKind.MUTUAL_FUND -> Icons.Rounded.Savings
         InvestmentKind.STOCK -> Icons.Rounded.ShowChart
         InvestmentKind.OTHER -> Icons.AutoMirrored.Rounded.TrendingUp
+        InvestmentKind.FIXED_DEPOSIT -> Icons.Rounded.AccountBalance
+        InvestmentKind.RECURRING_DEPOSIT -> Icons.Rounded.EventRepeat
+        InvestmentKind.PPF -> Icons.Rounded.Shield
+        InvestmentKind.EPF -> Icons.Rounded.Work
+        InvestmentKind.NPS -> Icons.Rounded.Elderly
+        InvestmentKind.GOLD -> Icons.Rounded.Diamond
+        InvestmentKind.BONDS -> Icons.Rounded.Description
+        InvestmentKind.CRYPTO -> Icons.Rounded.CurrencyBitcoin
     }
+
+/** One colour per kind, for the split bars. */
+@Composable
+private fun kindShades(): List<Color> = listOf(
+    MaterialTheme.colorScheme.primary, LocalTrackerColors.current.transfer, MaterialTheme.colorScheme.tertiary,
+    Color(0xFF2E9E57), Color(0xFFE08A00), Color(0xFF8E5BD6), Color(0xFF00897B), Color(0xFFD81B60), Color(0xFFB8860B), Color(0xFF5C6BC0), Color(0xFFF57C00),
+)
+
+/** Deposits and the like: what the rate and maturity mean for this kind. */
+private val InvestmentKind.isDeposit get() = this == InvestmentKind.FIXED_DEPOSIT || this == InvestmentKind.RECURRING_DEPOSIT
 
 /** More can come out than went in after a gain, and then there's nothing of yours left in it. */
 private val InvestmentEntity.putInMinor: Long get() = investedMinor.coerceAtLeast(0L)
@@ -230,7 +256,7 @@ fun InvestmentsScreen(
 private fun Total(items: List<InvestmentEntity>, thisMonth: Long, currency: String, masked: Boolean) {
     fun money(minor: Long) = MoneyFormat.format(minor, currency, masked = masked)
     val worth = items.sumOf { it.putInMinor }
-    val shades = listOf(MaterialTheme.colorScheme.primary, LocalTrackerColors.current.transfer, MaterialTheme.colorScheme.tertiary)
+    val shades = kindShades()
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp)) {
             Text("Put in so far", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -264,7 +290,7 @@ private fun MonthView(putIns: List<PutIn>, currency: String, masked: Boolean, on
     val rows = putIns.filter { it.month == month }
     val total = rows.sumOf { it.amountMinor }
     val before = putIns.filter { it.month == month.minusMonths(1) }.sumOf { it.amountMinor }
-    val shades = listOf(MaterialTheme.colorScheme.primary, LocalTrackerColors.current.transfer, MaterialTheme.colorScheme.tertiary)
+    val shades = kindShades()
     val kinds = InvestmentKind.entries.map { kind -> kind to rows.filter { it.item.kind == kind }.sumOf { it.amountMinor } }.filter { it.second > 0L }
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 8.dp, vertical = 12.dp)) {
@@ -382,7 +408,8 @@ internal fun PlatformChips(picked: Platform?, onPick: (Platform?) -> Unit, allow
 private fun platformsFor(type: AddType): List<Platform> = when (type) {
     AddType.MUTUAL_FUND -> Platform.entries - Platform.KITE
     AddType.STOCK, AddType.IPO -> Platform.entries - Platform.COIN
-    AddType.OTHER -> Platform.entries
+    AddType.OTHER, AddType.GOLD, AddType.BONDS -> Platform.entries
+    AddType.FD, AddType.RD, AddType.PPF, AddType.EPF, AddType.NPS, AddType.CRYPTO -> emptyList()
 }
 
 /** The app's logo when it's in one, else the kind's icon. */
@@ -576,7 +603,19 @@ private fun Details(
                     Text("On ${p.label}", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 6.dp))
                 }
             }
-            item.sipAmountMinor?.let { Text("SIP · ${money(it)} on the ${ordinal(item.sipDay ?: 1)} of every month", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp)) }
+            item.sipAmountMinor?.let { Text((if (item.kind == InvestmentKind.RECURRING_DEPOSIT) "Instalment" else "SIP") + " · ${money(it)} on the ${ordinal(item.sipDay ?: 1)} of every month", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp)) }
+            if (item.ratePercent != null || item.maturityEpochDay != null) {
+                val atEnd = item.ratePercent?.let { r -> item.maturityEpochDay?.let { m -> maturityAmount(item.kind, item.investedMinor, item.sipAmountMinor, r, item.dateEpochDay, m) } }
+                Text(
+                    listOfNotNull(
+                        item.ratePercent?.let { "${trimRate(it)}% a year" },
+                        item.maturityEpochDay?.let { (if (item.kind.isDeposit) "matures " else "lock-in till ") + dayText(it) },
+                        atEnd?.let { "${money(it)} then" },
+                    ).joinToString(" · "),
+                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp),
+                )
+                if (item.kind.isDeposit && item.currentValueMinor > item.putInMinor) Text("Worth ${money(item.currentValueMinor)} today, with ${money(item.currentValueMinor - item.putInMinor)} interest so far", style = MaterialTheme.typography.bodySmall, color = LocalTrackerColors.current.income)
+            }
             if (item.notes.isNotBlank()) Text(item.notes, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -664,14 +703,33 @@ private enum class AddType(val label: String, val about: String, val icon: Image
     MUTUAL_FUND("Mutual fund", "SIP, index, ELSS", Icons.Rounded.Savings),
     STOCK("Stock", "Shares you bought", Icons.Rounded.ShowChart),
     IPO("IPO", "Applied, money blocked", Icons.Rounded.RocketLaunch),
-    OTHER("Other", "Gold, PPF, FD", Icons.AutoMirrored.Rounded.TrendingUp),
+    FD("Fixed deposit", "Bank FD, interest added", Icons.Rounded.AccountBalance),
+    RD("Recurring deposit", "Same amount every month", Icons.Rounded.EventRepeat),
+    PPF("PPF", "15 years, tax free", Icons.Rounded.Shield),
+    EPF("EPF / VPF", "From your salary", Icons.Rounded.Work),
+    NPS("NPS", "Pension", Icons.Rounded.Elderly),
+    GOLD("Gold", "SGB, digital, coins", Icons.Rounded.Diamond),
+    BONDS("Bonds", "Government or company", Icons.Rounded.Description),
+    CRYPTO("Crypto", "Bitcoin and the rest", Icons.Rounded.CurrencyBitcoin),
+    OTHER("Other", "Anything else", Icons.AutoMirrored.Rounded.TrendingUp),
     ;
 
     val kind: InvestmentKind get() = when (this) {
         MUTUAL_FUND -> InvestmentKind.MUTUAL_FUND
         STOCK, IPO -> InvestmentKind.STOCK
+        FD -> InvestmentKind.FIXED_DEPOSIT
+        RD -> InvestmentKind.RECURRING_DEPOSIT
+        PPF -> InvestmentKind.PPF
+        EPF -> InvestmentKind.EPF
+        NPS -> InvestmentKind.NPS
+        GOLD -> InvestmentKind.GOLD
+        BONDS -> InvestmentKind.BONDS
+        CRYPTO -> InvestmentKind.CRYPTO
         OTHER -> InvestmentKind.OTHER
     }
+
+    /** The rate people usually get, filled in to start with. */
+    val usualRate: String get() = when (this) { FD -> "7"; RD -> "6.8"; PPF -> "7.1"; EPF -> "8.25"; else -> "" }
 }
 
 /** A big tile for each type: icon, name and a line on what it's for. */
@@ -734,7 +792,7 @@ private fun Editor(
             when {
                 initial?.ipoStatus != null -> AddType.IPO
                 initial?.kind == InvestmentKind.STOCK -> AddType.STOCK
-                initial?.kind == InvestmentKind.OTHER -> AddType.OTHER
+                initial != null -> AddType.entries.firstOrNull { it != AddType.IPO && it.kind == initial.kind } ?: AddType.OTHER
                 else -> AddType.MUTUAL_FUND
             },
         )
@@ -755,6 +813,14 @@ private fun Editor(
     val sipAmount = if (initial == null) amount else parseMinor(sipText)?.takeIf { it > 0L }
     val sipDayOfMonth = java.time.LocalDate.ofEpochDay(if (initial == null) day else initial.sipLastEpochDay ?: today()).dayOfMonth.coerceAtMost(28)
     val types = AddType.entries
+    var rateText by remember { mutableStateOf(initial?.ratePercent?.let { if (it % 1.0 == 0.0) "${it.toInt()}" else "$it" }.orEmpty()) }
+    var maturity by remember { mutableStateOf(initial?.maturityEpochDay) }
+    val rate = rateText.replace(",", ".").toDoubleOrNull()?.takeIf { it in 0.0..40.0 }
+    val deposit = type.kind.isDeposit
+    val rd = type == AddType.RD
+    val startDay = initial?.dateEpochDay ?: day
+    // A recurring deposit is a monthly instalment, so it works like a SIP that ends on maturity.
+    val sipNow = sipOn || (rd && initial == null)
     EditorSheet(
         when {
             initial != null -> "Edit"
@@ -780,6 +846,8 @@ private fun Editor(
                         sipAccountId = if (sipOn) sipSource?.accountId else null,
                         // Starting one now: the next instalment is next month's, not the ones already gone by.
                         sipLastEpochDay = if (sipOn) initial.sipLastEpochDay ?: today() else null,
+                        ratePercent = rate ?: initial.ratePercent.takeIf { rateText.isNotBlank() },
+                        maturityEpochDay = maturity,
                     ),
                     null,
                 )
@@ -792,10 +860,12 @@ private fun Editor(
                         ipoStatus = if (ipo) IpoStatus.APPLIED else null,
                         ipoListingEpochDay = if (ipo) listing else null,
                         ipoAppliedMinor = if (ipo) amount else null,
-                        sipAmountMinor = if (sipOn) amount else null,
-                        sipDay = if (sipOn) sipDayOfMonth else null,
-                        sipAccountId = if (sipOn) source?.accountId else null,
-                        sipLastEpochDay = if (sipOn) day else null,
+                        sipAmountMinor = if (sipNow) amount else null,
+                        sipDay = if (sipNow) sipDayOfMonth else null,
+                        sipAccountId = if (sipNow) source?.accountId else null,
+                        sipLastEpochDay = if (sipNow) day else null,
+                        ratePercent = rate,
+                        maturityEpochDay = maturity,
                     ),
                     source?.accountId,
                 )
@@ -806,24 +876,37 @@ private fun Editor(
     ) {
         if (initial == null) {
             // Two to a row, so each has room for its name and what it's for.
+            fun pick(t: AddType) {
+                type = t
+                if (rateText.isBlank() || AddType.entries.any { it.usualRate == rateText }) rateText = t.usualRate
+                if (t == AddType.PPF && maturity == null) maturity = com.justtrack.app.domain.Deposits.plusMonths(day, 15 * 12)
+                val fits = platformsFor(t)
+                platform = Platform.of(lastPlatform(t.kind) ?: "")?.takeIf { it in fits }
+                    ?: platform?.takeIf { it in fits && it != Platform.OTHER }
+                    ?: when (platform) { Platform.KITE -> Platform.COIN; Platform.COIN -> Platform.KITE; else -> null }?.takeIf { it in fits }
+            }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                types.chunked(2).forEach { pair ->
+                types.take(4).chunked(2).forEach { pair ->
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         pair.forEach { t ->
-                            TypeTile(t, t == type, Modifier.weight(1f)) {
-                                type = t
-                                val fits = platformsFor(t)
-                                platform = Platform.of(lastPlatform(t.kind) ?: "")?.takeIf { it in fits }
-                                    ?: platform?.takeIf { it in fits && it != Platform.OTHER }
-                                    ?: when (platform) { Platform.KITE -> Platform.COIN; Platform.COIN -> Platform.KITE; else -> null }?.takeIf { it in fits }
-                            }
+                            TypeTile(t, t == type, Modifier.weight(1f)) { pick(t) }
                         }
                         if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
+                // The rest, smaller: deposits, retirement, gold and the like.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    types.drop(4).forEach { t ->
+                        androidx.compose.material3.FilterChip(
+                            selected = t == type, onClick = { pick(t) },
+                            label = { Text(t.label) },
+                            leadingIcon = { Icon(t.icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        )
+                    }
+                }
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (platformsFor(type).isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             FieldLabel(if (ipo) "Applied through" else "Bought on")
             PlatformChips(platform, { platform = it }, platformsFor(type))
         }
@@ -833,11 +916,19 @@ private fun Editor(
                 AddType.MUTUAL_FUND -> "Nifty 50 index"
                 AddType.STOCK -> "Tata Motors"
                 AddType.IPO -> "Which company's IPO"
-                AddType.OTHER -> "Gold, PPF"
+                AddType.FD -> "SBI FD"
+                AddType.RD -> "Post office RD"
+                AddType.PPF -> "PPF account"
+                AddType.EPF -> "EPF"
+                AddType.NPS -> "NPS Tier 1"
+                AddType.GOLD -> "SGB 2024 Series III"
+                AddType.BONDS -> "RBI Floating Rate Bond"
+                AddType.CRYPTO -> "Bitcoin"
+                AddType.OTHER -> "What it is"
             },
         )
         if (initial == null) {
-            BigAmount(text, { text = it }, if (ipo) "Amount applied for (blocked)" else "Amount put in", symbol)
+            BigAmount(text, { text = it }, when { ipo -> "Amount applied for (blocked)"; rd -> "Every month"; type == AddType.FD -> "Amount deposited"; else -> "Amount put in" }, symbol)
             SourcePicker(if (ipo) "Blocked in which account?" else "From which account?", "Already paid", banks, currency, source) { source = it }
             Text(
                 if (ipo) "It's held in that account until the result: what isn't allotted comes back by itself."
@@ -845,12 +936,20 @@ private fun Editor(
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             DayField(if (ipo) "Applied on" else "When", day.takeIf { it != today() }, none = "Today") { day = it ?: today() }
-            if (!ipo) SipSwitch(sip, { sip = it }, if (sip && amount != null) "${MoneyFormat.format(amount, currency)} goes in on the ${ordinal(sipDayOfMonth)} of every month, from that account" else "Put the same amount in every month, by itself")
-            if (!ipo) Field(worth, { worth = it }, "Worth now (optional)", number = true, placeholder = "Same as put in")
-        } else if (initial.ipoStatus != IpoStatus.APPLIED) {
+            if (!ipo && !deposit) SipSwitch(sip, { sip = it }, if (sip && amount != null) "${MoneyFormat.format(amount, currency)} goes in on the ${ordinal(sipDayOfMonth)} of every month, from that account" else "Put the same amount in every month, by itself")
+            if (!ipo && !deposit) Field(worth, { worth = it }, "Worth now (optional)", number = true, placeholder = "Same as put in")
+        } else if (initial.ipoStatus != IpoStatus.APPLIED && !deposit) {
             Field(worth, { worth = it }, "Worth now ($symbol)", number = true, hint = "Update it when the value changes")
         }
-        if (initial != null && initial.ipoStatus == null) {
+        if (deposit || type == AddType.PPF || type == AddType.EPF) {
+            DepositTerms(
+                type = type, rateText = rateText, onRate = { rateText = it }, rate = rate,
+                start = startDay, maturity = maturity, onMaturity = { maturity = it },
+                amount = if (initial == null) amount else (if (rd) initial.sipAmountMinor else initial.investedMinor),
+                currency = currency,
+            )
+        }
+        if (initial != null && initial.ipoStatus == null && !deposit) {
             SipSwitch(sip, { sip = it }, if (sip) "Goes in on the ${ordinal(initial.sipDay ?: sipDayOfMonth)} of every month" else "Put the same amount in every month, by itself")
             if (sip) {
                 BigAmount(sipText, { sipText = it }, "Every month", symbol)
@@ -1021,6 +1120,69 @@ fun IpoResultCards(due: List<InvestmentEntity>, onGotIt: () -> Unit, onNotAllott
                     SmallButton("Got it", onClick = onGotIt)
                     SmallButton("Not allotted", filled = false) { onNotAllotted(ipo) }
                 }
+            }
+        }
+    }
+}
+
+
+private fun trimRate(r: Double) = if (r % 1.0 == 0.0) "${r.toInt()}" else "$r"
+
+/** What a deposit pays out on maturity: a fixed deposit grows; a recurring one adds an instalment a month. */
+private fun maturityAmount(kind: InvestmentKind, invested: Long, instalment: Long?, rate: Double, start: Long, maturity: Long): Long? = when (kind) {
+    InvestmentKind.FIXED_DEPOSIT -> com.justtrack.app.domain.Deposits.fdMaturity(invested, rate, start, maturity)
+    InvestmentKind.RECURRING_DEPOSIT -> instalment?.let { com.justtrack.app.domain.Deposits.rdMaturity(it, rate, com.justtrack.app.domain.Deposits.monthsBetween(start, maturity)) }
+    else -> null
+}
+
+/** The rate and how long: for a deposit, with the amount at maturity worked out as you type. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DepositTerms(
+    type: AddType,
+    rateText: String,
+    onRate: (String) -> Unit,
+    rate: Double?,
+    start: Long,
+    maturity: Long?,
+    onMaturity: (Long?) -> Unit,
+    amount: Long?,
+    currency: String,
+) {
+    val deposit = type.kind.isDeposit
+    Field(
+        rateText, onRate, "Interest rate (% a year)", number = true,
+        hint = when (type) {
+            AddType.PPF -> "Set by the government each quarter, 7.1% for now"
+            AddType.EPF -> "Set each year, 8.25% for now"
+            else -> null
+        },
+    )
+    if (type != AddType.EPF) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            FieldLabel(if (deposit) "For how long" else "Lock-in ends")
+            if (deposit) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(6 to "6 months", 12 to "1 year", 24 to "2 years", 36 to "3 years", 60 to "5 years").forEach { (m, label) ->
+                    val day = com.justtrack.app.domain.Deposits.plusMonths(start, m)
+                    androidx.compose.material3.FilterChip(selected = maturity == day, onClick = { onMaturity(day) }, label = { Text(label) })
+                }
+            }
+            DayField(if (deposit) "Matures on" else "Ends on", maturity, none = "Pick a day") { onMaturity(it) }
+        }
+    }
+    if (deposit && rate != null && maturity != null && amount != null && maturity > start) {
+        val kind = type.kind
+        val months = com.justtrack.app.domain.Deposits.monthsBetween(start, maturity)
+        val atEnd = maturityAmount(kind, amount, amount, rate, start, maturity) ?: return
+        val putIn = if (kind == InvestmentKind.RECURRING_DEPOSIT) amount * months else amount
+        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp)) {
+                Text("${MoneyFormat.format(atEnd, currency)} on ${dayText(maturity)}", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text(
+                    (if (kind == InvestmentKind.RECURRING_DEPOSIT) "$months instalments, ${MoneyFormat.format(putIn, currency)} in all, " else "") +
+                        "${MoneyFormat.format(atEnd - putIn, currency)} interest. Its worth grows here by itself as the days go.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
             }
         }
     }
