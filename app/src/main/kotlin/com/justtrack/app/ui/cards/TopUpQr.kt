@@ -1,6 +1,5 @@
 package com.justtrack.app.ui.cards
 
-import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
@@ -115,7 +114,8 @@ private fun readQr(context: Context, uri: Uri): String? = runCatching {
 }.getOrNull()
 
 /** A UPI app installed on the phone, with its real launcher icon. */
-private class UpiApp(val label: String, val pkg: String, val icon: Bitmap?)
+/** [takesImage]: the app accepts a shared picture (GPay does), which it reads like an uploaded photo of the QR. */
+private class UpiApp(val label: String, val pkg: String, val icon: Bitmap?, val takesImage: Boolean)
 
 private fun drawableToBitmap(drawable: Drawable, sizePx: Int = 144): Bitmap {
     val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
@@ -139,11 +139,14 @@ private fun upiApps(context: Context): List<UpiApp> {
     val pm = context.packageManager
     @Suppress("DEPRECATION")
     val found = pm.queryIntentActivities(Intent(Intent.ACTION_VIEW, Uri.parse("upi://pay")), 0)
+    @Suppress("DEPRECATION")
+    val sharers = pm.queryIntentActivities(Intent(Intent.ACTION_SEND).setType("image/png"), 0)
+        .map { it.activityInfo.packageName }.toSet()
     return found.map { it.activityInfo.packageName }.distinct().filter { pm.getLaunchIntentForPackage(it) != null }
         .map { pkg ->
             val rawLabel = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
             val icon = runCatching { drawableToBitmap(pm.getApplicationIcon(pkg)) }.getOrNull()
-            UpiApp(shortAppName(pkg, rawLabel), pkg, icon)
+            UpiApp(shortAppName(pkg, rawLabel), pkg, icon, takesImage = pkg in sharers)
         }
         .sortedBy { order.indexOf(it.pkg).let { i -> if (i < 0) 99 else i } }
 }
@@ -191,34 +194,23 @@ private fun upiIdOf(qr: String): String? {
         ?.takeIf { it.isNotEmpty() }
 }
 
-private fun parseUpiResponse(raw: String?): Map<String, String> {
-    if (raw.isNullOrBlank()) return emptyMap()
-    return raw.split('&').mapNotNull { part ->
-        val idx = part.indexOf('=')
-        if (idx <= 0) null else part.substring(0, idx).trim().lowercase() to Uri.decode(part.substring(idx + 1).trim())
-    }.toMap()
-}
-
-private fun upiFailureMessage(response: Map<String, String>): String? {
-    val status = response["status"]?.uppercase() ?: return null
-    if (status == "SUCCESS" || status == "SUBMITTED" || status == "PENDING") return null
-    val code = response["responsecode"]?.takeIf { it.isNotBlank() && it != "00" }
-    val msg = response["message"]?.takeIf { it.isNotBlank() }
-    val detail = listOfNotNull(code?.let { "code $it" }, msg).joinToString(" — ")
-    return if (detail.isNotEmpty()) {
-        "UPI app declined the direct link ($detail). Try Show QR on another screen or Copy UPI ID."
-    } else {
-        "UPI app declined the direct link. Try Show QR on another screen or Copy UPI ID."
-    }
-}
-
 /**
  * Puts a clean copy of the card's QR in the gallery (Pictures/just.track), replacing the last one, so a
  * UPI app's "scan from gallery" can read it. That counts as a real scan, which merchant QRs need.
  */
-private fun saveQrToGallery(context: Context, card: CardEntity): Boolean = runCatching {
-    val content = card.topUpLink?.trim()?.takeIf { it.isNotEmpty() } ?: return false
-    val bmp = qrBitmap(content, 900) ?: return false
+/**
+ * The card's QR text with [amountMinor] added, everything else left exactly as printed (merchant QRs are
+ * checked byte for byte). Null amount keeps the QR untouched, so the payer types the amount in the UPI app.
+ */
+internal fun qrWithAmount(raw: String, amountMinor: Long?): String {
+    if (amountMinor == null || amountMinor <= 0L || !raw.lowercase().startsWith("upi://pay?")) return raw
+    val kept = raw.substringAfter('?').split('&').filter { it.isNotEmpty() && it.substringBefore('=').lowercase() != "am" }
+    return raw.substringBefore('?') + "?" + (kept + "am=${UpiLink.amountText(amountMinor)}").joinToString("&")
+}
+
+private fun saveQrToGallery(context: Context, card: CardEntity, amountMinor: Long? = null): Uri? = runCatching {
+    val content = card.topUpLink?.trim()?.takeIf { it.isNotEmpty() }?.let { qrWithAmount(it, amountMinor) } ?: return null
+    val bmp = qrBitmap(content, 900) ?: return null
     val resolver = context.contentResolver
     val name = "${card.name.replace(Regex("[^A-Za-z0-9 ]"), "").trim().ifEmpty { "Card" }} top-up QR.png"
     val images = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
@@ -233,19 +225,19 @@ private fun saveQrToGallery(context: Context, card: CardEntity): Boolean = runCa
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
     }
-    val uri = resolver.insert(images, values) ?: return false
+    val uri = resolver.insert(images, values) ?: return null
     val wrote = resolver.openOutputStream(uri)?.use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } == true
     if (!wrote) {
         runCatching { resolver.delete(uri, null, null) }
-        return false
+        return null
     }
     if (Build.VERSION.SDK_INT >= 29) {
         runCatching {
             resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
         }
     }
-    true
-}.getOrDefault(false)
+    uri
+}.getOrNull()
 
 /**
  * Top up from the card's QR. UPI apps often refuse a merchant payment (metro, Pine Labs) that another app
@@ -262,31 +254,34 @@ internal fun PayTopUpDialog(card: CardEntity, onDismiss: () -> Unit, onPaid: (Lo
     val payee = remember(rawLink) { UpiLink.payeeOf(rawLink) }
     val previewQr = remember(rawLink) { if (rawLink.isNotEmpty()) qrBitmap(rawLink, 720) else null }
     var text by remember { mutableStateOf("") }
+    var pick by remember { mutableStateOf<Long?>(null) }
     var opened by remember { mutableStateOf(false) }
     var back by remember { mutableStateOf(false) }
     var showQr by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
     val apps = remember { upiApps(context) }
     val amount = parseAmount(text)
-    val directPayLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val parsed = parseUpiResponse(
-            result.data?.getStringExtra("response")
-                ?: result.data?.getStringExtra("Status")?.let { "Status=$it" },
-        )
-        val failure = upiFailureMessage(parsed)
-        if (failure != null) {
-            note = failure
-        } else {
-            back = true
-        }
-    }
     // Coming back from the UPI app after gallery scan: ask, since the app can't see the payment.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (opened) back = true }
+    // Merchant QRs (metro, Pine Labs) are refused when another app hands over the upi:// link, but the
+    // same QR read from a picture pays fine. So apps that take a shared picture get the QR as a picture;
+    // the rest open, and the QR waits in the gallery for their Scan → Gallery.
     fun open(app: UpiApp) {
-        val saved = saveQrToGallery(context, card)
+        val saved = saveQrToGallery(context, card, pick)
+        pick?.let { text = MoneyFormat.formatPlainNumber(it) }
+        if (saved != null && app.takesImage) {
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, saved)
+                setPackage(app.pkg)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            if (runCatching { context.startActivity(share) }.isSuccess) { opened = true; return }
+        }
         val launch = context.packageManager.getLaunchIntentForPackage(app.pkg)
         if (launch == null) { note = "Couldn't open ${app.label}."; return }
-        if (!saved) Toast.makeText(context, "Couldn't save the QR to the gallery. Use Show QR or the photo of the card instead.", Toast.LENGTH_LONG).show()
+        if (saved == null) Toast.makeText(context, "Couldn't save the QR to the gallery. Use Show QR or the photo of the card instead.", Toast.LENGTH_LONG).show()
+        else Toast.makeText(context, "In ${app.label}: Scan → Gallery → the QR in just.track", Toast.LENGTH_LONG).show()
         context.startActivity(launch)
         opened = true
     }
@@ -351,7 +346,7 @@ internal fun PayTopUpDialog(card: CardEntity, onDismiss: () -> Unit, onPaid: (Lo
                                         .padding(10.dp),
                                 )
                                 Text(
-                                    "Scan live from another screen if gallery scan or direct open hits a limit.",
+                                    "Or scan it from another phone's screen.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
@@ -360,10 +355,35 @@ internal fun PayTopUpDialog(card: CardEntity, onDismiss: () -> Unit, onPaid: (Lo
                         }
                     } else {
                         Text(
-                            "Beta — some metro QRs only work with a live camera scan inside your UPI app. Tap an app below to save the QR to Pictures/just.track, then pick Scan → Gallery.",
+                            "Tap an app: it gets the card's QR as a picture, the same as uploading a photo of it. Apps that can't take a picture open on their own; pick Scan → Gallery → just.track there.",
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                         )
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            "Amount",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = cs.onSurfaceVariant,
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = pick == null, onClick = { pick = null }, label = { Text("Any amount") })
+                            TOP_UPS.forEach { minor ->
+                                FilterChip(
+                                    selected = pick == minor,
+                                    onClick = { pick = minor },
+                                    label = { Text(MoneyFormat.format(minor, card.currency)) },
+                                )
+                            }
+                        }
+                        if (pick != null) {
+                            Text(
+                                "Filled in for you. If the UPI app calls the QR invalid, use Any amount.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
                     }
 
                     if (apps.isEmpty()) {
@@ -439,18 +459,7 @@ internal fun PayTopUpDialog(card: CardEntity, onDismiss: () -> Unit, onPaid: (Lo
                     }
                 }
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    note = null
-                    try {
-                        directPayLauncher.launch(Intent.createChooser(Intent(Intent.ACTION_VIEW, Uri.parse(rawLink)), "Pay with"))
-                    } catch (_: ActivityNotFoundException) {
-                        note = "No UPI app opened it."
-                    } catch (_: Exception) {
-                        note = "Couldn't open the UPI link."
-                    }
-                }) { Text("Open directly") }
-            },
+            confirmButton = { TextButton(onClick = { back = true }) { Text("I've paid") } },
             dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
         )
         return
