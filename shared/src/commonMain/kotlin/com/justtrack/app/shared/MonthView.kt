@@ -131,7 +131,7 @@ object MonthView {
         var guard = 0
         while (due <= monthEnd && guard < 10) {
             if (due > today || dates.isEmpty()) dates += maxOf(due, today)
-            due = BillingCycleHelper.advanceDueDate(due, bill.billingCycle, BillingCycleHelper.anchorDayFor(bill))
+            due = BillingCycleHelper.nextAfter(bill, due)
             guard++
         }
         return dates.map { UpcomingBill(bill, it) }

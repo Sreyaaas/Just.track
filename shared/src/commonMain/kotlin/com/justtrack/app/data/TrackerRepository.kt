@@ -587,7 +587,8 @@ class TrackerRepository(
      */
     suspend fun addPaidRecurringBill(bill: RecurringBillEntity, paidOnEpochDay: Long): Long {
         val anchor = BillingCycleHelper.anchorForNewDueDate(bill.billingCycle, paidOnEpochDay)
-        val nextDue = BillingCycleHelper.advanceDueDate(paidOnEpochDay, bill.billingCycle, anchor)
+        val nextDue = bill.validityDays?.takeIf { it > 0 }?.let { paidOnEpochDay + it }
+            ?: BillingCycleHelper.advanceDueDate(paidOnEpochDay, bill.billingCycle, anchor)
         val billId = recurringBillDao.upsert(
             bill.copy(nextDueEpochDay = nextDue, anchorDayOfMonth = anchor, lastPaidEpochDay = paidOnEpochDay, isTrial = false),
         )
@@ -912,6 +913,8 @@ class TrackerRepository(
             via = existingRow?.via,
             paybackAccountId = existingRow?.paybackAccountId,
             boughtForTrip = existingRow?.boughtForTrip,
+            fromStop = existingRow?.fromStop,
+            toStop = existingRow?.toStop,
         )
         val savedId: Long
         if (existingId != null && existingId > 0L) {
@@ -1499,6 +1502,8 @@ class TrackerRepository(
                     // Accounts get new numbers on restore, so the paid-back-from account is mapped too.
                     paybackAccountId = dto.paybackAccountId?.let { accIdMap[it] },
                     boughtForTrip = dto.boughtForTrip,
+                    fromStop = dto.fromStop,
+                    toStop = dto.toStop,
                 )
             }
             transactionDao.insertAll(txEntities)
@@ -1525,6 +1530,8 @@ class TrackerRepository(
                         sipAccountId = dto.sipAccountId?.let { accIdMap[it] },
                         sipLastEpochDay = dto.sipLastEpochDay,
                         platform = dto.platform,
+                        ratePercent = dto.ratePercent,
+                        maturityEpochDay = dto.maturityEpochDay,
                     ),
                 )
                 investmentIds[dto.id] = newId
@@ -1575,6 +1582,10 @@ class TrackerRepository(
                             createdAtMillis = dto.createdAtMillis,
                             anchorDayOfMonth = dto.anchorDayOfMonth,
                             isTrial = dto.isTrial,
+                            rechargeOperator = dto.rechargeOperator,
+                            rechargeNumber = dto.rechargeNumber,
+                            validityDays = dto.validityDays,
+                            dataPerDay = dto.dataPerDay,
                         ),
                     )
                 }

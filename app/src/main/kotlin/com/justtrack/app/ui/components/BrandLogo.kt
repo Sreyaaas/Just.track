@@ -38,6 +38,13 @@ private val brands: List<Pair<List<String>, BrandLogo>> = listOf(
     listOf("amazon", "amzn") to icon(R.drawable.logo_amazon),
     listOf("flipkart", "fkrt") to icon(R.drawable.logo_flipkart),
     listOf("myntra") to icon(R.drawable.logo_myntra),
+    listOf("meesho") to icon(R.drawable.logo_meesho),
+    listOf("ajio") to icon(R.drawable.logo_ajio),
+    listOf("reliance digital", "reliancedigital") to icon(R.drawable.logo_reliancedigital),
+    listOf("tata 1mg", "1mg") to icon(R.drawable.logo_tata1mg),
+    listOf("pharmeasy", "pharm easy") to icon(R.drawable.logo_pharmeasy),
+    listOf("apollo 24", "apollo") to icon(R.drawable.logo_apollo),
+    listOf("netmeds") to icon(R.drawable.logo_netmeds),
     listOf("nykaa") to icon(R.drawable.logo_nykaa),
     listOf("croma") to icon(R.drawable.logo_croma),
     listOf("tatacliq", "tata cliq") to icon(R.drawable.logo_tatacliq),
@@ -59,6 +66,26 @@ private val brands: List<Pair<List<String>, BrandLogo>> = listOf(
     listOf("pvr", "inox") to icon(R.drawable.logo_pvr),
     listOf("namma yatri", "nammayatri") to icon(R.drawable.logo_nammayatri),
     listOf("decathlon") to icon(R.drawable.logo_decathlon),
+    // Shops you walk into
+    listOf("style union", "styleunion") to icon(R.drawable.logo_styleunion),
+    listOf("max fashion") to icon(R.drawable.logo_max),
+    listOf("reliance trends", "trends") to icon(R.drawable.logo_trends),
+    listOf("zudio") to icon(R.drawable.logo_zudio),
+    listOf("westside") to icon(R.drawable.logo_westside),
+    listOf("pantaloons") to icon(R.drawable.logo_pantaloons),
+    listOf("lifestyle") to icon(R.drawable.logo_lifestyle),
+    listOf("shoppers stop", "shoppersstop") to icon(R.drawable.logo_shoppersstop),
+    listOf("h&m", "hnm") to icon(R.drawable.logo_hm),
+    listOf("zara") to icon(R.drawable.logo_zara),
+    listOf("uniqlo") to icon(R.drawable.logo_uniqlo),
+    listOf("dmart", "d mart", "d-mart") to icon(R.drawable.logo_dmart),
+    listOf("more supermarket", "more retail") to icon(R.drawable.logo_more),
+    listOf("ratnadeep") to icon(R.drawable.logo_ratnadeep),
+    listOf("smart bazaar", "reliance smart") to icon(R.drawable.logo_smartbazaar),
+    listOf("star bazaar", "star market") to icon(R.drawable.logo_starbazaar),
+    listOf("apollo pharmacy") to icon(R.drawable.logo_apollopharmacy),
+    listOf("medplus") to icon(R.drawable.logo_medplus),
+    listOf("wellness forever") to icon(R.drawable.logo_wellness),
     listOf("blinkit") to icon(R.drawable.logo_blinkit),
     listOf("zepto") to icon(R.drawable.logo_zepto),
     listOf("jiomart") to icon(R.drawable.logo_jiomart),
@@ -125,7 +152,7 @@ private val brands: List<Pair<List<String>, BrandLogo>> = listOf(
     // Apps, AI and tools
     listOf("chatgpt", "openai") to icon(R.drawable.logo_chatgpt),
     listOf("claude", "anthropic") to glyph(R.drawable.logo_claude, 0xFFD97757),
-    listOf("gemini") to glyph(R.drawable.logo_googlegemini, 0xFF8E75B2),
+    listOf("gemini") to icon(R.drawable.ai_gemini_app),
     listOf("perplexity") to glyph(R.drawable.logo_perplexity, 0xFF1FB8CD),
     listOf("cursor") to glyph(R.drawable.logo_cursor, 0xFF000000),
     listOf("github", "copilot") to glyph(R.drawable.logo_github, 0xFF181717),
@@ -159,12 +186,20 @@ private val brands: List<Pair<List<String>, BrandLogo>> = listOf(
     listOf("supabase") to glyph(R.drawable.logo_supabase, 0xFF3FCF8E),
     listOf("firebase") to glyph(R.drawable.logo_firebase, 0xFFDD2C00),
     // Phone, payments
+    listOf("tata play", "tataplay") to icon(R.drawable.logo_tataplay),
+    listOf("dish tv", "dishtv", "d2h") to icon(R.drawable.logo_dishtv),
+    listOf("sun direct") to icon(R.drawable.logo_sundirect),
+    listOf("bsnl") to icon(R.drawable.logo_bsnl),
     listOf("airtel") to glyph(R.drawable.logo_airtel, 0xFFE40000),
-    listOf("vodafone", "vi postpaid", "vi prepaid") to glyph(R.drawable.logo_vodafone, 0xFFE60000),
+    listOf("vi postpaid", "vi prepaid", "vi recharge") to icon(R.drawable.logo_vi),
+    listOf("vodafone") to glyph(R.drawable.logo_vodafone, 0xFFE60000),
     listOf("jio") to glyph(R.drawable.logo_jio, 0xFF0A2885),
     listOf("paytm") to glyph(R.drawable.logo_paytm, 0xFF20336B),
     listOf("phonepe") to glyph(R.drawable.logo_phonepe, 0xFF5F259F),
     listOf("zerodha") to glyph(R.drawable.logo_zerodha, 0xFF387ED1),
+    listOf("groww") to icon(R.drawable.logo_groww),
+    listOf("upstox") to icon(R.drawable.logo_upstox),
+    listOf("angel one", "angelone") to icon(R.drawable.logo_angelone),
     listOf("razorpay") to glyph(R.drawable.logo_razorpay, 0xFF0C2451),
     listOf("apple") to glyph(R.drawable.logo_apple, 0xFF000000),
 )
@@ -191,4 +226,16 @@ fun BrandLogoImage(logo: BrandLogo, size: Dp, modifier: Modifier = Modifier) {
             Image(painterResource(logo.res), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
     }
+}
+
+
+/** A recharge operator's own logo. */
+fun operatorLogo(op: com.justtrack.app.domain.RechargeOperator): BrandLogo = when (op) {
+    com.justtrack.app.domain.RechargeOperator.JIO -> BrandLogo(R.drawable.logo_jio, Color(0xFF0A2885))
+    com.justtrack.app.domain.RechargeOperator.AIRTEL, com.justtrack.app.domain.RechargeOperator.AIRTEL_DTH -> BrandLogo(R.drawable.logo_airtel, Color(0xFFE40000))
+    com.justtrack.app.domain.RechargeOperator.VI -> BrandLogo(R.drawable.logo_vi)
+    com.justtrack.app.domain.RechargeOperator.BSNL -> BrandLogo(R.drawable.logo_bsnl)
+    com.justtrack.app.domain.RechargeOperator.TATA_PLAY -> BrandLogo(R.drawable.logo_tataplay)
+    com.justtrack.app.domain.RechargeOperator.DISH_TV -> BrandLogo(R.drawable.logo_dishtv)
+    com.justtrack.app.domain.RechargeOperator.SUN_DIRECT -> BrandLogo(R.drawable.logo_sundirect)
 }

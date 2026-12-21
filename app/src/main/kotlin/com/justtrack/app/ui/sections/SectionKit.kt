@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -106,6 +107,7 @@ internal fun SectionPage(
     addLabel: String,
     onAdd: () -> Unit,
     snackbar: SnackbarHostState? = null,
+    actions: @Composable RowScope.() -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
     Scaffold(
@@ -116,6 +118,7 @@ internal fun SectionPage(
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
                 },
+                actions = actions,
             )
         },
         floatingActionButton = {
@@ -337,6 +340,10 @@ internal fun EditorSheet(
     onSave: (() -> Unit)? = null,
     deleteNote: String = "",
     onDelete: (() -> Unit)? = null,
+    deleteLabel: String = "Delete",
+    deleteTitle: String = "Delete this?",
+    deleteIcon: ImageVector = Icons.Rounded.DeleteOutline,
+    deleteDestructive: Boolean = true,
     /** Keeps it out of screenshots, recordings and the recent apps. */
     secure: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
@@ -345,13 +352,18 @@ internal fun EditorSheet(
     if (confirming && onDelete != null) {
         AlertDialog(
             onDismissRequest = { confirming = false },
-            title = { Text("Delete this?") },
+            title = { Text(deleteTitle) },
             text = if (deleteNote.isEmpty()) null else ({ Text(deleteNote) }),
             confirmButton = {
                 TextButton(onClick = {
                     confirming = false
                     onDelete()
-                }) { Text("Delete", color = LocalTrackerColors.current.expense) }
+                }) {
+                    Text(
+                        deleteLabel,
+                        color = if (deleteDestructive) LocalTrackerColors.current.expense else MaterialTheme.colorScheme.primary,
+                    )
+                }
             },
             dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancel") } },
         )
@@ -383,9 +395,9 @@ internal fun EditorSheet(
             }
             if (onDelete != null) {
                 TextButton(onClick = { confirming = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(deleteIcon, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Delete")
+                    Text(deleteLabel)
                 }
             }
         }

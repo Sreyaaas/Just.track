@@ -83,6 +83,7 @@ private fun pageOf(feature: Feature): androidx.navigation3.runtime.NavKey = when
     Feature.SIDE_INCOME -> SideIncome
     Feature.WATCHLIST -> WatchlistPage
     Feature.TICKETS -> TicketsPage
+    Feature.ON_ME -> OnMePage
     Feature.TRENDS -> Main
 }
 
@@ -98,6 +99,17 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     LaunchedEffect(com.justtrack.app.ui.tickets.TicketsTarget.incoming, com.justtrack.app.ui.tickets.TicketsTarget.incomingFile) {
         val waiting = com.justtrack.app.ui.tickets.TicketsTarget.incoming != null || com.justtrack.app.ui.tickets.TicketsTarget.incomingFile != null
         if (waiting && backStack.lastOrNull() != TicketsPage) backStack.add(TicketsPage)
+    }
+    // A gift card shared to the app opens Cards & coupons pre-filled.
+    LaunchedEffect(com.justtrack.app.ui.cards.CardsTarget.incomingText) {
+        if (com.justtrack.app.ui.cards.CardsTarget.incomingText != null && backStack.lastOrNull() != CardsAndCoupons) {
+            backStack.add(CardsAndCoupons)
+        }
+    }
+    val viaContext = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) {
+        com.justtrack.app.ui.components.SpendVia.loadOrder(viaContext)
+        com.justtrack.app.ui.settings.MenuOrder.load(viaContext)
     }
     LaunchedEffect(uiState.preferences.customVia) {
         com.justtrack.app.ui.components.SpendVia.custom = uiState.preferences.customVia
@@ -118,6 +130,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val recurringIous by viewModel.recurringIous.collectAsStateWithLifecycle()
     val giftPools by viewModel.giftPools.collectAsStateWithLifecycle()
     val settleUpPeople by viewModel.settleUpPeople.collectAsStateWithLifecycle()
+    val onMeItems by remember { com.justtrack.app.ui.onme.OnMeStore.flow(appContextForOnMe(viewModel)) }.collectAsStateWithLifecycle()
     val archivedFriends by viewModel.archivedFriends.collectAsStateWithLifecycle()
     val savedItemPresets by viewModel.savedItemPresets.collectAsStateWithLifecycle()
     val recurringBills by viewModel.recurringBills.collectAsStateWithLifecycle()
@@ -126,6 +139,12 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val paybackChangeable by viewModel.paybackChangeable.collectAsStateWithLifecycle()
     val refunds by viewModel.refunds.collectAsStateWithLifecycle()
     val cards by sections.cards.collectAsStateWithLifecycle()
+    val metroRides by viewModel.metroRides.collectAsStateWithLifecycle()
+    // The city a metro ride is in: the metro card's, else the last ride's.
+    val metroCity = remember(cards, metroRides) {
+        cards.firstNotNullOfOrNull { com.justtrack.app.domain.Metro.cityFor(com.justtrack.app.domain.MetroDesign.of(it.card)) }
+            ?: metroRides.firstOrNull()?.let { com.justtrack.app.domain.Metro.splitStop(it.from)?.first }
+    }
     val cardMoves by sections.cardMoves.collectAsStateWithLifecycle()
     val coupons by sections.coupons.collectAsStateWithLifecycle()
     val places by sections.places.collectAsStateWithLifecycle()
@@ -139,13 +158,15 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
         val billAccounts by sections.accounts.collectAsStateWithLifecycle()
         val billDrafts by sections.billDrafts.collectAsStateWithLifecycle()
         val billFriends by sections.friendNames.collectAsStateWithLifecycle()
+        val billSplitPaid by sections.billSplitPaid.collectAsStateWithLifecycle()
         com.justtrack.app.ui.bills.BillScanPage(
             drafts = billDrafts, accounts = billAccounts, categories = billCategories, friends = billFriends,
             currentTrip = uiState.preferences.currentTrip,
+            splitPaid = billSplitPaid,
             actions = remember(sections) {
                 com.justtrack.app.ui.bills.BillScanActions(
                     add = sections::addBillDraft, update = sections::updateBillDraft,
-                    delete = sections::deleteBillDraft, approve = sections::approveBillDraft, undo = sections::unlogBillDraft, approveSplit = sections::approveBillSplit,
+                    delete = sections::deleteBillDraft, approve = sections::approveBillDraft, undo = sections::unlogBillDraft, approveSplit = sections::approveBillSplit, setPaid = sections::setBillSplitPaid,
                     returnItem = { name, shop, amount, cur, day, acc -> sections.startReturn(name, shop, amount, cur, day, null, acc) },
                 )
             },
@@ -473,6 +494,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 }
                             },
                             ordersStrip = if (Experiments.ON) ({ com.justtrack.app.ui.returns.HomeOrdersStrip(returnItems) }) else null,
+                            onMeDue = if (!uiState.preferences.shows(Feature.ON_ME)) 0 else com.justtrack.app.ui.onme.onMeDueCount(onMeItems),
                             pinnedLists = if (!uiState.preferences.shows(Feature.LISTS)) emptyList() else remember(todoLists, todoItems) { com.justtrack.app.ui.todo.PinnedList.of(todoLists, todoItems) },
                         )
                     }
@@ -504,7 +526,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 Feature.TRIPS to trips.size,
                                 Feature.SETTLE_UP to settleUpPeople.size,
                                 Feature.BILLS to recurringBills.size + refunds.size,
-                                Feature.CARDS to cards.size + coupons.size,
+                                Feature.CARDS to cards.count { !it.card.isArchived } + coupons.count { !it.isArchived },
                                 Feature.PLACES to places.size,
                                 Feature.LISTS to todoItems.count { !it.isDone },
                                 Feature.SIDE_INCOME to sideJobs.size,
@@ -679,6 +701,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 ),
                                 showCard = showCard,
                                 onShownCard = { showCard = null },
+                                onMetroMap = if (Experiments.METRO_ROUTES) ({ city -> backStack.add(MetroPage(city ?: metroCity ?: com.justtrack.app.domain.Metro.CITIES.first())) }) else null,
                             )
                         }
                     }
@@ -691,11 +714,40 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             onOpen = { tx -> viewModel.openQuickEntry(editing = tx) },
                         )
                     }
+                    entry<MetroPage> { key ->
+                        ReadableWidthPage {
+                            com.justtrack.app.ui.metro.MetroScreen(
+                                startCity = key.city,
+                                startFrom = key.from,
+                                startTo = key.to,
+                                startLine = key.line,
+                                onOpen = { c, line, f, t ->
+                                    backStack.add(MetroPage(c, f?.let { com.justtrack.app.domain.Metro.stopKey(c, it) }, t?.let { com.justtrack.app.domain.Metro.stopKey(c, it) }, line))
+                                },
+                                rides = metroRides,
+                                currency = uiState.preferences.defaultCurrency,
+                                onBack = { backStack.goBack() },
+                                cardFor = { c ->
+                                    cards.firstOrNull { com.justtrack.app.domain.Metro.cityFor(com.justtrack.app.domain.MetroDesign.of(it.card)) == c }?.let { held ->
+                                        com.justtrack.app.ui.metro.MetroCardInfo(held.card.name, held.balanceMinor, held.isLow) { topUpAsk = held.card to 0L }
+                                    }
+                                },
+                            )
+                        }
+                    }
                     entry<TicketsPage> {
                         ReadableWidthPage {
                             com.justtrack.app.ui.tickets.TicketsScreen(
                                 trips = remember(trips) { trips.map { com.justtrack.app.ui.tickets.TicketTrip(it.tripEntity.id, it.tripName, it.tripEntity.startDateEpochDay, it.tripEntity.endDateEpochDay) } },
                                 onOpenTrip = { name -> backStack.add(TripDetail(tripName = name)) },
+                                onBack = { backStack.goBack() },
+                            )
+                        }
+                    }
+                    entry<OnMePage> {
+                        ReadableWidthPage {
+                            com.justtrack.app.ui.onme.OnMeScreen(
+                                people = remember(watchFriends, settleUpPeople) { (settleUpPeople.map { it.personName } + watchFriends).distinct() },
                                 onBack = { backStack.goBack() },
                             )
                         }
@@ -1000,7 +1052,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
             onUnpinItemPreset = viewModel::unpinItemPreset,
             onSuggestCategoryForNote = viewModel::suggestCategoryForNote,
             onDismiss = viewModel::dismissQuickEntry,
-            onSave = { existingId, accountId, categoryId, type, transferAccountId, amountMinor, currency, dateEpochDay, description, tripTag, excludeFromBudget, tripSplitWith, tripOwedMinor, tripSplitShares, tripPaidBy, cardId, via, boughtForTrip ->
+            onSave = { existingId, accountId, categoryId, type, transferAccountId, amountMinor, currency, dateEpochDay, description, tripTag, excludeFromBudget, tripSplitWith, tripOwedMinor, tripSplitShares, tripPaidBy, cardId, via, boughtForTrip, fromStop, toStop ->
                 viewModel.saveTransaction(
                     existingId = existingId,
                     accountId = accountId,
@@ -1020,10 +1072,13 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                     cardId = cardId,
                     via = via,
                     boughtForTrip = boughtForTrip,
+                    fromStop = fromStop,
+                    toStop = toStop,
                 )
             },
             onLastViaFor = { categoryId -> viewModel.lastViaFor(categoryId) },
             hiddenVia = uiState.preferences.hiddenVia,
+            onAddShop = { group, name -> viewModel.setCustomVia(group.name, com.justtrack.app.ui.components.SpendVia.SHOP_MARK + name, true) },
             onDelete = viewModel::deleteTransaction,
             // Most-split-with first: each time someone is on a split counts, recent ones count more.
             friendSuggestions = remember(settleUpPeople, allTransactionsForAnalysis) {
@@ -1041,10 +1096,21 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                 spelling.keys.sortedByDescending { score[it] ?: 0.0 }.map { spelling.getValue(it) }
             },
             cards = if (!uiState.preferences.shows(Feature.CARDS)) CardsForExpense() else CardsForExpense(
-                cards = cards,
-                coupons = coupons,
+                cards = cards.filter { !it.card.isArchived },
+                coupons = coupons.filter { !it.isArchived },
                 usedLastTime = { card -> com.justtrack.app.domain.Cards.usedLastTime(card, allTransactionsForAnalysis) },
                 onTopUp = { card, amount -> topUpAsk = card to amount },
+            ),
+            metro = com.justtrack.app.ui.metro.MetroForEntry(
+                enabled = Experiments.METRO_ROUTES,
+                city = metroCity,
+                rides = metroRides,
+                onOpenRoute = { f, t ->
+                    com.justtrack.app.domain.Metro.splitStop(f)?.first?.let { city ->
+                        viewModel.dismissQuickEntry()
+                        backStack.add(MetroPage(city, f, t))
+                    }
+                },
             ),
         )
     }
@@ -1079,3 +1145,5 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
 private fun <T> MutableList<T>.goBack() {
     if (size > 1) removeAt(lastIndex)
 }
+
+private fun appContextForOnMe(viewModel: TrackerViewModel): android.content.Context = viewModel.getApplication<android.app.Application>()

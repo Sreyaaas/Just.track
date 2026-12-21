@@ -5,7 +5,7 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
 /** Upgrades used by both the Android and the iPhone app. Older, Android-only ones are in JustTrackDatabaseBuilder. */
-val SHARED_MIGRATIONS: Array<Migration> get() = arrayOf(MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34)
+val SHARED_MIGRATIONS: Array<Migration> get() = arrayOf(MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40)
 
 /** Free trials and refunds. Adds a column and a table. */
 internal val MIGRATION_14_15 = object : Migration(14, 15) {
@@ -346,5 +346,67 @@ internal val MIGRATION_33_34 = object : Migration(33, 34) {
 internal val MIGRATION_31_32 = object : Migration(31, 32) {
     override fun migrate(connection: SQLiteConnection) {
         connection.execSQL("ALTER TABLE `cards` ADD COLUMN `topUpLink` TEXT")
+    }
+}
+
+/** Archive support for cards and coupons so permanent deletion only happens from Archive. */
+internal val MIGRATION_34_35 = object : Migration(34, 35) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `cards` ADD COLUMN `isArchived` INTEGER NOT NULL DEFAULT 0")
+        connection.execSQL("ALTER TABLE `coupons` ADD COLUMN `isArchived` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/** A metro ride's stations. Adds two columns. */
+internal val MIGRATION_35_36 = object : Migration(35, 36) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `transactions` ADD COLUMN `fromStop` TEXT")
+        connection.execSQL("ALTER TABLE `transactions` ADD COLUMN `toStop` TEXT")
+    }
+}
+
+/** Deposits: an interest rate and a maturity day. Adds two columns. */
+internal val MIGRATION_36_37 = object : Migration(36, 37) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `investments` ADD COLUMN `ratePercent` REAL")
+        connection.execSQL("ALTER TABLE `investments` ADD COLUMN `maturityEpochDay` INTEGER")
+    }
+}
+
+/** Recharges: operator, number, validity and data, on recurring bills. */
+internal val MIGRATION_37_38 = object : Migration(37, 38) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `recurring_bills` ADD COLUMN `rechargeOperator` TEXT")
+        connection.execSQL("ALTER TABLE `recurring_bills` ADD COLUMN `rechargeNumber` TEXT")
+        connection.execSQL("ALTER TABLE `recurring_bills` ADD COLUMN `validityDays` INTEGER")
+        connection.execSQL("ALTER TABLE `recurring_bills` ADD COLUMN `dataPerDay` TEXT")
+    }
+}
+
+/** Watchlist: who made it, the format, and page or hours progress. */
+internal val MIGRATION_38_39 = object : Migration(38, 39) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `watch_items` ADD COLUMN `creator` TEXT NOT NULL DEFAULT ''")
+        connection.execSQL("ALTER TABLE `watch_items` ADD COLUMN `format` TEXT NOT NULL DEFAULT ''")
+        connection.execSQL("ALTER TABLE `watch_items` ADD COLUMN `progress` INTEGER NOT NULL DEFAULT 0")
+        connection.execSQL("ALTER TABLE `watch_items` ADD COLUMN `progressTotal` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/** Watchlist details an AI can fill in: year, genres, cast, scores and the rest. */
+internal val MIGRATION_39_40 = object : Migration(39, 40) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `watch_items` ADD COLUMN `year` INTEGER NOT NULL DEFAULT 0")
+        connection.execSQL("ALTER TABLE `watch_items` ADD COLUMN `genres` TEXT NOT NULL DEFAULT ''")
+        connection.execSQL("ALTER TABLE `watch_items` ADD COLUMN `runtimeMinutes` INTEGER NOT NULL DEFAULT 0")
+        connection.execSQL("ALTER TABLE `watch_items` ADD COLUMN `language` TEXT NOT NULL DEFAULT ''")
+        connection.execSQL("ALTER TABLE `watch_items` ADD COLUMN `castNames` TEXT NOT NULL DEFAULT ''")
+        connection.execSQL("ALTER TABLE `watch_items` ADD COLUMN `synopsis` TEXT NOT NULL DEFAULT ''")
+        connection.execSQL("ALTER TABLE `watch_items` ADD COLUMN `scores` TEXT NOT NULL DEFAULT ''")
+        connection.execSQL("ALTER TABLE `watch_items` ADD COLUMN `ageRating` TEXT NOT NULL DEFAULT ''")
+        connection.execSQL("ALTER TABLE `watch_items` ADD COLUMN `vibe` TEXT NOT NULL DEFAULT ''")
+        connection.execSQL("ALTER TABLE `watch_items` ADD COLUMN `similar` TEXT NOT NULL DEFAULT ''")
+        connection.execSQL("ALTER TABLE `watch_items` ADD COLUMN `awards` TEXT NOT NULL DEFAULT ''")
+        connection.execSQL("ALTER TABLE `watch_items` ADD COLUMN `trivia` TEXT NOT NULL DEFAULT ''")
     }
 }

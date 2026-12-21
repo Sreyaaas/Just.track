@@ -87,6 +87,8 @@ data class BackupTransactionDto(
     val via: String? = null,
     val paybackAccountId: Long? = null,
     val boughtForTrip: String? = null,
+    val fromStop: String? = null,
+    val toStop: String? = null,
 )
 
 @Serializable
@@ -108,6 +110,8 @@ data class BackupInvestmentDto(
     val sipAccountId: Long? = null,
     val sipLastEpochDay: Long? = null,
     val platform: String? = null,
+    val ratePercent: Double? = null,
+    val maturityEpochDay: Long? = null,
 )
 
 @Serializable
@@ -143,6 +147,10 @@ data class BackupRecurringBillDto(
     val createdAtMillis: Long = nowMillis(),
     val anchorDayOfMonth: Int? = null,
     val isTrial: Boolean = false,
+    val rechargeOperator: String? = null,
+    val rechargeNumber: String? = null,
+    val validityDays: Int? = null,
+    val dataPerDay: String? = null,
 )
 
 @Serializable
@@ -311,6 +319,8 @@ object JsonBackupManager {
                     via = it.via,
                     paybackAccountId = it.paybackAccountId,
                     boughtForTrip = it.boughtForTrip,
+                    fromStop = it.fromStop,
+                    toStop = it.toStop,
                 )
             },
             investments = investments.map {
@@ -332,6 +342,8 @@ object JsonBackupManager {
                     sipAccountId = it.sipAccountId,
                     sipLastEpochDay = it.sipLastEpochDay,
                     platform = it.platform,
+                    ratePercent = it.ratePercent,
+                    maturityEpochDay = it.maturityEpochDay,
                 )
             },
             trips = trips.map {
@@ -367,6 +379,10 @@ object JsonBackupManager {
                     createdAtMillis = it.createdAtMillis,
                     anchorDayOfMonth = it.anchorDayOfMonth,
                     isTrial = it.isTrial,
+                    rechargeOperator = it.rechargeOperator,
+                    rechargeNumber = it.rechargeNumber,
+                    validityDays = it.validityDays,
+                    dataPerDay = it.dataPerDay,
                 )
             },
             wishlist = wishlist.map {

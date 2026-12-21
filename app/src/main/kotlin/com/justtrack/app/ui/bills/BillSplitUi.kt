@@ -34,6 +34,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -117,10 +118,17 @@ internal fun SplitBillPage(
     onUpdate: (BillDraft) -> Unit,
     onLog: (BillDraft, BillSplit.Result) -> Unit,
     onBack: () -> Unit,
+    paidOnEntry: Set<String>? = null,
+    onPaid: (String, Boolean) -> Unit = { p, on ->
+        val now = draft.split ?: SplitPlan()
+        onUpdate(draft.copy(split = now.copy(settled = if (on) (now.settled + p).distinct() else now.settled - p)))
+    },
 ) {
     val context = LocalContext.current
     val masked = LocalPrivacyBlur.current
     val plan = draft.split ?: SplitPlan()
+    // Once logged, who has paid is read from the entry itself, so Settle up and this page always agree.
+    val settled: Set<String> = paidOnEntry ?: plan.settled.toSet()
     fun save(p: SplitPlan) = onUpdate(draft.copy(split = p))
     val result = remember(draft) { BillSplit.split(draft, plan) }
     val cur = draft.currency
@@ -136,7 +144,7 @@ internal fun SplitBillPage(
 
     if (showShares) {
         BackHandler { showShares = false }
-        SharesPage(draft, plan, result, onSave = ::save, onLog = { onLog(draft, result) }, onBack = { showShares = false })
+        SharesPage(draft, plan, settled, result, onSave = ::save, onPaid = onPaid, onLog = { onLog(draft, result) }, onBack = { showShares = false })
         return
     }
     BackHandler(onBack = onBack)
@@ -172,7 +180,7 @@ internal fun SplitBillPage(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.width(58.dp).clip(RoundedCornerShape(12.dp)).clickable { current = p; byPerson = true }.padding(vertical = 4.dp),
                 ) {
-                    Avatar(p, 44, selected = byPerson && p == current, done = p in plan.settled)
+                    Avatar(p, 44, selected = byPerson && p == current, done = p in settled)
                     Text(nameOf(p), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(if (share > 0L) MoneyFormat.formatCompact(share, cur, masked = masked) else "–", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
@@ -195,11 +203,11 @@ internal fun SplitBillPage(
 
         if (result.unclaimed.isNotEmpty() && plan.people.size > 1) {
             Surface(
-                color = MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(10.dp))
                     Text(
                         "${result.unclaimed.size} ${if (result.unclaimed.size == 1) "item nobody has" else "items nobody has"} picked. Shared by everyone until someone does.",
@@ -256,7 +264,7 @@ internal fun SplitBillPage(
                                     total > 1 && taken > total -> "  ·  $taken portions"
                                     else -> ""
                                 }
-                                Text(status, style = MaterialTheme.typography.bodySmall, color = if (claims.isEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(status, style = MaterialTheme.typography.bodySmall, color = if (claims.isEmpty()) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         if (claims.isNotEmpty()) Stack(plan.people.filter { it in claims })
@@ -278,16 +286,26 @@ internal fun SplitBillPage(
         // Tip, rounding and who paid, then the shares.
         Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
-                    Text("Tip", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 2.dp))
-                    listOf(null, 5, 10, 15).forEach { pct ->
-                        FilterChip(
-                            selected = if (pct == null) plan.tipPercent == null && plan.tipMinor == 0L else plan.tipPercent == pct,
-                            onClick = { save(plan.copy(tipPercent = pct, tipMinor = 0L)) },
-                            label = { Text(if (pct == null) "None" else "$pct%") },
-                        )
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text("Tip", style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(40.dp))
+                    SingleChoiceSegmentedButtonRow(Modifier.weight(1f).height(36.dp)) {
+                        val tips = listOf(null, 5, 10, 15)
+                        tips.forEachIndexed { i, pct ->
+                            SegmentedButton(
+                                selected = if (pct == null) plan.tipPercent == null && plan.tipMinor == 0L else plan.tipPercent == pct,
+                                onClick = { save(plan.copy(tipPercent = pct, tipMinor = 0L)) },
+                                shape = SegmentedButtonDefaults.itemShape(i, tips.size),
+                                icon = {},
+                            ) { Text(if (pct == null) "None" else "$pct%", style = MaterialTheme.typography.labelMedium) }
+                        }
                     }
-                    FilterChip(selected = plan.roundRupees, onClick = { save(plan.copy(roundRupees = !plan.roundRupees)) }, label = { Text("Round to ₹") })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { save(plan.copy(roundRupees = !plan.roundRupees)) }) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Round shares to whole rupees", style = MaterialTheme.typography.bodyMedium)
+                        Text("You take the few paise of difference", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = plan.roundRupees, onCheckedChange = { save(plan.copy(roundRupees = it)) }, modifier = Modifier.scale(0.8f))
                 }
                 Button(
                     onClick = { showShares = true },
@@ -403,7 +421,7 @@ private fun AddPeopleSheet(people: List<String>, friends: List<String>, onAdd: (
 /** Everyone's share, a message for the group, a QR each, and logging your part. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SharesPage(draft: BillDraft, plan: SplitPlan, result: BillSplit.Result, onSave: (SplitPlan) -> Unit, onLog: () -> Unit, onBack: () -> Unit) {
+private fun SharesPage(draft: BillDraft, plan: SplitPlan, settled: Set<String>, result: BillSplit.Result, onSave: (SplitPlan) -> Unit, onPaid: (String, Boolean) -> Unit, onLog: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val masked = LocalPrivacyBlur.current
     val cur = draft.currency
@@ -413,14 +431,26 @@ private fun SharesPage(draft: BillDraft, plan: SplitPlan, result: BillSplit.Resu
     var payerMenu by remember { mutableStateOf(false) }
     val payer = plan.paidBy.takeIf { it in plan.people } ?: ME
     val owing = result.shares.filter { it.person != payer && it.totalMinor > 0L }
-    val paidBack = owing.count { it.person in plan.settled }
+    val paidBack = owing.count { it.person in settled }
+    val snack = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    // Every change says what happened, with Undo, so a wrong tap is one tap to fix.
+    fun setPaid(p: String, on: Boolean) {
+        onPaid(p, on)
+        scope.launch {
+            snack.currentSnackbarData?.dismiss()
+            val r = snack.showSnackbar(if (on) "${nameOf(p)} marked paid" else "${nameOf(p)} owes again", actionLabel = "Undo", duration = SnackbarDuration.Short)
+            if (r == SnackbarResult.ActionPerformed) onPaid(p, !on)
+        }
+    }
 
     if (qrFrom != null) {
         BackHandler { qrFrom = null }
-        QrPager(draft, plan, owing, start = qrFrom!!, onSettle = { p, on -> onSave(plan.copy(settled = if (on) plan.settled + p else plan.settled - p)) }, onBack = { qrFrom = null })
+        QrPager(draft, settled, owing, start = qrFrom!!, onSettle = { p, on -> onPaid(p, on) }, onBack = { qrFrom = null })
         return
     }
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp)) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
@@ -445,18 +475,22 @@ private fun SharesPage(draft: BillDraft, plan: SplitPlan, result: BillSplit.Resu
                         Box {
                             AssistChip(onClick = { payerMenu = true }, label = { Text("Paid by ${nameOf(payer)}") }, leadingIcon = { Avatar(payer, 20) }, trailingIcon = { Icon(Icons.Rounded.ArrowDropDown, null) })
                             DropdownMenu(expanded = payerMenu, onDismissRequest = { payerMenu = false }) {
-                                plan.people.forEach { p -> DropdownMenuItem(text = { Text(nameOf(p)) }, leadingIcon = { Avatar(p, 24) }, onClick = { onSave(plan.copy(paidBy = p, settled = emptyList())); payerMenu = false }) }
+                                plan.people.forEach { p -> DropdownMenuItem(text = { Text(nameOf(p)) }, leadingIcon = { Avatar(p, 24) }, enabled = !draft.isLogged, onClick = { onSave(plan.copy(paidBy = p, settled = emptyList())); payerMenu = false }) }
                             }
                         }
                         if (owing.isNotEmpty()) {
                             LinearProgressIndicator(progress = { paidBack / owing.size.toFloat() }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(4.dp)))
-                            Text("$paidBack of ${owing.size} paid ${if (payer == ME) "you" else payer} back", style = MaterialTheme.typography.labelMedium)
+                            Text(
+                                if (paidBack == owing.size) "Everyone has paid ${if (payer == ME) "you" else payer} back" else "$paidBack of ${owing.size} paid ${if (payer == ME) "you" else payer} back",
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                            if (draft.isLogged && payer == ME) Text("Kept in step with Settle up", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
                         }
                     }
                 }
             }
             if (payer == ME && owing.isNotEmpty()) item {
-                OutlinedButton(onClick = { qrFrom = owing.firstOrNull { it.person !in plan.settled }?.person ?: owing.first().person }, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(14.dp)) {
+                OutlinedButton(onClick = { qrFrom = owing.firstOrNull { it.person !in settled }?.person ?: owing.first().person }, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(14.dp)) {
                     Icon(Icons.Rounded.QrCode2, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text("Show a QR to each person, one by one")
@@ -464,7 +498,8 @@ private fun SharesPage(draft: BillDraft, plan: SplitPlan, result: BillSplit.Resu
             }
             items(result.shares.sortedByDescending { it.totalMinor }, key = { it.person }) { s ->
                 val expanded = open == s.person
-                val done = s.person in plan.settled
+                val done = s.person in settled
+                val owes = s.person != payer && s.totalMinor > 0L
                 Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clickable { open = if (expanded) null else s.person }) {
                     Column(Modifier.padding(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -476,7 +511,10 @@ private fun SharesPage(draft: BillDraft, plan: SplitPlan, result: BillSplit.Resu
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (expanded) 10 else 1, overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            Text(money(s.totalMinor), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(money(s.totalMinor), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                                if (owes) PaidPill(done) { setPaid(s.person, !done) }
+                            }
                         }
                         AnimatedVisibility(expanded) {
                             Column(Modifier.padding(start = 52.dp, top = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -488,10 +526,7 @@ private fun SharesPage(draft: BillDraft, plan: SplitPlan, result: BillSplit.Resu
                                 Breakdown("Tax and charges", money(s.extrasMinor))
                                 if (s.tipMinor != 0L) Breakdown("Tip", money(s.tipMinor))
                                 if (s.roundedByMinor != 0L) Breakdown("Rounding", (if (s.roundedByMinor > 0) "+" else "−") + money(kotlin.math.abs(s.roundedByMinor)))
-                                if (s.person != payer && s.totalMinor > 0L) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                                    FilterChip(selected = done, onClick = { onSave(plan.copy(settled = if (done) plan.settled - s.person else plan.settled + s.person)) }, label = { Text(if (done) "Paid back" else "Mark paid") }, leadingIcon = if (done) ({ Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) }) else null)
-                                    if (payer == ME) AssistChip(onClick = { qrFrom = s.person }, label = { Text("QR") }, leadingIcon = { Icon(Icons.Rounded.QrCode2, null, Modifier.size(16.dp)) })
-                                }
+                                if (owes && payer == ME && !done) AssistChip(onClick = { qrFrom = s.person }, label = { Text("Show QR for ${money(s.totalMinor)}") }, leadingIcon = { Icon(Icons.Rounded.QrCode2, null, Modifier.size(16.dp)) }, modifier = Modifier.padding(top = 6.dp))
                             }
                         }
                     }
@@ -514,6 +549,25 @@ private fun SharesPage(draft: BillDraft, plan: SplitPlan, result: BillSplit.Resu
             }
         }
     }
+    SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 84.dp))
+    }
+}
+
+/** Paid or not, always in view: tap to mark paid, tap again to undo. */
+@Composable
+private fun PaidPill(done: Boolean, onClick: () -> Unit) {
+    val green = Color(0xFF2E9E57)
+    Surface(
+        onClick = onClick, shape = RoundedCornerShape(50),
+        color = if (done) green.copy(alpha = 0.16f) else Color.Transparent,
+        border = if (done) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.padding(top = 4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
+            if (done) Icon(Icons.Rounded.Check, contentDescription = null, tint = green, modifier = Modifier.size(14.dp).padding(end = 2.dp))
+            Text(if (done) "Paid" else "Mark paid", style = MaterialTheme.typography.labelMedium, color = if (done) green else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
 
 @Composable
@@ -527,7 +581,7 @@ private fun Breakdown(label: String, value: String) = Row {
  * person's share, paid to your UPI ID. No grid of tiny codes.
  */
 @Composable
-private fun QrPager(draft: BillDraft, plan: SplitPlan, owing: List<BillSplit.Share>, start: String, onSettle: (String, Boolean) -> Unit, onBack: () -> Unit) {
+private fun QrPager(draft: BillDraft, settled: Set<String>, owing: List<BillSplit.Share>, start: String, onSettle: (String, Boolean) -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val handle = PaymentStore.handle(context)?.takeIf { PaymentStore.service(context) == PayService.UPI && UpiLink.isValidId(it) }
     val pager = rememberPagerState(initialPage = owing.indexOfFirst { it.person == start }.coerceAtLeast(0)) { owing.size }
@@ -548,7 +602,7 @@ private fun QrPager(draft: BillDraft, plan: SplitPlan, owing: List<BillSplit.Sha
         }
         HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { page ->
             val s = owing[page]
-            val done = s.person in plan.settled
+            val done = s.person in settled
             val uri = remember(s.person, s.totalMinor) { UpiLink.payUri(handle, PaymentStore.selfName(context) ?: "just.track", s.totalMinor, "${draft.merchant.ifBlank { "Bill" }} split").takeIf { draft.currency == "INR" } }
             val qr = remember(uri) { uri?.let { qrBitmap(context, it, 720) } }
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize().padding(24.dp)) {

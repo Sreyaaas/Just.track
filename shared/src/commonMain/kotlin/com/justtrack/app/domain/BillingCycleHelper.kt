@@ -29,8 +29,23 @@ object BillingCycleHelper {
     fun previousDueDate(currentEpochDay: Long, cycle: BillingCycle, anchorDay: Int? = null): Long =
         shiftDueDate(currentEpochDay, cycle, -1, anchorDay)
 
-    fun advance(bill: RecurringBillEntity): Long =
-        advanceDueDate(bill.nextDueEpochDay, bill.billingCycle, anchorDayFor(bill))
+    fun advance(bill: RecurringBillEntity): Long = nextAfter(bill, bill.nextDueEpochDay)
+
+    /** The due date after [fromEpochDay]: a recharge's validity in days, otherwise one cycle on. */
+    fun nextAfter(bill: RecurringBillEntity, fromEpochDay: Long): Long =
+        bill.validityDays?.takeIf { it > 0 }?.let { fromEpochDay + it }
+            ?: advanceDueDate(fromEpochDay, bill.billingCycle, anchorDayFor(bill))
+
+    /** When the cycle the bill is in now began. */
+    fun cycleStart(bill: RecurringBillEntity): Long =
+        bill.validityDays?.takeIf { it > 0 }?.let { bill.nextDueEpochDay - it }
+            ?: previousDueDate(bill.nextDueEpochDay, bill.billingCycle, anchorDayFor(bill))
+
+    fun cycleProgress(bill: RecurringBillEntity, todayEpochDay: Long): Float {
+        val start = cycleStart(bill)
+        val length = (bill.nextDueEpochDay - start).coerceAtLeast(1L)
+        return ((todayEpochDay - start).toFloat() / length).coerceIn(0f, 1f)
+    }
 
     /** The day of the month a bill is due on; null for weekly bills. */
     fun anchorDayFor(bill: RecurringBillEntity): Int? =
@@ -53,6 +68,7 @@ object BillingCycleHelper {
 
     fun monthlyEquivalentMinor(bill: RecurringBillEntity): Long {
         if (!bill.isActive) return 0L
+        bill.validityDays?.takeIf { it > 0 }?.let { return (bill.amountMinor * 365L) / (12L * it) }
         return when (bill.billingCycle) {
             BillingCycle.WEEKLY -> (bill.amountMinor * 52L) / 12L
             BillingCycle.MONTHLY -> bill.amountMinor
@@ -63,6 +79,7 @@ object BillingCycleHelper {
 
     fun yearlyEquivalentMinor(bill: RecurringBillEntity): Long {
         if (!bill.isActive) return 0L
+        bill.validityDays?.takeIf { it > 0 }?.let { return (bill.amountMinor * 365L) / it }
         return when (bill.billingCycle) {
             BillingCycle.WEEKLY -> bill.amountMinor * 52L
             BillingCycle.MONTHLY -> bill.amountMinor * 12L

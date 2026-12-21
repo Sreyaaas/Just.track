@@ -12,7 +12,9 @@ import com.justtrack.app.data.local.Feature
 object Experiments {
     val ON: Boolean = true
     val PERSONAL: Boolean = false
-    val PERSONAL_ONLY: Set<Feature> = setOf(Feature.LISTS, Feature.PLACES, Feature.SIDE_INCOME)
+    /** A metro ride's stations, and each city's metro map. Personal build only for now (see docs/metro.md). */
+    val METRO_ROUTES: Boolean get() = PERSONAL
+    val PERSONAL_ONLY: Set<Feature> = setOf(Feature.LISTS, Feature.PLACES, Feature.SIDE_INCOME, Feature.ON_ME)
 }
 
 /** Whether this build has [this] section at all. */

@@ -107,12 +107,23 @@ data class TransactionEntity(
      * split: your own spending, only tagged so the trip can show what you bought for it.
      */
     val boughtForTrip: String? = null,
+    /** A metro ride's stations, as Metro.stopKey gives them ("bengaluru:mg-road"); null when not said. */
+    val fromStop: String? = null,
+    val toStop: String? = null,
 )
 
 enum class InvestmentKind(val label: String) {
     MUTUAL_FUND("Mutual Fund"),
     STOCK("Stock"),
     OTHER("Other"),
+    FIXED_DEPOSIT("Fixed deposit"),
+    RECURRING_DEPOSIT("Recurring deposit"),
+    PPF("PPF"),
+    EPF("EPF / VPF"),
+    NPS("NPS"),
+    GOLD("Gold"),
+    BONDS("Bonds"),
+    CRYPTO("Crypto"),
 }
 
 @Entity(tableName = "investments")
@@ -142,6 +153,10 @@ data class InvestmentEntity(
     val sipLastEpochDay: Long? = null,
     /** The app it's held in, like "Kite" or "Groww"; null when not said. */
     val platform: String? = null,
+    /** A deposit's interest a year, in percent (7.1). Its worth is worked out from this. */
+    val ratePercent: Double? = null,
+    /** When a deposit matures, or a lock-in ends (PPF, NPS). */
+    val maturityEpochDay: Long? = null,
 )
 
 /** An IPO application: money blocked, then allotted or refunded. */
@@ -260,6 +275,7 @@ data class SavedItemPresetEntity(
 enum class RecurringBillKind(val label: String) {
     SUBSCRIPTION("Subscription"),
     RECURRING_BILL("Recurring Bill"),
+    RECHARGE("Recharge"),
 }
 
 enum class BillingCycle(val label: String) {
@@ -289,6 +305,14 @@ data class RecurringBillEntity(
     val anchorDayOfMonth: Int? = null,
     /** A free trial: [nextDueEpochDay] is the day it starts charging. Paying or keeping it ends the trial. */
     val isTrial: Boolean = false,
+    /** A recharge's operator, by [com.justtrack.app.domain.RechargeOperator] name (JIO, TATA_PLAY…). */
+    val rechargeOperator: String? = null,
+    /** The mobile number or DTH subscriber id it's for. */
+    val rechargeNumber: String? = null,
+    /** How many days a recharge lasts; the next one is due this many days after paying. */
+    val validityDays: Int? = null,
+    /** What the plan gives, like "2 GB/day" or "Unlimited". */
+    val dataPerDay: String? = null,
 )
 
 /** Money a shop owes you back. [receivedEpochDay] is null while you're still waiting. */

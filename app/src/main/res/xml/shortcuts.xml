@@ -35,4 +35,9 @@
         <data android:mimeType="image/*" />
         <category android:name="com.justtrack.app.category.EXPENSE" />
     </share-target>
+    <share-target android:targetClass="com.justtrack.app.MainActivity">
+        <data android:mimeType="text/plain" />
+        <data android:mimeType="image/*" />
+        <category android:name="com.justtrack.app.category.CARDS" />
+    </share-target>
 </shortcuts>

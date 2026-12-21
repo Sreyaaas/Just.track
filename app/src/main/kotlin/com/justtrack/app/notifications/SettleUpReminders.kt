@@ -118,7 +118,7 @@ object SettleUpReminders {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     private fun alarmManager(context: Context) =
-        context.applicationContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        (if (com.justtrack.app.DemoMode.isOn(context.applicationContext)) null else context.applicationContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager)
 }
 
 class SettleUpReminderReceiver : BroadcastReceiver() {

@@ -22,6 +22,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.material3.InputChip
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -193,6 +195,8 @@ fun QuickEntrySheet(
     onLastViaFor: suspend (Long) -> String? = { null },
     /** Apps turned off in Settings, as "GROUP:key". */
     hiddenVia: Set<String> = emptySet(),
+    /** Saves a shop typed in from the entry sheet, so it's offered next time. */
+    onAddShop: ((ViaGroup, String) -> Unit)? = null,
     /** Recent expenses, newest first, to take a refund off. */
     recentExpenses: List<com.justtrack.app.data.local.TransactionDetailRow> = emptyList(),
     /** A refund: [amountMinor] comes off expense [expenseId] instead of counting as income. */
@@ -227,11 +231,15 @@ fun QuickEntrySheet(
         cardId: Long?,
         via: String?,
         boughtForTrip: String?,
+        fromStop: String?,
+        toStop: String?,
     ) -> Unit,
     onDelete: (Long) -> Unit,
     /** Names already in Friend Settle-Up, offered as one-tap chips when splitting. */
     friendSuggestions: List<String> = emptyList(),
     cards: CardsForExpense = CardsForExpense(),
+    /** A metro ride's stations; off on builds without it. */
+    metro: com.justtrack.app.ui.metro.MetroForEntry = com.justtrack.app.ui.metro.MetroForEntry(),
     /** Left the trip early, so not ticked on a new expense. Keyed by lowercase trip name. */
     tripMembersLeft: Map<String, List<String>> = emptyMap(),
     /** The order's tag when it was cancelled, sent back or swapped. */
@@ -392,7 +400,8 @@ fun QuickEntrySheet(
                     val shares = TripSplitCodec.decodeShares(editing.tripSplitShares)
                     shares.forEach { (k, v) -> put(k, MoneyFormat.formatPlainNumber(v)) }
                     val mine = editing.amountMinor + editing.tripSettledMinor - shares.values.sum()
-                    if (mine > 0L) put(SPLIT_ME, MoneyFormat.formatPlainNumber(mine))
+                    // Your part even when it's nothing (you paid it all for them), so the boxes open as saved.
+                    put(SPLIT_ME, MoneyFormat.formatPlainNumber(mine.coerceAtLeast(0L)))
                 }
             }
         }
@@ -731,7 +740,7 @@ fun QuickEntrySheet(
         via = SpendVia.guess(viaGroup, description)?.key
     }
     var onlineTapped by remember(request.requestNonce) { mutableStateOf<Boolean?>(null) }
-    val online = onlineTapped ?: (via != null && via !in SpendVia.OFFLINE)
+    val online = onlineTapped ?: (via != null && SpendVia.of(via)?.let { !SpendVia.isOffline(it) } ?: (via !in SpendVia.OFFLINE))
     fun viaToSave(): String? = via?.takeIf { key -> viaGroup != null && SpendVia.options(viaGroup).any { it.key == key } }
 
     // The card it was paid with stays on offer while editing, even if the note no longer matches.
@@ -746,6 +755,18 @@ fun QuickEntrySheet(
     var cardTicked by remember(request.requestNonce) { mutableStateOf<Boolean?>(null) }
     val paysWithCard = cardOnOffer != null &&
         (cardTicked ?: if (editing != null) editing.cardId == cardOnOffer.card.id else (!offeredByRide && remember(cardOnOffer.card.id) { cards.usedLastTime(cardOnOffer.card) }))
+
+    // A metro ride's stations: the note fills them in until one is picked by hand.
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    var fromStop by remember(request.requestNonce) { mutableStateOf(editing?.fromStop) }
+    var toStop by remember(request.requestNonce) { mutableStateOf(editing?.toStop) }
+    var stopsByHand by remember(request.requestNonce) { mutableStateOf(editing?.fromStop != null || editing?.toStop != null) }
+    // A metro ride: Via says so, the metro card paid, or the note says "metro" (older rides had no Via).
+    val isMetroRide = metro.enabled && txType == TransactionType.EXPENSE && (
+        via == "metro" ||
+            (via == null && paysWithCard && cardOnOffer?.card?.kind == CardKind.METRO) ||
+            (via == null && METRO_WORD.containsMatchIn(description))
+        )
 
     fun payWithCardId(): Long? = if (cardOnOffer != null) cardOnOffer.card.id.takeIf { paysWithCard } else editing?.cardId
 
@@ -912,7 +933,9 @@ fun QuickEntrySheet(
                     }
                 }
 
-                if (editing != null && editing.type == TransactionType.EXPENSE && onOrderIssue != null) {
+                // Cancel / Returned / Replace are for orders: things bought or booked, not rides or everyday spends.
+                val anOrder = orderTag != null || (!isMetroRide && viaGroup != null && viaGroup != ViaGroup.TRANSPORT)
+                if (editing != null && editing.type == TransactionType.EXPENSE && onOrderIssue != null && anOrder) {
                     com.justtrack.app.ui.returns.OrderIssueRow(editing.amountMinor, editing.currency, orderTag) { kind, back ->
                         onOrderIssue(kind, back)
                         onDismiss()
@@ -1910,7 +1933,8 @@ fun QuickEntrySheet(
                             }
                         }
                         viaGroup?.let { group ->
-                            SpendVia.options(group).filter { (if (metroRide) it.key in RIDES_ON_CARD else (it.key in SpendVia.OFFLINE) != online) && "${group.name}:${it.key}" !in hiddenVia }.forEach { option ->
+                            val shown = if (!metroRide && !online) SpendVia.offlineOptions(group) else SpendVia.options(group)
+                            shown.filter { (if (metroRide) it.key in RIDES_ON_CARD else SpendVia.isOffline(it) != online) && "${group.name}:${it.key}" !in hiddenVia }.forEach { option ->
                                 ViaChip(option, selected = via == option.key) {
                                     haptics.tick()
                                     focusManager.clearFocus()
@@ -1918,8 +1942,56 @@ fun QuickEntrySheet(
                                     via = if (via == option.key) null else option.key
                                 }
                             }
+                            // Shops you go to that aren't listed: add one here, it stays for next time.
+                            if (!metroRide && !online && onAddShop != null && group in setOf(ViaGroup.SHOPPING, ViaGroup.GROCERIES, ViaGroup.TECH, ViaGroup.MEDICINE)) {
+                                var naming by remember { mutableStateOf(false) }
+                                AssistChip(
+                                    onClick = { naming = true },
+                                    label = { Text("Shop") },
+                                    leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = "Add a shop", modifier = Modifier.size(16.dp)) },
+                                )
+                                if (naming) {
+                                    var name by remember { mutableStateOf("") }
+                                    AlertDialog(
+                                        onDismissRequest = { naming = false },
+                                        title = { Text("Add a shop") },
+                                        text = {
+                                            OutlinedTextField(
+                                                value = name, onValueChange = { name = it.take(30) }, singleLine = true,
+                                                placeholder = { Text("Like Westside, Lulu, a local store") },
+                                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                                            )
+                                        },
+                                        confirmButton = {
+                                            TextButton(enabled = name.isNotBlank(), onClick = {
+                                                onAddShop(group, name.trim())
+                                                via = SpendVia.customKey(name.trim())
+                                                viaPicked = true
+                                                naming = false
+                                            }) { Text("Add") }
+                                        },
+                                        dismissButton = { TextButton(onClick = { naming = false }) { Text("Cancel") } },
+                                    )
+                                }
+                            }
                         }
                     }
+                }
+                if (isMetroRide) {
+                    com.justtrack.app.ui.metro.MetroRideStops(
+                        metro = metro,
+                        note = description,
+                        fromKey = fromStop,
+                        toKey = toStop,
+                        pickedByHand = stopsByHand,
+                        onStops = { f, t, byHand ->
+                            if (byHand) { haptics.tick(); focusManager.clearFocus(); stopsByHand = true }
+                            fromStop = f; toStop = t
+                        },
+                        amountEmpty = editing == null && expression.isBlank(),
+                        onUsualFare = { expression = MoneyFormat.formatPlainNumber(it) },
+                        withCard = paysWithCard && cardOnOffer?.card?.kind == CardKind.METRO,
+                    )
                 }
                 if (txType == TransactionType.EXPENSE && editing == null && !paysWithCard) {
                     WorthUsing(
@@ -1985,7 +2057,7 @@ fun QuickEntrySheet(
                             val amt = evaluatedMinor ?: return@Button
                             haptics.confirm()
                             val effectiveAmt = computeEffectiveMinor(amt)
-                            val effectiveDesc = computeEffectiveDescription(description, amt)
+                            val effectiveDesc = computeEffectiveDescription(description, amt).let { if (isMetroRide) com.justtrack.app.ui.metro.metroRideNote(appContext, it, fromStop, toStop) else it }
                             onSave(
                                 editing?.id,
                                 fromId,
@@ -2000,6 +2072,8 @@ fun QuickEntrySheet(
                                 false,
                                 null,
                                 0L,
+                                null,
+                                null,
                                 null,
                                 null,
                                 null,
@@ -2053,7 +2127,7 @@ fun QuickEntrySheet(
                                 val amt = evaluatedMinor ?: return@Button
                                 haptics.confirm()
                                 val effectiveAmt = computeEffectiveMinor(amt)
-                                val effectiveDesc = computeEffectiveDescription(description, amt)
+                                val effectiveDesc = computeEffectiveDescription(description, amt).let { if (isMetroRide) com.justtrack.app.ui.metro.metroRideNote(appContext, it, fromStop, toStop) else it }
                                 val payload = computeTripSplitPayload(effectiveAmt)
                                 onSave(
                                     editing?.id,
@@ -2074,6 +2148,8 @@ fun QuickEntrySheet(
                                     payWithCardId(),
                                     viaToSave(),
                                     boughtFor,
+                                    fromStop.takeIf { isMetroRide },
+                                    toStop.takeIf { isMetroRide },
                                 )
                             },
                             enabled = hasValidAmount && computeTripSplitPayload(computeEffectiveMinor(evaluatedMinor ?: 0L)).isValid,
@@ -2375,8 +2451,13 @@ private fun FriendSplitPanel(
     val people = friends.size + 1
     var showAllFriends by remember { mutableStateOf(false) }
     // Custom amounts: type the ones you know; the rest share what's left of the bill.
-    val typed = remember { androidx.compose.runtime.mutableStateListOf<String>() }
     val rows = if (paidBy == null) listOf(SPLIT_ME) + friends else listOf(SPLIT_ME)
+    // An entry opened to edit keeps its saved amounts: they count as typed, so nothing is shared out again on opening.
+    val typed = remember {
+        androidx.compose.runtime.mutableStateListOf<String>().apply {
+            if (custom && rows.all { !customInputs[it].isNullOrBlank() }) addAll(rows)
+        }
+    }
     fun rebalance() {
         if (!custom || totalMinor <= 0L || paidBy != null) return
         typed.retainAll(rows)
@@ -2499,6 +2580,8 @@ private fun FriendSplitPanel(
                                     customInputs[key] = it
                                     // A box you clear stays empty (₹0) instead of refilling; clear them all to start over.
                                     if (key !in typed) typed.add(key)
+                                    // Every box set by hand leaves nowhere for the change to go: the others take it.
+                                    if (rows.all { it in typed }) typed.retainAll(listOf(key))
                                     if (rows.all { r -> customInputs[r].isNullOrBlank() }) typed.clear()
                                     rebalance()
                                 },
@@ -2622,3 +2705,5 @@ private fun RefundPicker(
 
 /** The rides a metro card can pay for. */
 private val RIDES_ON_CARD = setOf("bus", "metro")
+
+private val METRO_WORD = Regex("\\bmetro\\b", RegexOption.IGNORE_CASE)

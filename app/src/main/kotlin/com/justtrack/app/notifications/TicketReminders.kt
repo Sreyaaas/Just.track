@@ -72,7 +72,7 @@ object TicketReminders {
     /** Arms the alarm for the next reminder, or clears it. Call after any change to tickets or settings. */
     fun sync(context: Context) {
         val app = context.applicationContext
-        val am = app.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val am = (if (com.justtrack.app.DemoMode.isOn(app)) null else app.getSystemService(Context.ALARM_SERVICE) as? AlarmManager) ?: return
         val done = shown(app)
         val next = plan(app, nowLocal()).firstOrNull { it.key !in done }
         if (next == null) { am.cancel(alarmIntent(app)); return }

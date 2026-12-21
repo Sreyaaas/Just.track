@@ -59,6 +59,11 @@ data class Ticket(
     val phone: String = "",
     /** Rooms on a stay. */
     val rooms: Int = 0,
+    /**
+     * Who it was booked with, picked by hand or named by the AI: the app or site (Airbnb, MakeMyTrip, redBus,
+     * BookMyShow), the airline, or the operator. Blank: guessed from the title and text.
+     */
+    val provider: String = "",
 ) {
     /** Everyone on it, from older tickets too that only had names and one seat line. */
     val people: List<Traveller> get() = travellers.ifEmpty {
@@ -135,8 +140,9 @@ object Tickets {
     /** For an AI app, when a mail is too messy to read here. */
     /** What each ticket in the AI's answer holds. */
     private val aiFields = """
-{"kind": "train | flight | bus | stay | event | other",
- "title": "train number and name / airline and flight number / bus operator / hotel or hostel name / show name",
+{"kind": "train | flight | bus | stay | event | other (stay for any hotel, hostel, homestay, Airbnb or other place to sleep)",
+ "provider": "who it was booked with or through, as its brand is written: the app or site (Airbnb, Booking.com, MakeMyTrip, Goibibo, Agoda, redBus, AbhiBus, IRCTC, BookMyShow, District), else the airline (IndiGo, Air India), bus operator or hotel chain",
+ "title": "train number and name / airline and flight number / bus operator / hotel, hostel or listing name (not the app's name) / show name",
  "from": "short name of the station, airport or city it leaves from (for a bus, the city)", "from_code": "station or airport code",
  "to": "short name of the station, airport or city it goes to (for a bus, the city)", "to_code": "station or airport code",
  "start": "YYYY-MM-DD HH:MM (24-hour) leaving, check-in or show time", "end": "YYYY-MM-DD HH:MM arrival or check-out",
@@ -154,6 +160,7 @@ Rules:
 - Repeat what the booking says once (ref, travellers, address, phone) in every object it applies to.
 - amount is what was paid for that object; when one payment covers several journeys, put it on the first and 0 on the others.
 - One object per person only when they are on separate bookings; people on the same booking go together in travellers, one entry each, even when only their seats are printed.
+- provider is the company the booking is with, never the kind: an Airbnb booking is kind "stay" with provider "Airbnb" and the listing's own name as title.
 - Leave out what isn't on it; never guess. Dates as YYYY-MM-DD with the year; times 24-hour.
 """.trim()
 
@@ -227,6 +234,7 @@ Attach or paste all the bookings after this.
             id, kind, s("title"), s("from"), s("from_code").uppercase(), s("to"), s("to_code").uppercase(), sd, sm, ed, em,
             s("ref").uppercase(), s("ref_label"), s("seat"), s("class"), people, amount, s("note"), answer, nowMillis,
             travellers = travellers, address = s("address"), phone = s("phone"), rooms = rooms,
+            provider = s("provider").take(40),
         )
         return t.takeIf { it.title.isNotBlank() || it.ref.isNotBlank() || it.startDay != null }?.let(::settle)
     }

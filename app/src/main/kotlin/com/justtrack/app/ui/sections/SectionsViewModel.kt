@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -378,6 +379,43 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
 
     fun updateBillDraft(draft: com.justtrack.app.domain.BillDraft) = storeDrafts(_billDrafts.value.map { if (it.id == draft.id) draft else it })
 
+    /**
+     * For each logged split you paid for: who has paid you back, read from the entry itself, so marking someone paid
+     * in Settle up (or undoing it) shows here too.
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val billSplitPaid: StateFlow<Map<Long, Set<String>>> = _billDrafts.flatMapLatest { drafts ->
+        val logged = drafts.filter { d -> d.split?.let { it.paidBy == com.justtrack.app.domain.DraftItem.ME } == true && d.loggedIds.isNotEmpty() }
+        val ids = logged.flatMap { it.loggedIds }
+        if (ids.isEmpty()) kotlinx.coroutines.flow.flowOf(emptyMap())
+        else db.transactionDao().observeByIds(ids).map { rows ->
+            logged.associate { d ->
+                val paid = rows.filter { it.id in d.loggedIds }.flatMap { com.justtrack.app.domain.SplitPaid.paidOn(it) }
+                d.id to d.split!!.people.filter { p -> paid.any { it.equals(splitName(p), ignoreCase = true) } }.toSet()
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    private fun splitName(n: String) = n.replace(",", " ").replace(";", " ").replace("=", " ").trim()
+
+    /**
+     * Marks [person] as having paid their share of a split, or takes it back. Once the split is logged and you paid,
+     * this also changes the entry, so Settle up and the trip agree.
+     */
+    fun setBillSplitPaid(draft: com.justtrack.app.domain.BillDraft, person: String, paid: Boolean) {
+        val plan = draft.split ?: return
+        val settled = if (paid) (plan.settled + person).distinct() else plan.settled.filterNot { it == person }
+        storeDrafts(_billDrafts.value.map { if (it.id == draft.id) it.copy(split = plan.copy(settled = settled)) else it })
+        if (plan.paidBy != com.justtrack.app.domain.DraftItem.ME || draft.loggedIds.isEmpty()) return
+        act(if (paid) "${person} paid you back" else "${person} owes you again") {
+            draft.loggedIds.forEach { id ->
+                val tx = db.transactionDao().findById(id) ?: return@forEach
+                com.justtrack.app.domain.SplitPaid.mark(tx, splitName(person), paid)?.let { db.transactionDao().update(it) }
+            }
+            repository.notifyChanged()
+        }
+    }
+
     fun deleteBillDraft(id: Long) = storeDrafts(_billDrafts.value.filterNot { it.id == id })
 
     /** Logs the draft: one expense per category, split with friends if picked; remembers your picks for next time. */
@@ -443,6 +481,11 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
                     amountMinor = mine, currency = draft.currency, dateEpochDay = draft.dateEpochDay, description = note.take(240),
                     tripTag = draft.tripTag, tripSplitWith = who, tripOwedMinor = mine, tripPaidBy = who,
                 )
+            }
+            // Anyone already marked paid before logging has paid you back on the entry too.
+            if (payer == me) plan.settled.filter { it != me }.forEach { p ->
+                val tx = db.transactionDao().findById(id) ?: return@forEach
+                com.justtrack.app.domain.SplitPaid.mark(tx, clean(p), true)?.let { db.transactionDao().update(it) }
             }
             storeDrafts(_billDrafts.value.map { if (it.id == draft.id) it.copy(loggedIds = listOf(id), loggedAtMillis = System.currentTimeMillis()) else it })
         }

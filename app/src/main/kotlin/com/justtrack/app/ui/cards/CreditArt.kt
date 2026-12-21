@@ -4,12 +4,17 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,10 +34,16 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.justtrack.app.R
 import com.justtrack.app.domain.CreditDesign
 import com.justtrack.app.ui.theme.LocalAnimationsEnabled
 import kotlin.math.PI
@@ -41,7 +52,7 @@ import kotlin.math.sin
 
 // Credit cards are drawn like the metro cards: each bank's colours and an idea of what the card is for, no logos.
 
-private enum class Motif { MEAL, COINS, PIXELS, RIBBONS, FACETS, MANDALA, PARCELS, ROAD, CORAL, PEAKS, ARCS, SPADE, SLICE, LEAVES }
+private enum class Motif { MEAL, COINS, SWIGGY, SUPER_AXIS, SUPER_UTKARSH, PIXELS, RIBBONS, FACETS, MANDALA, PARCELS, ROAD, CORAL, PEAKS, ARCS, SPADE, SLICE, LEAVES }
 
 /** The name and amount sit on the left, where it's [from], so [ink] has to be easy to read on it. [marks] colour the picture. */
 internal class CreditLook(val from: Color, val to: Color, val ink: Color, private val marks: List<Color>, motif: String) {
@@ -57,6 +68,9 @@ internal class CreditLook(val from: Color, val to: Color, val ink: Color, privat
         when (motif) {
             Motif.MEAL -> meal()
             Motif.COINS -> coins()
+            Motif.SWIGGY -> swiggyCard()
+            Motif.SUPER_AXIS -> superAxisCard()
+            Motif.SUPER_UTKARSH -> superUtkarshCard()
             Motif.PIXELS -> pixels()
             Motif.RIBBONS -> ribbons()
             Motif.FACETS -> facets()
@@ -141,6 +155,143 @@ internal class CreditLook(val from: Color, val to: Color, val ink: Color, privat
         val line = Path().apply { moveTo(w * 0.58f, h * 0.66f); lineTo(w * 0.70f, h * 0.50f); lineTo(w * 0.78f, h * 0.55f); lineTo(w * 0.93f, h * 0.20f) }
         drawPath(line, mark(3), style = Stroke(h * 0.035f, cap = StrokeCap.Round))
         drawPath(Path().apply { moveTo(w * 0.965f, h * 0.10f); lineTo(w * 0.965f, h * 0.29f); lineTo(w * 0.865f, h * 0.20f); close() }, mark(3))
+    }
+
+    /** Real Swiggy ornge HDFC look: orange → magenta → HDFC blue gradient, subtle wavy contours, Mastercard circles. */
+    private fun DrawScope.swiggyCard() {
+        val w = size.width
+        val h = size.height
+        // Full-bleed horizontal orange -> coral/magenta -> deep HDFC blue gradient.
+        drawRect(
+            Brush.linearGradient(
+                colorStops = arrayOf(
+                    0.00f to Color(0xFFFF5500),
+                    0.42f to Color(0xFFFF5D08),
+                    0.66f to Color(0xFFDF3B55),
+                    0.82f to Color(0xFF6B3F9E),
+                    1.00f to Color(0xFF104698),
+                ),
+                start = Offset(0f, h * 0.65f),
+                end = Offset(w, h * 0.25f),
+            ),
+        )
+        // Subtle wavy horizontal contour lines across the whole card.
+        val waveCount = 26
+        val lineStroke = Stroke(h * 0.0055f)
+        val waveColor = Color.White.copy(alpha = 0.095f)
+        for (i in 0 until waveCount) {
+            val baseY = (i + 0.5f) * (h / waveCount)
+            val path = Path().apply {
+                val steps = 36
+                for (s in 0..steps) {
+                    val x = w * s / steps
+                    val t = s.toFloat() / steps
+                    val y = baseY + sin(t * 2f * PI.toFloat() * 1.45f + i * 0.14f) * (h * 0.022f) +
+                        cos(t * PI.toFloat() * 2.2f - i * 0.08f) * (h * 0.012f)
+                    if (s == 0) moveTo(x, y) else lineTo(x, y)
+                }
+            }
+            drawPath(path, waveColor, style = lineStroke)
+        }
+        // Subtle Mastercard overlapping circles at bottom-right.
+        val mr = h * 0.082f
+        val my = h * 0.82f
+        drawCircle(Color(0xFFEB001B).copy(alpha = 0.95f), mr, Offset(w * 0.845f, my))
+        drawCircle(Color(0xFFF79E1B).copy(alpha = 0.92f), mr, Offset(w * 0.902f, my))
+    }
+
+    /** Real Axis super.money look: pitch black with a glowing magenta → violet → blue horizontal aurora band. */
+    private fun DrawScope.superAxisCard() {
+        val w = size.width
+        val h = size.height
+        drawRect(Color(0xFF040406))
+        // Wide soft outer glow across the middle.
+        val centerBand = Brush.linearGradient(
+            colorStops = arrayOf(
+                0.00f to Color(0xFFFF1A9B),
+                0.38f to Color(0xFFE118B8),
+                0.62f to Color(0xFF7B2CFF),
+                0.85f to Color(0xFF223EFF),
+                1.00f to Color(0xFF070C28),
+            ),
+            start = Offset(0f, h * 0.50f),
+            end = Offset(w, h * 0.50f),
+        )
+        drawRect(centerBand, alpha = 0.92f)
+        // Brighter hot horizontal streak through the center.
+        drawRect(
+            Brush.linearGradient(
+                colorStops = arrayOf(
+                    0.00f to Color(0xFFFF5EC4),
+                    0.35f to Color(0xFFFF2EA6),
+                    0.65f to Color(0xFF8C45FF),
+                    1.00f to Color(0xFF2655FF),
+                ),
+                start = Offset(0f, h * 0.48f),
+                end = Offset(w, h * 0.48f),
+            ),
+            topLeft = Offset(0f, h * 0.36f),
+            size = Size(w, h * 0.24f),
+            alpha = 0.65f,
+        )
+        // Feather cleanly back to pitch black at top and bottom.
+        drawRect(
+            Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.00f to Color(0xFF040406),
+                    0.22f to Color(0xFF040406),
+                    0.46f to Color.Transparent,
+                    0.56f to Color.Transparent,
+                    0.82f to Color(0xFF040406),
+                    1.00f to Color(0xFF040406),
+                ),
+                startY = 0f,
+                endY = h,
+            ),
+        )
+        // Soft subtle speed streaks like the real card.
+        drawLine(
+            Color(0xFFFFB8E6).copy(alpha = 0.35f),
+            Offset(0f, h * 0.47f),
+            Offset(w * 0.62f, h * 0.47f),
+            strokeWidth = h * 0.018f,
+        )
+        drawLine(
+            Color(0xFF9FB8FF).copy(alpha = 0.28f),
+            Offset(w * 0.28f, h * 0.56f),
+            Offset(w, h * 0.56f),
+            strokeWidth = h * 0.015f,
+        )
+    }
+
+    /** Real Utkarsh super.money look: vivid electric indigo-blue with giant subtle vertical "SUPER" watermark. */
+    private fun DrawScope.superUtkarshCard() {
+        val w = size.width
+        val h = size.height
+        drawRect(
+            Brush.linearGradient(
+                listOf(Color(0xFF4F4FFF), Color(0xFF4545F5), Color(0xFF3E3EE8)),
+                start = Offset.Zero,
+                end = Offset(w, h),
+            ),
+        )
+        // Giant embossed vertical "SUPER" lettering along the right edge.
+        drawIntoCanvas { canvas ->
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.White.copy(alpha = 0.14f).toArgb()
+                textSize = h * 0.30f
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+                letterSpacing = 0.06f
+                textAlign = android.graphics.Paint.Align.CENTER
+            }
+            val native = canvas.nativeCanvas
+            native.save()
+            native.translate(w * 0.87f, h * 0.50f)
+            native.rotate(-90f)
+            val baseline = -(paint.descent() + paint.ascent()) / 2f
+            native.drawText("SUPER", 0f, baseline, paint)
+            native.restore()
+        }
     }
 
     private fun DrawScope.pixels() {
@@ -326,9 +477,9 @@ private fun rgb(hex: Long) = Color(0xFF000000 or hex)
 private fun look(from: Long, to: Long, ink: Long, motif: String, vararg marks: Long) = CreditLook(rgb(from), rgb(to), rgb(ink), marks.map(::rgb), motif)
 
 private val LOOKS: Map<CreditDesign, CreditLook> = mapOf(
-    CreditDesign.SWIGGY_ORANGE to look(0xFF8A2B, 0xFF6A00, 0x2E1000, "MEAL", 0xFFF6EA, 0xC94F00, 0xFFE0A3, 0xD7301F, 0xFFC233, 0x3F9B4B),
-    CreditDesign.SUPERMONEY_AXIS to look(0x1B0F33, 0x43207A, 0xFFFFFF, "COINS", 0xC6FF4A, 0x9D6BFF, 0xEAFFB8, 0xFF7AC6),
-    CreditDesign.SUPERMONEY_UTKARSH to look(0x0A1A5C, 0x1838A8, 0xFFFFFF, "COINS", 0xD7FF5C, 0x7FA8FF, 0xFFFFFF, 0x5FD0FF),
+    CreditDesign.SWIGGY_ORANGE to look(0xA83800, 0x104698, 0xFFFFFF, "SWIGGY", 0xFFFFFF, 0xEB001B, 0xF79E1B),
+    CreditDesign.SUPERMONEY_AXIS to look(0x040406, 0x040406, 0xFFFFFF, "SUPER_AXIS", 0xFF1EA8, 0x7B2CFF, 0x223EFF),
+    CreditDesign.SUPERMONEY_UTKARSH to look(0x3D3DF0, 0x3E3EE8, 0xFFFFFF, "SUPER_UTKARSH", 0xFFFFFF),
     CreditDesign.HDFC_MILLENNIA to look(0x0B2A5B, 0x143F86, 0xFFFFFF, "PIXELS", 0x27C4D9, 0xF5A623, 0xE8466A, 0x5B8DEF, 0xFFFFFF),
     CreditDesign.HDFC_REGALIA to look(0x2A2118, 0x4A3A22, 0xF6E3B8, "MANDALA", 0xC89B3C, 0x8F6B24, 0x33281A, 0xF1D48A),
     CreditDesign.HDFC_INFINIA to look(0x121417, 0x23272D, 0xF2F2F2, "FACETS", 0x2B3037, 0x3D444E, 0x191C21, 0x59626E, 0x8A93A0),
@@ -381,11 +532,48 @@ internal fun CreditFace(design: CreditDesign, name: String, label: String, amoun
         CreditPicture(design, Modifier.fillMaxSize(), moving = true, arrive = arrive)
         Column(Modifier.align(Alignment.TopStart).padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth(0.62f)) {
             Text(name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (design != CreditDesign.PLAIN) Text(design.bank, style = MaterialTheme.typography.labelMedium, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (design != CreditDesign.PLAIN) Text(design.bank, style = MaterialTheme.typography.labelMedium, color = ink.copy(alpha = 0.78f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth(0.56f)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = ink, maxLines = 1)
             Text(amount, style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold), color = ink, maxLines = 1, softWrap = false)
+        }
+        if (design == CreditDesign.SUPERMONEY_AXIS || design == CreditDesign.SUPERMONEY_UTKARSH) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier.align(Alignment.TopEnd).padding(horizontal = 14.dp, vertical = 12.dp),
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.logo_supermoney_mark),
+                    contentDescription = "super.money",
+                    modifier = Modifier.size(22.dp),
+                )
+                Column {
+                    Text(
+                        "super.",
+                        color = ink,
+                        fontSize = 10.sp,
+                        lineHeight = 9.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Text(
+                        "money",
+                        color = ink,
+                        fontSize = 10.sp,
+                        lineHeight = 9.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                }
+            }
+            Image(
+                painter = painterResource(R.drawable.logo_rupay_white),
+                contentDescription = "RuPay",
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .height(17.dp),
+            )
         }
     }
 }

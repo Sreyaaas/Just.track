@@ -1,0 +1,2139 @@
+{
+  "city": "bengaluru",
+  "name": "Bengaluru",
+  "operator": "BMRCL",
+  "asOf": "2026-12-20",
+  "sources": [
+    "https://en.wikipedia.org/wiki/Purple_Line_(Namma_Metro)",
+    "https://en.wikipedia.org/wiki/Green_Line_(Namma_Metro)",
+    "https://en.wikipedia.org/wiki/Yellow_Line_(Namma_Metro)",
+    "https://en.wikipedia.org/wiki/Pink_Line_(Namma_Metro)",
+    "https://english.bmrc.co.in/",
+    "https://www.oneindia.com/bengaluru/namma-metro-pink-line-timetable-check-first-train-last-train-and-weekend-service-timings-8258983.html",
+    "https://www.goodreturns.in/news/bengaluru-metro-commuters-get-big-relief-namma-metro-yellow-line-wait-time-cut-to-just-7-minutes-1512853.html",
+    "https://www.aurumproptech.in/pulse/blog/namma-metro-green-line-bangalore-2026-route-map-timings-fares",
+    "https://housing.com/news/purple-line-metro-route-bangalore-stations-and-timings/amp",
+    "https://nativeplanet.com/news/bangalore-metro-purple-line-service-restored-commuter-guide-june-2026-011-22289.html",
+    "Exits: OpenStreetMap contributors (ODbL), railway=subway_entrance, fetched 2026-12-20; unofficial"
+  ],
+  "lines": [
+    {
+      "id": "purple",
+      "name": "Purple Line",
+      "color": "#8E44AD",
+      "status": "open",
+      "firstTrain": "05:00",
+      "lastTrain": "23:05",
+      "peakEveryMin": 5,
+      "offPeakEveryMin": 10,
+      "segments": [
+        [
+          "challaghatta",
+          "kengeri",
+          "kengeri-bus-terminal",
+          "pattanagere",
+          "jnanabharathi",
+          "rajarajeshwari-nagar",
+          "pantharapalya-nayandahalli",
+          "mysuru-road",
+          "deepanjali-nagar",
+          "attiguppe",
+          "vijayanagara",
+          "hosahalli",
+          "magadi-road",
+          "city-railway-station",
+          "majestic",
+          "central-college",
+          "vidhana-soudha",
+          "cubbon-park",
+          "mg-road",
+          "trinity",
+          "halasuru",
+          "indiranagar",
+          "sv-road",
+          "baiyappanahalli",
+          "benniganahalli",
+          "kr-pura",
+          "singayyanapalya",
+          "garudacharpalya",
+          "hoodi",
+          "seetharampalya",
+          "kundalahalli",
+          "nallurhalli",
+          "sri-sathya-sai-hospital",
+          "pattandur-agrahara",
+          "kadugodi-tree-park",
+          "hopefarm-channasandra",
+          "whitefield"
+        ]
+      ],
+      "note": "Mon first train earlier (about 04:15), Sun from 07:00. Peak short-loop trains on the central stretch run closer together than the end-to-end figure.",
+      "km": [
+        [
+          0.0,
+          2.08,
+          3.61,
+          5.2,
+          7.17,
+          8.01,
+          8.84,
+          9.63,
+          10.73,
+          11.95,
+          13.04,
+          14.08,
+          15.22,
+          16.31,
+          17.15,
+          18.46,
+          19.43,
+          20.18,
+          21.49,
+          22.58,
+          23.77,
+          25.16,
+          26.48,
+          27.51,
+          29.43,
+          30.54,
+          32.31,
+          33.56,
+          35.17,
+          36.19,
+          37.14,
+          38.15,
+          38.89,
+          40.4,
+          41.43,
+          42.36,
+          43.41
+        ]
+      ],
+      "mondayFirstTrain": "04:15"
+    },
+    {
+      "id": "green",
+      "name": "Green Line",
+      "color": "#2E9E48",
+      "status": "open",
+      "firstTrain": "05:00",
+      "lastTrain": "23:00",
+      "peakEveryMin": 5,
+      "offPeakEveryMin": 15,
+      "segments": [
+        [
+          "madavara",
+          "chikkabidarakallu",
+          "manjunath-nagar",
+          "nagasandra",
+          "dasarahalli",
+          "jalahalli",
+          "peenya-industry",
+          "peenya",
+          "goraguntepalya",
+          "yeshwanthpur",
+          "sandal-soap-factory",
+          "mahalakshmi",
+          "rajajinagar",
+          "kuvempu-road",
+          "srirampura",
+          "sampige-road",
+          "majestic",
+          "chickpete",
+          "kr-market",
+          "national-college",
+          "lalbagh",
+          "south-end-circle",
+          "jayanagar",
+          "rv-road",
+          "banashankari",
+          "jp-nagar",
+          "yelachenahalli",
+          "konanakunte-cross",
+          "doddakallasandra",
+          "vajarahalli",
+          "thalaghattapura",
+          "silk-institute"
+        ]
+      ],
+      "note": "Mon first train about 04:15, Sun from 07:00.",
+      "km": [
+        [
+          0.0,
+          1.73,
+          2.49,
+          3.15,
+          4.59,
+          5.5,
+          6.21,
+          7.13,
+          8.14,
+          9.22,
+          10.34,
+          11.36,
+          12.21,
+          13.21,
+          13.95,
+          15.1,
+          16.88,
+          17.82,
+          18.5,
+          19.66,
+          20.67,
+          21.59,
+          22.57,
+          23.52,
+          24.48,
+          25.35,
+          26.74,
+          27.86,
+          29.06,
+          30.35,
+          31.35,
+          32.78
+        ]
+      ],
+      "mondayFirstTrain": "04:15"
+    },
+    {
+      "id": "yellow",
+      "name": "Yellow Line",
+      "color": "#F2C200",
+      "status": "open",
+      "firstTrain": "05:00",
+      "lastTrain": "23:00",
+      "peakEveryMin": 7,
+      "offPeakEveryMin": null,
+      "segments": [
+        [
+          "rv-road",
+          "ragigudda",
+          "jayadeva-hospital",
+          "btm-layout",
+          "central-silk-board",
+          "bommanahalli",
+          "hongasandra",
+          "kudlu-gate",
+          "singasandra",
+          "hosa-road",
+          "beratena-agrahara",
+          "electronic-city",
+          "konappana-agrahara",
+          "huskur-road",
+          "hebbagodi",
+          "bommasandra"
+        ]
+      ],
+      "note": "Extension beyond Bommasandra (Chandapura, Attibele) not open.",
+      "km": [
+        [
+          0.0,
+          1.29,
+          2.56,
+          3.45,
+          4.8,
+          5.84,
+          7.01,
+          8.53,
+          9.72,
+          11.11,
+          12.07,
+          13.08,
+          14.49,
+          15.56,
+          16.77,
+          18.09
+        ]
+      ]
+    },
+    {
+      "id": "pink",
+      "name": "Pink Line",
+      "color": "#E4579B",
+      "status": "partly_open",
+      "firstTrain": "06:00",
+      "lastTrain": "22:50",
+      "peakEveryMin": 8,
+      "offPeakEveryMin": 10,
+      "segments": [
+        [
+          "kalena-agrahara",
+          "hulimavu",
+          "iimb",
+          "jp-nagar-4th-phase",
+          "jayadeva-hospital",
+          "sg-palya"
+        ]
+      ],
+      "note": "Only the elevated stretch Kalena Agrahara - S G Palya (Tavarekere) is open, since 14 Nov 2026. Underground section to Nagawara via MG Road not open yet. Mon first train 04:55, Sun 07:00.",
+      "km": [
+        [
+          0.0,
+          1.07,
+          2.76,
+          4.42,
+          5.17,
+          6.6
+        ]
+      ],
+      "mondayFirstTrain": "04:55"
+    }
+  ],
+  "stations": [
+    {
+      "id": "challaghatta",
+      "name": "Challaghatta",
+      "aka": [
+        "Challagatta"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Mysore Road"
+        },
+        {
+          "gate": "B",
+          "towards": "Challaghatta"
+        }
+      ]
+    },
+    {
+      "id": "kengeri",
+      "name": "Kengeri",
+      "aka": [],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Challaghatta",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "towards": "Kengeri Police Station",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "kengeri-bus-terminal",
+      "name": "Kengeri Bus Terminal",
+      "aka": [
+        "Kengeri TTMC",
+        "Kengeri Bus Stand"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Kengeri",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "towards": "Kengeri",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "pattanagere",
+      "name": "Pattanagere",
+      "aka": [
+        "Pattangere"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "RV College of Engineering",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "towards": "Dubasipalya",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "jnanabharathi",
+      "name": "Jnanabharathi",
+      "aka": [
+        "Jnana Bharathi",
+        "Bangalore University",
+        "Gnanabharathi"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Sri Shwetambhar Terapanth Jain Bhavan"
+        },
+        {
+          "gate": "B",
+          "towards": "Bangalore University",
+          "lift": true
+        },
+        {
+          "gate": "C",
+          "towards": "Pattangere",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "rajarajeshwari-nagar",
+      "name": "Rajarajeshwari Nagar",
+      "aka": [
+        "RR Nagar",
+        "R R Nagar",
+        "Rajarajeshwarinagar"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Gopalan Arcade Mall",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "towards": "Sports Authority of India",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "pantharapalya-nayandahalli",
+      "name": "Pantharapalya - Nayandahalli",
+      "aka": [
+        "Nayandahalli",
+        "Pantharapalya",
+        "Nayandanahalli"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Pantharapalya",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "towards": "Nayandahalli Junction",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "mysuru-road",
+      "name": "Mysuru Road",
+      "aka": [
+        "Mysore Road"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Nayandahalli Junction",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "towards": "BHEL"
+        },
+        {
+          "gate": "C",
+          "towards": "Outer Ring Road"
+        },
+        {
+          "gate": "D",
+          "towards": "Nayandahalli Junction",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "deepanjali-nagar",
+      "name": "Deepanjali Nagar",
+      "aka": [
+        "Deepanjalinagar"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Bapuji Nagar"
+        },
+        {
+          "gate": "B",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "attiguppe",
+      "name": "Attiguppe",
+      "aka": [],
+      "exits": [
+        {
+          "gate": "A"
+        },
+        {
+          "gate": "B",
+          "lift": true
+        },
+        {
+          "gate": "C"
+        }
+      ]
+    },
+    {
+      "id": "vijayanagara",
+      "name": "Vijayanagara",
+      "aka": [
+        "Vijayanagar",
+        "Vijaynagar"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Post Office"
+        },
+        {
+          "gate": "B",
+          "towards": "Hosahalli"
+        }
+      ]
+    },
+    {
+      "id": "hosahalli",
+      "name": "Hosahalli",
+      "aka": [
+        "Sri Balagangadharanatha Swamiji Station",
+        "Balagangadharanatha Swamiji Hosahalli"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "BSNL Telephone Exchange"
+        },
+        {
+          "gate": "B",
+          "towards": "Sri Adichunchanagiri Mutt",
+          "lift": true
+        },
+        {
+          "gate": "C",
+          "towards": "Sri Adichunchanagiri Mutt"
+        }
+      ]
+    },
+    {
+      "id": "magadi-road",
+      "name": "Magadi Road",
+      "aka": [],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Rajajinagar 6th Block"
+        },
+        {
+          "gate": "B",
+          "towards": "Sheshadripuram College"
+        },
+        {
+          "gate": "C",
+          "towards": "Karumariyamma Temple"
+        }
+      ]
+    },
+    {
+      "id": "city-railway-station",
+      "name": "KSR City Railway Station",
+      "aka": [
+        "Krantivira Sangolli Rayanna Railway Station",
+        "City Railway Station",
+        "KSR Railway Station",
+        "Bangalore City Railway Station",
+        "Railway Station"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "KSR Bengaluru Railway Stn."
+        },
+        {
+          "gate": "C",
+          "towards": "Tank Bund Road"
+        },
+        {
+          "gate": "D",
+          "towards": "Tank Bund Road"
+        },
+        {
+          "gate": "E",
+          "towards": "Minerva Mills Road"
+        }
+      ]
+    },
+    {
+      "id": "majestic",
+      "name": "Majestic",
+      "aka": [
+        "Nadaprabhu Kempegowda Station",
+        "Kempegowda",
+        "Kempegowda Station",
+        "KBS",
+        "Kempegowda Bus Station",
+        "Majestic Interchange"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "lift": true
+        },
+        {
+          "gate": "A1",
+          "towards": "KSR Railway Station",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "towards": "Chikka Lalbagh",
+          "lift": true
+        },
+        {
+          "gate": "C",
+          "towards": "Upparpete Police Station",
+          "lift": true
+        },
+        {
+          "gate": "D",
+          "towards": "BMTC Bus Stand"
+        }
+      ]
+    },
+    {
+      "id": "central-college",
+      "name": "Central College",
+      "aka": [
+        "Sir M Visvesvaraya Station",
+        "Visvesvaraya",
+        "Vishweshwaraiah"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Bangalore University"
+        },
+        {
+          "gate": "B",
+          "towards": "Government Arts and Science College",
+          "lift": true
+        },
+        {
+          "gate": "C",
+          "towards": "City Civil Court"
+        },
+        {
+          "gate": "D",
+          "towards": "Central College"
+        },
+        {
+          "gate": "E",
+          "towards": "Central College",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "vidhana-soudha",
+      "name": "Vidhana Soudha",
+      "aka": [
+        "Dr B R Ambedkar Station",
+        "Ambedkar Station",
+        "Vidhana Saudha",
+        "Vidhan Soudha"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Vidhana Soudha/Indian Express"
+        },
+        {
+          "gate": "B",
+          "towards": "High Court"
+        },
+        {
+          "gate": "C",
+          "towards": "High Court",
+          "lift": true
+        },
+        {
+          "gate": "D",
+          "towards": "Cubbon Park/RBI"
+        },
+        {
+          "gate": "E",
+          "towards": "Vikasa Soudha"
+        }
+      ]
+    },
+    {
+      "id": "cubbon-park",
+      "name": "Cubbon Park",
+      "aka": [],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "HAL"
+        },
+        {
+          "gate": "B",
+          "towards": "Chinnaswamy Stadium"
+        },
+        {
+          "gate": "C",
+          "towards": "Cubbon Park"
+        },
+        {
+          "gate": "D",
+          "towards": "BSNL Office",
+          "lift": true
+        },
+        {
+          "gate": "E",
+          "towards": "Prestige Minsk Square"
+        },
+        {
+          "gate": "F",
+          "lift": true
+        },
+        {
+          "gate": "G",
+          "towards": "Income Tax Office"
+        }
+      ]
+    },
+    {
+      "id": "mg-road",
+      "name": "MG Road",
+      "aka": [
+        "Mahatma Gandhi Road",
+        "M G Road"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Kumble Circle",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "towards": "Kamaraj Road",
+          "lift": true
+        },
+        {
+          "gate": "C",
+          "towards": "Brigade Road",
+          "lift": true
+        },
+        {
+          "gate": "D",
+          "towards": "Church Street"
+        }
+      ]
+    },
+    {
+      "id": "trinity",
+      "name": "Trinity",
+      "aka": [
+        "Trinity Circle"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "South"
+        },
+        {
+          "gate": "B",
+          "towards": "North"
+        },
+        {
+          "gate": "C",
+          "towards": "South",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "halasuru",
+      "name": "Halasuru",
+      "aka": [
+        "Ulsoor"
+      ]
+    },
+    {
+      "id": "indiranagar",
+      "name": "Indiranagar",
+      "aka": [
+        "Indira Nagar",
+        "Indranagar",
+        "100 Feet Road"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Raghavendra Swamy Mutt"
+        },
+        {
+          "gate": "B",
+          "towards": "ESI Hospital",
+          "lift": true
+        },
+        {
+          "gate": "C",
+          "towards": "ESI Hospital",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "sv-road",
+      "name": "Swami Vivekananda Road",
+      "aka": [
+        "SV Road",
+        "S V Road"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "lift": true
+        },
+        {
+          "gate": "B"
+        },
+        {
+          "gate": "C",
+          "towards": "80 Feet Road"
+        },
+        {
+          "gate": "D",
+          "towards": "80 Feet Road",
+          "lift": true
+        },
+        {
+          "gate": "E",
+          "towards": "80 Feet Road"
+        }
+      ]
+    },
+    {
+      "id": "baiyappanahalli",
+      "name": "Baiyappanahalli",
+      "aka": [
+        "Byappanahalli",
+        "Baiyyappanahalli"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "benniganahalli",
+      "name": "Benniganahalli",
+      "aka": [
+        "Tin Factory",
+        "Benniganhalli"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "KR Pura/Mahadevapura",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "towards": "Hebbal/Baiyappanahalli",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "kr-pura",
+      "name": "Krishnarajapura",
+      "aka": [
+        "KR Pura",
+        "K R Puram",
+        "KR Puram",
+        "Krishnarajapuram"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "KR Puram Railway Station"
+        },
+        {
+          "gate": "Blue",
+          "towards": "Whitefield Main Road",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "singayyanapalya",
+      "name": "Singayyanapalya",
+      "aka": [
+        "Mahadevapura",
+        "Singayanapalya"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Singayyanapalya"
+        }
+      ]
+    },
+    {
+      "id": "garudacharpalya",
+      "name": "Garudacharpalya",
+      "aka": [
+        "Garudacharapalya"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Kaveri Nagara",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "towards": "Garudacharpalya",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "hoodi",
+      "name": "Hoodi",
+      "aka": [
+        "Hoodi Junction"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "seetharampalya",
+      "name": "Seetharampalya",
+      "aka": [
+        "Seetharam Palya",
+        "Sitharampalya",
+        "Seetharampalaya"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Seetharampalya",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "towards": "Doddanekkundi",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "kundalahalli",
+      "name": "Kundalahalli",
+      "aka": [
+        "Kundanahalli",
+        "Brookefield"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "KTPO",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "towards": "Kundalahalli",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "nallurhalli",
+      "name": "Nallurhalli",
+      "aka": [
+        "Nallurahalli",
+        "Whitefield TTMC"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "BMTC Depot",
+          "lift": true
+        },
+        {
+          "gate": "B"
+        },
+        {
+          "gate": "C",
+          "lift": true
+        },
+        {
+          "gate": "D"
+        }
+      ]
+    },
+    {
+      "id": "sri-sathya-sai-hospital",
+      "name": "Sri Sathya Sai Hospital",
+      "aka": [
+        "Sathya Sai Hospital",
+        "Sai Hospital"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "KIADB Industrial Area",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "towards": "Sri Sathya Sai Hospital",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "pattandur-agrahara",
+      "name": "Pattandur Agrahara",
+      "aka": [
+        "ITPL",
+        "Pattanduru Agrahara"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Thigalarapalya",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "towards": "Pattandur Agrahara",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "kadugodi-tree-park",
+      "name": "Kadugodi Tree Park",
+      "aka": [
+        "Tree Park"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Kadugodi Tree Park",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "towards": "Pattandur Agrahara",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "hopefarm-channasandra",
+      "name": "Hopefarm Channasandra",
+      "aka": [
+        "Hope Farm",
+        "Channasandra",
+        "Hopefarm"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Kadugodi Colony",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "towards": "Kadugodi",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "whitefield",
+      "name": "Whitefield (Kadugodi)",
+      "aka": [
+        "Whitefield",
+        "Kadugodi"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Whitefield Traffic Police Station",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "towards": "Whitefield Railway Station"
+        }
+      ]
+    },
+    {
+      "id": "madavara",
+      "name": "Madavara",
+      "aka": [
+        "BIEC",
+        "Madavara BIEC"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Bangalore International Exhibition Centre"
+        },
+        {
+          "gate": "B",
+          "towards": "Bangalore International Exhibition Centre"
+        }
+      ]
+    },
+    {
+      "id": "chikkabidarakallu",
+      "name": "Chikkabidarakallu",
+      "aka": [
+        "Jindal Nagar",
+        "Chikkabidarakal"
+      ]
+    },
+    {
+      "id": "manjunath-nagar",
+      "name": "Manjunath Nagar",
+      "aka": [
+        "Manjunathnagar"
+      ]
+    },
+    {
+      "id": "nagasandra",
+      "name": "Nagasandra",
+      "aka": [],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Manjunath Nagar"
+        },
+        {
+          "gate": "B",
+          "towards": "MS Ramaiah Enclave"
+        },
+        {
+          "gate": "?",
+          "towards": "IKEA"
+        }
+      ]
+    },
+    {
+      "id": "dasarahalli",
+      "name": "Dasarahalli",
+      "aka": [],
+      "exits": [
+        {
+          "gate": "A"
+        },
+        {
+          "gate": "B"
+        }
+      ]
+    },
+    {
+      "id": "jalahalli",
+      "name": "Jalahalli",
+      "aka": [],
+      "exits": [
+        {
+          "gate": "A"
+        },
+        {
+          "gate": "B"
+        }
+      ]
+    },
+    {
+      "id": "peenya-industry",
+      "name": "Peenya Industry",
+      "aka": [
+        "Peenya Industrial Area"
+      ],
+      "exits": [
+        {
+          "gate": "A"
+        },
+        {
+          "gate": "B"
+        }
+      ]
+    },
+    {
+      "id": "peenya",
+      "name": "Peenya",
+      "aka": [],
+      "exits": [
+        {
+          "gate": "B",
+          "towards": ", CMTI"
+        }
+      ]
+    },
+    {
+      "id": "goraguntepalya",
+      "name": "Goraguntepalya",
+      "aka": [
+        "Gorguntepalya",
+        "Goraguntepalaya"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Goraguntepalya"
+        },
+        {
+          "gate": "B",
+          "towards": "Goraguntepalya L-1",
+          "lift": true
+        },
+        {
+          "gate": "C",
+          "towards": "Goraguntepalya"
+        },
+        {
+          "gate": "E",
+          "towards": "Maruti Suzuki (RNS)"
+        }
+      ]
+    },
+    {
+      "id": "yeshwanthpur",
+      "name": "Yeshwanthpur",
+      "aka": [
+        "Yeshwantpur",
+        "Yesvantpur",
+        "Yeshwanthpura"
+      ],
+      "exits": [
+        {
+          "gate": "A"
+        },
+        {
+          "gate": "B",
+          "lift": true
+        },
+        {
+          "gate": "C"
+        },
+        {
+          "gate": "D",
+          "lift": true
+        },
+        {
+          "gate": "E"
+        },
+        {
+          "gate": "G"
+        }
+      ]
+    },
+    {
+      "id": "sandal-soap-factory",
+      "name": "Sandal Soap Factory",
+      "aka": [
+        "Soap Factory",
+        "Yeshwanthpur Industry"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Orion Mall"
+        },
+        {
+          "gate": "B",
+          "towards": "Mysore Sandal Soap Factory",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "mahalakshmi",
+      "name": "Mahalakshmi",
+      "aka": [
+        "Mahalakshmi Layout"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Srinivasa Temple",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "towards": "KG Ground"
+        },
+        {
+          "gate": "C",
+          "towards": "ISKCON Temple",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "rajajinagar",
+      "name": "Rajajinagar",
+      "aka": [
+        "Rajajinagara"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Tata Motors Showroom",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "towards": "Ananya Hospital"
+        }
+      ]
+    },
+    {
+      "id": "kuvempu-road",
+      "name": "Mahakavi Kuvempu Road",
+      "aka": [
+        "Kuvempu Road"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Gayathri Nagar"
+        },
+        {
+          "gate": "B",
+          "towards": "Prakash Nagar",
+          "lift": true
+        },
+        {
+          "gate": "C",
+          "towards": "Prakash Nagar"
+        }
+      ]
+    },
+    {
+      "id": "srirampura",
+      "name": "Srirampura",
+      "aka": [
+        "Srirampuram"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Maruthi Extension",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "towards": "Maruthi Extension"
+        },
+        {
+          "gate": "C",
+          "towards": "Prakash Nagar"
+        }
+      ]
+    },
+    {
+      "id": "sampige-road",
+      "name": "Mantri Square Sampige Road",
+      "aka": [
+        "Sampige Road",
+        "Mantri Square",
+        "Malleswaram"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "PNR Nagar"
+        },
+        {
+          "gate": "B",
+          "towards": "PNR Nagar",
+          "lift": true
+        },
+        {
+          "gate": "C",
+          "towards": "Mantri Square Mall"
+        }
+      ]
+    },
+    {
+      "id": "chickpete",
+      "name": "Chickpete",
+      "aka": [
+        "Chikpet",
+        "Chickpet"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "BVK Iyengar Road"
+        },
+        {
+          "gate": "B",
+          "towards": "KR Market"
+        },
+        {
+          "gate": "C",
+          "towards": "Sultanpete"
+        },
+        {
+          "gate": "D",
+          "towards": "BVK Iyengar Road",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "kr-market",
+      "name": "Krishna Rajendra Market",
+      "aka": [
+        "KR Market",
+        "K R Market",
+        "City Market"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Kalasipalyam"
+        },
+        {
+          "gate": "B"
+        },
+        {
+          "gate": "C",
+          "towards": "Vanivilas Hospital/Bangalore Medical College"
+        },
+        {
+          "gate": "D",
+          "towards": "Vanivilas Hospital/Bangalore Medical College"
+        },
+        {
+          "gate": "E",
+          "towards": "Vanivilas Hospital"
+        }
+      ]
+    },
+    {
+      "id": "national-college",
+      "name": "National College",
+      "aka": [
+        "Basavanagudi"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Vishveshwara Puram"
+        },
+        {
+          "gate": "B",
+          "towards": "Vishveshwara Puram",
+          "lift": true
+        },
+        {
+          "gate": "C",
+          "towards": "Shankarapura"
+        }
+      ]
+    },
+    {
+      "id": "lalbagh",
+      "name": "Lalbagh",
+      "aka": [
+        "Lal Bagh"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Lalbagh West Gate"
+        },
+        {
+          "gate": "B",
+          "towards": "Trinity Hospital"
+        },
+        {
+          "gate": "C",
+          "towards": "Krishna Rao Road",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "south-end-circle",
+      "name": "South End Circle",
+      "aka": [
+        "South End"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Vijaya College"
+        },
+        {
+          "gate": "B",
+          "towards": "South End Circle"
+        },
+        {
+          "gate": "C",
+          "towards": "Kanakapura Road",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "jayanagar",
+      "name": "Jayanagar",
+      "aka": [
+        "Jayanagara"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Jayanagar 4th Block",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "towards": "Jayanagar 4th Block"
+        },
+        {
+          "gate": "C",
+          "towards": "Jayanagar 7th Block"
+        }
+      ]
+    },
+    {
+      "id": "rv-road",
+      "name": "RV Road",
+      "aka": [
+        "Rashtreeya Vidyalaya Road",
+        "R V Road",
+        "Rashtriya Vidyalaya Road"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Jayanagar 5th Block"
+        },
+        {
+          "gate": "B",
+          "towards": "Jayanagar 8th Block",
+          "lift": true
+        },
+        {
+          "gate": "C",
+          "towards": "Jayanagar 7th Block"
+        }
+      ]
+    },
+    {
+      "id": "banashankari",
+      "name": "Banashankari",
+      "aka": [],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Shakambari Nagar"
+        },
+        {
+          "gate": "B",
+          "towards": "Shakambari Nagar",
+          "lift": true
+        },
+        {
+          "gate": "D",
+          "towards": "Banashankari Temple"
+        }
+      ]
+    },
+    {
+      "id": "jp-nagar",
+      "name": "JP Nagar",
+      "aka": [
+        "Jaya Prakash Nagar",
+        "J P Nagar",
+        "Jayaprakash Nagar"
+      ],
+      "exits": [
+        {
+          "gate": "B",
+          "towards": "JP Nagar 6th Phase"
+        },
+        {
+          "gate": "C",
+          "towards": "JP Nagar 6th Phase",
+          "lift": true
+        },
+        {
+          "gate": "D",
+          "towards": "Outer Ring Road"
+        }
+      ]
+    },
+    {
+      "id": "yelachenahalli",
+      "name": "Yelachenahalli",
+      "aka": [
+        "Yelchenahalli"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Kanakapura Road"
+        },
+        {
+          "gate": "B",
+          "towards": "Kanakapura Road",
+          "lift": true
+        },
+        {
+          "gate": "C",
+          "towards": "Jyothy Kendriya Vidyalaya"
+        },
+        {
+          "gate": "D",
+          "towards": "Yelachenahalli"
+        },
+        {
+          "gate": "E",
+          "towards": "Yelachenahalli"
+        }
+      ]
+    },
+    {
+      "id": "konanakunte-cross",
+      "name": "Konanakunte Cross",
+      "aka": [
+        "Konanakunte"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Konanakunte Village",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "towards": "Vasanthapura Main Road",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "doddakallasandra",
+      "name": "Doddakallasandra",
+      "aka": [
+        "Doddakallasandra Cross"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Doddakallasandra",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "vajarahalli",
+      "name": "Vajarahalli",
+      "aka": [
+        "Vajrahalli"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Raghuvanahalli",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "towards": "Bayanapalya",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "thalaghattapura",
+      "name": "Thalaghattapura",
+      "aka": [
+        "Talaghattapura",
+        "Thalaghattapura Cross"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "towards": "Thalaghattapura Police Station",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "silk-institute",
+      "name": "Silk Institute",
+      "aka": [
+        "Anjanapura",
+        "Kanakapura Road Silk Institute"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Judicial Layout (BDA)",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "towards": "Jothi Farm",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "ragigudda",
+      "name": "Ragigudda",
+      "aka": [
+        "Ragi Gudda"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "JP Nagar"
+        },
+        {
+          "gate": "B",
+          "towards": "Jayanagar 9th Block",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "jayadeva-hospital",
+      "name": "Jayadeva Hospital",
+      "aka": [
+        "Jayadeva",
+        "Jayadeva Interchange"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Jayadeva Hospital"
+        },
+        {
+          "gate": "B",
+          "towards": "Jayadeva Hospital"
+        },
+        {
+          "gate": "C",
+          "towards": "Jayadeva Hospital"
+        },
+        {
+          "gate": "D",
+          "towards": "BTM Layout 1st stage"
+        },
+        {
+          "gate": "E",
+          "towards": "BTM Layout 1st stage",
+          "lift": true
+        },
+        {
+          "gate": "F",
+          "towards": "BTM Layout 1st stage"
+        },
+        {
+          "gate": "G",
+          "towards": "BTM Layout 2nd stage"
+        },
+        {
+          "gate": "H",
+          "towards": "BTM Layout 2nd stage",
+          "lift": true
+        },
+        {
+          "gate": "I",
+          "towards": "BTM Layout 2nd stage"
+        },
+        {
+          "gate": "J",
+          "towards": "JP Nagar 3rd Phase"
+        },
+        {
+          "gate": "K",
+          "towards": "JP Nagar 3rd Phase",
+          "lift": true
+        },
+        {
+          "gate": "L",
+          "towards": "JP Nagar 3rd Phase"
+        }
+      ]
+    },
+    {
+      "id": "btm-layout",
+      "name": "BTM Layout",
+      "aka": [
+        "BTM",
+        "B T M Layout"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "BTM Layout 2nd Stage",
+          "lift": true
+        },
+        {
+          "gate": "B",
+          "towards": "BTM Layout 2nd Stage",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "central-silk-board",
+      "name": "Central Silk Board",
+      "aka": [
+        "Silk Board",
+        "CSB"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Central Silk Board"
+        },
+        {
+          "gate": "B",
+          "towards": "Textile Testing Laboratory",
+          "lift": true
+        },
+        {
+          "gate": "C",
+          "towards": "Central Silk Board Colony"
+        }
+      ]
+    },
+    {
+      "id": "bommanahalli",
+      "name": "Bommanahalli",
+      "aka": [],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Bommanahalli"
+        }
+      ]
+    },
+    {
+      "id": "hongasandra",
+      "name": "Hongasandra",
+      "aka": []
+    },
+    {
+      "id": "kudlu-gate",
+      "name": "Kudlu Gate",
+      "aka": [
+        "Kudlu"
+      ]
+    },
+    {
+      "id": "singasandra",
+      "name": "Singasandra",
+      "aka": []
+    },
+    {
+      "id": "hosa-road",
+      "name": "Hosa Road",
+      "aka": []
+    },
+    {
+      "id": "beratena-agrahara",
+      "name": "Beratena Agrahara",
+      "aka": [
+        "Beratenna Agrahara",
+        "Beratana Agrahara"
+      ]
+    },
+    {
+      "id": "electronic-city",
+      "name": "Electronic City",
+      "aka": [
+        "E City",
+        "Ecity",
+        "Electronics City"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Doddathoguru"
+        },
+        {
+          "gate": "B",
+          "lift": true
+        }
+      ]
+    },
+    {
+      "id": "konappana-agrahara",
+      "name": "Infosys Foundation Konappana Agrahara",
+      "aka": [
+        "Konappana Agrahara",
+        "Infosys",
+        "Infosys Konappana Agrahara"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Electronic City Phase 1"
+        },
+        {
+          "gate": "B",
+          "towards": "Electronic City Phase 2"
+        },
+        {
+          "gate": "C",
+          "towards": "Electronic City Phase 2"
+        },
+        {
+          "gate": "E"
+        }
+      ]
+    },
+    {
+      "id": "huskur-road",
+      "name": "Huskur Road",
+      "aka": [
+        "Huskur"
+      ],
+      "exits": [
+        {
+          "gate": "A"
+        },
+        {
+          "gate": "B"
+        }
+      ]
+    },
+    {
+      "id": "hebbagodi",
+      "name": "Biocon Hebbagodi",
+      "aka": [
+        "Hebbagodi",
+        "Biocon"
+      ]
+    },
+    {
+      "id": "bommasandra",
+      "name": "Delta Electronics Bommasandra",
+      "aka": [
+        "Bommasandra",
+        "Delta Electronics"
+      ],
+      "exits": [
+        {
+          "gate": "A",
+          "towards": "Bommasandra Industrial Area"
+        }
+      ]
+    },
+    {
+      "id": "kalena-agrahara",
+      "name": "Kalena Agrahara",
+      "aka": [
+        "Kalena Agrahara (Gottigere)",
+        "Gottigere",
+        "Kalenaagrahara"
+      ]
+    },
+    {
+      "id": "hulimavu",
+      "name": "Hulimavu",
+      "aka": []
+    },
+    {
+      "id": "iimb",
+      "name": "Bilekahalli - IIMB",
+      "aka": [
+        "IIM Bangalore",
+        "IIMB",
+        "Bilekahalli",
+        "IIM"
+      ]
+    },
+    {
+      "id": "jp-nagar-4th-phase",
+      "name": "JP Nagar 4th Phase",
+      "aka": [
+        "N S Palya",
+        "NS Palya",
+        "N S Palya - JP Nagar 4th Phase"
+      ]
+    },
+    {
+      "id": "sg-palya",
+      "name": "S G Palya",
+      "aka": [
+        "Tavarekere",
+        "Suddagunte Palya",
+        "SG Palya",
+        "Swagath Road Cross",
+        "Tavarekere (S G Palya)"
+      ]
+    }
+  ],
+  "fareTables": [
+    {
+      "id": "bmrcl",
+      "lines": [
+        "purple",
+        "green",
+        "yellow",
+        "pink"
+      ],
+      "basis": "distance",
+      "slabs": [
+        {
+          "upToKm": 2,
+          "fare": 10
+        },
+        {
+          "upToKm": 4,
+          "fare": 20
+        },
+        {
+          "upToKm": 6,
+          "fare": 30
+        },
+        {
+          "upToKm": 8,
+          "fare": 40
+        },
+        {
+          "upToKm": 10,
+          "fare": 50
+        },
+        {
+          "upToKm": 15,
+          "fare": 60
+        },
+        {
+          "upToKm": 20,
+          "fare": 70
+        },
+        {
+          "upToKm": 25,
+          "fare": 80
+        },
+        {
+          "upToKm": null,
+          "fare": 90
+        }
+      ],
+      "cardDiscountPct": 5,
+      "offPeakCardDiscountPct": 10,
+      "note": "Fares in force since 9 Feb 2025; the 5% rise planned for 9 Feb 2026 was put on hold and has not been applied. Distance is along the shortest metro route between the two stations, across lines with one ticket. Smart card: 5% off; 10% off in total when you enter before 8 am, 12-4 pm or after 9 pm on weekdays, and all day on Sundays and national holidays. QR tickets and tokens pay the full fare (no QR discount since Feb 2025). Station pair fares in BMRCL's chart can differ slightly from the slab.",
+      "splitAt": []
+    }
+  ],
+  "peakHours": [
+    "08:00-12:00",
+    "16:00-21:00"
+  ],
+  "sundayFirstTrain": "07:00",
+  "guide": [
+    {
+      "title": "Paying for a ride",
+      "text": "Buy a QR ticket in the Namma Metro app, on the WhatsApp chatbot (81055 56677) or in apps like Paytm, or get a token at the station counter. A QR ticket is for one journey on the day you buy it. Regular riders save with a Namma Metro smart card, topped up at stations or online.",
+      "quick": "QR ticket in the Namma Metro app or WhatsApp (81055 56677), a token at the counter, or a smart card."
+    },
+    {
+      "title": "Smart card savings",
+      "text": "The card costs Rs 50 and gives 5% off every ride. Enter off-peak on a weekday (before 8 am, 12-4 pm, after 9 pm) or any time on a Sunday or national holiday and it is 10% off. You need at least Rs 90 on the card to enter the gates.",
+      "quick": "5% off every ride, 10% off-peak and on Sundays. Keep ₹90 on it to get through the gates."
+    },
+    {
+      "title": "Rush hours",
+      "text": "Weekday rush is about 8 am to 12 noon and 4 pm to 9 pm, and trains come more often then. Majestic, MG Road and the Whitefield and Silk Board stretches get packed. Stand away from the doors at interchanges, where most people get off.",
+      "quick": "Weekdays 8 am–12 noon and 4–9 pm. Majestic and MG Road get packed."
+    },
+    {
+      "title": "First and last trains",
+      "text": "Most lines start at 5 am on weekdays and 7 am on Sundays. On Mondays the Purple and Green lines start at 4:15 am for people returning after the weekend. Last trains leave terminals between about 10:45 and 11:05 pm; gates close shortly before the last train, so don't cut it fine.",
+      "quick": "From 5 am (7 am Sundays, 4:15 am Mondays on Purple and Green) to about 11 pm."
+    },
+    {
+      "title": "Changing lines",
+      "text": "Majestic joins the Purple and Green lines, RV Road the Green and Yellow lines, and Jayadeva Hospital the Yellow and Pink lines. Follow the coloured signs to the other platform without exiting; one ticket covers the whole trip and the fare is for the total distance.",
+      "quick": "Majestic (Purple ↔ Green), RV Road (Green ↔ Yellow), Jayadeva (Yellow ↔ Pink). No need to exit."
+    },
+    {
+      "title": "Time inside the station",
+      "text": "After you tap in you have up to 120 minutes to exit at another station, or 20 minutes if you leave from the same station. Staying longer than that is fined at the exit gate.",
+      "quick": "Up to 120 minutes between tapping in and out; 20 minutes if you leave where you came in."
+    },
+    {
+      "title": "Women's coach",
+      "text": "One coach in every train, the first in the direction of travel, is reserved for women. Platform markings show where it stops.",
+      "quick": "The first coach in the direction of travel."
+    },
+    {
+      "title": "Bags",
+      "text": "One normal-size bag that fits the scanner is free. Big suitcases or extra bags need a luggage ticket from the counter, and you can be fined at the exit without one.",
+      "quick": "One normal bag is free; big suitcases need a luggage ticket."
+    },
+    {
+      "title": "Exits",
+      "quick": "Each gate has a letter. Tap a station on a line, or look at the end of a route, to see where each one comes out.",
+      "text": "Stations have several exits, lettered A, B, C and so on, each on a different side of the road. Pick the gate before you go up and you won't have to cross the road outside. The exits in this app are from OpenStreetMap, unofficial, as of December 2026, and not every station has them yet: check the signs at the station."
+    },
+    {
+      "title": "Getting to the station",
+      "quick": "BMTC metro feeder buses run from many stations; bikes and autos wait outside the busy ones.",
+      "text": "BMTC runs feeder buses from many metro stations into the areas around them. Bike taxis and autos wait outside the busier stations, and some stations have paid parking for two-wheelers and cars. Feeder routes change, so check the BMTC app or the board at the station."
+    },
+    {
+      "title": "Food and rules",
+      "quick": "No eating or drinking on trains or platforms.",
+      "text": "Eating and drinking aren't allowed inside the paid area or on trains. Don't sit on the floor, cross the yellow line on the platform, or hold the doors. Security checks your bags at the entrance."
+    },
+    {
+      "title": "Help and lost things",
+      "quick": "BMRCL helpline 1800-425-12345, or ask the station controller.",
+      "text": "For help, lost property or a problem with a card, call the BMRCL helpline on 1800-425-12345 or go to the customer care counter or the station controller's room. Each coach has an emergency intercom near the doors."
+    },
+    {
+      "title": "To the airport",
+      "quick": "No metro to the airport yet: take the airport bus (Vayu Vajra) or a cab.",
+      "text": "The Blue Line to Kempegowda Airport is still being built. For now, BMTC's Vayu Vajra airport buses leave from places like Majestic, Hebbal and other hubs, and cabs and airport taxis go from anywhere."
+    }
+  ]
+}

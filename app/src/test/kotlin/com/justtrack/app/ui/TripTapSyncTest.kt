@@ -113,8 +113,8 @@ class TripTapSyncTest {
             )
         }
         compose.waitForIdle()
-        compose.onNodeWithText("Turn on NFC to sync by tapping").assertIsDisplayed()
-        compose.onNodeWithText("Turn on").assertIsDisplayed()
+        compose.onNodeWithText("Turn on NFC, or Bluetooth below", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Turn on NFC").assertIsDisplayed()
     }
 
     @Test
@@ -163,7 +163,7 @@ class TripTapSyncTest {
             )
         }
         compose.waitForIdle()
-        compose.onNodeWithText("Ready. Hold the backs of both phones together", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Ready. Your friend opens Receive", substring = true).assertIsDisplayed()
         assertEquals(TripNfcHostService.HostState.Waiting, TripNfcHostService.hostState.value)
     }
 
@@ -192,7 +192,7 @@ class TripTapSyncTest {
             )
         }
         compose.waitForIdle()
-        compose.onNodeWithText("Preparing trip...").assertIsDisplayed()
+        compose.onNodeWithText("Getting the trip ready…").assertIsDisplayed()
 
         compose.onNodeWithText("Receive").performClick()
         compose.waitForIdle()

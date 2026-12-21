@@ -113,7 +113,8 @@ suspend fun TrackerRepository.applyDueSips(todayEpochDay: Long = todayLocal().to
     var added = 0
     db.investmentDao().getAll().filter { it.sipAmountMinor != null && it.sipAmountMinor > 0L && it.sipDay != null }.forEach { sip ->
         val after = sip.sipLastEpochDay ?: sip.dateEpochDay
-        val days = sipDaysDue(sip.sipDay!!, after, todayEpochDay)
+        // A recurring deposit stops taking instalments once it matures.
+        val days = sipDaysDue(sip.sipDay!!, after, todayEpochDay).filter { d -> sip.maturityEpochDay == null || d < sip.maturityEpochDay }
         if (days.isEmpty()) return@forEach
         db.inTransaction {
             days.forEach { day ->
@@ -125,8 +126,35 @@ suspend fun TrackerRepository.applyDueSips(todayEpochDay: Long = todayLocal().to
         }
         added += days.size
     }
-    if (added > 0) notifyChanged()
+    if (added > 0 || refreshDeposits(todayEpochDay)) notifyChanged()
     return added
+}
+
+/**
+ * Brings each fixed or recurring deposit's worth up to today from its rate, stopping at maturity, so totals
+ * everywhere see the interest without anyone typing it in. Returns whether anything changed.
+ */
+suspend fun TrackerRepository.refreshDeposits(todayEpochDay: Long = todayLocal().toEpochDay()): Boolean {
+    var changed = false
+    db.investmentDao().getAll().forEach { d ->
+        val rate = d.ratePercent ?: return@forEach
+        val on = minOf(todayEpochDay, d.maturityEpochDay ?: todayEpochDay)
+        val worth = when (d.kind) {
+            com.justtrack.app.data.local.InvestmentKind.FIXED_DEPOSIT ->
+                com.justtrack.app.domain.Deposits.fdValue(d.investedMinor, rate, d.dateEpochDay, on)
+            com.justtrack.app.data.local.InvestmentKind.RECURRING_DEPOSIT -> {
+                val instalment = d.sipAmountMinor ?: return@forEach
+                val paid = (d.investedMinor / instalment).toInt()
+                com.justtrack.app.domain.Deposits.rdValue(instalment, rate, paid, com.justtrack.app.domain.Deposits.monthsBetween(d.dateEpochDay, on))
+            }
+            else -> return@forEach
+        }
+        if (worth != d.currentValueMinor) {
+            db.investmentDao().upsert(d.copy(currentValueMinor = worth))
+            changed = true
+        }
+    }
+    return changed
 }
 
 /**

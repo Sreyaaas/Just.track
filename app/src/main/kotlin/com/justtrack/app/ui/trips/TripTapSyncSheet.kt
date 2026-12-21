@@ -53,6 +53,7 @@ import com.justtrack.app.domain.TripNfcProtocol
 import com.justtrack.app.ui.theme.rememberJustTrackHaptics
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 enum class TapSyncMode { SEND, RECEIVE }
 
@@ -105,10 +106,76 @@ fun TripTapSyncSheet(
     var armGeneration by remember { mutableIntStateOf(0) }
     val readingInFlight = remember { AtomicBoolean(false) }
 
+    // Bluetooth, for phones without NFC: on whenever it's allowed and switched on, next to NFC.
+    val bleSupported = remember(activity) { NearbyTap.isSupported(activity) }
+    var blePermitted by remember { mutableStateOf(NearbyTap.hasPermissions(activity)) }
+    var bleOn by remember { mutableStateOf(NearbyTap.isOn(activity)) }
+    val bleUsable = bleSupported && blePermitted && bleOn
+    val askBle = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {
+        blePermitted = NearbyTap.hasPermissions(activity)
+        bleOn = NearbyTap.isOn(activity)
+    }
+    val turnOnBle = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) {
+        bleOn = NearbyTap.isOn(activity)
+    }
+    var armed by remember { mutableStateOf<Pair<ByteArray, Boolean>?>(null) }
+    var closeness by remember { mutableStateOf(0f) }
+    var bleError by remember { mutableStateOf<String?>(null) }
+
+    // The moment both phones play when they meet; what came through lands only once it has played.
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var momentAt by remember { mutableStateOf<Long?>(null) }
+    var momentDone by remember { mutableStateOf(false) }
+    var momentProgress by remember { mutableStateOf<Float?>(null) }
+    var sentOnce by remember { mutableStateOf(false) }
+    fun startMoment() {
+        if (momentAt != null) return
+        momentAt = System.currentTimeMillis()
+        momentDone = false
+        momentProgress = null
+        TapFeel.meet(activity)
+    }
+    fun endMoment() { momentAt = null; momentDone = false; momentProgress = null }
+    suspend fun letItPlay() {
+        val started = momentAt ?: System.currentTimeMillis()
+        delay((TAP_MOMENT_MILLIS - (System.currentTimeMillis() - started)).coerceAtLeast(0L))
+    }
+
     val hostState by TripNfcHostService.hostState.collectAsStateWithLifecycle()
     val latestMode by rememberUpdatedState(mode)
     val latestOnReceived by rememberUpdatedState(onReceivedJson)
     val latestOnDismiss by rememberUpdatedState(onDismiss)
+    fun deliver(json: String?) {
+        if (momentAt == null) startMoment()
+        scope.launch {
+            letItPlay()
+            if (json == null) {
+                endMoment()
+                receiveState = ReceiveUiState.Error("The $thing came through incomplete. Try again.")
+                return@launch
+            }
+            momentDone = true
+            TapFeel.landed(activity)
+            delay(750)
+            if (latestOnReceived(json)) {
+                latestOnDismiss()
+            } else {
+                endMoment()
+                receiveState = ReceiveUiState.Error("That wasn't a valid just.track $thing.")
+            }
+        }
+    }
+    fun finishSend() {
+        if (momentAt == null) return
+        scope.launch {
+            letItPlay()
+            momentDone = true
+            sentOnce = true
+            TapFeel.landed(activity)
+            delay(900)
+            endMoment()
+        }
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -119,8 +186,14 @@ fun TripTapSyncSheet(
     }
 
     LaunchedEffect(hostState) {
-        if (hostState == TripNfcHostService.HostState.Sent) {
-            haptics.confirm()
+        when (val h = hostState) {
+            is TripNfcHostService.HostState.Sending -> {
+                startMoment()
+                if (h.totalBytes > 0) momentProgress = h.sentBytes.toFloat() / h.totalBytes
+            }
+            TripNfcHostService.HostState.Sent -> finishSend()
+            TripNfcHostService.HostState.Interrupted -> endMoment()
+            else -> {}
         }
         // Your name is kept once a send actually starts, not while it's being typed.
         if (askName && hostState is TripNfcHostService.HostState.Sending && senderName.isNotBlank()) {
@@ -128,9 +201,11 @@ fun TripTapSyncSheet(
         }
     }
 
-    LaunchedEffect(mode, nfcOn, canHost, senderName, tripName) {
+    LaunchedEffect(mode, nfcOn, canHost, senderName, tripName, bleUsable) {
         val gen = ++armGeneration
-        if (tripName == null || mode != TapSyncMode.SEND || !nfcOn || !canHost || (askName && senderName.isBlank())) {
+        val nfcSends = nfcOn && canHost
+        if (tripName == null || mode != TapSyncMode.SEND || !(nfcSends || bleUsable) || (askName && senderName.isBlank())) {
+            armed = null
             preparing = false
             tooLarge = false
             buildFailed = false
@@ -153,12 +228,63 @@ fun TripTapSyncSheet(
             val (bytes, gzipped) = TripNfcPayload.encode(json)
             if (bytes.size > TripNfcProtocol.TAP_LIMIT_BYTES) {
                 tooLarge = true
+                armed = null
                 TripNfcHostService.disarm()
             } else {
                 tooLarge = false
-                TripNfcHostService.arm(bytes, gzipped)
+                armed = bytes to gzipped
+                if (nfcSends) TripNfcHostService.arm(bytes, gzipped)
             }
         }
+    }
+
+    // Bluetooth runs beside NFC: the sender shows up nearby, the receiver joins when the phones are held together.
+    DisposableEffect(mode, armed, bleUsable) {
+        bleError = null
+        closeness = 0f
+        var lastStep = 0
+        val session = if (!bleUsable) null else when (mode) {
+            TapSyncMode.SEND -> armed?.let { (bytes, gz) ->
+                NearbyTap.send(activity, bytes, gz) { e ->
+                    when (e) {
+                        NearbyTap.Event.Joined -> {
+                            startMoment()
+                            if (askName && senderName.isNotBlank()) com.justtrack.app.data.local.PaymentStore.setSelfName(activity, senderName.trim())
+                        }
+                        is NearbyTap.Event.Progress -> momentProgress = e.done.toFloat() / e.total.coerceAtLeast(1)
+                        NearbyTap.Event.Sent -> finishSend()
+                        is NearbyTap.Event.Failed -> { endMoment(); bleError = e.message }
+                        else -> {}
+                    }
+                }
+            }
+            TapSyncMode.RECEIVE -> NearbyTap.receive(activity) { e ->
+                when (e) {
+                    is NearbyTap.Event.Near -> {
+                        closeness = e.closeness
+                        val step = (e.closeness * 3).toInt()
+                        if (step > lastStep) TapFeel.closer(activity, e.closeness)
+                        lastStep = step
+                    }
+                    NearbyTap.Event.Joined -> startMoment()
+                    is NearbyTap.Event.Progress -> momentProgress = e.done.toFloat() / e.total.coerceAtLeast(1)
+                    is NearbyTap.Event.Received -> deliver(TripNfcPayload.decode(e.bytes, e.gzipped))
+                    is NearbyTap.Event.Failed -> { endMoment(); receiveState = ReceiveUiState.Error(e.message) }
+                    else -> {}
+                }
+            }
+        }
+        onDispose { session?.stop() }
+    }
+
+    momentAt?.let {
+        TapMoment(
+            title = tripName ?: "A $thing",
+            sending = mode == TapSyncMode.SEND,
+            progress = momentProgress,
+            done = momentDone,
+            thing = thing,
+        )
     }
 
     if (nfc != null) {
@@ -176,26 +302,22 @@ fun TripTapSyncSheet(
                                     activity.runOnUiThread {
                                         if (sheetActive && latestMode == TapSyncMode.RECEIVE) {
                                             receiveState = ReceiveUiState.Reading(0, 0)
+                                            startMoment()
                                         }
                                     }
                                     val outcome = TripNfcReader.read(tag) { got, total ->
                                         activity.runOnUiThread {
                                             if (sheetActive && latestMode == TapSyncMode.RECEIVE) {
                                                 receiveState = ReceiveUiState.Reading(got, total)
+                                                if (total > 0) momentProgress = got.toFloat() / total
                                             }
                                         }
                                     }
                                     activity.runOnUiThread {
                                         if (!sheetActive || latestMode != TapSyncMode.RECEIVE) return@runOnUiThread
+                                        if (outcome !is TripNfcReadOutcome.Success) endMoment()
                                         when (outcome) {
-                                            is TripNfcReadOutcome.Success -> {
-                                                haptics.confirm()
-                                                if (latestOnReceived(outcome.json)) {
-                                                    latestOnDismiss()
-                                                } else {
-                                                    receiveState = ReceiveUiState.Error("That tap wasn't a valid just.track $thing.")
-                                                }
-                                            }
+                                            is TripNfcReadOutcome.Success -> deliver(outcome.json)
                                             TripNfcReadOutcome.NotReady ->
                                                 receiveState = ReceiveUiState.Error("Ask your friend to open Tap to sync on their $thing first.")
                                             TripNfcReadOutcome.NotTripPhone ->
@@ -275,87 +397,73 @@ fun TripTapSyncSheet(
                 }
             }
 
-            if (nfc == null) {
+            val nfcReady = nfc != null && nfcOn && (mode == TapSyncMode.RECEIVE || canHost)
+            if (mode == TapSyncMode.RECEIVE && bleUsable) ApproachGlow(closeness)
+            if (!nfcReady && !bleUsable) {
                 TapStatusBox(
                     iconDone = false,
-                    message = if (tripName != null) "This phone doesn't have NFC. Send the $thing as a file instead." else "This phone doesn't have NFC. Ask them to send the $thing as a file, and open it here.",
-                )
-            } else if (!nfcOn) {
-                TapStatusBox(
-                    iconDone = false,
-                    message = "Turn on NFC to sync by tapping",
-                    actionLabel = "Turn on",
+                    message = when {
+                        nfc != null && !nfcOn -> "Turn on NFC, or Bluetooth below, to sync by bringing the phones together."
+                        nfc != null && mode == TapSyncMode.SEND -> "This phone can receive by NFC, not send. Use Bluetooth below."
+                        else -> "This phone has no NFC. Use Bluetooth below: bring the phones together and it goes across."
+                    },
+                    actionLabel = if (nfc != null && !nfcOn) "Turn on NFC" else null,
                     onAction = { openNfcSettings(activity) },
                 )
             } else if (mode == TapSyncMode.SEND) {
-                if (!canHost) {
-                    TapStatusBox(
-                        iconDone = false,
-                        message = "This phone can receive by tap, not send. Send the $thing as a file instead.",
-                    )
-                } else {
-                    if (askName) OutlinedTextField(
-                        value = senderName,
-                        onValueChange = { senderName = it },
-                        label = { Text("Your name in this trip") },
-                        supportingText = { Text("As the others have you in their trip") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    val progress = (hostState as? TripNfcHostService.HostState.Sending)?.let {
-                        if (it.totalBytes > 0) it.sentBytes.toFloat() / it.totalBytes else null
-                    }
-                    val message = when {
-                        askName && senderName.isBlank() -> "Enter your name above to get ready."
-                        buildFailed -> "Couldn't get this $thing ready. Close and try again, or use Send update."
-                        tooLarge -> "This $thing is too big to send by tap. Use Send update instead."
-                        hostState is TripNfcHostService.HostState.Sending -> {
-                            val s = hostState as TripNfcHostService.HostState.Sending
-                            val pct = if (s.totalBytes > 0) (s.sentBytes * 100 / s.totalBytes) else 0
-                            "Sending... $pct%"
-                        }
-                        hostState == TripNfcHostService.HostState.Sent -> "Sent $tripName. Tap another phone or close."
-                        hostState == TripNfcHostService.HostState.Interrupted -> "Phone moved too soon. Hold them together a second longer."
-                        preparing && hostState == TripNfcHostService.HostState.Idle -> "Preparing $thing..."
-                        else -> "Ready. Hold the backs of both phones together while your friend opens Receive by tap."
-                    }
-                    TapStatusBox(
-                        iconDone = hostState == TripNfcHostService.HostState.Sent,
-                        message = message,
-                        progress = progress,
-                    )
+                if (askName) OutlinedTextField(
+                    value = senderName,
+                    onValueChange = { senderName = it },
+                    label = { Text("Your name in this trip") },
+                    supportingText = { Text("As the others have you in their trip") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                val how = when {
+                    nfcReady && bleUsable -> "Bring the tops of both phones together, or hold their backs together."
+                    nfcReady -> "Hold the backs of both phones together."
+                    else -> "Bring the tops of both phones together."
                 }
+                val message = when {
+                    askName && senderName.isBlank() -> "Enter your name above to get ready."
+                    buildFailed -> "Couldn't get this $thing ready. Close and try again, or send it as a file."
+                    tooLarge -> "This $thing is too big to send this way. Send it as a file instead."
+                    bleError != null -> bleError!!
+                    hostState == TripNfcHostService.HostState.Interrupted -> "Phone moved too soon. Hold them together a second longer."
+                    sentOnce -> "Sent $tripName. Bring another phone or close."
+                    preparing -> "Getting the $thing ready…"
+                    else -> "Ready. Your friend opens Receive. $how"
+                }
+                TapStatusBox(iconDone = sentOnce, message = message)
             } else {
-                val progress = (receiveState as? ReceiveUiState.Reading)?.let {
-                    if (it.totalBytes > 0) it.receivedBytes.toFloat() / it.totalBytes else 0f
-                }
                 val message = when (val st = receiveState) {
-                    ReceiveUiState.Waiting -> "Hold your phone's back to your friend's phone while they have Tap to sync open."
-                    is ReceiveUiState.Reading -> {
-                        val pct = if (st.totalBytes > 0) (st.receivedBytes * 100 / st.totalBytes) else 0
-                        if (st.totalBytes > 0) "Receiving... $pct%" else "Connected. Receiving $thing..."
+                    ReceiveUiState.Waiting -> when {
+                        bleUsable && closeness > 0f -> if (closeness > 0.7f) "Almost… hold the tops together." else "Found their phone. Bring it closer."
+                        nfcReady && bleUsable -> "Bring your phone's top to theirs, or hold the backs together, while they have Tap to sync open."
+                        nfcReady -> "Hold your phone's back to your friend's phone while they have Tap to sync open."
+                        else -> "Bring your phone's top to theirs while they have Tap to sync open."
                     }
+                    is ReceiveUiState.Reading -> "Receiving $thing…"
                     is ReceiveUiState.Error -> st.message
                 }
+                TapStatusBox(iconDone = false, message = message)
+            }
+
+            if (bleSupported && !bleUsable) {
                 TapStatusBox(
                     iconDone = false,
-                    message = message,
-                    progress = progress,
+                    message = if (!blePermitted) "Phone without NFC? Bluetooth works too. Allow nearby devices; it's only used while this is open." else "Phone without NFC? Turn on Bluetooth to use it.",
+                    actionLabel = if (!blePermitted) "Allow" else "Turn on",
+                    onAction = {
+                        if (!blePermitted) askBle.launch(NearbyTap.permissions())
+                        else runCatching { turnOnBle.launch(Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
+                    },
                 )
             }
 
-            if (mode == TapSyncMode.RECEIVE && nfc != null) {
-                Text(
-                    "No NFC on their phone? Ask them to send the $thing as a file, and open it here.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            // Side actions stack on the left; Close always sits on its own full-width line, so long labels never push it about.
+            Column(modifier = Modifier.fillMaxWidth()) {
                 // Works the same with or without NFC on either phone: the file opens straight into the trip.
                 val sendFile = latestOnSendFile
                 if (tripName != null && mode == TapSyncMode.SEND && sendFile != null) {
@@ -366,8 +474,25 @@ fun TripTapSyncSheet(
                         },
                     ) { Text(if (nfc == null || !nfcOn || !canHost) "Send as a file" else "No NFC? Send as a file") }
                 }
-                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                TextButton(onClick = onDismiss) { Text("Close") }
+                // Show mode: the whole tap, played on this phone alone, to show a friend without a second phone.
+                if (com.justtrack.app.DemoMode.isOn(activity) && momentAt == null) {
+                    TextButton(onClick = {
+                        scope.launch {
+                            if (mode == TapSyncMode.RECEIVE) {
+                                for (i in 1..12) { closeness = i / 12f; if (i % 4 == 0) TapFeel.closer(activity, closeness); delay(110) }
+                            }
+                            startMoment()
+                            for (i in 1..10) { momentProgress = i / 10f; delay(110) }
+                            letItPlay()
+                            momentDone = true
+                            TapFeel.landed(activity)
+                            delay(1100)
+                            endMoment()
+                            closeness = 0f
+                        }
+                    }) { Text("Play the tap") }
+                }
+                androidx.compose.material3.OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) { Text("Close") }
             }
         }
     }

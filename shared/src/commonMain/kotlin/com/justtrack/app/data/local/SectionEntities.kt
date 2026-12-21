@@ -54,6 +54,8 @@ data class CardEntity(
     val feeWaivedAtMinor: Long? = null,
     /** What the QR on the card's back says, like a `upi://pay` link, to top it up from a UPI app. */
     val topUpLink: String? = null,
+    /** Archived cards stay hidden from active lists, totals, alerts and pickers, keeping all history intact. */
+    @ColumnInfo(defaultValue = "0") val isArchived: Boolean = false,
 )
 
 enum class CardMoveKind { TOP_UP, CORRECTION }
@@ -96,6 +98,8 @@ data class CouponEntity(
     val usedEpochDay: Long? = null,
     val notes: String = "",
     val createdAtMillis: Long = nowMillis(),
+    /** Archived coupons stay hidden from active lists and reminders until restored or permanently deleted. */
+    @ColumnInfo(defaultValue = "0") val isArchived: Boolean = false,
 )
 
 enum class PlaceKind(val label: String) {
@@ -164,6 +168,38 @@ data class WatchItemEntity(
     /** The last day it was started, moved on or finished. */
     val touchedEpochDay: Long? = null,
     val createdAtMillis: Long = nowMillis(),
+    /** Who made it: a book's author, a game's studio, a film's director. */
+    @ColumnInfo(defaultValue = "") val creator: String = "",
+    /** How you have it: Paper, Kindle or Audiobook for a book; PS5, PC… for a game. */
+    @ColumnInfo(defaultValue = "") val format: String = "",
+    /** Where you are: the page (a book), the chapter (an audiobook) or hours played (a game). */
+    @ColumnInfo(defaultValue = "0") val progress: Int = 0,
+    /** And out of how many: pages or chapters in all, or hours to finish a game; 0 when not known. */
+    @ColumnInfo(defaultValue = "0") val progressTotal: Int = 0,
+    /** The year it came out; 0 when not known. */
+    @ColumnInfo(defaultValue = "0") val year: Int = 0,
+    /** Comma-separated, such as "Drama, Romance". */
+    @ColumnInfo(defaultValue = "") val genres: String = "",
+    /** A film's length, or a series episode's; 0 when not known. */
+    @ColumnInfo(defaultValue = "0") val runtimeMinutes: Int = 0,
+    /** The original language. */
+    @ColumnInfo(defaultValue = "") val language: String = "",
+    /** The leads, comma-separated (a game's voice cast, a book's narrator). */
+    @ColumnInfo(defaultValue = "") val castNames: String = "",
+    /** Two lines on what it's about, without spoilers. */
+    @ColumnInfo(defaultValue = "") val synopsis: String = "",
+    /** What critics and people gave it, such as "IMDb 8.4 · RT 96%". */
+    @ColumnInfo(defaultValue = "") val scores: String = "",
+    /** Such as "U/A 13+" or "M". */
+    @ColumnInfo(defaultValue = "") val ageRating: String = "",
+    /** A few mood words, comma-separated: "slow, tender, bittersweet". */
+    @ColumnInfo(defaultValue = "") val vibe: String = "",
+    /** Titles like it, comma-separated. */
+    @ColumnInfo(defaultValue = "") val similar: String = "",
+    /** Its biggest wins. */
+    @ColumnInfo(defaultValue = "") val awards: String = "",
+    /** One fun fact about it. */
+    @ColumnInfo(defaultValue = "") val trivia: String = "",
 )
 
 /**

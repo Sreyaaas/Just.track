@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -175,79 +176,97 @@ private fun DrawScope.drawPageBackdrop(
             blobs.forEach { (color, c, r) -> softBlob(color, c, r, (0.20f * k * boost).coerceAtMost(0.5f)) }
         }
 
-        // Chart-centred styles get a gentle wash here so the rest of the page isn't flat.
-        HomeBackdropStyle.SPEND_GLOW, HomeBackdropStyle.ORBIT_RINGS -> {
-            val wash = accents.firstOrNull() ?: palette.primary
-            drawRect(
-                brush = Brush.verticalGradient(
-                    0f to wash.copy(alpha = (0.10f * k * boost).coerceAtMost(0.3f)),
-                    0.55f to Color.Transparent,
-                    1f to palette.tertiary.copy(alpha = (0.06f * k * boost).coerceAtMost(0.2f)),
-                ),
-            )
+        // A wash of your top categories' colours: one up top, one low down, so the chart sits in their light.
+        HomeBackdropStyle.SPEND_GLOW -> {
+            val c = accents.ifEmpty { listOf(palette.primary, palette.tertiary, palette.secondary) }
+            val a = (0.16f * k * boost).coerceAtMost(0.42f)
+            softBlob(c[0], Offset(w * (0.25f + 0.05f * sin(t)), h * 0.10f), w * 0.95f, a)
+            softBlob(c.getOrElse(1) { c[0] }, Offset(w * (0.95f - 0.05f * cos(t)), h * 0.62f), w * 0.75f, a * 0.8f)
+            softBlob(c.getOrElse(2) { c[0] }, Offset(w * 0.10f, h * (0.95f + 0.02f * sin(t))), w * 0.70f, a * 0.7f)
         }
 
+        // Night sky: the page darkens towards the edges, with a faint light above where the rings turn.
+        HomeBackdropStyle.ORBIT_RINGS -> {
+            softBlob(palette.primary, Offset(w * 0.5f, h * 0.42f), w * 0.85f, (0.10f * k * boost).coerceAtMost(0.3f))
+            val rng = java.util.Random(7)
+            repeat(70) {
+                val x = rng.nextFloat() * w
+                val y = rng.nextFloat() * h
+                val twinkle = 0.5f + 0.5f * sin(t * 3f + it * 1.7f)
+                drawCircle(palette.ink.copy(alpha = ((0.05f + 0.16f * twinkle) * k).coerceAtMost(0.4f)), radius = (0.6f + rng.nextFloat() * 1.1f).dp.toPx(), center = Offset(x, y))
+            }
+        }
+
+        // Dots that take your theme's colours from one side to the other, brighter near the chart.
         HomeBackdropStyle.DOT_GRID -> {
-            val spacing = 20.dp.toPx()
-            val dotR = 1.25.dp.toPx()
+            softBlob(palette.primary, Offset(w * 0.5f, h * 0.38f), w * 0.9f, (0.08f * k * boost).coerceAtMost(0.25f))
+            val spacing = 18.dp.toPx()
+            val dotR = 1.1.dp.toPx()
             val center = Offset(w / 2f, h * 0.42f)
-            val maxD = hypot(w, h) * 0.62f
+            val maxD = hypot(w, h) * 0.6f
             val rippleR = phase * maxD * 1.3f
-            val rippleWidth = 46.dp.toPx()
-            val baseAlpha = (0.22f * k * boost).coerceAtMost(0.55f)
+            val rippleWidth = 60.dp.toPx()
+            val baseAlpha = (0.42f * k * boost).coerceAtMost(0.7f)
             var y = spacing / 2f
+            var row = 0
             while (y < h) {
-                var x = spacing / 2f
+                var x = spacing / 2f + if (row % 2 == 1) spacing / 2f else 0f
                 while (x < w) {
                     val d = hypot(x - center.x, y - center.y)
-                    val fade = (1f - d / maxD).coerceIn(0f, 1f).pow(1.3f)
+                    val fade = (1f - d / maxD).coerceIn(0f, 1f).pow(1.6f)
                     if (fade > 0.01f) {
                         val ripple = exp(-((d - rippleR) / rippleWidth).pow(2))
-                        val a = baseAlpha * fade + ripple * 0.30f * k * fade
-                        val color = if (ripple > 0.25f) palette.primary else palette.ink
-                        drawCircle(color.copy(alpha = a.coerceIn(0f, 0.8f)), radius = dotR * (1f + ripple * 0.6f), center = Offset(x, y))
+                        val tint = lerpColor(palette.primary, palette.tertiary, x / w)
+                        val a = baseAlpha * fade * (0.55f + 0.45f * ripple)
+                        drawCircle(tint.copy(alpha = a.coerceIn(0f, 0.8f)), radius = dotR * (0.8f + 0.7f * fade + ripple * 0.5f), center = Offset(x, y))
                     }
                     x += spacing
                 }
                 y += spacing
+                row++
             }
         }
 
+        // Silk: soft ribbons of colour sweeping across the lower page, each fading out at its edges.
         HomeBackdropStyle.SOFT_WAVES -> {
-            softBlob(palette.primary, Offset(w * 0.5f, 0f), w * 0.9f, (0.10f * k * boost).coerceAtMost(0.3f))
-            val colors = listOf(palette.tertiary, palette.secondary, palette.primary)
+            softBlob(palette.primary, Offset(w * 0.5f, 0f), w * 0.9f, (0.09f * k * boost).coerceAtMost(0.28f))
+            val colors = listOf(palette.primary, palette.tertiary, palette.secondary)
             colors.forEachIndexed { i, color ->
-                val amp = h * 0.022f * (1f + i * 0.45f)
-                val wavelength = w * (1.25f - i * 0.22f)
-                val baseY = h * (0.76f + i * 0.065f)
-                val shift = t * (1f + i * 0.5f) * (if (i % 2 == 0) 1f else -1f)
-                val path = Path().apply {
-                    moveTo(0f, h)
-                    lineTo(0f, baseY + amp * sin(shift))
-                    var x = 0f
-                    val step = max(6f, w / 90f)
-                    while (x <= w) {
-                        lineTo(x, baseY + amp * sin(TWO_PI * x / wavelength + shift))
-                        x += step
-                    }
-                    lineTo(w, baseY + amp * sin(TWO_PI * w / wavelength + shift))
-                    lineTo(w, h)
-                    close()
+                val mid = h * (0.66f + i * 0.09f)
+                val amp = h * (0.05f - i * 0.008f)
+                val thick = h * (0.06f + i * 0.015f)
+                val wavelength = w * (1.6f - i * 0.25f)
+                val shift = t * (if (i % 2 == 0) 1f else -0.8f) + i * 1.9f
+                val step = max(6f, w / 80f)
+                val top = Path()
+                val xs = generateSequence(0f) { it + step }.takeWhile { it <= w + step }.toList()
+                xs.forEachIndexed { n, x ->
+                    val y = mid + amp * sin(TWO_PI * x / wavelength + shift)
+                    if (n == 0) top.moveTo(x, y) else top.lineTo(x, y)
                 }
+                xs.asReversed().forEach { x ->
+                    val y = mid + amp * sin(TWO_PI * x / wavelength + shift + 0.6f) + thick * (0.7f + 0.3f * sin(TWO_PI * x / (wavelength * 0.7f) + shift))
+                    top.lineTo(x, y)
+                }
+                top.close()
+                val a = ((0.20f - i * 0.03f) * k * boost).coerceAtMost(0.5f)
                 drawPath(
-                    path = path,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            color.copy(alpha = ((0.12f + i * 0.03f) * k * boost).coerceAtMost(0.45f)),
-                            color.copy(alpha = 0.02f),
-                        ),
-                        startY = baseY - amp,
-                        endY = h,
+                    path = top,
+                    brush = Brush.horizontalGradient(
+                        0f to color.copy(alpha = 0f),
+                        0.3f to color.copy(alpha = a),
+                        0.7f to lerpColor(color, palette.tertiary, 0.5f).copy(alpha = a),
+                        1f to color.copy(alpha = 0f),
                     ),
                 )
             }
         }
     }
+}
+
+private fun lerpColor(a: Color, b: Color, f: Float): Color {
+    val t = f.coerceIn(0f, 1f)
+    return Color(a.red + (b.red - a.red) * t, a.green + (b.green - a.green) * t, a.blue + (b.blue - a.blue) * t, a.alpha + (b.alpha - a.alpha) * t)
 }
 
 private fun DrawScope.drawDonutDecor(
@@ -263,62 +282,64 @@ private fun DrawScope.drawDonutDecor(
     val boost = if (palette.isDark) 1.2f else 0.95f
     val t = phase * TWO_PI
     when (style) {
+        // A halo in your top categories' colours, brightest right behind the donut and fading out.
         HomeBackdropStyle.SPEND_GLOW -> {
             val colors = accents.take(3).ifEmpty { listOf(palette.primary, palette.tertiary) }
-            val breathe = 1f + 0.05f * sin(t * 2f)
-            val haloR = ringRadius * 1.15f * breathe
-            colors.forEachIndexed { i, color ->
-                val angle = t + i * (TWO_PI / colors.size)
-                val drift = donutRadius * 0.22f
-                val c = Offset(center.x + drift * cos(angle), center.y + drift * sin(angle))
-                softBlob(color, c, haloR, (0.30f * k * boost / colors.size.coerceAtLeast(1) * 1.6f).coerceAtMost(0.55f))
+            val sweep = (colors + colors.first())
+            val breathe = 1f + 0.04f * sin(t * 2f)
+            val outer = donutRadius * 1.75f * breathe
+            val a = (0.55f * k * boost).coerceAtMost(0.85f)
+            // One smooth halo: the colours sweep round it, and a soft radial fade (applied as a mask) makes it
+            // brightest right at the donut's edge and gone well before the category circles.
+            drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(center, outer), androidx.compose.ui.graphics.Paint())
+            rotate(degrees = Math.toDegrees(t.toDouble()).toFloat() * 0.25f, pivot = center) {
+                drawCircle(brush = Brush.sweepGradient(sweep, center = center), radius = outer * 0.9f, center = center)
             }
-            // Thin luminous rim just outside the donut.
+            val edge = donutRadius / outer
             drawCircle(
-                color = (colors.firstOrNull() ?: palette.primary).copy(alpha = (0.22f * k).coerceAtMost(0.5f)),
-                radius = donutRadius * 1.04f,
+                brush = Brush.radialGradient(
+                    0f to Color.Transparent,
+                    (edge * 0.75f) to Color.Transparent,
+                    edge to Color.Black.copy(alpha = a),
+                    (edge + (1f - edge) * 0.45f) to Color.Black.copy(alpha = a * 0.3f),
+                    0.88f to Color.Transparent,
+                    1f to Color.Transparent,
+                    center = center,
+                    radius = outer,
+                ),
+                radius = outer,
                 center = center,
-                style = Stroke(width = 1.5.dp.toPx()),
+                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
             )
+            drawContext.canvas.restore()
         }
 
+        // Light arcs that fade round each ring, with a soft glowing body travelling on two of them.
         HomeBackdropStyle.ORBIT_RINGS -> {
-            val lineAlpha = (0.13f * k * boost).coerceAtMost(0.4f)
-            val rings = listOf(
-                (donutRadius + ringRadius) / 2f * 0.98f,
-                ringRadius,
-                ringRadius * 1.20f,
-            )
+            val lineAlpha = (0.30f * k * boost).coerceAtMost(0.6f)
+            val rings = listOf((donutRadius + ringRadius) / 2f, ringRadius * 1.16f)
             rings.forEachIndexed { i, r ->
-                drawCircle(
-                    color = palette.ink.copy(alpha = lineAlpha * (1f - i * 0.2f)),
-                    radius = r,
-                    center = center,
-                    style = Stroke(
-                        width = 1.dp.toPx(),
-                        pathEffect = if (i == 1) PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 6.dp.toPx())) else null,
-                    ),
-                )
-            }
-            val satellites = listOf(
-                Triple(rings[0], 1f, accents.getOrNull(0) ?: palette.primary),
-                Triple(rings[2], -0.65f, accents.getOrNull(1) ?: palette.tertiary),
-                Triple(rings[2], 0.4f, accents.getOrNull(2) ?: palette.secondary),
-            )
-            val dotR = 3.5.dp.toPx()
-            satellites.forEachIndexed { i, (r, speed, color) ->
-                val base = t * speed + i * 2.1f
-                // Fading comet trail behind each satellite.
-                for (trail in 7 downTo 0) {
-                    val a = base - trail * 0.07f * (if (speed > 0) 1f else -1f)
-                    val p = Offset(center.x + r * cos(a), center.y + r * sin(a))
-                    val fade = 1f - trail / 8f
+                val turn = t * (if (i == 0) 1f else -0.6f) + i * 2.4f
+                // The arc brightens towards its head and the light rides on that head.
+                rotate(degrees = Math.toDegrees(turn.toDouble()).toFloat(), pivot = center) {
                     drawCircle(
-                        color = color.copy(alpha = (0.75f * k * fade * fade).coerceAtMost(0.95f)),
-                        radius = dotR * (0.45f + 0.55f * fade),
-                        center = p,
+                        brush = Brush.sweepGradient(
+                            0f to Color.Transparent,
+                            0.75f to palette.ink.copy(alpha = lineAlpha * (1f - i * 0.3f)),
+                            0.751f to Color.Transparent,
+                            1f to Color.Transparent,
+                            center = center,
+                        ),
+                        radius = r,
+                        center = center,
+                        style = Stroke(width = 1.2.dp.toPx()),
                     )
                 }
+                val color = accents.getOrNull(i) ?: if (i == 0) palette.primary else palette.tertiary
+                val head = turn + TWO_PI * 0.75f
+                val p = Offset(center.x + r * cos(head), center.y + r * sin(head))
+                softBlob(color, p, 14.dp.toPx(), (0.5f * k).coerceAtMost(0.8f))
+                drawCircle(color.copy(alpha = 0.95f), radius = 3.dp.toPx(), center = p)
             }
         }
 

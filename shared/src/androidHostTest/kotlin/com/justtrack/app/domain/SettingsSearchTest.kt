@@ -17,6 +17,14 @@ class SettingsSearchTest {
         assertEquals("Currency", top("rupee"))
         assertEquals("Vibration feedback", top("vibrate"))
         assertEquals("Check for updates", top("upgrade"))
+        assertEquals("App icon", top("logo"))
+        assertEquals("App icon", top("app icon"))
+        assertEquals("App icon", top("chart icon"))
+        assertEquals("App icon", top("paper"))
+        assertEquals("App icon", top("launcher icon"))
+        assertEquals("Helpful hints", top("tips"))
+        assertEquals("Lock auto-backups", top("encrypted backup"))
+        assertEquals("Hide what you don't use", top("watchlist"))
     }
 
     @Test

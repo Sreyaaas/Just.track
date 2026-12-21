@@ -91,7 +91,7 @@ class SavedChatsTest {
         com.justtrack.app.ShareTargets.publish(context)
         val targets = androidx.core.content.pm.ShortcutManagerCompat.getDynamicShortcuts(context).sortedBy { it.rank }
         // Places, Lists and Watchlist are beta, off until turned on, so every build starts with these.
-        val expected = listOf("Saved chats", "Wishlist", "New expense")
+        val expected = listOf("Saved chats", "Wishlist", "Gift card", "New expense")
         assertEquals(expected, targets.map { it.shortLabel.toString() })
     }
 
@@ -102,7 +102,7 @@ class SavedChatsTest {
             compose.onNodeWithText("Note (optional)").performTextInput("Day 3 needs a rest stop")
             compose.onNodeWithText("Tomorrow morning").performScrollTo().performClick()
             compose.onNodeWithText("Save").performScrollTo().performClick()
-            waitFor("Claude · today")
+            waitFor("today") // The row shows the app and when it was saved apart now.
 
             val saved = runBlocking { dao.getAll() }.single()
             assertEquals("Spiti in five days", saved.title)

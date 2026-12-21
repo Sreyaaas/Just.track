@@ -116,6 +116,14 @@ private val WatchKind.icon: ImageVector
         WatchKind.GAME -> Icons.Rounded.SportsEsports
     }
 
+/** The word for doing it: you read a book and play a game, you don't watch them. */
+internal val WatchKind.doing: String
+    get() = when (this) { WatchKind.BOOK -> "reading"; WatchKind.GAME -> "playing"; else -> "watching" }
+
+/** And for having done it. */
+internal val WatchKind.done: String
+    get() = when (this) { WatchKind.BOOK -> "Read"; WatchKind.GAME -> "Played"; else -> "Watched" }
+
 private val WatchStatus.label: String
     get() = when (this) {
         WatchStatus.WAITING -> "Up next"
@@ -196,6 +204,7 @@ fun WatchlistScreen(
         WatchStatus.WAITING -> ({ SmallButton("Start") { onSave(Watchlist.start(item, today())) } })
         WatchStatus.STARTED -> ({
             if (item.kind == WatchKind.SERIES) SmallButton("+1 episode") { onSave(Watchlist.nextEpisode(item, today())) }
+            if (item.kind == WatchKind.BOOK || item.kind == WatchKind.GAME) SmallButton(Watchlist.stepLabel(item)) { onSave(Watchlist.step(item, today())) }
             SmallButton("Finished", filled = item.kind != WatchKind.SERIES) { finishing = item }
         })
         WatchStatus.FINISHED -> ({ SmallButton("Recommend") { recommend(context, item) } })
@@ -232,13 +241,14 @@ fun WatchlistScreen(
         if (tab == WatchStatus.WAITING && watching.isNotEmpty()) {
             item(key = "watching") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GroupTitle("Continue watching")
+                    val kinds = watching.map { it.kind }.toSet()
+                    GroupTitle(kinds.singleOrNull()?.let { "Continue ${it.doing}" } ?: "Pick up where you left off")
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(watching, key = { it.id }) { item ->
                             ContinueCard(
                                 item = item,
                                 onOpen = { openId = item.id },
-                                onNext = { onSave(Watchlist.nextEpisode(item, today())) },
+                                onNext = { onSave(Watchlist.step(item, today())) },
                                 onFinish = { finishing = item },
                             )
                         }
@@ -278,7 +288,7 @@ fun WatchlistScreen(
                 when {
                     needle.isNotEmpty() || serviceNow != null -> EmptyNote(Icons.Rounded.Search, "Nothing matches", "Try a friend's name, another service, or clear the search.")
                     tab == WatchStatus.WAITING -> EmptyNote(kindNow?.icon ?: Icons.Rounded.Movie, "Nothing lined up", "When a friend tells you about a film or a show, add it with their name so you remember who said it. Share one from Netflix, Hotstar, IMDb or Google, or type its name.")
-                    tab == WatchStatus.STARTED -> EmptyNote(Icons.Rounded.LiveTv, "Nothing on the go", "Start something and it remembers the episode you're on.")
+                    tab == WatchStatus.STARTED -> EmptyNote(kindNow?.icon ?: Icons.Rounded.LiveTv, "Nothing on the go", when (kindNow) { WatchKind.BOOK -> "Start a book and it stays here till you finish it."; WatchKind.GAME -> "Start a game and it stays here till you finish it."; else -> "Start something and it remembers the episode you're on." })
                     else -> EmptyNote(Icons.Rounded.Star, "Nothing finished yet", "What you've finished, and what you thought of it.")
                 }
             }
@@ -355,7 +365,7 @@ fun WatchlistScreen(
             onSave = onSave,
             onFinish = { finishing = opened },
             outings = outings[Posters.key(opened)].orEmpty(),
-            onWatchedWith = onRecordOuting?.let { { partyFor = opened.id } },
+            onWatchedWith = onRecordOuting?.takeIf { opened.kind == WatchKind.MOVIE || opened.kind == WatchKind.SERIES }?.let { { partyFor = opened.id } },
         )
     }
     val party = items.firstOrNull { it.id == partyFor }
@@ -563,7 +573,7 @@ private fun PosterCard(item: WatchItemEntity, showFriend: Boolean, modifier: Mod
                     }
                     Text(
                         when {
-                            item.status == WatchStatus.FINISHED -> item.finishedEpochDay?.let { "Watched ${dayText(it)}" } ?: "Watched"
+                            item.status == WatchStatus.FINISHED -> item.finishedEpochDay?.let { "${item.kind.done} ${dayText(it)}" } ?: item.kind.done
                             who.isNotEmpty() && showFriend -> "$who · ${agoText(item.createdAtMillis)}"
                             else -> "Added ${agoText(item.createdAtMillis)}"
                         },
@@ -638,13 +648,15 @@ private fun SeriesCard(
                 }
                 Text(
                     listOfNotNull(
+                        item.creator.trim().ifBlank { null }?.takeIf { item.kind == WatchKind.BOOK || item.kind == WatchKind.GAME },
+                        Watchlist.bookOrGameProgress(item)?.takeIf { item.status == WatchStatus.STARTED },
                         item.whereTo.trim().ifBlank { null },
                         when (item.status) {
-                            WatchStatus.STARTED -> item.touchedEpochDay?.let { "last watched ${dayText(it)}" }
+                            WatchStatus.STARTED -> item.touchedEpochDay?.let { "last ${if (item.kind == WatchKind.BOOK) "read" else if (item.kind == WatchKind.GAME) "played" else "watched"} ${dayText(it)}" }
                             WatchStatus.FINISHED -> item.finishedEpochDay?.let { "finished ${dayText(it)}" }
                             WatchStatus.WAITING -> null
                         },
-                    ).joinToString(" · ").ifEmpty { "Series" },
+                    ).joinToString(" · ").ifEmpty { item.kind.label },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -663,10 +675,10 @@ private fun SeriesCard(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     when (item.status) {
-                        WatchStatus.WAITING -> SmallButton("Start watching", onClick = onStart)
+                        WatchStatus.WAITING -> SmallButton("Start ${item.kind.doing}", onClick = onStart)
                         WatchStatus.STARTED -> {
-                            SmallButton("+1 episode", onClick = onNext)
-                            SmallButton("Finished", filled = false, onClick = onFinish)
+                            if (item.kind == WatchKind.SERIES) SmallButton("+1 episode", onClick = onNext)
+                            SmallButton("Finished", filled = item.kind != WatchKind.SERIES, onClick = onFinish)
                         }
                         WatchStatus.FINISHED -> {
                             val ctx = LocalContext.current
@@ -796,12 +808,19 @@ private fun ContinueCard(item: WatchItemEntity, onOpen: () -> Unit, onNext: () -
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(item.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(Watchlist.progress(item), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(if (item.kind == WatchKind.SERIES) Watchlist.progress(item) else Watchlist.bookOrGameProgress(item) ?: item.kind.doing.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 }
             }
+            Watchlist.fraction(item)?.let { f ->
+                androidx.compose.material3.LinearProgressIndicator(progress = { f }, drawStopIndicator = {}, modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)))
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (item.kind == WatchKind.SERIES) SmallButton("+1 ep", onClick = onNext)
-                SmallButton("Done", filled = item.kind != WatchKind.SERIES, onClick = onFinish)
+                when (item.kind) {
+                    WatchKind.SERIES -> SmallButton("+1 ep", onClick = onNext)
+                    WatchKind.BOOK, WatchKind.GAME -> SmallButton(Watchlist.stepLabel(item).replace(" pages", " p").replace(" hour", " h").replace(" chapter", " ch"), onClick = onNext)
+                    else -> {}
+                }
+                SmallButton("Done", filled = item.kind == WatchKind.MOVIE, onClick = onFinish)
             }
         }
     }
@@ -840,7 +859,8 @@ private fun WatchCard(item: WatchItemEntity, showFriend: Boolean, onOpen: () -> 
                     Text(
                         listOfNotNull(
                             if (item.status == WatchStatus.STARTED) Watchlist.progress(item) else item.kind.label,
-                            item.whereTo.ifBlank { null },
+                            item.creator.trim().ifBlank { null },
+                            item.format.ifBlank { null } ?: item.whereTo.ifBlank { null },
                             item.finishedEpochDay?.takeIf { item.status == WatchStatus.FINISHED }?.let { "finished ${dayText(it)}" },
                         ).joinToString(" · "),
                         style = MaterialTheme.typography.labelMedium,
@@ -950,7 +970,7 @@ private fun FriendSheet(name: String, items: List<WatchItemEntity>, onDismiss: (
                     Stat(average?.let { "%.1f★".format(it) } ?: "–", "your average", Modifier.weight(1f))
                 }
             }
-            listOf(WatchStatus.STARTED to "Watching", WatchStatus.WAITING to "Still up next", WatchStatus.FINISHED to "Finished").forEach { (status, label) ->
+            listOf(WatchStatus.STARTED to "On the go", WatchStatus.WAITING to "Still up next", WatchStatus.FINISHED to "Finished").forEach { (status, label) ->
                 val group = picks.filter { it.status == status }.sortedByDescending { it.createdAtMillis }
                 if (group.isNotEmpty()) {
                     item(key = "h-$status") { GroupTitle("$label · ${group.size}") }
@@ -1172,6 +1192,14 @@ internal fun WatchEditor(
     var who by remember { mutableStateOf(start.recommendedBy) }
     var notes by remember { mutableStateOf(start.notes) }
     var saidOn by remember { mutableStateOf(epochDayOf(start.createdAtMillis)) }
+    var creator by remember { mutableStateOf(start.creator) }
+    var format by remember { mutableStateOf(start.format) }
+    var progressText by remember { mutableStateOf(if (start.progress > 0) start.progress.toString() else "") }
+    var totalText by remember { mutableStateOf(if (start.progressTotal > 0) start.progressTotal.toString() else "") }
+    // The details an AI fills in (year, cast, scores…); editable under "More about it".
+    var more by remember { mutableStateOf(start) }
+    var showMore by remember { mutableStateOf(WatchFacts.any(start)) }
+    var aiNote by remember { mutableStateOf<String?>(null) }
     val posterContext = LocalContext.current
     val posterKey = Posters.key(start)
     val hadPoster = remember { Posters.has(posterContext, posterKey) }
@@ -1206,8 +1234,15 @@ internal fun WatchEditor(
                 else java.time.LocalDate.ofEpochDay(saidOn).atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(),
                 season = season.trim().toIntOrNull()?.coerceIn(1, 999) ?: 1,
                 episode = if (kind == WatchKind.SERIES) episode.trim().toIntOrNull()?.coerceIn(0, 99_999) ?: 0 else 0,
+                creator = creator.trim().replace(Regex("\\s+"), " ").take(80),
+                format = if (kind == WatchKind.BOOK || kind == WatchKind.GAME) format else "",
+                progress = if (kind == WatchKind.BOOK || kind == WatchKind.GAME) progressText.toIntOrNull()?.coerceIn(0, 99_999) ?: 0 else 0,
+                progressTotal = if (kind == WatchKind.BOOK || kind == WatchKind.GAME) totalText.toIntOrNull()?.coerceIn(0, 99_999) ?: 0 else 0,
+                year = more.year, genres = more.genres.trim(), runtimeMinutes = more.runtimeMinutes, language = more.language.trim(),
+                castNames = more.castNames.trim(), synopsis = more.synopsis.trim(), scores = more.scores.trim(), ageRating = more.ageRating.trim(),
+                vibe = more.vibe.trim(), similar = more.similar.trim(), awards = more.awards.trim(), trivia = more.trivia.trim(),
             ).let { e -> if (kind == WatchKind.SERIES) Watchlist.withLengths(e, seasonLengths.map { it.toIntOrNull() ?: 0 }) else e.copy(seasonLengths = "") }
-                .let { if (start.id != 0L && (it.season != start.season || it.episode != start.episode)) it.copy(touchedEpochDay = today()) else it }
+                .let { if (start.id != 0L && (it.season != start.season || it.episode != start.episode || it.progress != start.progress)) it.copy(touchedEpochDay = today()) else it }
             savedIt = true
             Posters.move(posterContext, posterKey, edited.createdAtMillis)
             onSave(Watchlist.moved(edited, from = if (start.id == 0L) WatchStatus.WAITING else start.status, to = status, today = today()))
@@ -1216,6 +1251,30 @@ internal fun WatchEditor(
     ) {
         header?.invoke()
         Field(title, { title = it.take(120) }, "Title", capitals = KeyboardCapitalization.Words, placeholder = "Past Lives")
+        AskAiCard(
+            name = title,
+            kind = kind,
+            filled = WatchFacts.any(more),
+            note = aiNote,
+            onPaste = {
+                val current = start.copy(title = title, kind = kind, creator = creator, whereTo = where,
+                    progressTotal = totalText.toIntOrNull() ?: 0, seasonLengths = "").let { e ->
+                    if (kind == WatchKind.SERIES) Watchlist.withLengths(e, seasonLengths.map { it.toIntOrNull() ?: 0 }) else e
+                }.copy(year = more.year, genres = more.genres, runtimeMinutes = more.runtimeMinutes, language = more.language, castNames = more.castNames,
+                    synopsis = more.synopsis, scores = more.scores, ageRating = more.ageRating, vibe = more.vibe, similar = more.similar, awards = more.awards, trivia = more.trivia)
+                val got = com.justtrack.app.domain.WatchAi.apply(current, com.justtrack.app.ui.bills.clipboard(context))
+                if (got == null) aiNote = "Couldn't read that. Copy the AI's whole answer, then tap Paste again"
+                else {
+                    aiNote = null
+                    title = got.title; kind = got.kind; creator = got.creator
+                    if (where.isBlank()) where = got.whereTo
+                    if (got.progressTotal > 0) totalText = got.progressTotal.toString()
+                    if (got.kind == WatchKind.SERIES) { seasonLengths.clear(); seasonLengths.addAll(Watchlist.lengths(got).map { if (it > 0) it.toString() else "" }) }
+                    more = got
+                    showMore = true
+                }
+            },
+        )
         if (twin != null) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1236,6 +1295,34 @@ internal fun WatchEditor(
                 commonServices(picked).none { it.equals(where.trim(), ignoreCase = true) }
             ) where = ""
             kind = picked
+        }
+        Field(
+            creator, { creator = it.take(80) },
+            when (kind) { WatchKind.BOOK -> "Author"; WatchKind.GAME -> "Studio"; WatchKind.MOVIE -> "Director"; WatchKind.SERIES -> "Created by" } + " (optional)",
+            capitals = KeyboardCapitalization.Words,
+            placeholder = when (kind) { WatchKind.BOOK -> "Haruki Murakami"; WatchKind.GAME -> "FromSoftware"; WatchKind.MOVIE -> "Celine Song"; WatchKind.SERIES -> "Vince Gilligan" },
+        )
+        if (kind == WatchKind.BOOK || kind == WatchKind.GAME) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FieldLabel(if (kind == WatchKind.BOOK) "Format" else "Platform")
+                val formats = if (kind == WatchKind.BOOK) listOf("Paper", "Kindle", "Audiobook", "PDF") else listOf("PS5", "PC", "Xbox", "Switch", "Mobile", "Steam Deck")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                    formats.forEach { f -> FilterChip(selected = format == f, onClick = { format = if (format == f) "" else f }, label = { Text(f) }) }
+                }
+            }
+            val audio = format == "Audiobook"
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Field(
+                    progressText, { v -> progressText = v.filter { it.isDigit() }.take(5) },
+                    when { kind == WatchKind.GAME -> "Hours played"; audio -> "Chapter you're on"; else -> "Page you're on" },
+                    number = true, modifier = Modifier.weight(1f),
+                )
+                Field(
+                    totalText, { v -> totalText = v.filter { it.isDigit() }.take(5) },
+                    when { kind == WatchKind.GAME -> "Hours to finish"; audio -> "Chapters"; else -> "Last page" },
+                    number = true, placeholder = "Optional", modifier = Modifier.weight(1f),
+                )
+            }
         }
         PosterPicker(
             item = start,
@@ -1260,6 +1347,7 @@ internal fun WatchEditor(
                 Stars(rating) { rating = it }
             }
         }
+        MoreAboutIt(more, kind, showMore, { showMore = !showMore }) { more = it }
         Field(who, { who = it }, "Who recommended it", capitals = KeyboardCapitalization.Words, placeholder = "A friend's name",
             leading = if (who.isNotBlank()) ({ FriendAvatar(who, 24.dp) }) else null)
         val others = friends.filter { !it.equals(who.trim(), ignoreCase = true) }.take(8)

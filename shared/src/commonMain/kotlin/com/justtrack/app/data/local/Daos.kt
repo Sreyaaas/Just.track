@@ -41,6 +41,8 @@ data class TransactionDetailRow(
     val via: String? = null,
     val paybackAccountId: Long? = null,
     val boughtForTrip: String? = null,
+    val fromStop: String? = null,
+    val toStop: String? = null,
 )
 
 data class NoteCategoryCount(val note: String, val categoryId: Long, val n: Int)
@@ -220,7 +222,9 @@ interface TransactionDao {
             t.jobId AS jobId,
             t.via AS via,
             t.paybackAccountId AS paybackAccountId,
-            t.boughtForTrip AS boughtForTrip
+            t.boughtForTrip AS boughtForTrip,
+            t.fromStop AS fromStop,
+            t.toStop AS toStop
         FROM transactions t
         INNER JOIN accounts a ON t.accountId = a.id
         LEFT JOIN categories c ON t.categoryId = c.id
@@ -266,7 +270,9 @@ interface TransactionDao {
             t.jobId AS jobId,
             t.via AS via,
             t.paybackAccountId AS paybackAccountId,
-            t.boughtForTrip AS boughtForTrip
+            t.boughtForTrip AS boughtForTrip,
+            t.fromStop AS fromStop,
+            t.toStop AS toStop
         FROM transactions t
         INNER JOIN accounts a ON t.accountId = a.id
         LEFT JOIN categories c ON t.categoryId = c.id
@@ -283,11 +289,27 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
     suspend fun findById(id: Long): TransactionEntity?
 
+    @Query("SELECT * FROM transactions WHERE id IN (:ids)")
+    fun observeByIds(ids: List<Long>): kotlinx.coroutines.flow.Flow<List<TransactionEntity>>
+
     @Query("UPDATE transactions SET paybackAccountId = :accountId WHERE id IN (:ids)")
     suspend fun setPaybackAccount(ids: List<Long>, accountId: Long?)
 
     @Query("UPDATE transactions SET via = :via WHERE id = :id")
     suspend fun setVia(id: Long, via: String?)
+
+    /** Metro rides with both stations, newest first, for the routes and fares you usually take. */
+    @Query("SELECT * FROM transactions WHERE fromStop IS NOT NULL AND toStop IS NOT NULL ORDER BY dateEpochDay DESC, id DESC LIMIT 400")
+    fun observeMetroRides(): Flow<List<TransactionEntity>>
+
+    @Query("SELECT * FROM transactions WHERE fromStop IS NOT NULL AND toStop IS NOT NULL")
+    suspend fun metroRidesWithStops(): List<TransactionEntity>
+
+    @Query("UPDATE transactions SET description = :description WHERE id = :id")
+    suspend fun setDescription(id: Long, description: String)
+
+    @Query("UPDATE transactions SET fromStop = :fromStop, toStop = :toStop WHERE id = :id")
+    suspend fun setStops(id: Long, fromStop: String?, toStop: String?)
 
     @Query("UPDATE transactions SET boughtForTrip = :trip WHERE id = :id")
     suspend fun setBoughtForTrip(id: Long, trip: String?)

@@ -170,6 +170,7 @@ fun AnalyticsScreen(
             .filter { it.second > 0L }
             .sortedByDescending { it.second }
     }
+    val before = remember(expenses, period) { SpendAnalysis.counted(expenses, period.comparable(kToday), kToday) }
     val split = remember(current, bills) { SpendAnalysis.fixedSplit(current, bills) }
     val small = remember(current) { SpendAnalysis.smallSpends(current) }
     val calendar = remember(current, range, pickedMonth) {
@@ -541,31 +542,11 @@ fun AnalyticsScreen(
                 }
             }
 
-            if (byApp.isNotEmpty()) {
-                item {
-                    Section(title = "Through apps", subtitle = "Food, rides, groceries and shopping, by the app you used") {
-                        val top = byApp.first().second.toFloat()
-                        byApp.forEach { (via, total, count) ->
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) {
-                                com.justtrack.app.ui.components.ViaMark(via, 30.dp)
-                                Spacer(Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(via.label, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
-                                    Box(
-                                        Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                                    ) {
-                                        Box(Modifier.fillMaxWidth((total / top).coerceIn(0.02f, 1f)).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
-                                    }
-                                }
-                                Spacer(Modifier.width(10.dp))
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(money(total), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold))
-                                    Text("$count ${if (count == 1) "time" else "times"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
-                        }
-                    }
-                }
+            item {
+                DeepDive(
+                    current = current, before = before, start = period.start, countedEnd = period.countedEnd(kToday),
+                    previousName = previousName, currency = currency, masked = privacyBlur, onEditTransaction = onEditTransaction,
+                )
             }
 
             if (split.totalMinor > 0L) {
@@ -737,7 +718,7 @@ fun AnalyticsScreen(
 }
 
 @Composable
-private fun Section(
+internal fun Section(
     title: String,
     subtitle: String? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -1107,7 +1088,7 @@ private fun WeekdayBars(weekdays: List<SpendAnalysis.WeekdayAverage>, format: (L
 }
 
 @Composable
-private fun DrillDownTransactionList(
+internal fun DrillDownTransactionList(
     title: String?,
     transactions: List<TransactionDetailRow>,
     currency: String,

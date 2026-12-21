@@ -54,6 +54,39 @@ class Via(
     val tile: Color? = null,
     /** Its Android app: when it's on the phone, its own icon is drawn. */
     val pkg: String? = null,
+    /** A shop you walk into, not an app: offered when "online" is off. */
+    val store: Boolean = false,
+)
+
+private fun shop(key: String, label: String, logo: Int, vararg words: String) =
+    Via(key, label, listOf(label.lowercase()) + words, logo = BrandLogo(logo), store = true)
+
+/** Shops people walk into, offered when it wasn't bought online. Untick any in Settings → Apps on expenses. */
+private val clothesShops = listOf(
+    shop("styleunion", "Style Union", R.drawable.logo_styleunion, "styleunion"),
+    Via("max", "Max", listOf("max fashion", "max store"), logo = BrandLogo(R.drawable.logo_max), store = true),
+    shop("trends", "Trends", R.drawable.logo_trends, "reliance trends"),
+    shop("zudio", "Zudio", R.drawable.logo_zudio),
+    shop("westside", "Westside", R.drawable.logo_westside),
+    shop("pantaloons", "Pantaloons", R.drawable.logo_pantaloons),
+    shop("lifestyle", "Lifestyle", R.drawable.logo_lifestyle),
+    shop("shoppersstop", "Shoppers Stop", R.drawable.logo_shoppersstop, "shoppers stop"),
+    shop("hm", "H&M", R.drawable.logo_hm, "h&m", "hnm"),
+    shop("zara", "Zara", R.drawable.logo_zara),
+    shop("uniqlo", "Uniqlo", R.drawable.logo_uniqlo),
+    shop("decathlon", "Decathlon", R.drawable.logo_decathlon),
+)
+private val groceryShops = listOf(
+    shop("dmart", "DMart", R.drawable.logo_dmart, "d mart", "d-mart"),
+    Via("more", "More", listOf("more supermarket", "more store"), logo = BrandLogo(R.drawable.logo_more), store = true),
+    shop("ratnadeep", "Ratnadeep", R.drawable.logo_ratnadeep),
+    shop("smartbazaar", "Smart Bazaar", R.drawable.logo_smartbazaar, "reliance smart"),
+    shop("starbazaar", "Star", R.drawable.logo_starbazaar, "star bazaar", "star market"),
+)
+private val medicineShops = listOf(
+    shop("apollopharmacy", "Apollo Pharmacy", R.drawable.logo_apollopharmacy, "apollo pharmacy"),
+    shop("medplus", "MedPlus", R.drawable.logo_medplus),
+    shop("wellness", "Wellness Forever", R.drawable.logo_wellness, "wellness forever"),
 )
 
 enum class ViaGroup(val label: String) {
@@ -114,8 +147,8 @@ private val shopping = listOf(
     Via("amazon", "Amazon", listOf("amazon", "amzn"), logo = BrandLogo(R.drawable.logo_amazon)),
     Via("flipkart", "Flipkart", logo = BrandLogo(R.drawable.logo_flipkart)),
     Via("myntra", "Myntra", logo = BrandLogo(R.drawable.logo_myntra)),
-    Via("meesho", "Meesho", tile = Color(0xFF9F2089)),
-    Via("ajio", "Ajio", tile = Color(0xFF2C4152)),
+    Via("meesho", "Meesho", logo = BrandLogo(R.drawable.logo_meesho), pkg = "com.meesho.supply"),
+    Via("ajio", "Ajio", logo = BrandLogo(R.drawable.logo_ajio)),
     Via("nykaa", "Nykaa", logo = BrandLogo(R.drawable.logo_nykaa)),
     Via("store", "Store", listOf("store", "mall", "shop"), icon = Icons.Rounded.Storefront),
 )
@@ -150,7 +183,7 @@ private val tech = listOf(
     Via("amazon", "Amazon", listOf("amazon", "amzn"), logo = BrandLogo(R.drawable.logo_amazon)),
     Via("flipkart", "Flipkart", logo = BrandLogo(R.drawable.logo_flipkart)),
     Via("croma", "Croma", logo = BrandLogo(R.drawable.logo_croma)),
-    Via("reliancedigital", "Reliance Digital", listOf("reliance digital", "reliancedigital"), tile = Color(0xFFE42529)),
+    Via("reliancedigital", "Reliance Digital", listOf("reliance digital", "reliancedigital"), logo = BrandLogo(R.drawable.logo_reliancedigital)),
     Via("vijaysales", "Vijay Sales", listOf("vijay sales", "vijaysales"), logo = BrandLogo(R.drawable.logo_vijaysales)),
     Via("apple", "Apple", logo = BrandLogo(R.drawable.logo_apple, Color(0xFF000000))),
     Via("samsung", "Samsung", logo = BrandLogo(R.drawable.logo_samsung)),
@@ -161,10 +194,10 @@ private val tech = listOf(
 )
 
 private val medicine = listOf(
-    Via("tata1mg", "Tata 1mg", listOf("1mg", "tata 1mg"), tile = Color(0xFFFF6F61)),
-    Via("pharmeasy", "PharmEasy", listOf("pharmeasy", "pharm easy"), tile = Color(0xFF10847E)),
-    Via("apollo", "Apollo 24|7", listOf("apollo"), tile = Color(0xFF02475B)),
-    Via("netmeds", "Netmeds", tile = Color(0xFF24AEB1)),
+    Via("tata1mg", "Tata 1mg", listOf("1mg", "tata 1mg"), logo = BrandLogo(R.drawable.logo_tata1mg)),
+    Via("pharmeasy", "PharmEasy", listOf("pharmeasy", "pharm easy"), logo = BrandLogo(R.drawable.logo_pharmeasy)),
+    Via("apollo", "Apollo 24|7", listOf("apollo"), logo = BrandLogo(R.drawable.logo_apollo)),
+    Via("netmeds", "Netmeds", logo = BrandLogo(R.drawable.logo_netmeds)),
     Via("blinkit", "Blinkit", logo = BrandLogo(R.drawable.logo_blinkit)),
     Via("zepto", "Zepto", logo = BrandLogo(R.drawable.logo_zepto)),
     Via("store", "Store", listOf("store", "chemist", "pharmacy", "medical shop"), icon = Icons.Rounded.Storefront),
@@ -177,7 +210,7 @@ private val tickets = listOf(
     Via("counter", "At the counter", listOf("counter", "box office"), icon = Icons.Rounded.Storefront),
 )
 
-private val all: Map<String, Via> = (food + groceries + transport + shopping + travel + tech + medicine + tickets).associateBy { it.key }
+private val all: Map<String, Via> = (food + groceries + transport + shopping + travel + tech + medicine + tickets + clothesShops + groceryShops + medicineShops).associateBy { it.key }
 
 object SpendVia {
     /** Which apps to offer for a category, from its name. Null: none. */
@@ -202,18 +235,45 @@ object SpendVia {
 
     fun customKey(name: String) = "c_" + name.trim().lowercase().replace(Regex("[^a-z0-9]+"), "")
 
-    private fun customVia(name: String) = Via(customKey(name), name.trim(), listOf(name.trim().lowercase()), tile = Color(0xFF4E6B5E))
+    /** A shop added by hand is saved with a leading "@", so it shows with the shops, not the apps. */
+    const val SHOP_MARK = "@"
 
-    fun options(group: ViaGroup): List<Via> = builtIn(group) + custom[group].orEmpty().map(::customVia)
+    private fun customVia(name: String): Via {
+        val store = name.trim().startsWith(SHOP_MARK)
+        val label = name.trim().removePrefix(SHOP_MARK).trim()
+        return Via(customKey(label), label, listOf(label.lowercase()), tile = Color(if (store) 0xFF6B5B95 else 0xFF4E6B5E), store = store)
+    }
+
+    /** The order people put each group's apps in (Settings → Apps on expenses), by key. Unlisted ones follow. */
+    var order by androidx.compose.runtime.mutableStateOf<Map<ViaGroup, List<String>>>(emptyMap())
+
+    fun options(group: ViaGroup): List<Via> {
+        val list = builtIn(group) + custom[group].orEmpty().map(::customVia)
+        val mine = order[group].orEmpty()
+        if (mine.isEmpty()) return list
+        return list.sortedBy { v -> mine.indexOf(v.key).let { if (it < 0) Int.MAX_VALUE else it } }
+    }
+
+    private fun orderPrefs(context: android.content.Context) = context.getSharedPreferences("via_order", android.content.Context.MODE_PRIVATE)
+
+    fun loadOrder(context: android.content.Context) {
+        val p = orderPrefs(context)
+        order = ViaGroup.entries.mapNotNull { g -> p.getString(g.name, null)?.split(',')?.filter { it.isNotBlank() }?.let { g to it } }.toMap()
+    }
+
+    fun saveOrder(context: android.content.Context, group: ViaGroup, keys: List<String>) {
+        orderPrefs(context).edit().putString(group.name, keys.joinToString(",")).apply()
+        order = order + (group to keys)
+    }
 
     fun builtIn(group: ViaGroup): List<Via> = when (group) {
         ViaGroup.FOOD -> food
-        ViaGroup.GROCERIES -> groceries
+        ViaGroup.GROCERIES -> groceries + groceryShops
         ViaGroup.TRANSPORT -> transport
-        ViaGroup.SHOPPING -> shopping
+        ViaGroup.SHOPPING -> shopping + clothesShops
         ViaGroup.TRAVEL -> travel
         ViaGroup.TECH -> tech
-        ViaGroup.MEDICINE -> medicine
+        ViaGroup.MEDICINE -> medicine + medicineShops
         ViaGroup.TICKETS -> tickets
     }
 
@@ -227,7 +287,17 @@ object SpendVia {
         ViaGroup.SHOPPING, ViaGroup.TECH -> "Bought online"
     }
 
-    fun of(key: String?): Via? = if (!com.justtrack.app.Experiments.ON) null else key?.let { k -> all[k] ?: custom.values.flatten().firstOrNull { customKey(it) == k }?.let(::customVia) }
+    fun of(key: String?): Via? = if (!com.justtrack.app.Experiments.ON) null else key?.let { k -> all[k] ?: custom.values.flatten().map(::customVia).firstOrNull { it.key == k } }
+
+    /** True for ways that aren't an app: a shop, an auto, the bus. */
+    fun isOffline(via: Via) = via.store || via.key in OFFLINE
+
+    /** Shops added by hand show with the offline ways; the built-in "Store" stays last, for any other shop. */
+    fun offlineOptions(group: ViaGroup): List<Via> {
+        val list = options(group).filter(::isOffline)
+        val generic = list.filter { it.key == "store" }
+        return list.filterNot { it.key == "store" } + generic
+    }
 
     /** The option a note names, like "rapido to office". */
     fun guess(group: ViaGroup, note: String): Via? {

@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -229,7 +230,7 @@ private fun TripDayByDay(tickets: List<Ticket>, today: Long, tripName: String?, 
 @Composable
 private fun TripTicketRow(t: Ticket, today: Long, faded: Boolean, onClick: () -> Unit) {
     val (icon, a, _) = kindStyle(t.kind)
-    val brand = remember(t.id, t.title, t.raw) { brandOf(t) }
+    val brand = remember(t.id, t.title, t.raw, t.provider) { brandOf(t) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val what = when {
         t.kind == TicketKind.STAY -> shortPlace(t.title.ifBlank { t.place }.ifBlank { t.kind.label })
@@ -277,9 +278,33 @@ internal fun kindStyle(kind: TicketKind): Triple<ImageVector, Color, Color> = wh
 
 /** The app or company a booking came from, when we have its logo: IndiGo, redBus, IRCTC, Booking.com, BookMyShow… */
 /** Its title first: an AI's answer for several bookings names every brand in its text. */
-internal fun brandOf(t: Ticket): com.justtrack.app.ui.components.Via? = brandIn(t.title, t.kind) ?: brandIn(t.title + "\n" + t.raw, t.kind)
+internal fun brandOf(t: Ticket): com.justtrack.app.ui.components.Via? = t.provider.takeIf { it.isNotBlank() }?.let { providerVia(it, t.kind) }
+    ?: brandIn(t.title, t.kind) ?: brandIn(t.title + "\n" + t.raw, t.kind)
     // Every train in India is booked through IRCTC, whoever sold it on.
     ?: if (t.kind == TicketKind.TRAIN) brandIn("irctc", t.kind) else null
+
+/** Who a ticket is booked with, by name: its logo when we have one, else its first letter on a tile. */
+internal fun providerVia(name: String, kind: TicketKind): com.justtrack.app.ui.components.Via {
+    val clean = name.trim()
+    val known = (providerChoices(kind) + providerChoices(null)).firstOrNull { it.label.equals(clean, true) || it.key.equals(clean, true) }
+    return known ?: brandIn(clean, kind) ?: brandIn(clean, TicketKind.EVENT)
+        ?: com.justtrack.app.ui.components.Via("p_" + clean.lowercase().replace(Regex("[^a-z0-9]+"), ""), clean, tile = Color(0xFF455A64))
+}
+
+/** Providers to offer for a kind, most likely first; [kind] null gives every one we know. */
+internal fun providerChoices(kind: TicketKind?): List<com.justtrack.app.ui.components.Via> {
+    val travel = com.justtrack.app.ui.components.SpendVia.builtIn(com.justtrack.app.ui.components.ViaGroup.TRAVEL)
+    val events = com.justtrack.app.ui.components.SpendVia.builtIn(com.justtrack.app.ui.components.ViaGroup.TICKETS).filter { it.icon == null }
+    fun pick(vararg keys: String) = keys.mapNotNull { k -> (travel + events).firstOrNull { it.key == k } }
+    return when (kind) {
+        TicketKind.FLIGHT -> pick("indigo", "airindia", "akasa", "spicejet", "makemytrip", "goibibo", "cleartrip", "ixigo", "easemytrip")
+        TicketKind.TRAIN -> pick("irctc", "ixigo", "makemytrip", "goibibo", "cleartrip")
+        TicketKind.BUS -> pick("redbus", "abhibus", "intrcity", "zingbus", "nuego", "makemytrip", "goibibo")
+        TicketKind.STAY -> pick("airbnb", "bookingcom", "makemytrip", "goibibo", "agoda", "oyo", "zostel", "hosteller", "gostops", "hostelworld")
+        TicketKind.EVENT -> events
+        else -> (travel.filter { it.icon == null } + events).distinctBy { it.key }
+    }
+}
 
 private fun brandIn(text: String, kind: TicketKind): com.justtrack.app.ui.components.Via? {
     val groups = if (kind == TicketKind.EVENT) listOf(com.justtrack.app.ui.components.ViaGroup.TICKETS)
@@ -621,7 +646,7 @@ private fun TicketCard(t: Ticket, today: Long, big: Boolean, faded: Boolean = fa
     val brush = Brush.linearGradient(if (faded) listOf(a.copy(alpha = 0.55f), b.copy(alpha = 0.55f)) else listOf(a, b))
     val white = Color.White
     val soft = Color.White.copy(alpha = 0.75f)
-    val brand = remember(t.id, t.title, t.raw) { brandOf(t) }
+    val brand = remember(t.id, t.title, t.raw, t.provider) { brandOf(t) }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(brush).clickable(onClick = onClick)) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = if (big) 18.dp else 14.dp, bottom = if (big) 14.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(if (big) 10.dp else 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -955,37 +980,109 @@ private fun Line(label: String, value: String) = Row {
     Text(value, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f))
 }
 
+/**
+ * Adding a ticket. Asking an AI comes first: it reads any booking, even a pile at once. Then reading it on the phone
+ * from a screenshot, PDF or text, and last filling it in or receiving one by tap.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun AddTicketSheet(onReceive: () -> Unit, onPaste: () -> Unit, onFile: () -> Unit, onText: (String) -> Unit, onManual: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     var text by remember { mutableStateOf("") }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    var typing by remember { mutableStateOf(false) }
+    var many by remember { mutableStateOf(false) }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Text("Add a ticket", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
-            Text("Read on your phone, nothing goes online. From Gmail: open the PDF ticket and share it here, or screenshot the mail.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(onClick = onFile, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(50.dp)) {
-                Icon(Icons.Rounded.Image, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Pick a screenshot or PDF")
+
+            // 1. The AI: the way most tickets come in.
+            Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Let an AI read it", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f))
+                        Text("Best", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.primary).padding(horizontal = 6.dp, vertical = 2.dp))
+                    }
+                    Text("Pick an AI, attach the ticket there, send, then copy its answer.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        listOf(false to "One ticket", true to "Several at once").forEachIndexed { i, (v, label) ->
+                            SegmentedButton(selected = many == v, onClick = { many = v }, shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, 2)) { Text(label) }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        com.justtrack.app.ui.bills.Assistant.entries.forEach { ai ->
+                            Surface(
+                                onClick = { com.justtrack.app.ui.bills.openAssistant(context, ai, if (many) Tickets.promptMany else Tickets.prompt, if (many) "the tickets" else "the ticket") },
+                                shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.weight(1f),
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 8.dp)) {
+                                    com.justtrack.app.ui.chats.AiAppLogo(ai.app, 28.dp)
+                                    Text(ai.label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                }
+                            }
+                        }
+                        // Any other AI app: the prompt is copied and Android's share list opens.
+                        Surface(
+                            onClick = {
+                                val prompt = if (many) Tickets.promptMany else Tickets.prompt
+                                copy(context, prompt, "Prompt")
+                                runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, prompt), "Open an AI app")) }
+                            },
+                            shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.weight(1f),
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 8.dp)) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(28.dp)) { Icon(Icons.Rounded.MoreHoriz, null) }
+                                Text("Other", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                            }
+                        }
+                    }
+                    Button(onClick = onPaste, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                        Icon(Icons.Rounded.ContentPaste, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Paste its answer", style = MaterialTheme.typography.titleSmall)
+                    }
+                }
             }
-            FilledTonalButton(onClick = onPaste, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(50.dp)) {
-                Icon(Icons.Rounded.ContentPaste, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Paste copied text")
+
+            // 2. On the phone, nothing goes online.
+            Text("Or read it on this phone", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                AddWay(Icons.Rounded.Image, "Screenshot or PDF", "Gallery, files, a Gmail PDF", Modifier.weight(1f), onFile)
+                AddWay(Icons.Rounded.ContentPaste, "Copied text", "From an SMS or mail", Modifier.weight(1f)) { if (text.isBlank() && !typing) onPaste() else typing = true }
             }
-            OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("Or paste it here") }, minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth())
-            if (text.isNotBlank()) TextButton(onClick = { onText(text) }) { Text("Read it") }
-            HorizontalDivider()
-            Text(
-                "Something it reads wrong, or a pile of bookings? Let an AI read them: the prompt is copied, open your AI app, paste it and attach the tickets. Then copy its whole answer and paste it above: each ticket in it opens to check.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            fun ask(prompt: String) {
-                copy(context, prompt, "Prompt")
-                runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, prompt), "Open an AI app")) }
+            if (typing || text.isNotBlank()) {
+                OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("Paste it here") }, minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth())
+                if (text.isNotBlank()) Button(onClick = { onText(text) }, modifier = Modifier.fillMaxWidth()) { Text("Read it") }
+            } else {
+                TextButton(onClick = { typing = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) {
+                    Text("Type or paste it in a box instead", style = MaterialTheme.typography.labelMedium)
+                }
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                OutlinedButton(onClick = { ask(Tickets.prompt) }) { Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Ask an AI") }
-                OutlinedButton(onClick = { ask(Tickets.promptMany) }) { Icon(Icons.Rounded.Collections, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Several at once") }
-                TextButton(onClick = onManual) { Text("Fill in myself") }
-                TextButton(onClick = onReceive) { Icon(Icons.Rounded.Contactless, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Receive by tap") }
+
+            // 3. The rest.
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = onManual, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) { Icon(Icons.Rounded.Edit, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Fill in myself") }
+                OutlinedButton(onClick = onReceive, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) { Icon(Icons.Rounded.Contactless, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Receive by tap") }
+            }
+        }
+    }
+}
+
+/** A square-ish way in: icon, what it is, where it comes from. */
+@Composable
+private fun AddWay(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String, modifier: Modifier, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = modifier) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(MaterialTheme.colorScheme.secondaryContainer)) {
+                Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 2)
+                Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
             }
         }
     }
@@ -1028,6 +1125,7 @@ private fun TicketEditor(start: TicketRead, trips: List<TicketTrip>, onDismiss: 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 TicketKind.entries.forEach { k -> FilterChip(selected = t.kind == k, onClick = { edit(TicketField.KIND) { it.copy(kind = k) } }, label = { Text(k.label) }, leadingIcon = { Icon(kindStyle(k).first, null, Modifier.size(16.dp)) }) }
             }
+            ProviderPicker(t) { p -> t = t.copy(provider = p) }
             Field(when (t.kind) { TicketKind.TRAIN -> "Train"; TicketKind.FLIGHT -> "Airline and flight"; TicketKind.BUS -> "Bus operator"; TicketKind.STAY -> "Hotel or place"; TicketKind.EVENT -> "Show or event"; else -> "What" }, t.title, flag = flag(TicketField.TITLE)) { v -> edit(TicketField.TITLE) { it.copy(title = v) } }
             if (t.kind != TicketKind.STAY && t.kind != TicketKind.EVENT) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1119,6 +1217,48 @@ private fun TicketEditor(start: TicketRead, trips: List<TicketTrip>, onDismiss: 
  * Everyone on the booking, one row each with their own seat: four on a bus is four rows. A name can stay
  * empty ("Person 3") when only the seat is known.
  */
+/**
+ * Who it's booked with, picked here rather than guessed from the name: Airbnb, IndiGo, redBus… or typed in.
+ * Tap the picked one again to go back to guessing.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProviderPicker(t: Ticket, onPick: (String) -> Unit) {
+    val choices = providerChoices(t.kind)
+    val guess = remember(t.title, t.raw, t.kind) { if (t.provider.isBlank()) brandOf(t) else null }
+    var typing by remember(t.id) { mutableStateOf(false) }
+    val custom = t.provider.isNotBlank() && choices.none { it.label.equals(t.provider, true) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            when {
+                t.provider.isNotBlank() -> "Booked with ${t.provider}"
+                guess != null -> "Booked with: looks like ${guess.label}. Tap to confirm, or pick another"
+                else -> "Booked with"
+            },
+            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+            val shown = (listOfNotNull(guess) + choices).distinctBy { it.key }
+            shown.forEach { via ->
+                val on = t.provider.equals(via.label, true)
+                com.justtrack.app.ui.components.ViaChip(via, selected = on) { onPick(if (on) "" else via.label) }
+            }
+            if (custom) com.justtrack.app.ui.components.ViaChip(providerVia(t.provider, t.kind), selected = true) { onPick("") }
+            AssistChip(onClick = { typing = true }, label = { Text("Other") }, leadingIcon = { Icon(Icons.Rounded.Edit, null, Modifier.size(16.dp)) })
+        }
+        if (typing) {
+            var name by remember { mutableStateOf(if (custom) t.provider else "") }
+            AlertDialog(
+                onDismissRequest = { typing = false },
+                title = { Text("Booked with") },
+                text = { OutlinedTextField(name, { name = it.take(40) }, singleLine = true, placeholder = { Text("The app, airline, operator or hotel") }) },
+                confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onPick(name.trim()); typing = false }) { Text("Use it") } },
+                dismissButton = { TextButton(onClick = { typing = false }) { Text("Cancel") } },
+            )
+        }
+    }
+}
+
 @Composable
 private fun People(t: Ticket, flag: String?, bad: Boolean, onChange: (List<Traveller>) -> Unit) {
     val stay = t.kind == TicketKind.STAY

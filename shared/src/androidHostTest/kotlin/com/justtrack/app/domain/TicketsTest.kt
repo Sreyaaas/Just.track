@@ -168,4 +168,16 @@ class TicketsTest {
         assertEquals(7 * 60 + 25, t.endMinute)
         assertEquals("14C", t.seat)
     }
+
+    @Test
+    fun `an Airbnb booking keeps Airbnb as who it's with, and the listing as its name`() {
+        val t = Tickets.fromAi("""[{"kind":"stay","provider":"Airbnb","title":"Sea-view studio in Anjuna","start":"2027-01-09 14:00","end":"2027-01-12 11:00","ref":"HMX4Q2"}]""", 3, 0)!!
+        assertEquals(TicketKind.STAY, t.kind)
+        assertEquals("Airbnb", t.provider)
+        assertEquals("Sea-view studio in Anjuna", t.title)
+        // Older tickets, saved before there was a provider, read back with it blank.
+        val old = Tickets.decode("""[{"id":1,"kind":"STAY","title":"Zostel Goa"}]""").single()
+        assertEquals("", old.provider)
+        assertEquals("Airbnb", Tickets.decode(Tickets.encode(listOf(t))).single().provider)
+    }
 }
