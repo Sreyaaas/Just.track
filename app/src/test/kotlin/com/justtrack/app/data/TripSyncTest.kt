@@ -315,6 +315,27 @@ class TripSyncTest {
     }
 
     @Test
+    fun `copies left outside a trip by older versions are taken out, and nothing else is`() = runBlocking {
+        val sam = samsTrip()
+        val asha = Phone("Asha")
+        asha.merge(sam.send())
+        val dao = asha.db.transactionDao()
+        val trip = asha.rows()
+        assertEquals(0, asha.repository.removeTripDoubles())
+        // As 1.6 left it: the same bills again, without the trip or a category.
+        trip.forEach { dao.insert(it.copy(id = 0, tripTag = null, categoryId = null)) }
+        // Alike, but not copies: another time, another amount, or one she paid herself.
+        val cab = trip.single { it.description == "Cab" }
+        dao.insert(cab.copy(id = 0, tripTag = null, createdAtMillis = cab.createdAtMillis + 1))
+        dao.insert(cab.copy(id = 0, tripTag = null, amountMinor = cab.amountMinor + 100))
+        val paidByFriends = trip.count { it.tripPaidBy != null }
+        assertEquals(paidByFriends, asha.repository.removeTripDoubles())
+        assertEquals(trip, asha.rows())
+        assertEquals(2 + trip.size - paidByFriends, dao.getAll().count { it.tripTag == null })
+        assertEquals(0, asha.repository.removeTripDoubles())
+    }
+
+    @Test
     fun `tickets go along with a trip, and ones that can't be read don't stop it`() = runBlocking {
         val sam = samsTrip()
         val contents = TripShare.encode(sam.send())

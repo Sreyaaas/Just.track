@@ -302,6 +302,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     init {
         viewModelScope.launch {
             repository.ensureSeeded()
+            val doubles = runCatching { repository.removeTripDoubles() }.getOrDefault(0)
+            if (doubles > 0) _statusMessage.value = if (doubles == 1) "Removed 1 trip bill that was here twice" else "Removed $doubles trip bills that were here twice"
             readyFlow.value = true
             JustTrackWidgetUpdater.refreshAll(appContext)
             checkAndRunWeeklyAutoBackup()

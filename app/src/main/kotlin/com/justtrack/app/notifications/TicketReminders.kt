@@ -41,6 +41,7 @@ object TicketReminders {
     private const val PREFS = "ticket_reminders"
     private const val KEY_SETTINGS = "settings"
     private const val KEY_SHOWN = "shown"
+    private const val KEY_ASKED = "asked_to_notify"
     private const val REQUEST_CODE = 4700
     /** A reminder more than this late (the phone was off) isn't worth showing: it's gone by. */
     private const val STALE_MINUTES = 90L
@@ -52,6 +53,15 @@ object TicketReminders {
     fun setSettings(context: Context, s: TicketAlerts.Settings) {
         prefs(context).edit().putString(KEY_SETTINGS, json.encodeToString(TicketAlerts.Settings.serializer(), s)).apply()
         sync(context)
+    }
+
+    /** Whether to ask Android to allow notifications: once, and only with reminders on and not allowed yet. */
+    fun shouldAsk(context: Context): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU || !settings(context).on || com.justtrack.app.DemoMode.isOn(context)) return false
+        if (context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) return false
+        if (prefs(context).getBoolean(KEY_ASKED, false)) return false
+        prefs(context).edit().putBoolean(KEY_ASKED, true).apply()
+        return true
     }
 
     /** Local minutes since 1970, as tickets keep their times. */

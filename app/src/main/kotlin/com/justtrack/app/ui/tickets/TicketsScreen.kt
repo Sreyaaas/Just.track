@@ -426,6 +426,12 @@ fun TicketsScreen(trips: List<TicketTrip> = emptyList(), onOpenTrip: (String) ->
     val kinds = remember(list) { TicketKind.entries.mapNotNull { k -> list.count { it.kind == k }.takeIf { it > 0 }?.let { k to it } } }
     if (kindShown != null && kinds.none { it.first.name == kindShown }) kindShown = null
     val (upcoming, past) = remember(list, kindShown) { Tickets.sorted(list.filter { kindShown == null || it.kind.name == kindShown }, today) }
+    // Reminders for tickets are on from the start, but Android shows none of them until it's been asked.
+    val askToNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val hasUpcoming = upcoming.isNotEmpty()
+    LaunchedEffect(hasUpcoming) {
+        if (hasUpcoming && com.justtrack.app.notifications.TicketReminders.shouldAsk(context)) askToNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
     // Read straight away, so the wallet never flashes by on the way to a ticket opened from a trip.
     var openId by rememberSaveable { mutableStateOf(TicketsTarget.openId) }
     var direct by rememberSaveable { mutableStateOf(TicketsTarget.openId != null && TicketsTarget.fromTrip) }

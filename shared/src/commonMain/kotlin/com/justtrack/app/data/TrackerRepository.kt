@@ -297,6 +297,26 @@ class TrackerRepository(
         )
     }
 
+    /**
+     * Takes out second copies of trip bills. Before 2.0, deleting a trip and receiving it again left the first copies
+     * outside the trip, where they counted twice and looked like money still owed. Only a bill a friend paid that is the
+     * same in every way as one in a trip, down to when it was made, is a copy. Gives back how many went.
+     */
+    suspend fun removeTripDoubles(): Int {
+        fun same(tx: TransactionEntity) = listOf(
+            tx.createdAtMillis, tx.type, tx.amountMinor, tx.currency, tx.dateEpochDay, tx.description.trim(), tx.tripPaidBy?.trim()?.lowercase(),
+            tx.tripOwedMinor, tx.tripSettledMinor, com.justtrack.app.domain.TripSplitCodec.decodeShares(tx.tripSplitShares),
+        )
+        var gone = 0
+        db.inTransaction {
+            val bills = transactionDao.getAll().filter { it.type == TransactionType.EXPENSE && !it.tripPaidBy.isNullOrBlank() }
+            val onTrips = bills.filter { !it.tripTag.isNullOrBlank() }.map(::same).toSet()
+            bills.filter { it.tripTag.isNullOrBlank() && same(it) in onTrips }.forEach { transactionDao.deleteById(it.id); gone++ }
+        }
+        if (gone > 0) notifyChanged()
+        return gone
+    }
+
     suspend fun tripIdFor(file: TripShareFile): Long? = tripFor(file)?.id
 
     internal suspend fun tripOnThisPhone(file: TripShareFile): TripEntity? = tripFor(file)

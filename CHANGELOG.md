@@ -11,6 +11,9 @@ Fixes for 2.0.0, and everything that came with it, in case you're updating from 
 - **Paying with a metro card, wallet or gift card** takes the money off that card only. If the card had never been topped up from a bank, the ride came off the bank too. The expense page now names the card it's paid from.
 - **Deleting a card** no longer puts its old rides on your bank balance.
 - **A card top-up** opened from the list could be saved as a transfer to another account. It's now changed on the card, and deleting it puts both the card and the bank right.
+- **Trip bills that were there twice.** On older versions, deleting a trip and receiving it again left a second copy of each bill outside the trip. They counted twice in your spending, and Settle up said you still owed money you'd paid. Exact copies are now taken out when you open the app.
+- **Ticket reminders** were on but never appeared on phones where notifications weren't allowed yet. Tickets now asks once, when you have a ticket coming up.
+- **A friend's page in Settle up** shows your part of each bill they paid, not the whole bill.
 
 ### Safer trip syncing
 - **Syncing a trip is safer.** Before anything is saved you see what would be added, changed and deleted in your copy.

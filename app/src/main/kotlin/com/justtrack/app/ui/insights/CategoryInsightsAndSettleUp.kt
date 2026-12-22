@@ -1026,6 +1026,13 @@ fun SettleUpScreen(
                                                         style = MaterialTheme.typography.labelLarge,
                                                         color = if (held && tx.amountMinor > 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                                     )
+                                                } else if (!tx.tripPaidBy.isNullOrBlank() && tx.type == TransactionType.EXPENSE) {
+                                                    // They paid: what you owe is your part, not the whole bill.
+                                                    val yours = tx.tripOwedMinor.coerceIn(0L, tx.amountMinor)
+                                                    Text(
+                                                        if (yours > 0L) MoneyFormat.format(yours, tx.currency, masked = privacyBlur) else "Not yours",
+                                                        style = MaterialTheme.typography.labelLarge, color = if (yours > 0L) trackerColors.expense else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
                                                 } else {
                                                     Text(
                                                         text = if (isLegacyBack) {
