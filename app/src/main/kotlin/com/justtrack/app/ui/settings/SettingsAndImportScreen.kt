@@ -3,7 +3,6 @@ package com.justtrack.app.ui.settings
 import com.justtrack.app.ui.components.ModalBottomSheet
 import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.runtime.collectAsState
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Vibration
 import com.justtrack.app.onThisBuild
@@ -26,7 +25,6 @@ import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -62,8 +60,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -80,7 +76,6 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
@@ -107,15 +102,12 @@ import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryScrollableTabRow
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -125,7 +117,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -140,7 +131,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -148,12 +138,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.justtrack.app.data.CsvImportSummary
 import com.justtrack.app.data.local.AccountBalanceRow
@@ -167,7 +155,6 @@ import com.justtrack.app.data.local.CategoryType
 import com.justtrack.app.data.local.BackdropIntensity
 import com.justtrack.app.data.local.HomeBackdropStyle
 import com.justtrack.app.data.local.MainLayoutStyle
-import com.justtrack.app.ui.components.HomeBackdropPreviewTile
 import com.justtrack.app.data.local.ThemeAppearanceMode
 import com.justtrack.app.data.local.WidgetDisplayMetric
 import com.justtrack.app.data.local.WidgetStyle
@@ -177,12 +164,10 @@ import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.PeriodFilter
 import com.justtrack.app.ui.TrackerUiState
 import com.justtrack.app.ui.theme.rememberJustTrackHaptics
-import com.justtrack.app.ui.theme.themePreviewSwatches
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -660,8 +645,8 @@ fun SettingsAndImportScreen(
 
     val shownPage = page
     val tint = shownPage?.let(::settingsPageTint)
-    // Appearance shows the theme itself, so it keeps the theme's own colours.
-    SettingsPageTheme(tint.takeIf { shownPage != SettingsPage.APPEARANCE }) {
+    // Home screen shows the theme itself, so it keeps the theme's own colours.
+    SettingsPageTheme(tint.takeIf { shownPage != SettingsPage.HOME }) {
     Scaffold(
         topBar = {
             if (shownPage == null || tint == null) {
@@ -804,8 +789,7 @@ object SettingsTarget {
 }
 
 internal enum class SettingsPage(val title: String, val subtitle: String) {
-    APPEARANCE("Appearance", "Theme, light or dark, app icon"),
-    HOME("Home screen", "Layout, background, chart, month summary"),
+    HOME("Home screen", "Theme, background, layout, app icon"),
     LOGGING("Keypad & vibration", "Keypad style, category suggestions, animations"),
     MONEY("Budget & money", "Currency, monthly budget, cost in hours of work"),
     REMINDERS("Reminders & lock", "Daily reminder, bill and trip alerts, app lock"),
@@ -835,7 +819,7 @@ private fun SettingsIndex(
 
     /** How a page is set now, when a word or two can say it. */
     fun now(page: SettingsPage): String? = when (page) {
-        SettingsPage.APPEARANCE -> prefs.themeStyle.displayName
+        SettingsPage.HOME -> prefs.themeStyle.displayName
         SettingsPage.MONEY -> prefs.defaultCurrency
         SettingsPage.CATEGORIES -> "${uiState.allCategories.count { !it.isArchived }}"
         SettingsPage.FEATURES -> "${features.count { prefs.shows(it) }} of ${features.size} on"
@@ -907,7 +891,7 @@ private fun SettingsIndex(
             QuickRow("Last auto-backup", if (prefs.autoBackupEnabled) backup else "Off") { jump(SettingsPage.DATA, "Weekly auto-backup") }
         }
         listOf(
-            "How it looks" to listOf(SettingsPage.APPEARANCE, SettingsPage.HOME, SettingsPage.WIDGET),
+            "How it looks" to listOf(SettingsPage.HOME, SettingsPage.WIDGET),
             "Money and expenses" to listOf(SettingsPage.MONEY, SettingsPage.CATEGORIES, SettingsPage.LOGGING),
             "Alerts and privacy" to listOf(SettingsPage.REMINDERS),
             "The app and your data" to listOf(SettingsPage.FEATURES, SettingsPage.DATA),
@@ -999,7 +983,6 @@ private fun QuickRow(title: String, value: String, onClick: () -> Unit) {
 
 /** Each page gets its own colour so the list is quick to scan. */
 internal fun settingsPageTint(page: SettingsPage): Color = when (page) {
-    SettingsPage.APPEARANCE -> Color(0xFF8E5BD6)
     SettingsPage.HOME -> Color(0xFF2E7DD7)
     SettingsPage.LOGGING -> Color(0xFF00897B)
     SettingsPage.MONEY -> Color(0xFF2E9E57)
@@ -1012,7 +995,6 @@ internal fun settingsPageTint(page: SettingsPage): Color = when (page) {
 }
 
 private fun settingsPageIcon(page: SettingsPage): androidx.compose.ui.graphics.vector.ImageVector = when (page) {
-    SettingsPage.APPEARANCE -> Icons.Rounded.Palette
     SettingsPage.HOME -> Icons.Rounded.Home
     SettingsPage.LOGGING -> Icons.Rounded.Keyboard
     SettingsPage.MONEY -> Icons.Rounded.AccountBalanceWallet
@@ -1187,61 +1169,6 @@ private fun parseAmountMinor(text: String): Long =
         ?.toLong()
         ?: 0L
 
-@Composable
-private fun ThemeTile(
-    style: AppThemeStyle,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val swatches = themePreviewSwatches(style)
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .border(
-                width = if (selected) 1.8.dp else 0.dp,
-                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                shape = RoundedCornerShape(14.dp),
-            )
-            .clickable(onClick = onClick),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy((-5).dp)) {
-                swatches.take(3).forEach { c ->
-                    Box(
-                        modifier = Modifier
-                            .size(16.dp)
-                            .clip(CircleShape)
-                            .background(c)
-                            .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape),
-                    )
-                }
-            }
-            Text(
-                text = style.displayName,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (selected) {
-                Icon(
-                    Icons.Rounded.CheckCircle,
-                    contentDescription = "Selected",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(15.dp),
-                )
-            }
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun SettingsPageContent(
@@ -1341,153 +1268,15 @@ private fun SettingsPageContent(
             .padding(bottom = 24.dp),
     ) {
         when (page) {
-            SettingsPage.APPEARANCE -> {
-                AppearancePage(
-                    mode = prefs.appearanceMode,
-                    style = prefs.themeStyle,
-                    onMode = onSelectAppearanceMode,
-                    onStyle = onSelectThemeStyle,
-                )
-            }
-
-            SettingsPage.HOME -> {
-                SettingsGroup("Layout") {
-                    Text(
-                        text = prefs.mainLayoutStyle.subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    ChoiceChips(
-                        options = MainLayoutStyle.entries,
-                        selected = prefs.mainLayoutStyle,
-                        label = { it.displayName },
-                        onSelect = onSelectMainLayoutStyle,
-                    )
-                }
-                SettingsGroup("Background") {
-                    Text(
-                        text = prefs.homeBackdropStyle.subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    ) {
-                        HomeBackdropStyle.entries.forEach { style ->
-                            HomeBackdropPreviewTile(
-                                style = style,
-                                intensity = prefs.homeBackdropIntensity.factor,
-                                selected = prefs.homeBackdropStyle == style,
-                                onClick = { onSelectHomeBackdrop(style) },
-                            )
-                        }
-                    }
-                    if (prefs.homeBackdropStyle != HomeBackdropStyle.PLAIN) {
-                        FieldLabel("Strength")
-                        ChoiceChips(
-                            options = BackdropIntensity.entries,
-                            selected = prefs.homeBackdropIntensity,
-                            label = { it.label },
-                            onSelect = onSelectBackdropIntensity,
-                        )
-                        SettingSwitchRow(
-                            title = "Animate background",
-                            subtitle = if (prefs.animationsEnabled) {
-                                "Slow motion behind the chart"
-                            } else {
-                                "Needs Animations turned on (Keypad & vibration)"
-                            },
-                            checked = prefs.homeBackdropMotion,
-                            onCheckedChange = onToggleBackdropMotion,
-                        )
-                    }
-                }
-                SettingsGroup("Chart") {
-                    FieldLabel("Icons around the chart")
-                    ChoiceChips(
-                        options = listOf(6, 8, 10, 12),
-                        selected = prefs.chartRingSlots,
-                        label = { "$it" },
-                        onSelect = onSelectChartRingSlots,
-                    )
-                    SettingSwitchRow(
-                        title = "Show percentages",
-                        subtitle = "Share of the total under each icon",
-                        checked = prefs.showRingPercentages,
-                        onCheckedChange = onToggleShowRingPercentages,
-                    )
-                    SettingSwitchRow(
-                        title = "Budget rings",
-                        subtitle = "A ring around icons of categories with a monthly budget",
-                        checked = prefs.showBudgetRings,
-                        onCheckedChange = onToggleShowBudgetRings,
-                    )
-                    SettingSwitchRow(
-                        title = "Category strip",
-                        subtitle = "Scrollable category pills below the chart",
-                        checked = prefs.showBottomCategoryStrip,
-                        onCheckedChange = onToggleShowBottomStrip,
-                    )
-                    var menuPage by remember { mutableStateOf(false) }
-                    SideMenuOrderRow { menuPage = true }
-                    if (menuPage) SideMenuOrderPage(shows = { prefs.shows(it) }) { menuPage = false }
-                }
-                if (com.justtrack.app.Experiments.ON) SettingsGroup("Adding expenses") {
-                    var appsPage by remember { mutableStateOf(false) }
-                    AppsOnExpensesRow(prefs.hiddenVia) { appsPage = true }
-                    if (appsPage) AppsOnExpensesPage(prefs.hiddenVia, onSetViaShown, onCustomVia) { appsPage = false }
-                    SettingSwitchRow(
-                        title = "Helpful hints",
-                        subtitle = "A short tip when an entry looks like a payback, a refund or a transfer",
-                        checked = prefs.entryHints,
-                        onCheckedChange = onSetEntryHints,
-                    )
-                    if (prefs.entryHints && prefs.mutedHints.isNotEmpty()) {
-                        TextButton(onClick = onResetHints) { Text("Show hints again") }
-                    }
-                }
-                SettingsGroup("Month summary") {
-                    SettingSwitchRow(
-                        title = "Show month strip",
-                        subtitle = "Daily pace, likely month-end spend and anything unusual, under the top bar",
-                        checked = prefs.showMonthStrip,
-                        onCheckedChange = onToggleShowMonthStrip,
-                    )
-                }
-                SettingsGroup("Budget liquid") {
-                    val liquidContext = LocalContext.current
-                    val liquid by remember { com.justtrack.app.data.local.LiquidStore.flow(liquidContext) }.collectAsState()
-                    SettingSwitchRow(
-                        title = "Fill the chart with your budget",
-                        subtitle = when {
-                            prefs.monthlyBudgetMinor <= 0L -> "Shows once you set a monthly budget in Budget & money"
-                            prefs.mainLayoutStyle != MainLayoutStyle.DONUT_RING && prefs.mainLayoutStyle != MainLayoutStyle.PIE_PLUS_RECENT -> "Shows on the layouts with a round chart"
-                            else -> "Liquid in the middle drops as you spend and sloshes when you tilt the phone"
-                        },
-                        checked = liquid == true,
-                        onCheckedChange = { com.justtrack.app.data.local.LiquidStore.save(liquidContext, it) },
-                    )
-                }
-                SettingsGroup("Periods") {
-                    FieldLabel("Weeks start on")
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        listOf(false to "Monday", true to "Sunday").forEachIndexed { idx, (sunday, label) ->
-                            SegmentedButton(
-                                selected = prefs.weekStartsOnSunday == sunday,
-                                onClick = { onToggleWeekStartsSunday(sunday) },
-                                shape = SegmentedButtonDefaults.itemShape(idx, 2),
-                            ) { Text(label) }
-                        }
-                    }
-                    SettingSwitchRow(
-                        title = "List groups by day",
-                        subtitle = "Off groups the list by category",
-                        checked = prefs.defaultLedgerByDay,
-                        onCheckedChange = onToggleDefaultLedgerByDay,
-                    )
-                }
-            }
+            SettingsPage.HOME -> HomePage(
+                prefs,
+                HomeActions(
+                    mode = onSelectAppearanceMode, theme = onSelectThemeStyle, layout = onSelectMainLayoutStyle, backdrop = onSelectHomeBackdrop,
+                    strength = onSelectBackdropIntensity, motion = onToggleBackdropMotion, ringSlots = onSelectChartRingSlots, percentages = onToggleShowRingPercentages,
+                    budgetRings = onToggleShowBudgetRings, strip = onToggleShowBottomStrip, monthStrip = onToggleShowMonthStrip, viaShown = onSetViaShown,
+                    customVia = onCustomVia, hints = onSetEntryHints, resetHints = onResetHints, sundayFirst = onToggleWeekStartsSunday, byDay = onToggleDefaultLedgerByDay,
+                ),
+            )
 
             SettingsPage.LOGGING -> {
                 SettingsGroup("Keypad") {
@@ -3065,173 +2854,4 @@ private fun BackupPasswordDialog(
 @Composable
 private fun PaymentMethodGroup(currency: String) {
     SettingsGroup("How friends pay you") { com.justtrack.app.ui.insights.PayWaysList(currency) }
-}
-
-@Composable
-private fun AppearancePage(
-    mode: ThemeAppearanceMode,
-    style: AppThemeStyle,
-    onMode: (ThemeAppearanceMode) -> Unit,
-    onStyle: (AppThemeStyle) -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(22.dp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        // Live preview of what Home will look like.
-        Surface(shape = MaterialTheme.shapes.extraLarge, color = cs.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(92.dp)) {
-                    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 14.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                        drawArc(cs.surfaceVariant, 0f, 360f, false, style = stroke)
-                        drawArc(cs.primary, -90f, 150f, false, style = stroke)
-                        drawArc(cs.tertiary, 70f, 80f, false, style = stroke)
-                        drawArc(cs.error, 160f, 60f, false, style = stroke)
-                    }
-                    Text("₹4.2k", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
-                    Text("Preview", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-                    Text("Chai & samosa", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
-                    Surface(shape = MaterialTheme.shapes.small, color = cs.primaryContainer) {
-                        Text("Spent ₹420 today", style = MaterialTheme.typography.labelMedium, color = cs.onPrimaryContainer, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
-                    }
-                    Text("Everything updates as you choose.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                }
-            }
-        }
-
-        LookSection("Mode") {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ThemeAppearanceMode.entries.forEach { m ->
-                    val icon = when (m.name) { "LIGHT" -> "☀"; "DARK" -> "☾"; else -> "◐" }
-                    PickTile(selected = mode == m, onClick = { onMode(m) }, modifier = Modifier.weight(1f)) {
-                        Text(icon, fontSize = 22.sp, color = if (mode == m) cs.primary else cs.onSurfaceVariant)
-                        Text(m.label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                    }
-                }
-            }
-        }
-
-        LookSection("Colours", style.subtitle) {
-            AppThemeStyle.entries.chunked(3).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    row.forEach { t ->
-                        val sw = themePreviewSwatches(t)
-                        PickTile(selected = style == t, onClick = { onStyle(t) }, modifier = Modifier.weight(1f)) {
-                            Box(Modifier.fillMaxWidth().height(46.dp).clip(MaterialTheme.shapes.small).background(sw[2])) {
-                                Box(Modifier.padding(8.dp).fillMaxWidth(0.7f).height(8.dp).clip(CircleShape).background(sw[0]))
-                                Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).size(14.dp).clip(CircleShape).background(sw[1]))
-                            }
-                            Text(t.displayName, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-                }
-                Spacer(Modifier.height(10.dp))
-            }
-        }
-
-        AppIconPickerSection()
-
-    }
-}
-
-@Composable
-private fun AppIconPickerSection() {
-    val context = LocalContext.current
-    val cs = MaterialTheme.colorScheme
-    var selected by remember { mutableStateOf(AppIconOption.current(context)) }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.findable("App icon")) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("App icon", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
-                Surface(
-                    shape = CircleShape,
-                    color = cs.primaryContainer,
-                ) {
-                    Text(
-                        "BETA",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
-                        color = cs.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                    )
-                }
-            }
-            Text(
-                "Classic stays the default. Your home screen may take a second to update after switching.",
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            AppIconOption.entries.forEach { option ->
-                PickTile(
-                    selected = selected == option,
-                    onClick = {
-                        if (selected != option) {
-                            AppIconOption.apply(context, option)
-                            selected = option
-                            Toast.makeText(
-                                context,
-                                "Icon set to ${option.label}. Launcher may take a moment to refresh.",
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    AppIconPreview(option)
-                    Text(option.label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AppIconPreview(option: AppIconOption) {
-    // Adaptive icons are 108dp with a 66dp visible safe zone, so zoom ~1.5x inside the clipped tile.
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(62.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), RoundedCornerShape(16.dp)),
-    ) {
-        androidx.compose.foundation.Image(
-            painter = androidx.compose.ui.res.painterResource(option.backgroundRes),
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.48f; scaleY = 1.48f },
-        )
-        androidx.compose.foundation.Image(
-            painter = androidx.compose.ui.res.painterResource(option.foregroundRes),
-            contentDescription = option.label,
-            modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.48f; scaleY = 1.48f },
-        )
-    }
-}
-
-@Composable
-private fun LookSection(title: String, subtitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.findable(title)) {
-        Column {
-            Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold))
-            subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
-        content()
-    }
-}
-
-@Composable
-private fun PickTile(selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.medium,
-        color = if (selected) cs.primaryContainer.copy(alpha = 0.55f) else cs.surfaceContainerLow,
-        border = androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 1.dp, if (selected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)),
-        modifier = modifier,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(10.dp), content = content)
-    }
 }

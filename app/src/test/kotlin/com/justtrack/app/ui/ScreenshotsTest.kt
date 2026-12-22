@@ -764,6 +764,12 @@ class ScreenshotsTest {
     fun settingsMain() = screen("settings-main") { open("Settings"); settle() }
 
     @Test
+    fun settingsHome() = screen("settings-home") { open("Settings"); tap("Home screen"); settle() }
+
+    @Test
+    fun settingsHomeDown() = screen("settings-home-down") { open("Settings"); tap("Home screen"); settle(); compose.onNode(hasText("App icon")).performScrollTo(); settle() }
+
+    @Test
     fun settingsMoney() = screen("settings-money") { open("Settings"); tap("Budget & money"); settle() }
 
     @Test

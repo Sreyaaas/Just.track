@@ -62,7 +62,7 @@ enum class HomeBackdropStyle(val displayName: String, val subtitle: String) {
     SPEND_GLOW("Spend Glow", "Your top categories' colours glow behind the chart"),
     ORBIT_RINGS("Orbit", "Night sky with lights circling the chart"),
     DOT_GRID("Dots", "Colour-shifting dots, brightest round the chart"),
-    FUNKY("Funky", "Seventies stripes and slow-turning daisies"),
+    FUNKY("Lava lamp", "Each category is wax of its own colour. The more you spend there, the bigger it gets"),
 }
 
 enum class BackdropIntensity(val label: String, val factor: Float) {

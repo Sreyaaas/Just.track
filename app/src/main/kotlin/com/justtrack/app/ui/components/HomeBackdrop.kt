@@ -46,12 +46,11 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.hypot
-import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * Decoration settings for the Home screen. Page-level effects (Aurora, Dot Grid, Funky) are drawn
+ * Decoration settings for the Home screen. Page-level effects (Aurora, Dot Grid, the lava lamp) are drawn
  * by [HomeBackdrop]; chart-centred effects (Spend Glow, Orbit Rings) are drawn by the donut itself so
  * they line up exactly with the chart, read through [LocalHomeDecor].
  */
@@ -74,6 +73,9 @@ private data class DecorPalette(
     val ink: Color,
     val isDark: Boolean,
 )
+
+/** Nothing spent yet: the theme's own colours. */
+private fun DecorPalette.wax() = listOf(primary to 4f, tertiary to 3f, secondary to 2f, primary to 1f)
 
 @Composable
 private fun rememberDecorPalette(): DecorPalette {
@@ -113,12 +115,20 @@ fun HomeBackdrop(
     decor: HomeDecor,
     accents: List<Color>,
     modifier: Modifier = Modifier,
+    /** How much was spent on each of [accents], for the lava lamp. */
+    amounts: List<Float> = emptyList(),
 ) {
     if (decor.style == HomeBackdropStyle.PLAIN) return
     val palette = rememberDecorPalette()
     val motion = decor.motion && LocalAnimationsEnabled.current
     val phase = rememberDecorPhase(motion, periodMillis = 22_000, label = "homeBackdrop")
     val k = decor.intensity
+    if (decor.style == HomeBackdropStyle.FUNKY) {
+        val slow = rememberDecorPhase(motion, periodMillis = 70_000, label = "lava")
+        val wax = accents.mapIndexed { i, c -> c to amounts.getOrElse(i) { 1f } }.ifEmpty { palette.wax() }
+        LavaLamp(slow, k, palette.isDark, wax, modifier)
+        return
+    }
     Canvas(modifier = modifier) {
         drawPageBackdrop(decor.style, phase.value, k, palette, accents)
     }
@@ -227,48 +237,9 @@ private fun DrawScope.drawPageBackdrop(
             }
         }
 
-        // Seventies stripes: a sunburst of bands round the top corner, a groovy wave along the bottom, daisies turning slowly.
-        // Its own colours whatever the theme, kept to the edges so the chart and the numbers stay clear.
-        HomeBackdropStyle.FUNKY -> {
-            val a = ((if (palette.isDark) 0.34f else 0.42f) * k).coerceAtMost(0.8f)
-            val band = w * 0.062f
-            val corner = Offset(w * 1.04f, -h * 0.01f)
-            funky.forEachIndexed { i, color ->
-                val bob = 1f + 0.03f * sin(t + i * 0.7f)
-                drawCircle(color.copy(alpha = a), radius = (w * 0.16f + band * i) * bob, center = corner, style = Stroke(width = band))
-            }
-            val step = max(4f, w / 90f)
-            val xs = generateSequence(-step) { it + step }.takeWhile { it <= w + step * 2 }.toList()
-            val stripe = h * 0.021f
-            fun edge(n: Int, x: Float) = h * 0.875f + n * stripe + h * 0.028f * sin(TWO_PI * x / (w * 0.95f) + t) + h * 0.008f * sin(TWO_PI * x / (w * 0.5f) - t * 2f)
-            funky.forEachIndexed { i, color ->
-                val path = Path()
-                xs.forEachIndexed { n, x -> if (n == 0) path.moveTo(x, edge(i, x)) else path.lineTo(x, edge(i, x)) }
-                xs.asReversed().forEach { x -> path.lineTo(x, edge(i + 1, x)) }
-                path.close()
-                drawPath(path, color.copy(alpha = a))
-            }
-            daisy(Offset(w * 0.09f, h * 0.20f), w * 0.105f, t, funky[3], funky[0], a)
-            daisy(Offset(w * 0.95f, h * 0.785f), w * 0.075f, -t, funky[1], funky[4], a)
-            daisy(Offset(w * 0.06f, h * 0.77f), w * 0.060f, t, funky[2], funky[0], a)
-        }
+        // Drawn by LavaLamp.
+        HomeBackdropStyle.FUNKY -> Unit
     }
-}
-
-private val funky = listOf(Color(0xFFFFC233), Color(0xFFFF8A3D), Color(0xFFEF4E7B), Color(0xFF8B5CF6), Color(0xFF1FB6A6))
-
-/** Eight round petals and a middle, turned by [turn]. One shape, so see-through petals don't show where they meet. */
-private fun DrawScope.daisy(at: Offset, r: Float, turn: Float, petal: Color, middle: Color, alpha: Float) {
-    var shape = Path()
-    repeat(8) { n ->
-        val angle = turn + n * TWO_PI / 8f
-        val c = Offset(at.x + cos(angle) * r * 0.62f, at.y + sin(angle) * r * 0.62f)
-        val one = Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r * 0.36f)) }
-        shape = Path.combine(androidx.compose.ui.graphics.PathOperation.Union, shape, one)
-    }
-    val core = Path().apply { addOval(androidx.compose.ui.geometry.Rect(at, r * 0.34f)) }
-    drawPath(Path.combine(androidx.compose.ui.graphics.PathOperation.Difference, shape, core), petal.copy(alpha = alpha))
-    drawPath(core, middle.copy(alpha = (alpha * 1.4f).coerceAtMost(0.95f)))
 }
 
 private fun lerpColor(a: Color, b: Color, f: Float): Color {
@@ -381,6 +352,7 @@ fun HomeBackdropPreviewTile(
     val palette = rememberDecorPalette()
     val shape = RoundedCornerShape(14.dp)
     val surface = MaterialTheme.colorScheme.surface
+    val lava = remember { if (style == HomeBackdropStyle.FUNKY && android.os.Build.VERSION.SDK_INT >= 33) runCatching { lavaShader() }.getOrNull() else null }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier.width(84.dp),
@@ -400,6 +372,7 @@ fun HomeBackdropPreviewTile(
                 drawRect(surface)
                 val accents = listOf(palette.primary, palette.tertiary, palette.secondary)
                 drawPageBackdrop(style, 0.18f, intensity, palette, accents)
+                if (style == HomeBackdropStyle.FUNKY) drawLava(0.18f, intensity, palette.isDark, palette.wax(), lava)
                 val c = Offset(size.width / 2f, size.height * 0.45f)
                 val donutR = size.minDimension * 0.22f
                 val ringR = size.minDimension * 0.36f

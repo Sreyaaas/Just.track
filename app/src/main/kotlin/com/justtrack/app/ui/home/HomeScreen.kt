@@ -913,11 +913,12 @@ fun HomeScreen(
             motion = uiState.preferences.homeBackdropMotion && animationsEnabled,
         )
         val decorated = pageDecor.style != HomeBackdropStyle.PLAIN
-        val pageAccents = remember(uiState.chartSlices) { uiState.chartSlices.take(3).map { Color(it.category.colorHex) } }
+        val pageAccents = remember(uiState.chartSlices) { uiState.chartSlices.take(6).map { Color(it.category.colorHex) } }
+        val pageAmounts = remember(uiState.chartSlices) { uiState.chartSlices.take(6).map { it.amountMinor.toFloat() } }
         val barColor = if (decorated) Color.Transparent else MaterialTheme.colorScheme.surface
         WithBudgetLiquid(monthlyPace, Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val backdropAlpha by androidx.compose.animation.core.animateFloatAsState(if (showLedgerView) 0f else 1f, tween(260), label = "backdrop")
-        if (decorated) HomeBackdrop(decor = pageDecor, accents = pageAccents, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = backdropAlpha })
+        if (decorated) HomeBackdrop(decor = pageDecor, accents = pageAccents, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = backdropAlpha }, amounts = pageAmounts)
         Scaffold(
             containerColor = if (decorated) Color.Transparent else MaterialTheme.colorScheme.background,
             topBar = {

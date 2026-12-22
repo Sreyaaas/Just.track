@@ -104,7 +104,7 @@ class EveryScreenTest(
             tapIcon("Open menu")
             compose.onAllNodes(hasText("Settings")).onLast().performScrollTo().performClick()
             draw()
-            for (page in listOf("Appearance", "Home screen", "Keypad & vibration", "Budget & money", "Reminders & lock", "Features", "Categories", "Widgets", "Backup & import", "Help & about")) {
+            for (page in listOf("Home screen", "Keypad & vibration", "Budget & money", "Reminders & lock", "Features", "Categories", "Widgets", "Backup & import", "Help & about")) {
                 compose.onAllNodes(hasText(page)).onFirst().performScrollTo().performClick()
                 draw()
                 goBack()

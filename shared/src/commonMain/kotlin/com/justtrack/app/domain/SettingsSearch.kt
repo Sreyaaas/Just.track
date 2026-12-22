@@ -23,11 +23,11 @@ object SettingsSearch {
     private fun words(text: String) = text.split(' ')
 
     val ENTRIES: List<Entry> = listOf(
-        Entry("Light or dark", "APPEARANCE", "Appearance", words("dark light mode appearance system"), "Mode"),
-        Entry("Colour theme", "APPEARANCE", "Appearance", words("theme colour palette accent look"), "Colours"),
-        Entry("App icon", "APPEARANCE", "Appearance", words("icon logo launcher homescreen classic paper chart bars appearance mark badge symbol"), phrases = listOf("chart icon", "launcher icon", "home screen icon")),
+        Entry("Light or dark", "HOME", "Home screen", words("dark light mode appearance system"), "Mode"),
+        Entry("Colour theme", "HOME", "Home screen", words("theme colour palette accent look"), "Colours"),
+        Entry("App icon", "HOME", "Home screen", words("icon logo launcher homescreen classic paper chart bars appearance mark badge symbol"), phrases = listOf("chart icon", "launcher icon", "home screen icon")),
         Entry("Layout", "HOME", "Home screen", words("layout home style chart donut pie design")),
-        Entry("Background", "HOME", "Home screen", words("background backdrop wallpaper pattern strength intensity")),
+        Entry("Background", "HOME", "Home screen", words("background backdrop wallpaper pattern strength intensity lava lamp funky")),
         Entry("Animate background", "HOME", "Home screen", words("animate background motion moving backdrop"), "Background"),
         Entry("Icons around the chart", "HOME", "Home screen", words("icons chart donut ring number how many")),
         Entry("Show percentages", "HOME", "Home screen", words("percentages percent share chart")),

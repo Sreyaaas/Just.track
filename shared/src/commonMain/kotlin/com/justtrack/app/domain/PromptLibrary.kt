@@ -188,7 +188,7 @@ object PromptLibrary {
 
             Don't diagnose me. Turn this into a short note I can read out, then give me the five most useful questions to ask, and what to bring along. Tell me if anything I wrote means I shouldn't wait for the appointment.
         """, words = "doctor health medicine symptoms"),
-    ).map { it.copy(text = it.text.trimIndent().trim()) }
+    ).plus(morePrompts).map { it.copy(text = it.text.trimIndent().trim()) }
 
     /** For a question that has no template: the words typed, asked well. */
     fun plain(question: String) = PromptTemplate(

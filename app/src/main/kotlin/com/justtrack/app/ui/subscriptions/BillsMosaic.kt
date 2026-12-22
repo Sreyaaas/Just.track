@@ -63,7 +63,7 @@ private object BrandColours {
     }
 }
 
-/** What a month goes on: a tile for each bill in its brand's colour, as big as its share. Tap one to open it. */
+/** What a month goes on: a tile for each bill, as big as its share. Brands bring their colour; the rest stay plain, so rent isn't a wall of one colour. Tap one to open it. */
 @Composable
 internal fun BillsMosaic(bills: List<RecurringBillEntity>, currency: String, masked: Boolean, categoryById: Map<Long, CategoryEntity>, onOpen: (RecurringBillEntity) -> Unit) {
     val each = remember(bills, currency) {
@@ -83,13 +83,13 @@ internal fun BillsMosaic(bills: List<RecurringBillEntity>, currency: String, mas
         tiles.forEachIndexed { n, t ->
             val bill = shown.getOrNull(n)?.first
             val category = bill?.categoryId?.let { categoryById[it] }
-            val colour = bill?.let { b -> billLogo(b)?.let { BrandColours.of(context, it) } } ?: category?.let { Color(it.colorHex) } ?: if (bill == null) cs.outline else cs.primary
+            val brand = bill?.let { b -> billLogo(b)?.let { BrandColours.of(context, it) } }
             val name = bill?.name ?: "${rest.size} more"
             val amount = MoneyFormat.format(sums[n], currency, masked = masked)
             val roomy = t.width > 76f && t.height > 84f
             Box(
                 Modifier.offset(t.x.dp, t.y.dp).size(t.width.dp, t.height.dp).padding(2.dp).clip(RoundedCornerShape(14.dp))
-                    .background(colour.copy(alpha = if (dark) 0.30f else 0.18f).compositeOver(cs.surface))
+                    .background(brand?.copy(alpha = if (dark) 0.30f else 0.18f)?.compositeOver(cs.surface) ?: cs.surfaceContainerLow)
                     .clickable(enabled = bill != null) { bill?.let(onOpen) }
                     .semantics(mergeDescendants = true) { contentDescription = "$name, $amount a month" },
             ) {
