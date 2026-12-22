@@ -833,6 +833,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                     clearDone = sections::clearDone,
                                     duplicateList = sections::duplicateList,
                                     restoreList = sections::restoreList,
+                                    addThings = sections::addThings,
                                     logExpense = { item, trip -> viewModel.openQuickEntry(initialDescription = item.text, initialAmountMinor = item.priceMinor, tripTag = trip) },
                                 ),
                                 trips = remember(liveTrips) { liveTrips.map { com.justtrack.app.ui.todo.TripChoice(it.tripName, it.tripEntity.startDateEpochDay, it.tripEntity.endDateEpochDay) } },

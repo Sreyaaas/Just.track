@@ -182,8 +182,10 @@ fun OnMeScreen(people: List<String>, onBack: () -> Unit) {
                 val now = onYou.count { bucket(it, today) == Bucket.TODAY }
                 val (kept, of) = OnMe.kept(done) { millis -> java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay() }
                 Column(Modifier.padding(horizontal = 4.dp).padding(bottom = 6.dp)) {
+                    val ask = onThem.count { bucket(it, today) <= Bucket.TODAY }
                     Text(
                         when {
+                            !mine -> if (ask > 0) (if (ask == 1) "One to ask about" else "$ask to ask about") else if (onThem.isEmpty()) "Nobody owes you anything" else "Nobody to chase today"
                             late > 0 && now > 0 -> "$late late, $now for today"
                             late > 0 -> if (late == 1) "One is late" else "$late are late"
                             now > 0 -> if (now == 1) "One thing today" else "$now things today"
@@ -191,9 +193,9 @@ fun OnMeScreen(people: List<String>, onBack: () -> Unit) {
                             else -> "Today is clear"
                         },
                         style = MaterialTheme.typography.headlineSmall,
-                        color = if (late > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                        color = if (mine && late > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                     )
-                    if (of >= 3) Text("You kept $kept of your last $of on time", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (mine && of >= 3) Text("You kept $kept of your last $of on time", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             item(key = "sides") {

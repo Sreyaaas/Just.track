@@ -477,6 +477,30 @@ class ScreenshotsTest {
         settle()
     }
 
+    private fun someLists() = kotlinx.coroutines.runBlocking {
+        val dao = com.justtrack.app.data.local.JustTrackDatabase.getInstance(app).todoDao()
+        val soon = System.currentTimeMillis() + 5 * 3_600_000
+        suspend fun list(name: String, emoji: String, things: List<Triple<String, Long?, Boolean>>, trip: String? = null, pin: Boolean = false) {
+            val id = dao.upsertList(com.justtrack.app.data.local.TodoListEntity(name = name, emoji = emoji, tripName = trip, isPinned = pin))
+            things.forEachIndexed { i, (t, price, done) -> dao.upsertItem(com.justtrack.app.data.local.TodoItemEntity(listId = id, text = t, priceMinor = price, isDone = done, doneAtMillis = if (done) 1L else null, sortOrder = i, remindAtMillis = if (t == "Call the plumber") soon else null)) }
+        }
+        list("Groceries", "🛒", listOf(Triple("Basmati rice, 1 kg", 14_000L, false), Triple("Curd", 6_000L, false), Triple("Onions, 2 kg", 8_000L, true), Triple("Coffee", 32_000L, false)), pin = true)
+        list("Spiti packing", "🎒", listOf(Triple("Thermals", null, true), Triple("Power bank", null, false), Triple("Medicines", null, false)), trip = "Spiti")
+        list("Room", "🏠", listOf(Triple("Call the plumber", null, false), Triple("Change the bulb", 12_000L, false)))
+    }
+
+    @Test
+    fun listsHome() { someLists(); screen("lists") { open("Lists") } }
+
+    @Test
+    fun listOpen() { someLists(); screen("list-open") { open("Lists"); tap("Groceries") } }
+
+    @Test
+    fun listShopping() { someLists(); screen("list-shopping") { open("Lists"); tap("Groceries"); settle(); tapIcon("Go shopping") } }
+
+    @Test
+    fun listAsk() { someLists(); screen("list-ask") { open("Lists"); tap("Groceries"); settle(); tapIcon("Ask an AI about this list") } }
+
     @Test
     fun investments() = screen("investments") { open("Investments") }
 

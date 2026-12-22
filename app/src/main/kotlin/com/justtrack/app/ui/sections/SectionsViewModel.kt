@@ -597,6 +597,15 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
     /** The widget shows lists, so it follows every change. */
     private fun listsChanged() = com.justtrack.app.widget.JustTrackWidgetUpdater.refreshAllAsync(app)
 
+    /** Everything at once, on [list] or on a new one when it has no id yet. */
+    fun addThings(list: TodoListEntity, things: List<com.justtrack.app.domain.ListAi.Thing>, onMade: (Long) -> Unit = {}) = act {
+        val id = if (list.id != 0L) list.id else db.todoDao().upsertList(list.copy(sortOrder = (todoLists.value.maxOfOrNull { it.sortOrder } ?: 0) + 1))
+        var order = todoItems.value.filter { it.listId == id }.maxOfOrNull { it.sortOrder } ?: 0
+        things.forEach { db.todoDao().upsertItem(TodoItemEntity(listId = id, text = it.text, note = it.note, priceMinor = it.priceMinor, sortOrder = ++order)) }
+        onMade(id)
+        listsChanged()
+    }
+
     fun saveItem(item: TodoItemEntity) = act {
         val old = db.todoDao().findItem(item.id)
         // A new time means it should go off again.
