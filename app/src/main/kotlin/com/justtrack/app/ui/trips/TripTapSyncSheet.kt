@@ -110,7 +110,26 @@ fun TripTapSyncSheet(
     val bleSupported = remember(activity) { NearbyTap.isSupported(activity) }
     var blePermitted by remember { mutableStateOf(NearbyTap.hasPermissions(activity)) }
     var bleOn by remember { mutableStateOf(NearbyTap.isOn(activity)) }
+    var needsLocation by remember { mutableStateOf(NearbyTap.needsLocationOn(activity)) }
     val bleUsable = bleSupported && blePermitted && bleOn
+    // Switched on from the notification shade or Settings while this is open.
+    LifecycleResumeEffect(Unit) {
+        blePermitted = NearbyTap.hasPermissions(activity)
+        bleOn = NearbyTap.isOn(activity)
+        needsLocation = NearbyTap.needsLocationOn(activity)
+        onPauseOrDispose { }
+    }
+    // Bluetooth going off and on ends what was running without a word, so start again when it's back.
+    DisposableEffect(activity) {
+        val watch = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: android.content.Context, intent: Intent) { bleOn = NearbyTap.isOn(activity) }
+        }
+        androidx.core.content.ContextCompat.registerReceiver(
+            activity, watch, android.content.IntentFilter(android.bluetooth.BluetoothAdapter.ACTION_STATE_CHANGED),
+            androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
+        )
+        onDispose { runCatching { activity.unregisterReceiver(watch) } }
+    }
     val askBle = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {
         blePermitted = NearbyTap.hasPermissions(activity)
         bleOn = NearbyTap.isOn(activity)
@@ -464,6 +483,12 @@ fun TripTapSyncSheet(
                 TapStatusBox(iconDone = false, message = message)
             }
 
+            if (bleUsable && needsLocation && mode == TapSyncMode.RECEIVE) TapStatusBox(
+                iconDone = false,
+                message = "This Android version finds nearby phones only while Location is on. It isn't used for anything else.",
+                actionLabel = "Turn on",
+                onAction = { runCatching { activity.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) } },
+            )
             if (bleSupported && !bleUsable) {
                 TapStatusBox(
                     iconDone = false,

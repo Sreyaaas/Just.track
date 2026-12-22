@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.justtrack.app.ComingLater
 import com.justtrack.app.data.local.Feature
 import com.justtrack.app.data.local.UserPreferences
 import com.justtrack.app.onThisBuild
@@ -47,13 +48,13 @@ internal const val WHATS_NEW = 20
 
 private class News(val icon: ImageVector, val title: String, val about: String)
 
-private val news = listOf(
-    News(Icons.Rounded.ContentPaste, "Sort out anything", "Give an AI app a photo or message, paste its answer back, and bills, coupons, tickets and spends go where they belong"),
-    News(Icons.Rounded.Insights, "Deep dive", "A closer look at where your money goes, in Spend analysis"),
+private val news = listOfNotNull(
+    News(Icons.Rounded.ContentPaste, "Sort out anything", "Give an AI app a photo or message, paste its answer back, and bills, coupons, tickets and spends go where they belong").takeIf { ComingLater.SORT_ANYTHING },
+    News(Icons.Rounded.Insights, "Deep dive", "A closer look at where your money goes, in Spend analysis").takeIf { ComingLater.DEEP_DIVE },
     News(Icons.Rounded.CalendarMonth, "Monthly recap", "Your month on one page, to keep or share"),
     News(Icons.Rounded.Bluetooth, "Send a trip over Bluetooth", "To a friend's phone next to yours, with no internet"),
     News(Icons.Rounded.Widgets, "New widgets", "Next ticket and Next metro, and the others redrawn"),
-    News(Icons.Rounded.LocationCity, "Your city", "A home background that grows as you spend. Settings → Home screen"),
+    News(Icons.Rounded.LocationCity, "Your city", "A home background that grows as you spend. Settings → Home screen").takeIf { ComingLater.CITY },
 )
 
 /** Sections people who had the app before may not have met: they start switched off. */

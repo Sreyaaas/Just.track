@@ -174,7 +174,7 @@ fun TripImportSheet(
                             Text(changeCount(shown), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
                             if (bills.isNotEmpty()) {
                                 Text(
-                                    "Your share of the new bills: ${MoneyFormat.format(myTotal, cur, masked = privacyBlur)}. That's what adds to your spending; what others paid doesn't touch your accounts.",
+                                    "Your share of the new bills: ${MoneyFormat.format(myTotal, cur, masked = privacyBlur)}. Bills others paid add only your share to your spending and don't touch your accounts.",
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }

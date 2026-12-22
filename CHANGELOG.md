@@ -7,20 +7,17 @@ All notable changes to just.track. Each version is on the [Releases page](https:
 ### New
 - **Metro.** Maps, fares, exits, routes and next trains for Bengaluru, Mumbai and Delhi, all offline. Plan by when you leave or when you have to arrive. A metro ride on an expense fills in From and To from your note. Train times are estimates from first and last trains, not live. Turn it on in Settings → Features.
 - **New widgets:** Next ticket and Next metro, and every other widget redrawn.
-- **Sort out anything.** Hand an AI app a photo or message and paste its answer back: bills, coupons, tickets and spends each go where they belong. Nothing is sent by just.track itself.
 - **Send a trip over Bluetooth** to a phone next to you, or by tapping phones.
-- **Spend analysis deep dive** and a **monthly recap** to share.
-- **Your city** and other backgrounds, app icons, menu order and vibration to choose from.
+- **Monthly recap** of your spending, to share.
+- **More backgrounds**, app icons, menu order and vibration to choose from.
 - **UPI IDs per bank** when asking for money.
 - **Undo** on deletes everywhere.
-
 - **What's new** opens once after an update, with a switch for each new section. **Restore a backup** is on the first screen for a new phone.
 - **Settle up** takes the app something was ordered on for a friend, and shows its logo.
 
 ### Better
 - **Settle up, Trips, Bills, Recharges, Credit cards, Gift cards and coupons, Investments, Wishlist, Saved chats and Settings** are redesigned: slimmer, with the next thing to do first.
 - **Investments** work out FD and RD interest, show what's coming up, and read holdings off a screenshot with an AI app's help.
-
 - **Swiping on a category's panel** shows the same category in the month or day before.
 - **Weekly backups** keep the last 8 weeks instead of piling up. On Android 8 and 9 they can stay when the app is removed.
 - **Sending a trip over Bluetooth** asks first: both phones show a code, and nothing goes until the sender says it matches.

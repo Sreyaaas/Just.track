@@ -542,7 +542,7 @@ fun AnalyticsScreen(
                 }
             }
 
-            item {
+            if (com.justtrack.app.ComingLater.DEEP_DIVE) item {
                 DeepDive(
                     current = current, before = before, start = period.start, countedEnd = period.countedEnd(kToday),
                     previousName = previousName, currency = currency, masked = privacyBlur, onEditTransaction = onEditTransaction,

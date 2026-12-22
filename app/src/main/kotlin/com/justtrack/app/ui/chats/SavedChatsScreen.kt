@@ -296,7 +296,7 @@ fun SavedChatsScreen(
     ) { padding ->
         if (chats == null) return@Scaffold
         Column(Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
-            PageTabs(onPrompts) { onPrompts = it }
+            if (com.justtrack.app.ComingLater.PROMPTS) PageTabs(onPrompts) { onPrompts = it }
             if (onPrompts) {
                 PromptsPage(promptIdeas, making, onMade = { making = false }, padding = padding)
                 return@Column

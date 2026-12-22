@@ -265,7 +265,7 @@ private fun DraftList(drafts: List<BillDraft>, accounts: List<AccountEntity>, ca
                     Header("Not just bills")
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Max)) {
                         SnapCard(Icons.Rounded.History, "Catch up", "Log days of payments from screenshots", Modifier.weight(1f).fillMaxHeight()) { SnapTarget.anything = false }
-                        SnapCard(Icons.Rounded.AllInbox, "Anything", "A bill, an offer, a refund, a message", Modifier.weight(1f).fillMaxHeight()) { SnapTarget.anything = true }
+                        if (com.justtrack.app.ComingLater.SORT_ANYTHING) SnapCard(Icons.Rounded.AllInbox, "Anything", "A bill, an offer, a refund, a message", Modifier.weight(1f).fillMaxHeight()) { SnapTarget.anything = true }
                     }
                 }
             }

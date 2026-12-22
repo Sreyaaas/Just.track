@@ -70,7 +70,7 @@ object ShareTargets {
         runCatching {
             context.packageManager.setComponentEnabledSetting(
                 android.content.ComponentName(context, "com.justtrack.app.SortItOut"),
-                if (Experiments.ON) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                if (ComingLater.SORT_ANYTHING) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                 android.content.pm.PackageManager.DONT_KILL_APP,
             )
         }

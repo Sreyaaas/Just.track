@@ -966,7 +966,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             sharedClip?.takeIf { it.isNotBlank() && !it.startsWith("content://") },
         ).filter { it.isNotBlank() }.distinct().joinToString("\n")
         // Shared with "Sort it out": the words and pictures wait on the Scan page for an AI app to be picked.
-        if (com.justtrack.app.Experiments.ON && intent.component?.className?.endsWith(".SortItOut") == true && intent.action in setOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE)) {
+        if (com.justtrack.app.ComingLater.SORT_ANYTHING && intent.component?.className?.endsWith(".SortItOut") == true && intent.action in setOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE)) {
             @Suppress("DEPRECATION")
             val many = if (intent.action == Intent.ACTION_SEND_MULTIPLE) intent.getParcelableArrayListExtra<android.net.Uri>(Intent.EXTRA_STREAM).orEmpty() else listOfNotNull(stream)
             val words = if (intent.action == Intent.ACTION_SEND) extraTextJoined else intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()

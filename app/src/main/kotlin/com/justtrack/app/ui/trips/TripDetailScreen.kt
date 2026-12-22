@@ -1,7 +1,6 @@
 package com.justtrack.app.ui.trips
 
 import android.content.Intent
-import android.nfc.NfcAdapter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -216,7 +215,7 @@ fun TripDetailScreen(
         onDismiss = { showChat = false }, onSave = { bills, gave, people, account -> haptics.confirm(); settleActions.onBetween(bills, gave, people, account) },
     )
     var showTapSyncSheet by remember { mutableStateOf(false) }
-    val hasNfc = remember(context) { runCatching { NfcAdapter.getDefaultAdapter(context) != null }.getOrDefault(false) }
+    val canTap = remember(context) { NearbyTap.canTap(context) }
 
     val isActive = trip.tripName.equals(activeTripTag, ignoreCase = true)
     val dateFmt = DateTimeFormatter.ofPattern("dd MMM yy")
@@ -342,7 +341,7 @@ fun TripDetailScreen(
 
     if (showShareMenu) TripMenu(
         trip = trip,
-        canTap = hasNfc,
+        canTap = canTap,
         undoable = tripUndo.size,
         onDismiss = { showShareMenu = false },
         onSummary = {

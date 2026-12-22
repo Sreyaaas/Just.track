@@ -815,7 +815,7 @@ private fun settingsEntries(prefs: com.justtrack.app.data.local.UserPreferences,
     val own = SettingsSearch.ENTRIES.filter { has(it.target) }.map { entry ->
         val more = when (entry.title) {
             "Colour theme" -> AppThemeStyle.entries.map { it.displayName }
-            "Background" -> HomeBackdropStyle.entries.map { it.displayName }
+            "Background" -> HomeBackdropStyle.offered.map { it.displayName }
             "Layout" -> MainLayoutStyle.entries.map { it.displayName }
             "Widgets" -> WidgetCatalog.entries.map { it.title }
             "Categories" -> uiState.allCategories.map { it.name }

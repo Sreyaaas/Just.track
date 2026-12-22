@@ -63,6 +63,12 @@ enum class HomeBackdropStyle(val displayName: String, val subtitle: String) {
     ORBIT_RINGS("Orbit", "Night sky with lights circling the chart"),
     DOT_GRID("Dots", "Colour-shifting dots, brightest round the chart"),
     FUNKY("Your city", "Each category is a building that grows as you spend, and the sky follows the clock"),
+    ;
+
+    companion object {
+        /** The ones this build offers. */
+        val offered: List<HomeBackdropStyle> get() = entries.filter { it != FUNKY || com.justtrack.app.ComingLater.CITY }
+    }
 }
 
 enum class BackdropIntensity(val label: String, val factor: Float) {
@@ -243,7 +249,7 @@ class AppPreferences(context: Context) {
             mainLayoutStyle = MainLayoutStyle.entries.firstOrNull {
                 it.name == prefs.getString(KEY_MAIN_LAYOUT_STYLE, MainLayoutStyle.DONUT_RING.name)
             } ?: MainLayoutStyle.DONUT_RING,
-            homeBackdropStyle = HomeBackdropStyle.entries.firstOrNull {
+            homeBackdropStyle = HomeBackdropStyle.offered.firstOrNull {
                 it.name == prefs.getString(KEY_HOME_BACKDROP_STYLE, null) || (it == HomeBackdropStyle.FUNKY && prefs.getString(KEY_HOME_BACKDROP_STYLE, null) == "SOFT_WAVES")
             } ?: HomeBackdropStyle.AURORA,
             homeBackdropIntensity = BackdropIntensity.entries.firstOrNull {

@@ -98,7 +98,7 @@ internal fun ColumnScope.HomePage(prefs: UserPreferences, on: HomeActions) {
     }
     Lines("Background") {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 6.dp).horizontalScroll(rememberScrollState())) {
-            HomeBackdropStyle.entries.forEach { style ->
+            HomeBackdropStyle.offered.forEach { style ->
                 HomeBackdropPreviewTile(style, prefs.homeBackdropIntensity.factor, prefs.homeBackdropStyle == style, { on.backdrop(style) })
             }
         }

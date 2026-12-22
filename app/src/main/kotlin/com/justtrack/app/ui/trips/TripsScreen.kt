@@ -1,7 +1,6 @@
 package com.justtrack.app.ui.trips
 
 import com.justtrack.app.ui.components.ModalBottomSheet
-import android.nfc.NfcAdapter
 import androidx.compose.material.icons.rounded.Contactless
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -145,7 +144,7 @@ fun TripsScreen(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
     ) { uri -> uri?.let(onImportTripFile) }
     val context = LocalContext.current
-    val hasNfc = remember(context) { runCatching { NfcAdapter.getDefaultAdapter(context) != null }.getOrDefault(false) }
+    val canTap = remember(context) { NearbyTap.canTap(context) }
     var showTapReceiveSheet by remember { mutableStateOf(false) }
     val trackerColors = LocalTrackerColors.current
     val privacyBlur = LocalPrivacyBlur.current
@@ -238,7 +237,7 @@ fun TripsScreen(
                                 leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null) },
                                 onClick = { showTripsMenu = false; showArchive = true },
                             )
-                            if (hasNfc) {
+                            if (canTap) {
                                 DropdownMenuItem(
                                     text = { Text("Receive by tap") },
                                     leadingIcon = { Icon(Icons.Rounded.Contactless, contentDescription = null) },
@@ -497,7 +496,6 @@ private fun TripCard(
     onEdit: () -> Unit,
 ) {
     val context = LocalContext.current
-    val hasNfc = remember(context) { runCatching { NfcAdapter.getDefaultAdapter(context) != null }.getOrDefault(false) }
     var showTapReceiveSheet by remember { mutableStateOf(false) }
     val trackerColors = LocalTrackerColors.current
     val today = remember { LocalDate.now() }
@@ -693,7 +691,6 @@ internal fun PastPaymentsPickerSheet(
     onAssign: (List<Long>) -> Unit,
 ) {
     val context = LocalContext.current
-    val hasNfc = remember(context) { runCatching { NfcAdapter.getDefaultAdapter(context) != null }.getOrDefault(false) }
     var showTapReceiveSheet by remember { mutableStateOf(false) }
     val trackerColors = LocalTrackerColors.current
     val privacyBlur = LocalPrivacyBlur.current
@@ -826,7 +823,6 @@ private fun ActiveTripHero(
     onEnd: () -> Unit,
 ) {
     val context = LocalContext.current
-    val hasNfc = remember(context) { runCatching { NfcAdapter.getDefaultAdapter(context) != null }.getOrDefault(false) }
     var showTapReceiveSheet by remember { mutableStateOf(false) }
     val trackerColors = LocalTrackerColors.current
     val today = remember { LocalDate.now() }
