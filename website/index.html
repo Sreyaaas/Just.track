@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>just.track: track your money, trips and metro card</title>
-<meta name="description" content="One offline tracker for Android: spending, trips, bills, metro card, side income, places and a watchlist. Use the parts you want. Free and open source.">
+<title>just.track: see where your money went</title>
+<meta name="description" content="An offline money tracker for Android. Spending, splits, trips, bills, cards and tickets in one app that can’t go online. Free, no account.">
 <link rel="canonical" href="https://just-track.netlify.app/">
-<meta name="theme-color" content="#F5F8F6">
+<meta name="theme-color" content="#FFFFFF">
 <meta name="color-scheme" content="only light">
-<meta property="og:title" content="just.track: track your money, trips and metro card">
-<meta property="og:description" content="One offline tracker for Android: spending, trips, bills, metro card, side income, places and a watchlist. Use the parts you want. Free and open source.">
+<meta property="og:title" content="just.track: see where your money went">
+<meta property="og:description" content="An offline money tracker for Android. Spending, splits, trips, bills, cards and tickets in one app that can’t go online. Free, no account.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://just-track.netlify.app/">
 <meta property="og:image" content="https://just-track.netlify.app/img/og.png">
@@ -18,275 +18,125 @@
 <link rel="preload" href="/fonts/google-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/site.css">
 </head>
-<body>
+<body class="home-page">
 <a class="skip" href="#main">Skip to the page</a>
-<header class="top">
-  <div class="wrap">
-    <a class="mark" href="/" aria-label="just.track home"><svg aria-hidden="true" viewBox="18 18 72 72" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="h" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0E2A22"/><stop offset="1" stop-color="#081612"/></linearGradient><clipPath id="hc"><rect x="18" y="18" width="72" height="72" rx="20"/></clipPath></defs><g clip-path="url(#hc)"><rect width="108" height="108" fill="url(#h)"/><g fill="none" stroke="#F8FAFC" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"><path d="M40.5 48v15.5c0 5-3.7 7.5-8 6.7"/><path d="M64 37.5v24c0 4.3 2.8 6.3 7 5.5"/><path d="M57 48h14"/></g><g fill="#F8FAFC"><circle cx="40.5" cy="39" r="3.5"/><circle cx="51.5" cy="64.8" r="3.3"/></g></g></svg><span>just.track</span></a>
-    <nav aria-label="Main">
-      <a href="/#inside">What it does</a>
-      <a href="/#offline">Privacy</a>
-      <a class="keep" href="/guide">Guide</a>
-      <a href="https://github.com/Sreyaaas/Just.track">GitHub</a>
-    </nav>
-    <a class="btn small" href="https://github.com/Sreyaaas/Just.track/releases/latest">Download</a>
-  </div>
-</header>
-
+<header class="top"><div class="in">
+  <a class="mark" href="/" aria-label="just.track home"><svg width="32" height="32" aria-hidden="true" viewBox="18 18 72 72"><rect x="18" y="18" width="72" height="72" rx="20" fill="#0E2A22"/><g fill="none" stroke="#F8FAFC" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"><path d="M40.5 48v15.5c0 5-3.7 7.5-8 6.7"/><path d="M64 37.5v24c0 4.3 2.8 6.3 7 5.5"/><path d="M57 48h14"/></g><g fill="#F8FAFC"><circle cx="40.5" cy="39" r="3.5"/><circle cx="51.5" cy="64.8" r="3.3"/></g></svg><span>just.track</span></a>
+  <nav aria-label="Main"><a href="/#month">A month with it</a><a href="/#everything">All features</a><a href="/#offline">Privacy</a><a class="keep" href="/guide">Guide</a></nav>
+  <a class="get" href="https://github.com/Sreyaaas/Just.track/releases/latest">Download</a>
+</div></header>
 <main id="main">
-
-<section class="hero">
-  <div class="wrap">
-    <div>
-      <h1>Track your money, <span>trips and metro card.</span></h1>
-      <p class="lead">It also tracks bills, credit and metro cards, investments and the series you’re halfway through. One Android app for all of it. Use the parts you want. It can’t go online, so nobody else ever sees any of it.</p>
-      <div class="hero-cta">
-        <a class="btn" href="https://github.com/Sreyaaas/Just.track/releases/latest"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10M5.5 9 10 13.5 14.5 9M4 17h12"/></svg>Download for Android</a>
-        <a class="link" href="https://github.com/Sreyaaas/Just.track">Read the source code</a>
-      </div>
-      <p class="fine">Free. 8 MB. Android 8 or newer. No account.</p>
-    </div>
-    <div class="play">
-      <svg class="ring" id="ring" viewBox="0 0 540 556" role="group" aria-label="A working copy of the just.track home screen"></svg>
-      <noscript><img src="/img/home.webp" alt="The just.track home screen: a ring of this month’s spending" width="380"></noscript>
-      <div class="spends" aria-label="Add a spend">
-        <button data-spend="food" data-amount="20" style="--c:#4CAF50"><i></i>Chai <b class="num">₹20</b></button>
-        <button data-spend="transport" data-amount="120" style="--c:#2196F3"><i></i>Auto <b class="num">₹120</b></button>
-        <button data-spend="food" data-amount="640" style="--c:#4CAF50"><i></i>Dinner <b class="num">₹640</b></button>
-        <button data-spend="movies" data-amount="350" style="--c:#E91E63"><i></i>Movie <b class="num">₹350</b></button>
-        <button data-spend="petrol" data-amount="1500" style="--c:#FF9800"><i></i>Petrol <b class="num">₹1,500</b></button>
-      </div>
-      <p class="hint">Go on, spend something. Tap the middle to see what came in. <button id="again" type="button">Start over</button></p>
-    </div>
+<section class="hero" id="top"><div class="stage">
+  <div class="rays" aria-hidden="true"></div><div class="sun" aria-hidden="true"></div>
+  <h1><span class="ask">Salary came. <br class="m">Salary went.</span><span class="tell" aria-hidden="true">Now you know <br class="m">where.</span></h1>
+  <div class="things" aria-hidden="true">
+    <img class="it" style="--x:-29vw;--y:-23svh;--r:-9deg;--w:23vw;--mx:-33vw;--my:-17svh;--mr:-12deg;--mw:47vw;--z:1.2" src="/hero/ticket.webp" alt="" width="760" height="564">
+    <img class="it" style="--x:29vw;--y:-22svh;--r:8deg;--w:22vw;--mx:35vw;--my:-20svh;--mr:11deg;--mw:46vw;--z:1" src="/hero/trip.webp" alt="" width="760" height="635">
+    <img class="it" style="--x:35vw;--y:15svh;--r:-7deg;--w:23vw;--mx:33vw;--my:9svh;--mr:-9deg;--mw:46vw;--z:1.7" src="/hero/card.webp" alt="" width="760" height="478">
+    <img class="it" style="--x:-41vw;--y:4svh;--r:7deg;--w:16vw;--mx:-37vw;--my:9svh;--mr:8deg;--mw:42vw;--z:.8" src="/hero/concert.webp" alt="" width="760" height="453">
   </div>
-</section>
-
-<section class="story" id="inside">
-  <div class="wrap">
-    <h2>Seven trackers. Use the ones you want.</h2>
-    <p class="lead">Everything except spending has an off switch. Pick yours when you first open the app, and change it any time.</p>
-    <div class="rail-bar">
-      <nav class="tabs" aria-label="Trackers">
-        <a href="#t-spending">Spending</a>
-        <a href="#t-trips">Trips</a>
-        <a href="#t-bills">Bills</a>
-        <a href="#t-cards">Cards</a>
-        <a href="#t-watchlist">Watchlist</a>
-        <a href="#t-wishlist">Wishlist</a>
-        <a href="#t-chats">Saved chats</a>
-      </nav>
-      <div class="arrows">
-        <button type="button" data-go="-1" aria-label="Previous tracker"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5"/></svg></button>
-        <button type="button" data-go="1" aria-label="Next tracker"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5"/></svg></button>
-      </div>
-    </div>
+  <div class="phone"><img src="/img/home.webp" alt="The just.track home screen: a ring of December’s spending" width="760" height="1713"></div>
+  <div class="things front" aria-hidden="true">
+    <div class="it slip" style="--x:17.5vw;--y:9svh;--r:6deg;--w:216px;--mx:31vw;--my:25svh;--mr:7deg;--mw:128px;--z:2.4"><b>Dinner for four</b><p><span>Bill</span><span>₹3,200</span></p><p><span>Paid back</span><span>−₹2,400</span></p><p class="tot"><span>You</span><span>₹800</span></p></div>
+    <div class="it chip" style="--x:-15.5vw;--y:-14svh;--r:-5deg;--w:auto;--mx:-27vw;--my:-25svh;--mr:-6deg;--mw:auto;--z:2.8"><i style="background:#795548"></i>Rent <b>−₹18,000</b></div>
+    <div class="it chip" style="--x:14.5vw;--y:-31svh;--r:4deg;--w:auto;--mx:29vw;--my:-27.5svh;--mr:5deg;--mw:auto;--z:2.2"><i style="background:#ff9800"></i>Petrol <b>−₹1,200</b></div>
+    <div class="it chip" style="--x:-11.2vw;--y:6svh;--r:5deg;--w:auto;--mx:-30vw;--my:1svh;--mr:4deg;--mw:auto;--z:3"><i style="background:#4caf50"></i>Chai <b>−₹20</b></div>
   </div>
-  <div class="rail" tabindex="0" role="region" aria-label="What each tracker does">
-    <article class="card" id="t-spending" style="--c:#D94645">
-      <div class="card-text">
-        <p class="card-name">Spending</p>
-        <h3>See where the month is going</h3>
-        <p>This month sits next to the same days of last month, so on the 10th you see how the 10th looked before.</p>
-        <ul><li>What went up, and by how much</li><li>Where the month will probably end</li></ul>
-      </div>
-      <div class="shot"><img src="/img/analysis.webp" alt="Spend analysis: this month against last month" width="760" height="1645" loading="lazy"></div>
-    </article>
-    <article class="card" id="t-trips" style="--c:#2196F3">
-      <div class="card-text">
-        <p class="card-name">Trips</p>
-        <h3>Settle the trip without the maths</h3>
-        <p>Split the stay, the cab and the dinner as you go, whoever paid. At the end everyone settles in the fewest payments.</p>
-        <ul><li>Ask for your share with a UPI QR code</li><li>Sync by tapping phones together (NFC), or as a file</li></ul>
-      </div>
-      <div class="shot"><img src="/img/trip.webp" alt="A trip with your share and what friends owe" width="760" height="1645" loading="lazy"></div>
-    </article>
-    <article class="card" id="t-bills" style="--c:#1F8A5B">
-      <div class="card-text">
-        <p class="card-name">Bills</p>
-        <h3>Know what’s about to leave your account</h3>
-        <p>Rent, Wi-Fi, Netflix, the gym you forgot. Paying one logs the expense and moves it to next month.</p>
-        <ul><li>A warning before a free trial charges you</li><li>A nudge when a refund is late</li></ul>
-      </div>
-      <div class="shot"><img src="/img/bills.webp" alt="Bills, subscriptions and a free trial, with days left" width="760" height="1645" loading="lazy"></div>
-    </article>
-    <article class="card" id="t-cards" style="--c:#2E7DB3">
-      <div class="card-text">
-        <p class="card-name">Cards</p>
-        <h3>Check your metro card before the gate does</h3>
-        <p>Write “metro” in an expense and tick the box. It’s a normal expense, and the card’s balance goes down with it.</p>
-        <ul><li>Credit cards, metro, FASTag, EV, wallets and gift cards</li><li>Tap a card to add it, and keep its number locked</li></ul>
-      </div>
-      <div class="shot"><img src="/img/cards.webp" alt="Metro card and FASTag balances with top-up buttons" width="760" height="1645" loading="lazy"></div>
-    </article>
-    <article class="card" id="t-watchlist" style="--c:#E91E63">
-      <div class="card-text">
-        <p class="card-name">Watchlist</p>
-        <h3>Find out if Netflix is worth it</h3>
-        <p>Films, series, books and games, with the episode you’re on. It works out what each title cost you.</p>
-        <ul><li>What each subscription costs per title</li><li>A nudge when you haven’t used one in two months</li></ul>
-      </div>
-      <div class="shot"><img src="/img/watchlist.webp" alt="A watchlist with episodes and what Netflix costs per title" width="760" height="1645" loading="lazy"></div>
-    </article>
-    <article class="card" id="t-wishlist" style="--c:#9C27B0">
-      <div class="card-text">
-        <p class="card-name">Wishlist</p>
-        <h3>Wait a week before you buy it</h3>
-        <p>Share a product to just.track instead of paying for it. If you still want it next week, go ahead.</p>
-        <ul><li>Small things you could skip to afford it</li><li>What you kept by not buying</li></ul>
-      </div>
-      <div class="shot"><img src="/img/wishlist.webp" alt="Wishlist with prices and ways to afford each thing" width="760" height="1645" loading="lazy"></div>
-    </article>
-    <article class="card" id="t-chats" style="--c:#5A5FCF">
-      <div class="card-text">
-        <p class="card-name">Saved chats</p>
-        <h3>Get back to that one good AI chat</h3>
-        <p>Share a chat from ChatGPT, Claude, Gemini or 18 others. It opens again in the right app.</p>
-        <div class="logos"><img src="/logos/chatgpt.svg" alt="ChatGPT" title="ChatGPT" width="36" height="36" loading="lazy"><img src="/logos/claude.svg" alt="Claude" title="Claude" width="36" height="36" loading="lazy"><img src="/logos/gemini.svg" alt="Gemini" title="Gemini" width="36" height="36" loading="lazy"><img src="/logos/deepseek.svg" alt="DeepSeek" title="DeepSeek" width="36" height="36" loading="lazy"><img src="/logos/kimi.svg" alt="Kimi" title="Kimi" width="36" height="36" loading="lazy"><img src="/logos/grok.svg" alt="Grok" title="Grok" width="36" height="36" loading="lazy"><img src="/logos/perplexity.svg" alt="Perplexity" title="Perplexity" width="36" height="36" loading="lazy"><img src="/logos/copilot.svg" alt="Copilot" title="Copilot" width="36" height="36" loading="lazy"><img src="/logos/meta-ai.svg" alt="Meta AI" title="Meta AI" width="36" height="36" loading="lazy"><img src="/logos/mistral.svg" alt="Mistral" title="Mistral" width="36" height="36" loading="lazy"><img src="/logos/qwen.svg" alt="Qwen" title="Qwen" width="36" height="36" loading="lazy"><img src="/logos/zai.svg" alt="Z.ai" title="Z.ai" width="36" height="36" loading="lazy"><img src="/logos/minimax.svg" alt="MiniMax" title="MiniMax" width="36" height="36" loading="lazy"><img src="/logos/doubao.svg" alt="Doubao" title="Doubao" width="36" height="36" loading="lazy"><img src="/logos/manus.svg" alt="Manus" title="Manus" width="36" height="36" loading="lazy"><img src="/logos/poe.svg" alt="Poe" title="Poe" width="36" height="36" loading="lazy"><img src="/logos/notebooklm.svg" alt="NotebookLM" title="NotebookLM" width="36" height="36" loading="lazy"><img src="/logos/ai-studio.svg" alt="AI Studio" title="AI Studio" width="36" height="36" loading="lazy"><img src="/logos/hugging-chat.svg" alt="HuggingChat" title="HuggingChat" width="36" height="36" loading="lazy"><img src="/logos/pi.svg" alt="Pi" title="Pi" width="36" height="36" loading="lazy"><img src="/logos/yuanbao.svg" alt="Yuanbao" title="Yuanbao" width="36" height="36" loading="lazy"></div>
-      </div>
-      <div class="shot"><img src="/img/chats.webp" alt="Saved chats from AI apps" width="760" height="1645" loading="lazy"></div>
-    </article>
-  </div>
-</section>
+  <div class="pitch"><p>just.track shows you where it all goes: spending, splits, trips, bills, cards and tickets. It can’t go online, so nobody else ever sees it.</p>
+  <a class="get big" href="https://github.com/Sreyaaas/Just.track/releases/latest">Download for Android</a><small>Free, no ads, no account. 9 MB, Android 8 or newer.</small></div>
+</div></section>
 
-<section class="back">
-  <div class="wrap">
-    <h2>Getting paid back isn’t income</h2>
-    <div>
-      <p class="lead">You pay ₹14,000 for a stay. Three friends send you their share. In many trackers, that month looks like your most expensive one and your best-paid one at the same time.</p>
-      <p class="lead">just.track takes what they paid off the expense itself. What’s left is what it cost you.</p>
-    </div>
-    <div class="bill" id="bill">
-      <div class="pick" role="group" aria-label="Compare">
-        <button type="button" data-view="others" aria-pressed="true">The usual way</button>
-        <button type="button" data-view="fair" aria-pressed="false">just.track</button>
-      </div>
-      <div class="stay"><span>Stay in Manali</span><span class="num">₹14,000</span></div>
-      <div class="parts num" aria-hidden="true"><span>You<br>₹3,500</span><span>Asha<br>₹3,500</span><span>Ravi<br>₹3,500</span><span>Meera<br>₹3,500</span></div>
-      <dl class="sum num" aria-live="polite">
-        <div><dt>Spent</dt><dd id="out">₹14,000</dd></div>
-        <div><dt>Income</dt><dd id="into">₹10,500</dd></div>
-      </dl>
-      <p class="verdict" id="why">Your friends paid their share, so the app says you earned ₹10,500 and overspent by the same.</p>
-    </div>
-  </div>
-</section>
+<section class="intro" id="month"><div class="in"><div class="say">
+  <h2>One month, and the nine times you’ll need it.</h2>
+  <p>Money problems tend to turn up on particular days. This is a sample December, from the rent to the last evening, with the bar at the bottom keeping count.</p></div>
+</div></section>
+<div class="month">
+<article class="day " id="d1" data-d="1st" style="--b:#795548;--d:#8d6a5d;--t:#fff"><div class="in">
+  <div class="say"><p class="date" aria-label="The 1st">1<sup>st</sup></p><h2>Rent is due. So is a trial you forgot.</h2><p>Bills lists everything about to leave your account, with the days left. Press Pay: the expense is logged and the date moves to next month.</p><ul><li>Warns you before a free trial starts charging</li><li>Rent, EMIs, recharges and streaming in one monthly figure</li><li>Nudges you when a refund is late</li></ul></div>
+  <div class="pic "><div class="phone"><img src="/img/bills.webp" alt="Bills: Spotify, Jio and others with the days left" width="760" height="1713" loading=lazy></div></div>
+</div></article>
+<article class="day flip" id="d3" data-d="3rd" style="--b:#4CAF50;--d:#7ccb7f;--t:#10201a"><div class="in">
+  <div class="say"><p class="date" aria-label="The 3rd">3<sup>rd</sup></p><h2>You’ll log it later. You won’t.</h2><p>So it takes a few seconds. Type the amount and a word about it. Write “petrol” and Petrol is picked for you, going by what you chose before.</p><ul><li>Sums on the keypad, like 120 + 45 × 2</li><li>Share a GPay, PhonePe or Paytm receipt to fill it in</li><li>Photograph a paper bill and it reads the items</li></ul></div>
+  <div class="pic up"><div class="phone"><img src="/img/entry.webp" alt="The entry screen with an amount, a note and a keypad" width="760" height="1713" loading=lazy></div></div>
+</div></article>
+<article class="day " id="d7" data-d="7th" style="--b:#FF7043;--d:#ff9470;--t:#10201a"><div class="in">
+  <div class="say"><p class="date" aria-label="The 7th">7<sup>th</sup></p><h2>You paid for four. Now you wait.</h2><p>Split it equally, by amount, or by ticking who had what. Then show a UPI QR code for the exact share. When a friend pays you back, it comes off the dinner. It isn’t income.</p><ul><li>One balance for each friend, everyday and trips apart</li><li>Part payments, reminders and undo</li><li>A gift pool that shows who has chipped in</li></ul></div>
+  <div class="bill"><h3>Dinner for four, ₹3,200</h3>
+  <div class="who n"><span>You<b>₹800</b></span><span>Aarav<b>₹800</b></span><span>Meera<b>₹800</b></span><span>Zoya<b>₹800</b></span></div>
+  <h4>In most trackers</h4><dl class="n"><div><dt>Spent</dt><dd>₹3,200</dd></div><div><dt>Income</dt><dd>₹2,400</dd></div></dl>
+  <h4 class="ours">In just.track</h4><dl class="ours n" style="margin-top:0"><div><dt>What dinner cost you</dt><dd>₹800</dd></div></dl></div>
+</div></article>
+<article class="day flip" id="d10" data-d="10th" style="--b:#2196F3;--d:#5fb5f8;--t:#10201a"><div class="in">
+  <div class="say"><p class="date" aria-label="The 10th">10<sup>th</sup></p><h2>The gate beeps. Your card is empty.</h2><p>Mention “metro” in an expense, tick the box, and the card’s balance goes down with it. You see it running low before the gate does.</p><ul><li>Metro cards, FASTag, EV charging, wallets and gift cards</li><li>Credit cards with what you owe and when it’s due</li><li>Hold an NFC card to the phone to add it</li><li>A top-up moves your money, so it isn’t counted as spending</li></ul></div>
+  <div class="pic "><div class="phone"><img src="/img/cards.webp" alt="A credit card with what’s owed, the limit and the due date" width="760" height="1713" loading=lazy></div></div>
+</div></article>
+<article class="day " id="d14" data-d="14th" style="--b:#FFCA28;--d:#ffdc70;--t:#10201a"><div class="in">
+  <div class="say"><p class="date" aria-label="The 14th">14<sup>th</sup></p><h2>Five days in Goa. Who paid for what?</h2><p>Start a trip and everything you log goes into it, whoever paid. At the end, just.track works out the fewest payments that settle everyone.</p><ul><li>Hold two phones back to back to sync it, or send a file</li><li>A plan for each day, and a packing list</li><li>A budget, and a savings goal before you go</li></ul></div>
+  <div class="pic "><div class="phone"><img src="/img/trip.webp" alt="A Goa trip: your share, what to collect and each day’s spend" width="760" height="1713" loading=lazy></div></div>
+</div></article>
+<article class="day flip" id="d18" data-d="18th" style="--b:#1c3f9e;--d:#3a5fc4;--t:#fff"><div class="in">
+  <div class="say"><p class="date" aria-label="The 18th">18<sup>th</sup></p><h2>The PNR is in an email. Somewhere.</h2><p>Add a ticket from a screenshot, a PDF or a pasted email. Flights, trains, buses, stays, films and events line up in the order you’ll need them.</p><ul><li>Each person on the booking gets their own seat</li><li>A reminder before it’s time to leave</li><li>Send a ticket by tapping phones</li><li>In beta: turn it on in Settings → Features</li></ul></div>
+  <div class="pic "><div class="phone"><img src="/img/tickets.webp" alt="A train, a concert and a homestay in one ticket wallet" width="760" height="1713" loading=lazy></div></div>
+</div></article>
+<article class="day " id="d22" data-d="22nd" style="--b:#fff;--d:#dbe3df;--t:#10201a"><div class="in">
+  <div class="say"><p class="date" aria-label="The 22nd">22<sup>nd</sup></p><h2>Ten days left. Are you okay?</h2><p>The bar on Home answers it: ₹1,588 a day. Spend analysis explains it, next to the same days last month and your three-month average.</p><ul><li>What went up, and by how much</li><li>Where the month will probably end</li><li>A budget for the month, or for one category</li><li>Prices as hours of your work, if you add your income</li></ul></div>
+  <div class="pic two"><div class="phone"><img src="/img/analysis.webp" alt="Spend analysis for December" width="760" height="1713" loading=lazy></div><div class="phone"><img src="/img/analysis2.webp" alt="More of the analysis: where the money went" width="760" height="1713" loading=lazy></div></div>
+</div></article>
+<article class="day flip" id="d25" data-d="25th" style="--b:#7E57C2;--d:#9b7ad6;--t:#fff"><div class="in">
+  <div class="say"><p class="date" aria-label="The 25th">25<sup>th</sup></p><h2>You want the shoes. Wait a week.</h2><p>Share the product to just.track instead of checking out. It says when you could have it by, from what you usually keep in a month. Still want it next week? Buy it.</p><ul><li>Bought: log the expense in one tap</li><li>Skipped: the price joins what you’ve kept</li><li>Returned, cancelled or replaced orders stay sorted too</li></ul></div>
+  <div class="pic "><div class="phone"><img src="/img/wishlist.webp" alt="A wishlist with prices and what each would take" width="760" height="1713" loading=lazy></div></div>
+</div></article>
+<article class="day " id="d31" data-d="31st" style="--b:#0e2a22;--d:#24493d;--t:#fff"><div class="in">
+  <div class="say"><p class="date" aria-label="The 31st">31<sup>st</sup></p><h2>So that’s where the year went.</h2><p>Switch Home from month to year and it’s all in one ring. Tap a slice for every entry behind it, or swipe back to an older month.</p><ul><li>Day, week, month, year or your own dates</li><li>Five layouts for Home, from a ring to a daily list</li><li>A backup file every week, with a password if you set one</li></ul></div>
+  <div class="pic "><div class="phone"><img src="/img/year.webp" alt="Home showing all of 2026 in one ring" width="760" height="1713" loading=lazy></div></div>
+</div></article>
+<div class="tally"><p><span id="when">By the 31st</span> <b class="n" id="sum">₹48,800</b></p><div class="bar" id="bar" role="img" aria-label="Sample month by category"><i title="House" style="--c:var(--house);flex-basis:36.89%"></i><i title="Eating out" style="--c:var(--eating);flex-basis:17.21%"></i><i title="Food" style="--c:var(--food);flex-basis:12.50%"></i><i title="Tech" style="--c:var(--tech);flex-basis:10.25%"></i><i title="Clothes" style="--c:var(--clothes);flex-basis:5.12%"></i><i title="Petrol" style="--c:var(--petrol);flex-basis:5.33%"></i><i title="Entertainment" style="--c:var(--fun);flex-basis:6.56%"></i><i title="Gifts" style="--c:var(--gifts);flex-basis:2.66%"></i><i title="Other" style="--c:var(--other);flex-basis:3.48%"></i></div></div>
+</div>
 
-<section class="offline" id="offline">
-  <div class="wrap">
-    <h2>It has no internet. Your data stays put.</h2>
-    <div class="cols">
-      <div class="lead">
-        <p>An Android app has to ask for internet access before it can use it. just.track never asks, so Android blocks it from connecting to anything.</p>
-        <p>That means no account, no ads and no tracking. Links, like the one to GitHub, open in your browser. You can check all of this in the <a class="link" href="https://github.com/Sreyaaas/Just.track/blob/main/app/src/main/AndroidManifest.xml">app’s manifest</a>.</p>
-      </div>
-      <ul class="perms">
-        <li class="no"><b>Internet</b><em>Not asked for</em><span>So nothing can be uploaded, even by mistake.</span></li>
-        <li class="no"><b>SMS and contacts</b><em>Not asked for</em><span>Your messages and friends are your business.</span></li>
-        <li><b>Notifications</b><em>Optional</em><span>For bills, trips, cards and reminders.</span></li>
-        <li><b>Fingerprint</b><em>Optional</em><span>Only if you turn on app lock or card numbers.</span></li>
-        <li><b>NFC</b><em>Optional</em><span>For tapping a card to add it, or syncing a trip between phones.</span></li>
-        <li><b>Run after restart</b><em>Yes</em><span>So reminders still work once the phone restarts.</span></li>
-      </ul>
-    </div>
-  </div>
-</section>
+<section class="all" id="everything"><div class="in">
+  <h2>Everything it does</h2>
+<section class="group"><h3>Logging</h3><dl><div><dt>Two-way keypad</dt><dd>Red minus for spending, green plus for money in, and it does the sums.</dd></div><div><dt>Notes that learn</dt><dd>It remembers which category you pick for a word.</dd></div><div><dt>Payment screenshots</dt><dd>Reads the amount, name and day from a receipt, on the phone.</dd></div><div><dt>Scan a bill <span class="beta">Beta</span></dt><dd>Turns a paper bill into items you can check, split and log.</dd></div><div><dt>Saved items</dt><dd>See how often you order something and its usual price.</dd></div><div><dt>Any currency, any day</dt><dd>Edit the rate, or date an entry ahead and it waits.</dd></div></dl></section>
+<section class="group"><h3>Understanding</h3><dl><div><dt>Daily pace</dt><dd>What you can spend each day and still make the budget.</dd></div><div><dt>Spend analysis</dt><dd>This month against the same days before, weekends against weekdays.</dd></div><div><dt>Account history</dt><dd>A running balance for one account, shareable as a statement.</dd></div><div><dt>Search</dt><dd>Any item, shop, friend or amount.</dd></div><div><dt>Order problems</dt><dd>Cancelled, returned and replaced orders, without breaking the totals.</dd></div><div><dt>Hours of work</dt><dd>A ₹4,000 jacket can also read as a day and a half.</dd></div></dl></section>
+<section class="group"><h3>Friends and trips</h3><dl><div><dt>Settle up</dt><dd>Who owes you, who you owe, and why.</dd></div><div><dt>Split by who had what</dt><dd>Tick the items. Tax and the rest are shared the same way.</dd></div><div><dt>Ask with a UPI QR</dt><dd>just.track makes the code. Your UPI app does the paying.</dd></div><div><dt>Repeats</dt><dd>Your half of the Wi-Fi adds itself every month.</dd></div><div><dt>Trips</dt><dd>Budgets, day plans, packing lists and the fewest payments at the end.</dd></div><div><dt>Sync without internet</dt><dd>Tap phones together, or send the trip as a file.</dd></div></dl></section>
+<section class="group"><h3>Money that isn’t spending</h3><dl><div><dt>Accounts and transfers</dt><dd>Moving money between your own accounts never counts as a spend.</dd></div><div><dt>Credit cards</dt><dd>Pay the bill without counting the same purchase twice.</dd></div><div><dt>Investments and SIPs</dt><dd>Funds and stocks, kept apart from expenses.</dd></div><div><dt>IPOs</dt><dd>Blocked money stays yours until the result.</dd></div><div><dt>Coupons and cashback</dt><dd>The code, the last day and a reminder.</dd></div><div><dt>Bills and refunds</dt><dd>What’s going out, and what should be coming back.</dd></div></dl></section>
+<section class="group"><h3>Things worth keeping</h3><dl><div><dt>Tickets <span class="beta">Beta</span></dt><dd>Travel, stays, films and events in one wallet.</dd></div><div><dt>Watchlist <span class="beta">Beta</span></dt><dd>Films, series, books and games, and whether that subscription earns its price.</dd></div><div><dt>Wishlist</dt><dd>Decide later, with the price in front of you.</dd></div><div><dt>Saved chats</dt><dd>That one good AI chat, back in the app it came from.</dd></div></dl></section>
+<section class="group"><h3>Making it yours</h3><dl><div><dt>Switches for everything</dt><dd>Turn off any part you don’t use. Your data stays.</dd></div><div><dt>16 themes</dt><dd>Light and dark, with animated backgrounds.</dd></div><div><dt>Hide amounts</dt><dd>One switch turns every figure into dots.</dd></div><div><dt>App lock</dt><dd>Fingerprint, phone lock or a separate PIN.</dd></div><div><dt>Backups</dt><dd>Weekly to Downloads, or JSON and CSV whenever you like.</dd></div><div><dt>Bring your history</dt><dd>From Money Manager, Monefy or Wallet Manager. You see it before it’s added.</dd></div></dl></section>
+</div></section>
 
-<section class="rest">
-  <div class="wrap">
-    <h2>Also in there</h2>
-    <dl>
-      <div><dt>Share a payment screenshot</dt><dd>Share a GPay, PhonePe or Paytm receipt to pre-fill amount, name and day on your phone.</dd></div>
-      <div><dt>Type sums as you go</dt><dd>120 + 45 × 2 works right on the keypad.</dd></div>
-      <div><dt>It learns your words</dt><dd>Write “petrol” in the note and Petrol gets picked.</dd></div>
-      <div><dt>Pick the app you paid with</dt><dd>Tag Blinkit, Zepto, Amazon Now and more while logging.</dd></div>
-      <div><dt>Search anything you bought</dt><dd>See how often you order it and what it usually costs.</dd></div>
-      <div><dt>Budgets</dt><dd>For the month or one category. A small ring fills up as you spend.</dd></div>
-      <div><dt>Settle up</dt><dd>Who owes you and who you owe, kept apart for everyday and trips.</dd></div>
-      <div><dt>Gift pools</dt><dd>Collect for a birthday and see who has paid in.</dd></div>
-      <div><dt>Investments, SIPs &amp; IPOs</dt><dd>Track funds, stocks, monthly SIPs and blocked IPO money apart from spending.</dd></div>
-      <div><dt>Seven widgets</dt><dd>Log a spend, check the budget, open a chat or a trip.</dd></div>
-      <div><dt>Hide and lock</dt><dd>Turn amounts into dots, or lock with your fingerprint or a separate PIN.</dd></div>
-      <div><dt>Accounts and transfers</dt><dd>Off until you want them.</dd></div><div><dt>Account history</dt><dd>Every entry for one bank account or card, with a running balance and a chart. Share it as a statement.</dd></div>
-      <div><dt>Backups you can open</dt><dd>A weekly file in Downloads, with a password if you like.</dd></div>
-      <div><dt>16 themes</dt><dd>And five layouts for the home screen.</dd></div>
-    </dl>
-  </div>
-</section>
+<section class="apps"><div class="in">
+  <div><h2>It knows the apps you pay on.</h2><p>Tag an order with where it came from and see what each app costs you in a month. Here are 36 of them.</p></div>
+  <div class="logos"><img src="/apps/zepto.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/blinkit.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/instamart.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/amazon.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/flipkart.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/myntra.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/nykaa.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/zudio.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/irctc.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/indigo.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/makemytrip.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/redbus.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/ola.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/rapido.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/nammayatri.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/airbnb.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/pvr.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/primevideo.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/hotstar.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/sonyliv.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/dominos.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/kfc.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/mcdonalds.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/burgerking.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/pizzahut.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/eatclub.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/magicpin.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/tata1mg.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/pharmeasy.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/dmart.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/jiomart.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/decathlon.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/groww.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/kindle.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/xbox.webp" alt="" width="112" height="112" loading="lazy"><img src="/apps/zostel.webp" alt="" width="112" height="112" loading="lazy"></div>
+</div></section>
 
-<section class="start" id="install">
-  <div class="wrap">
-    <div class="install">
-      <h2>Install it in a minute</h2>
-      <ol>
-        <li><div><h3>Download the APK</h3><p>It’s the file ending in .apk on the <a class="link" href="https://github.com/Sreyaaas/Just.track/releases/latest">latest release</a>.</p></div></li>
-        <li><div><h3>Open it</h3><p>Android asks if your browser may install apps. Allow it this once. It asks this for every app from outside the Play Store.</p></div></li>
-        <li><div><h3>Log your last spend</h3><p>Press the red minus, type the amount and pick a category. That’s all the setup there is.</p></div></li>
-      </ol>
-    </div>
-    <div class="faq" id="faq">
-      <h2>Questions</h2>
-      <div class="qa">
-      <details><summary>Do I have to use all of it?</summary><p>No. Settings → Features has a switch for each part. Turning one off only hides it, so your data is still there if you turn it back on.</p></details>
-      <details><summary>Is it on the Play Store?</summary><p>Not yet. You download the APK from GitHub. GitHub shows a SHA-256 checksum next to the file, so you can check it’s the real one.</p></details>
-      <details><summary>Can I bring my history from another app?</summary><p>Yes, from Money Manager (its backup file, with every account balance matching to the paisa), Monefy and Wallet Manager. Open Settings → Backup &amp; import, tap your old app, and pick the file. You see a summary before anything is added.</p></details>
-      <details><summary>Why doesn’t it read my bank SMS?</summary><p>It would need permission to read all your messages, and it would still get many UPI payments wrong. Typing the amount takes a few seconds.</p></details>
-      <details><summary>What if I lose my phone?</summary><p>Your data is only on the phone, so copy a backup somewhere safe now and then. The weekly backup file is in your Downloads folder.</p></details>
-      <details><summary>Will updating delete my data?</summary><p>No. Install the new APK over the old one and everything stays.</p></details>
-      <details><summary>Can I sync a trip without internet?</summary><p>Yes. Hold two NFC phones back-to-back with Tap to sync, or send the trip as a file in any chat app.</p></details>
-      <details><summary>Is there an iPhone version?</summary><p>It’s being worked on. There’s nothing to download yet.</p></details>
-      </div>
-    </div>
-  </div>
-</section>
+<section class="home"><div class="in">
+  <h2>Log it without opening the app.</h2>
+  <p>Seven widgets for your home screen. Add a spend, check what’s left for today, or get back to a trip.</p>
+  <div class="widgets"><img src="/widgets/budget.webp" alt="Budget widget: ₹21,774 left this month" width="680" height="340" loading="lazy"><img src="/widgets/trip.webp" alt="Trip widget: your share and what you’re owed" width="680" height="340" loading="lazy"><img src="/widgets/chats.webp" alt="Saved chats widget" width="680" height="340" loading="lazy"><img src="/widgets/quick_add.webp" alt="Quick add widget with five categories" width="680" height="168" loading="lazy"><img src="/widgets/today.webp" alt="Today widget: ₹340 spent today" width="680" height="168" loading="lazy"><img src="/widgets/pace.webp" alt="Pace widget: you can spend ₹980 a day" width="500" height="160" loading="lazy"></div>
+</div></section>
 
+<section class="off" id="offline"><div class="in">
+  <h2>It has no way to go online.</h2>
+  <p class="lead">An Android app has to ask for internet access before it can use it. just.track doesn’t. That means no account, no ads, no tracking and no server with your salary on it. Links open in your browser. <a href="https://github.com/Sreyaaas/Just.track/blob/main/app/src/main/AndroidManifest.xml">Check the manifest yourself</a>.</p>
+  <dl class="perms"><div class="no"><dt>Internet</dt><dd>Never asked for</dd><dd>Android blocks the app from connecting to anything, so nothing can be uploaded, even by mistake.</dd></div><div class="no"><dt>SMS and contacts</dt><dd>Never asked for</dd><dd>It doesn’t read your messages or your friends’ numbers.</dd></div><div class=""><dt>Notifications</dt><dd>Your choice</dd><dd>For bills, trips, cards and reminders.</dd></div><div class=""><dt>Fingerprint</dt><dd>Your choice</dd><dd>Only if you turn on app lock or save card numbers.</dd></div><div class=""><dt>NFC and nearby devices</dt><dd>Your choice</dd><dd>For adding a card by touch, and syncing with a phone held against yours. Android 11 and older calls this “location”.</dd></div><div class=""><dt>Run after restart</dt><dd>On</dd><dd>So reminders still work after your phone restarts.</dd></div></dl>
+</div></section>
+
+<section class="asks" id="install"><div class="in">
+  <div><h2>Install it in a minute</h2>
+  <ol class="steps"><li><p><b>Download the APK</b><span>It’s the file ending in .apk on the <a href="https://github.com/Sreyaaas/Just.track/releases/latest">latest release</a>.</span></p></li><li><p><b>Open it</b><span>Android asks if your browser may install apps. It asks this for every app from outside the Play Store. Allow it this once.</span></p></li><li><p><b>Log your last spend</b><span>Press the red minus, type the amount, pick a category. That’s all the setup there is.</span></p></li></ol></div>
+  <div><h2>Questions</h2><div class="qs"><details open><summary>Do I have to use all of it?</summary><p>No. Settings → Features has a switch for each part. Turning one off only hides it, so your data is there if you turn it back on.</p></details><details><summary>Is it on the Play Store?</summary><p>Not yet. You download the APK from GitHub, which shows a SHA-256 checksum next to the file so you can check it’s the real one.</p></details><details><summary>Why doesn’t it read my bank SMS?</summary><p>It would need permission to read all your messages, and it would still get many UPI payments wrong. Typing the amount takes a few seconds.</p></details><details><summary>Can I bring my history from another app?</summary><p>Yes, from Money Manager, Monefy and Wallet Manager. You see a summary before anything is added. <a href="/guide#migration">How to do it</a>.</p></details><details><summary>What if I lose my phone?</summary><p>Your data is only on the phone, so copy a backup somewhere safe now and then. The weekly file is in your Downloads folder.</p></details><details><summary>Will updating delete my data?</summary><p>No. Install the new APK over the old one and everything stays.</p></details><details><summary>Is there an iPhone version?</summary><p>It’s being worked on. There’s nothing to download yet.</p></details></div></div>
+</div></section>
 </main>
-
-<footer class="foot">
-  <div class="foot-top">
-    <div class="foot-cta">
-      <h2>Find out where this month went</h2>
-      <a class="btn mint" href="https://github.com/Sreyaaas/Just.track/releases/latest"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10M5.5 9 10 13.5 14.5 9M4 17h12"/></svg>Download for Android</a>
-      <p>Free, and nothing to sign up for.</p>
-    </div>
-  </div>
-  <div class="foot-in">
-    <div class="wrap">
-      <div class="about">
-        <a class="mark" href="/"><svg aria-hidden="true" viewBox="18 18 72 72" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="k" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0E2A22"/><stop offset="1" stop-color="#081612"/></linearGradient><clipPath id="kc"><rect x="18" y="18" width="72" height="72" rx="20"/></clipPath></defs><g clip-path="url(#kc)"><rect width="108" height="108" fill="url(#k)"/><g fill="none" stroke="#F8FAFC" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"><path d="M40.5 48v15.5c0 5-3.7 7.5-8 6.7"/><path d="M64 37.5v24c0 4.3 2.8 6.3 7 5.5"/><path d="M57 48h14"/></g><g fill="#F8FAFC"><circle cx="40.5" cy="39" r="3.5"/><circle cx="51.5" cy="64.8" r="3.3"/></g></g></svg>just.track</a>
-        <p>A tracker that stays on your phone.</p>
-      </div>
-      <div>
-        <h3>App</h3>
-        <ul>
-          <li><a href="https://github.com/Sreyaaas/Just.track/releases/latest">Download</a></li>
-          <li><a href="https://github.com/Sreyaaas/Just.track/blob/main/CHANGELOG.md">What’s new</a></li>
-          <li><a href="/guide">Guide</a></li>
-        </ul>
-      </div>
-      <div>
-        <h3>Help</h3>
-        <ul>
-          <li><a href="/#install">How to install</a></li>
-          <li><a href="/guide#migration">Bring your old data</a></li>
-          <li><a href="https://github.com/Sreyaaas/Just.track/issues/new">Report a bug</a></li>
-        </ul>
-      </div>
-      <div>
-        <h3>Open source</h3>
-        <ul>
-          <li><a href="https://github.com/Sreyaaas/Just.track">Source code</a></li>
-          <li><a href="https://github.com/Sreyaaas/Just.track/releases">All versions</a></li>
-          <li><a href="https://sreyassai.site">Made by Sreyas</a></li>
-        </ul>
-      </div>
-    </div>
-    <div class="foot-end"><div class="wrap">
-      <span>This site has no cookies and no trackers either.</span>
-      <span>AI app logos belong to their owners.</span>
-    </div></div>
-  </div>
-</footer>
-
+<section class="last"><div class="in">
+  <h2>Start with your last spend.</h2>
+  <a class="get big" href="https://github.com/Sreyaaas/Just.track/releases/latest">Download for Android</a>
+</div></section>
+<footer class="foot"><div class="in">
+  <div><a class="mark" href="/"><svg width="32" height="32" aria-hidden="true" viewBox="18 18 72 72"><rect x="18" y="18" width="72" height="72" rx="20" fill="#0E2A22"/><g fill="none" stroke="#F8FAFC" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"><path d="M40.5 48v15.5c0 5-3.7 7.5-8 6.7"/><path d="M64 37.5v24c0 4.3 2.8 6.3 7 5.5"/><path d="M57 48h14"/></g><g fill="#F8FAFC"><circle cx="40.5" cy="39" r="3.5"/><circle cx="51.5" cy="64.8" r="3.3"/></g></svg><span>just.track</span></a><p>An offline money tracker for Android.</p></div>
+  <div><h3>App</h3><ul><li><a href="https://github.com/Sreyaaas/Just.track/releases/latest">Download</a></li><li><a href="https://github.com/Sreyaaas/Just.track/blob/main/CHANGELOG.md">What’s new</a></li><li><a href="https://github.com/Sreyaaas/Just.track/releases">All versions</a></li></ul></div>
+  <div><h3>Help</h3><ul><li><a href="/guide">Guide</a></li><li><a href="/#install">How to install</a></li><li><a href="/guide#migration">Bring your old data</a></li><li><a href="https://github.com/Sreyaaas/Just.track/issues/new">Report a bug</a></li></ul></div>
+  <div><h3>Project</h3><ul><li><a href="https://github.com/Sreyaaas/Just.track">Source code</a></li><li><a href="https://sreyassai.site">Made by Sreyas</a></li></ul></div>
+  <p class="fine">This site has no cookies and no trackers either. Screens show sample data. App logos belong to their owners.</p>
+</div></footer>
 <script src="/site.js" defer></script>
 </body>
 </html>
