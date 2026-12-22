@@ -959,7 +959,7 @@ private fun IpoCard(ipo: InvestmentEntity, account: String?, masked: Boolean, on
             if (due) {
                 Text("Did you get it?", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = if (due) 0.dp else 10.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = if (due) 0.dp else 10.dp)) {
                 SmallButton(if (due) "Got it" else "Got the result: allotted", filled = due, onClick = onGotIt)
                 SmallButton("Not allotted", filled = false, onClick = onNotAllotted)
             }

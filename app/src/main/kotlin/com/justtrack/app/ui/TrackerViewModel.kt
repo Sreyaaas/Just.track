@@ -88,6 +88,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -337,26 +338,33 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         repository.observeAllTransactions(accountId)
     }
 
+    /** Every entry, read once for everything below that needs them all; null until the first read. */
+    private val everyEntry: StateFlow<List<TransactionDetailRow>?> = repository.observeAllTransactions(null)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     val allTransactionsForAnalysis: StateFlow<List<TransactionDetailRow>> =
-        repository.observeAllTransactions(null)
+        everyEntry.filterNotNull()
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
                 initialValue = emptyList(),
             )
 
-    val trips: StateFlow<List<TripSummary>> = combine(
+    private val builtTrips: StateFlow<List<TripSummary>?> = combine(
         repository.observeTrips(),
-        allTransactionsForAnalysis,
+        everyEntry.filterNotNull(),
         repository.observeTripPayments(),
         prefs.state.map { it.defaultCurrency }.distinctUntilChanged(),
     ) { tripEntities, allTxs, payments, currency ->
         com.justtrack.app.domain.TripSummaries.build(tripEntities, allTxs, payments, currency)
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = emptyList(),
-    )
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val trips: StateFlow<List<TripSummary>> = builtTrips.filterNotNull()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Whether trips have been read yet, so the page doesn't say there are none while it's still looking. */
+    val tripsRead: StateFlow<Boolean> = builtTrips.map { it != null }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     /** Metro rides with both stations, newest first, for the routes and fares you usually take. */
     val metroRides: StateFlow<List<com.justtrack.app.domain.MetroHabits.Ride>> = repository.db.transactionDao().observeMetroRides()
@@ -440,9 +448,10 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     private val _settleArchive = MutableStateFlow(com.justtrack.app.data.local.SettleArchiveStore.all(appContext))
 
-    val settleUpPeople: StateFlow<List<SettleUpPerson>> = combine(repository.observeAllTransactions(null), _settleArchive) { allTxs, archive ->
+    val settleUpPeople: StateFlow<List<SettleUpPerson>> = combine(everyEntry.filterNotNull(), _settleArchive) { allTxs, archive ->
         com.justtrack.app.domain.SettleArchive.visible(allTxs, archive)
     }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default)
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
@@ -450,9 +459,10 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         )
 
     /** Friends put away from Settle up, as they stood then. */
-    val archivedFriends: StateFlow<List<SettleUpPerson>> = combine(repository.observeAllTransactions(null), _settleArchive) { allTxs, archive ->
+    val archivedFriends: StateFlow<List<SettleUpPerson>> = combine(everyEntry.filterNotNull(), _settleArchive) { allTxs, archive ->
         com.justtrack.app.domain.SettleArchive.archived(allTxs, archive)
     }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Puts [names] away from Settle up. Their entries stay; only ones added after this show again. */
@@ -473,11 +483,12 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** Gift pools, newest first. */
-    val giftPools: StateFlow<List<com.justtrack.app.domain.GiftPool>> = repository.observeAllTransactions(null)
+    val giftPools: StateFlow<List<com.justtrack.app.domain.GiftPool>> = everyEntry.filterNotNull()
         .map { rows ->
             rows.mapNotNull { com.justtrack.app.domain.GiftPool.fromRow(it) }
                 .sortedWith(compareByDescending<com.justtrack.app.domain.GiftPool> { it.dateEpochDay }.thenByDescending { it.transactionId })
         }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Records the gift as paid by you and splits it between the friends chipping in. */

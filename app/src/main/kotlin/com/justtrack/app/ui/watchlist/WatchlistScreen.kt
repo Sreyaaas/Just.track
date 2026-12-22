@@ -242,7 +242,7 @@ fun WatchlistScreen(
                 val things = kindNow?.plural?.lowercase()
                 when {
                     needle.isNotEmpty() -> EmptyNote(Icons.Rounded.Search, "Nothing matches", "Try part of the title, a friend's name or a mood.")
-                    tab == WatchStatus.WAITING -> EmptyNote(kindNow?.icon ?: Icons.Rounded.Movie, if (things == null) "Nothing lined up" else "No $things lined up", "Add one when a friend tells you about it, share it here from another app, or ask an AI for picks with the sparkle at the top.")
+                    tab == WatchStatus.WAITING -> EmptyNote(kindNow?.icon ?: Icons.Rounded.Movie, if (things == null) "Nothing lined up" else "No $things lined up", "Add one when a friend tells you about it, share it here from another app, or ask an AI for picks with the chat button at the top.")
                     tab == WatchStatus.STARTED -> EmptyNote(kindNow?.icon ?: Icons.Rounded.LiveTv, "Nothing on the go", when (kindNow) { WatchKind.BOOK -> "Start a book and it stays here till you finish it."; WatchKind.GAME -> "Start a game and it stays here till you finish it."; else -> "Start something and it remembers the episode you're on." })
                     else -> EmptyNote(Icons.Rounded.Star, "Nothing finished yet", "What you've finished, and what you thought of it.")
                 }

@@ -120,6 +120,8 @@ import kotlin.math.roundToInt
 @Composable
 fun TripsScreen(
     trips: List<TripSummary>,
+    /** False while they're still being read. */
+    read: Boolean,
     allTransactions: List<TransactionDetailRow>,
     activeTripTag: String?,
     currency: String,
@@ -283,12 +285,15 @@ fun TripsScreen(
                         onEnd = { onSetActiveTrip(null) },
                     )
                 } else if (trips.isNotEmpty()) {
+                    val onNow = trips.firstOrNull { it.isOn(LocalDate.now()) }
                     Surface(
                         shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         onClick = {
-                            editingTrip = null
-                            showTripEditor = true
+                            if (onNow != null) onSetActiveTrip(onNow.tripName) else {
+                                editingTrip = null
+                                showTripEditor = true
+                            }
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -299,7 +304,7 @@ fun TripsScreen(
                             Icon(Icons.Rounded.Luggage, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(12.dp))
                             Text(
-                                text = "Going somewhere? Start a trip and new expenses get tagged to it.",
+                                text = if (onNow != null) "${onNow.tripName} is on. Tap to tag new expenses to it." else "Going somewhere? Start a trip and new expenses get tagged to it.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.weight(1f),
                             )
@@ -326,7 +331,7 @@ fun TripsScreen(
             }
 
             if (trips.isEmpty()) {
-                item {
+                if (read) item {
                     Surface(
                         shape = RoundedCornerShape(22.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -370,8 +375,10 @@ fun TripsScreen(
             } else {
                 val todayDay = LocalDate.now()
                 val upcoming = trips.filter { t -> t.startDate?.toJavaLocalDate()?.isAfter(todayDay) == true }
-                val rest = trips - upcoming.toSet()
+                val onNow = trips.filter { it.isOn(todayDay) }
+                val rest = trips - upcoming.toSet() - onNow.toSet()
                 val groups = buildList {
+                    if (onNow.isNotEmpty()) add("On now" to onNow)
                     if (upcoming.isNotEmpty()) add("Coming up" to upcoming.sortedBy { it.startDate?.toJavaLocalDate() })
                     rest.groupBy { it.startDate?.toJavaLocalDate()?.year }
                         .toSortedMap(compareByDescending { it ?: Int.MIN_VALUE })
@@ -1002,4 +1009,10 @@ internal fun DailySpendSparkBars(
             }
         }
     }
+}
+
+/** Whether [day] is between its dates. A trip with no end is only taken as on for its first day. */
+private fun TripSummary.isOn(day: LocalDate): Boolean {
+    val from = startDate?.toJavaLocalDate() ?: return false
+    return day in from..(endDate?.toJavaLocalDate() ?: from)
 }

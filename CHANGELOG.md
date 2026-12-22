@@ -2,7 +2,7 @@
 
 All notable changes to just.track. Each version is on the [Releases page](https://github.com/Sreyaaas/Just.track/releases), with the APK attached.
 
-## v2.0.0 (not released yet)
+## v2.0.0
 
 ### New
 - **Metro.** Maps, fares, exits, routes and next trains for Bengaluru, Mumbai and Delhi, all offline. Plan by when you leave or when you have to arrive. A metro ride on an expense fills in From and To from your note. Train times are estimates from first and last trains, not live. Turn it on in Settings → Features.

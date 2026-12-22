@@ -942,6 +942,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                         ReadableWidthPage {
                         TripsScreen(
                             trips = liveTrips,
+                            read = viewModel.tripsRead.collectAsStateWithLifecycle().value,
                             archived = remember(trips, tripExtras.archived) { trips.filter { tripExtras.isArchived(it.tripName) } },
                             onRestoreTrip = viewModel::restoreTrip,
                             onDeleteForGood = viewModel::deleteTrip,

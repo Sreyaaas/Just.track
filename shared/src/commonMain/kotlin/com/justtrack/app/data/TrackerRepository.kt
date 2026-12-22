@@ -903,7 +903,7 @@ class TrackerRepository(
             "chaat", "chat", "samosa", "pani puri", "dahi puri", "bhel", "vada pav", "vadapav", "pori", "bhajji",
             "puffs", "ice cream", "icecream", "kulfi", "softie", "mcflurry", "coke", "sprite", "fizz", "soda",
         )
-        if (snackWords.any { cleaned.contains(it) }) {
+        if (snackWords.any { saysWord(cleaned, it) }) {
             categories.firstOrNull { it.name.equals("Snacks", ignoreCase = true) }?.let { return it.id }
         }
         val keywordToCategoryName = mapOf(
@@ -939,6 +939,8 @@ class TrackerRepository(
             "haircut" to "Health",
             "doctor" to "Health",
             "med" to "Health",
+            "medicine" to "Health",
+            "medical" to "Health",
             "trip" to "Trip",
             "flight" to "Trip",
             "hotel" to "Trip",
@@ -950,12 +952,23 @@ class TrackerRepository(
             "recharge" to "Tech related",
         )
         val matchedName = keywordToCategoryName.entries
-            .firstOrNull { (kw, _) -> cleaned.contains(kw) }
+            .firstOrNull { (kw, _) -> saysWord(cleaned, kw) }
             ?.value
         if (matchedName != null) {
             categories.firstOrNull { it.name.equals(matchedName, ignoreCase = true) }?.let { return it.id }
         }
         return categories.firstOrNull { cleaned.contains(it.name.lowercase()) }?.id
+    }
+
+    /** Whether [note] has [word] as a word: "tea" isn't in "steam". Longer ones may go on: "print" is in "printout". */
+    private fun saysWord(note: String, word: String): Boolean {
+        var at = note.indexOf(word)
+        while (at >= 0) {
+            val after = note.substring(at + word.length).takeWhile { it.isLetter() }
+            if ((at == 0 || !note[at - 1].isLetter()) && (word.length > 4 || after.isEmpty() || after == "s")) return true
+            at = note.indexOf(word, at + 1)
+        }
+        return false
     }
 
     private var learnedKinds: Map<String, Long>? = null

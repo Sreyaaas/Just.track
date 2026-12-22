@@ -789,9 +789,15 @@ private fun Place(code: String, name: String, time: String, big: Boolean, align:
             // No code (a bus stop, a city): the name itself, sized to fit, rather than three made-up letters.
             val short = shortPlace(name).ifBlank { "—" }
             val size = when { short.length <= 10 -> if (big) 26 else 22; short.length <= 16 -> if (big) 21 else 18; else -> 17 }
-            Text(
-                short, color = Color.White, fontWeight = FontWeight.Black, fontSize = size.sp, lineHeight = (size + 3).sp,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (end) androidx.compose.ui.text.style.TextAlign.End else null,
+            androidx.compose.foundation.text.BasicText(
+                short,
+                style = androidx.compose.material3.LocalTextStyle.current.copy(
+                    color = Color.White, fontWeight = FontWeight.Black, lineHeight = (size + 3).sp,
+                    textAlign = if (end) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Start,
+                ),
+                // One word shrinks to stay whole, whatever the phone's text size.
+                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = size.sp, stepSize = 1.sp),
+                maxLines = if (' ' in short) 2 else 1, overflow = TextOverflow.Ellipsis,
             )
         } else {
             Text(code, color = Color.White, fontWeight = FontWeight.Black, fontSize = if (big) 34.sp else 26.sp, maxLines = 1)
