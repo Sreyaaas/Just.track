@@ -102,6 +102,43 @@ internal class ChatsWidget : LiveWidget<ChatsWidgetData>() {
             return
         }
 
+        // Two by two, big enough for a whole title.
+        if (size.width >= 300.dp) {
+            val across = if (size.width >= 480.dp) 3 else 2
+            val lines = ((size.height - 24.dp - HEADER + GAP) / (TILE + GAP)).toInt().coerceIn(1, 5)
+            val tileHeight = minOf((size.height - 24.dp - HEADER + GAP) / lines - GAP, 68.dp)
+            Column(modifier = cardModifier(ink, openAll, horizontal = 12.dp)) {
+                Row(modifier = GlanceModifier.fillMaxWidth().height(HEADER).padding(horizontal = 4.dp)) {
+                    WidgetText("Saved chats", ink.muted, 12.sp, FontWeight.Medium, GlanceModifier.defaultWeight())
+                    val hidden = snapshot.chats.size - lines * across
+                    if (hidden > 0) WidgetText("$hidden more", ink.accent, 12.sp, FontWeight.Medium)
+                }
+                snapshot.chats.take(lines * across).chunked(across).forEachIndexed { n, row ->
+                    if (n > 0) Spacer(GlanceModifier.height(GAP))
+                    Row(modifier = GlanceModifier.fillMaxWidth().height(tileHeight)) {
+                        row.forEachIndexed { i, chat ->
+                            if (i > 0) Spacer(GlanceModifier.width(GAP))
+                            Row(
+                                modifier = GlanceModifier.defaultWeight().fillMaxHeight().roundedBg(ink.tile, 16.dp)
+                                    .clickable(actionStartActivity(OpenChatActivity.intent(context, chat))).padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Logo(context, ink, chat, 28.dp)
+                                Spacer(GlanceModifier.width(9.dp))
+                                Column(modifier = GlanceModifier.defaultWeight()) {
+                                    val due = chat.remindAtMillis != null && chat.remindedAtMillis != null
+                                    WidgetText(chat.title, ink.text, 13.sp, FontWeight.Medium, maxLines = if (due) 1 else 2)
+                                    if (due) WidgetText("Come back to this", ink.accent, 12.sp)
+                                }
+                            }
+                        }
+                        repeat(across - row.size) { Spacer(GlanceModifier.width(GAP)); Spacer(GlanceModifier.defaultWeight()) }
+                    }
+                }
+            }
+            return
+        }
+
         val rows = ((size.height - 24.dp - HEADER) / SMALLEST_ROW).toInt().coerceIn(1, 8)
         // Rows share the height when the list is full; a short list stays at the top.
         val rowHeight = minOf((size.height - 24.dp - HEADER) / rows, 52.dp)
@@ -171,6 +208,8 @@ internal class ChatsWidget : LiveWidget<ChatsWidgetData>() {
     private companion object {
         val HEADER = 20.dp
         val SMALLEST_ROW = 41.dp
+        val TILE = 48.dp
+        val GAP = 6.dp
     }
 }
 

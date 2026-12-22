@@ -1,10 +1,5 @@
 package com.justtrack.app.ui.wishlist
 
-import android.content.Context
-import android.os.Build
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
@@ -66,6 +61,7 @@ import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.WishlistItemEntity
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.ui.sections.today
+import com.justtrack.app.ui.theme.Buzz
 import com.justtrack.app.ui.theme.LocalAnimationsEnabled
 import com.justtrack.app.ui.theme.LocalHapticsEnabled
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
@@ -77,9 +73,6 @@ import kotlin.math.sin
 import kotlin.random.Random
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-/** How long the tag winds up before it pops. The ticks of [Buzz.windUp] are timed to end here. */
-private const val WIND_UP = 900
 
 /**
  * Getting what was wanted. The wish's own tag winds up, then pops: its paper floods the screen, it's stamped,
@@ -120,7 +113,7 @@ internal fun Bought(
         LaunchedEffect(Unit) {
             buzz?.windUp()
             launch { tag.animateTo(1f, spring(0.7f, 300f)) }
-            strain.animateTo(1f, tween(WIND_UP, easing = FastOutSlowInEasing))
+            strain.animateTo(1f, tween(Buzz.WIND_UP, easing = FastOutSlowInEasing))
             buzz?.pop()
             if (middle != Offset.Unspecified) pops += Pop(middle, clock, 190)
             launch { strain.snapTo(0f); tag.snapTo(1.22f); tag.animateTo(1f, spring(0.38f, 260f)) }
@@ -204,7 +197,9 @@ internal fun Bought(
                     if (already != null) {
                         Text("Was it this payment?", style = MaterialTheme.typography.titleSmall, color = TagInk)
                         Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
+                            Box(Modifier.padding(horizontal = 10.dp)) {
                             PaymentRow(already, if (already.currency.equals(item.currency, ignoreCase = true)) priceMoved(item.priceMinor, already.amountMinor, already.currency) else null, cheaper = already.amountMinor < item.priceMinor) { if (ready) onLink(already) }
+                            }
                         }
                         Button(onClick = { onLink(already) }, enabled = ready, colors = dark, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) { Text("Yes, link it", modifier = Modifier.padding(vertical = 6.dp)) }
                         TextButton(onClick = onAdd, enabled = ready, colors = plain) { Text("No, add a new expense") }
@@ -311,52 +306,5 @@ private fun DrawScope.sparks(p: Pop, t: Float) {
         val way = Offset(cos(a), sin(a))
         val far = r * (if (i % 2 == 0) 1.12f else 0.92f)
         drawLine(TagInk.copy(alpha = 1f - k), p.from + way * (far * (0.72f + 0.26f * k)), p.from + way * far, 5 * density * big, StrokeCap.Round)
-    }
-}
-
-/** What the pop feels like: ticks that come quicker and stronger, then a thump. */
-private class Buzz(context: Context) {
-    private val motor: Vibrator? = runCatching {
-        if (Build.VERSION.SDK_INT >= 31) context.getSystemService(VibratorManager::class.java).defaultVibrator
-        else @Suppress("DEPRECATION") (context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator)
-    }.getOrNull()?.takeIf { it.hasVibrator() }
-
-    /** Phones with a good motor play crisp ready-made ticks; the rest get very short buzzes at the same moments. */
-    private val crisp = Build.VERSION.SDK_INT >= 30 && motor?.areAllPrimitivesSupported(
-        VibrationEffect.Composition.PRIMITIVE_TICK, VibrationEffect.Composition.PRIMITIVE_CLICK,
-    ) == true
-
-    private fun play(effect: () -> VibrationEffect) { runCatching { motor?.vibrate(effect()) } }
-
-    fun windUp() = play {
-        if (Build.VERSION.SDK_INT >= 30 && crisp) VibrationEffect.startComposition().apply {
-            GAPS.forEachIndexed { i, gap -> addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.25f + 0.65f * i / GAPS.lastIndex, (gap - TICK).coerceAtLeast(0)) }
-        }.compose()
-        else VibrationEffect.createWaveform(
-            GAPS.flatMap { listOf((it - TICK).toLong(), TICK.toLong()) }.toLongArray(),
-            GAPS.indices.flatMap { listOf(0, 40 + 130 * it / GAPS.lastIndex) }.toIntArray(), -1,
-        )
-    }
-
-    /** The bang, then a patter that dies away as the paper scatters. */
-    fun pop() = play {
-        if (Build.VERSION.SDK_INT >= 30 && crisp) VibrationEffect.startComposition().apply {
-            addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 1f)
-            listOf(0.5f, 0.4f, 0.3f).forEach { addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, it, 45) }
-        }.compose()
-        else VibrationEffect.createWaveform(longArrayOf(0, 45, 45, 10, 50, 10), intArrayOf(0, 255, 0, 90, 0, 50), -1)
-    }
-
-    fun stamp() = little()
-
-    fun little() = play {
-        if (Build.VERSION.SDK_INT >= 30 && crisp) VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.7f).compose()
-        else VibrationEffect.createOneShot(22, 180)
-    }
-
-    private companion object {
-        /** From each tick to the next, in milliseconds; they add up to just under [WIND_UP]. */
-        val GAPS = listOf(20, 140, 125, 110, 95, 85, 75, 65, 55, 50, 45)
-        const val TICK = 12
     }
 }

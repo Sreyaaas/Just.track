@@ -208,6 +208,7 @@ internal object TripPlanShare {
             send.putExtra(Intent.EXTRA_TEXT, body)
         }
         try {
+            com.justtrack.app.ui.theme.Buzz.sending(context)
             context.startActivity(Intent.createChooser(send, "Share the plan"))
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(context, "No app here can share it", Toast.LENGTH_SHORT).show()

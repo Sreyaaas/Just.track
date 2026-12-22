@@ -841,6 +841,7 @@ private fun TicketDetail(t: Ticket, today: Long, trip: String?, onOpenTrip: (Str
                     if (t.phone.isNotBlank()) append("\nPhone: ").append(t.phone)
                     if (t.ref.isNotBlank()) append("\n").append(t.refLabel.ifBlank { "Ref" }).append(": ").append(t.ref)
                 }
+                com.justtrack.app.ui.theme.Buzz.sending(context)
                 context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Share ticket"))
             }
             Box {

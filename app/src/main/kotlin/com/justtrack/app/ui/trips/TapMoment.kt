@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.justtrack.app.ui.theme.Buzz
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -60,7 +61,7 @@ import kotlin.math.sin
  */
 const val TAP_MOMENT_MILLIS = 1900L
 
-/** The feel of two phones meeting: a rising rumble that ends in a firm knock, and a light double tap when it's done. */
+/** The feel of two phones meeting: ticks that build up to a thump, and another thump when it's across. */
 object TapFeel {
     private fun vibrator(context: Context): Vibrator? = if (Build.VERSION.SDK_INT >= 31) {
         (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
@@ -69,36 +70,9 @@ object TapFeel {
         context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
     }
 
-    fun meet(context: Context) {
-        val v = vibrator(context) ?: return
-        if (!v.hasVibrator()) return
-        if (Build.VERSION.SDK_INT >= 30 && v.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, VibrationEffect.Composition.PRIMITIVE_THUD)) {
-            v.vibrate(
-                VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, 0.6f)
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, 1f, 40)
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 1f, 60)
-                    .compose(),
-            )
-        } else {
-            // A swell that builds, then one strong knock.
-            val timings = longArrayOf(0, 60, 40, 70, 30, 90, 60, 120)
-            val amps = intArrayOf(0, 40, 0, 90, 0, 160, 0, 255)
-            v.vibrate(if (v.hasAmplitudeControl()) VibrationEffect.createWaveform(timings, amps, -1) else VibrationEffect.createWaveform(timings, -1))
-        }
-    }
+    fun meet(context: Context) { Buzz.ifOn(context)?.windUpAndPop() }
 
-    fun landed(context: Context) {
-        val v = vibrator(context) ?: return
-        if (!v.hasVibrator()) return
-        if (Build.VERSION.SDK_INT >= 30 && v.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK)) {
-            v.vibrate(VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.8f).addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 1f, 90).compose())
-        } else if (Build.VERSION.SDK_INT >= 29) {
-            v.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_DOUBLE_CLICK))
-        } else {
-            v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 30, 80, 40), -1))
-        }
-    }
+    fun landed(context: Context) { Buzz.ifOn(context)?.pop() }
 
     /** A soft tick while the phones come closer, stronger the closer they are. */
     fun closer(context: Context, closeness: Float) {

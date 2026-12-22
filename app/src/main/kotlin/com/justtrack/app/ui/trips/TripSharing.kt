@@ -98,6 +98,7 @@ fun shareTripFile(context: Context, fileName: String, contents: String, tripName
         putExtra(Intent.EXTRA_TEXT, "$tripName update. Open this file with just.track.")
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
+    com.justtrack.app.ui.theme.Buzz.sending(context)
     context.startActivity(Intent.createChooser(send, "Send $tripName"))
 }
 

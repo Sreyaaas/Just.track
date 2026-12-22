@@ -91,7 +91,7 @@ internal class ListWidget : LiveWidget<ListWidgetData>() {
         // One row of home screen: the name and what's next.
         if (size.height < 112.dp) {
             Row(modifier = cardModifier(ink, open, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                snapshot.left.firstOrNull()?.let { Tick(ink, it, 36.dp) }
+                snapshot.left.firstOrNull()?.let { Tick(context, ink, it, 36.dp) }
                 Column(modifier = GlanceModifier.defaultWeight().padding(start = 6.dp)) {
                     WidgetText(snapshot.left.firstOrNull()?.text ?: "All done 🎉", ink.text, 14.sp, FontWeight.Medium)
                     WidgetText("$title · $count", ink.muted, 12.sp)
@@ -102,8 +102,13 @@ internal class ListWidget : LiveWidget<ListWidgetData>() {
         val rows = ((size.height - 24.dp - HEADER) / ROW).toInt().coerceIn(1, 9)
         Column(modifier = cardModifier(ink, open)) {
             Row(modifier = GlanceModifier.fillMaxWidth().height(HEADER), verticalAlignment = Alignment.CenterVertically) {
-                WidgetText(title, ink.text, 13.sp, FontWeight.Bold, GlanceModifier.defaultWeight())
-                WidgetText(if (total == 0) "Empty" else "${snapshot.done}/$total · $count", ink.accent, 12.sp, FontWeight.Medium)
+                WidgetText(title, ink.text, 14.sp, FontWeight.Medium, GlanceModifier.defaultWeight())
+                WidgetText(if (total == 0) "Empty" else count, ink.muted, 12.sp, FontWeight.Medium)
+                if (total > 0) {
+                    Spacer(GlanceModifier.width(8.dp))
+                    // Fills as things get ticked.
+                    Ring(context, snapshot.done / total.toFloat(), ink.accent, ink.track, 18.dp, 4.dp, "${snapshot.done} of $total done") {}
+                }
             }
             if (snapshot.left.isEmpty()) {
                 Spacer(GlanceModifier.height(6.dp))
@@ -111,7 +116,7 @@ internal class ListWidget : LiveWidget<ListWidgetData>() {
             }
             snapshot.left.take(rows).forEach { item ->
                 Row(modifier = GlanceModifier.fillMaxWidth().height(ROW), verticalAlignment = Alignment.CenterVertically) {
-                    Tick(ink, item, ROW)
+                    Tick(context, ink, item, ROW)
                     WidgetText(item.text, ink.text, 14.sp, modifier = GlanceModifier.defaultWeight().padding(start = 4.dp))
                     item.priceMinor?.let { WidgetText(com.justtrack.app.ui.todo.rupees(it), ink.muted, 12.sp) }
                 }
@@ -121,12 +126,12 @@ internal class ListWidget : LiveWidget<ListWidgetData>() {
 
     /** The circle: tapping it ticks the thing off without opening the app. */
     @Composable
-    private fun Tick(ink: WidgetInk, item: TodoItemEntity, size: androidx.compose.ui.unit.Dp) {
+    private fun Tick(context: Context, ink: WidgetInk, item: TodoItemEntity, size: androidx.compose.ui.unit.Dp) {
         Box(
             modifier = GlanceModifier.size(size).clickable(actionRunCallback<TickListItem>(actionParametersOf(ItemKey to item.id))),
             contentAlignment = Alignment.Center,
         ) {
-            WidgetText("○", ink.accent, 18.sp, FontWeight.Bold)
+            OpenCircle(context, ink.accent, 18.dp)
         }
     }
 

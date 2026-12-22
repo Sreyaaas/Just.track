@@ -56,21 +56,20 @@ internal enum class WidgetCatalog(
     /**
      * Draws the widget exactly as a launcher would, with the data and look it would have there, or null
      * if it can't. Glance can throw or never finish when several widgets are drawn at once, so these
-     * take turns, and a failed one gets another go.
+     * take turns, and a failed one gets another go. Nothing is drawn again while its numbers are the same.
      */
-    suspend fun draw(context: Context, size: DpSize = widget.placedSize): RemoteViews? {
-        // Reading the numbers can happen side by side; only the drawing has to queue.
-        val t0 = System.currentTimeMillis()
-        val ready = withContext(Dispatchers.IO) { loaded(widget, context) }
-        val t1 = System.currentTimeMillis()
+    suspend fun draw(context: Context, size: DpSize = widget.placedSize, money: WidgetSnapshot? = null): RemoteViews? {
+        val data: Any = if (money != null && widget is SnapshotGlanceWidget) money else withContext(Dispatchers.IO) { widget.load(context) }
+        val key = key(context, size)
+        drawn[key]?.takeIf { it.first == data }?.let { return it.second }
+        val ready = holding(widget, data)
         repeat(DRAW_TRIES) {
             var problem = "took too long"
-            var t2 = 0L
             val views = oneAtATime.withLock {
-                t2 = System.currentTimeMillis()
                 withTimeoutOrNull(DRAW_MILLIS) {
                     try {
-                        ready.compose(context, size = size)
+                        // On the main thread, as Android's own widget drawing does: elsewhere Glance sometimes hung.
+                        withContext(Dispatchers.Main) { ready.compose(context, size = size) }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -79,22 +78,45 @@ internal enum class WidgetCatalog(
                     }
                 }
             }
-            android.util.Log.i("WidgetTime", "$name load ${t1 - t0} wait ${t2 - t1} draw ${System.currentTimeMillis() - t2}")
-            if (views != null) return views
+            if (views != null) {
+                drawn[key] = data to views
+                return views
+            }
             AppLog.i("Widget", "Drawing $name failed: $problem")
         }
         AppLog.i("Widget", "Couldn't draw $name")
         return null
     }
 
-    private suspend fun <T : Any> loaded(widget: LiveWidget<T>, context: Context): GlanceAppWidget {
-        val data = widget.load(context)
-        return object : GlanceAppWidget() {
-            override val sizeMode: SizeMode = SizeMode.Exact
-            override suspend fun provideGlance(context: Context, id: GlanceId) =
-                provideContent { GlanceTheme { WidgetContent(widget, context, data) } }
+    /** What was drawn last at this size, to show right away while [draw] checks whether anything changed. */
+    fun lastDrawn(context: Context, size: DpSize): RemoteViews? = drawn[key(context, size)]?.second
+
+    private fun key(context: Context, size: DpSize): String =
+        context.resources.configuration.let { "$name $size ${it.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK} ${it.fontScale}" }
+
+    private fun <T : Any> holding(widget: LiveWidget<T>, data: Any): GlanceAppWidget = object : GlanceAppWidget() {
+        override val sizeMode: SizeMode = SizeMode.Exact
+
+        @Suppress("UNCHECKED_CAST")
+        override suspend fun provideGlance(context: Context, id: GlanceId) =
+            provideContent { GlanceTheme { WidgetContent(widget, context, data as T) } }
+    }
+
+    companion object {
+        private val drawn = java.util.concurrent.ConcurrentHashMap<String, Pair<Any, RemoteViews>>()
+
+        /** The ones this build has. */
+        val shown: List<WidgetCatalog> get() = entries.filter { !it.isPersonal || com.justtrack.app.Experiments.PERSONAL }
+
+        /** Draws them all from the top down, reading the money only once, and hands over each as it's done. */
+        suspend fun drawAll(context: Context, width: androidx.compose.ui.unit.Dp, onDrawn: (WidgetCatalog, RemoteViews?) -> Unit = { _, _ -> }) {
+            val money = withContext(Dispatchers.IO) { loadWidgetSnapshot(context) }
+            shown.forEach { onDrawn(it, it.draw(context, it.sizeIn(width), money)) }
         }
     }
+
+    /** As placed, or narrower when the page is. */
+    fun sizeIn(width: androidx.compose.ui.unit.Dp): DpSize = DpSize(minOf(widget.placedSize.width, width), widget.placedSize.height)
 }
 
 private val oneAtATime = Mutex()

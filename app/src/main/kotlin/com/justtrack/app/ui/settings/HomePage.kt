@@ -160,7 +160,7 @@ private fun NameAndValue(name: String, value: String, modifier: Modifier = Modif
 
 /** What it's set to, on the right. Tap to choose another. */
 @Composable
-private fun <T> PickLine(name: String, options: List<T>, now: T, label: (T) -> String, onPick: (T) -> Unit, find: String = name) {
+internal fun <T> PickLine(name: String, options: List<T>, now: T, label: (T) -> String, onPick: (T) -> Unit, find: String = name) {
     var open by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth().findable(find)) {
         NameAndValue(name, label(now), Modifier.clip(RoundedCornerShape(12.dp)).clickable { open = true }) {
@@ -181,7 +181,7 @@ private fun <T> PickLine(name: String, options: List<T>, now: T, label: (T) -> S
 }
 
 @Composable
-private fun SwitchLine(name: String, checked: Boolean, onChange: (Boolean) -> Unit, note: String? = null) {
+internal fun SwitchLine(name: String, checked: Boolean, onChange: (Boolean) -> Unit, note: String? = null) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().findable(name).clip(RoundedCornerShape(12.dp)).toggleable(checked, role = Role.Switch, onValueChange = onChange).heightIn(min = 50.dp).padding(vertical = 3.dp),

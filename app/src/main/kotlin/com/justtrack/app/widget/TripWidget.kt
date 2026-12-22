@@ -15,11 +15,15 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
+import androidx.glance.layout.fillMaxHeight
+import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
+import androidx.glance.layout.padding
 import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import com.justtrack.app.MainActivity
@@ -105,17 +109,38 @@ internal class TripWidget : LiveWidget<TripWidgetData>() {
             TripGlance.status(snapshot.start, snapshot.end, today)
                 ?.let { if (size.width >= 220.dp) it else it.removePrefix("Ended ").replaceFirstChar(Char::uppercase) }
                 .takeUnless { countdown } ?: snapshot.start?.let(::dayMonth).takeIf { countdown },
-            "$people people".takeIf { people > 1 && size.width >= 220.dp },
+            "$people people".takeIf { people > 1 && size.width >= 220.dp && size.height >= 126.dp },
         ).joinToString(" · ").ifEmpty { "Trip" }
         val open = tripIntent(context, trip.name)
 
-        if (size.height < 126.dp) {
-            Row(modifier = cardModifier(ink, open, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // The day it starts, torn off the end like a boarding pass.
+        val stub = if (size.width >= 270.dp) 66.dp else 0.dp
+
+        @Composable
+        fun ticket(content: @Composable () -> Unit) {
+            Box(modifier = cardModifier(ink, open, 0.dp, 0.dp), contentAlignment = Alignment.CenterStart) {
+                if (stub > 0.dp) {
+                    TicketStub(context, ink.receive, stub, size.height)
+                    Column(modifier = GlanceModifier.width(stub).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
+                        val white = androidx.glance.unit.ColorProvider(androidx.compose.ui.graphics.Color.White)
+                        PlainIcon(context, Icons.Rounded.FlightTakeoff, white, 20.dp)
+                        snapshot.start?.let {
+                            WidgetText("${it.dayOfMonth}", white, 22.sp, FontWeight.Bold)
+                            WidgetText(it.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.US), white, 12.sp, FontWeight.Medium)
+                        }
+                    }
+                }
+                Box(modifier = GlanceModifier.fillMaxSize().padding(start = stub)) { content() }
+            }
+        }
+
+        if (size.height < 126.dp) ticket {
+            Row(modifier = GlanceModifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = GlanceModifier.defaultWeight()) {
                     WidgetText(trip.name, ink.text, 16.sp, FontWeight.Bold)
                     WidgetText(status, ink.muted, 12.sp)
                 }
-                if (size.width >= 220.dp) {
+                if (size.width - stub >= 220.dp) {
                     Column(horizontalAlignment = Alignment.End) {
                         if (countdown) {
                             WidgetText("${snapshot.start!!.toEpochDay() - today.toEpochDay()}", ink.text, 20.sp, FontWeight.Bold)
@@ -127,14 +152,14 @@ internal class TripWidget : LiveWidget<TripWidgetData>() {
                     }
                     Spacer(GlanceModifier.width(12.dp))
                 }
-                AddButton(context, ink, TransactionType.EXPENSE, tripName = trip.name)
+                if (size.width >= TINY) AddButton(context, ink, TransactionType.EXPENSE, tripName = trip.name)
             }
-            return
         }
+        if (size.height < 126.dp) return
 
-        val inside = size.width - 32.dp
-        val wide = size.width >= 240.dp
-        Column(modifier = cardModifier(ink, open)) {
+        val inside = size.width - stub - 32.dp
+        val wide = inside >= 200.dp
+        ticket { Column(modifier = GlanceModifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = GlanceModifier.defaultWeight()) {
                     WidgetText(trip.name, ink.text, 17.sp, FontWeight.Bold)
@@ -186,7 +211,7 @@ internal class TripWidget : LiveWidget<TripWidgetData>() {
                 },
                 ink.muted, 12.sp,
             )
-        }
+        } }
     }
 
     @Composable

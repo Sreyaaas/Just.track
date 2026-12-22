@@ -106,7 +106,7 @@ class WidgetsTest {
     fun `the chats widget puts pinned chats first and counts the rest`() = runBlocking {
         SampleData.fill(app)
         val words = wordsOn(WidgetCatalog.CHATS.widget)
-        assertEquals(listOf("Saved chats", "4 more", "Spiti in five days, without rushing"), words.take(3))
+        assertEquals(listOf("Saved chats", "3 more", "Spiti in five days, without rushing"), words.take(3))
 
         JustTrackDatabase.getInstance(app).savedChatDao().deleteAll()
         assertTrue("No chats saved yet" in wordsOn(WidgetCatalog.CHATS.widget))

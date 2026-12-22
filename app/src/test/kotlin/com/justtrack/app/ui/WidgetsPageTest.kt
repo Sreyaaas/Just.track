@@ -12,10 +12,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.justtrack.app.FreshDatabase
 import com.justtrack.app.ui.settings.UntouchableFrame
-import com.justtrack.app.ui.settings.WidgetCard
+import com.justtrack.app.ui.settings.WidgetPreviews
 import com.justtrack.app.widget.WidgetCatalog
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -55,16 +56,16 @@ class WidgetsPageTest {
         compose.setContent {
             MaterialTheme {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    WidgetCatalog.entries.forEach { WidgetCard(it, redrawOn = null) }
+                    WidgetPreviews(redrawOn = null, width = 328.dp)
                 }
             }
         }
         repeat(600) {
-            if (previews().count(::showsWords) == WidgetCatalog.entries.size) return@repeat
+            if (previews().count(::showsWords) == WidgetCatalog.shown.size) return@repeat
             Thread.sleep(50)
             shadowOf(Looper.getMainLooper()).idle()
             compose.waitForIdle()
         }
-        assertEquals(WidgetCatalog.entries.size, previews().count(::showsWords))
+        assertEquals(WidgetCatalog.shown.size, previews().count(::showsWords))
     }
 }

@@ -1,6 +1,7 @@
 package com.justtrack.app.ui.settings
 
 import com.justtrack.app.ui.components.ModalBottomSheet
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.rounded.Lock
@@ -168,6 +169,7 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -666,6 +668,12 @@ fun SettingsAndImportScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
+            // So the widgets page opens with its pictures ready.
+            if (page == null) {
+                val context = LocalContext.current
+                val width = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 32.dp
+                LaunchedEffect(Unit) { delay(700); WidgetCatalog.drawAll(context, width) }
+            }
             when (val current = page) {
                 null -> SettingsIndex(
                     uiState = uiState,
@@ -1907,70 +1915,31 @@ private fun WidgetTabContent(
     val context = LocalContext.current
     val canPlace = remember { canPlaceWidgets(context) }
 
-    // Not a lazy list: that would draw each widget again every time it scrolls back into view.
-    Column(
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-    ) {
-        SectionCard(
-            title = "Look",
-            subtitle = "For every just.track widget",
-            icon = Icons.Rounded.Widgets,
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val width = maxWidth - 32.dp
+        // Not a lazy list: that would place each widget again every time it scrolls back into view.
+        Column(
+            verticalArrangement = Arrangement.spacedBy(22.dp),
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
         ) {
-            ChipRow(WidgetStyle.entries, uiState.preferences.widgetStyle, { it.displayName }, onSelectWidgetStyle)
-            Spacer(Modifier.height(8.dp))
-            SettingSwitchRow("Hide amounts", "Shows •••• on your home screen", uiState.preferences.widgetHideAmounts, onToggleWidgetHideAmounts)
-        }
-        WidgetCatalog.entries.filter { !it.isPersonal || com.justtrack.app.Experiments.PERSONAL }.forEach { entry ->
-            WidgetCard(
-                entry = entry,
-                redrawOn = uiState.preferences,
-                options = if (entry != WidgetCatalog.SPENT) null else {
-                    {
-                        Column {
-                            WidgetOptionLabel("Period")
-                            ChipRow(PeriodFilter.entries, activeWidgetPeriod, { it.label }, onSelectWidgetPeriod)
-                            WidgetOptionLabel("Shows")
-                            ChipRow(WidgetDisplayMetric.entries, uiState.preferences.widgetDisplayMetric, { it.label }, onSelectWidgetMetric)
-                        }
-                    }
-                },
-            )
-        }
-        if (!canPlace) {
-            Text(
-                text = "To add one, press and hold an empty spot on your home screen and choose Widgets.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun WidgetOptionLabel(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 4.dp),
-    )
-}
-
-@Composable
-private fun <T> ChipRow(choices: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-    ) {
-        choices.forEach { choice ->
-            FilterChip(selected = choice == selected, onClick = { onSelect(choice) }, label = { Text(label(choice)) })
+            Column(Modifier.padding(horizontal = 4.dp)) {
+                PickLine("Look", WidgetStyle.entries, uiState.preferences.widgetStyle, { it.displayName }, onSelectWidgetStyle)
+                SwitchLine("Hide amounts", uiState.preferences.widgetHideAmounts, onToggleWidgetHideAmounts, "Shows •••• on your home screen")
+            }
+            WidgetPreviews(uiState.preferences, width) { entry ->
+                if (entry == WidgetCatalog.SPENT) Column(Modifier.padding(horizontal = 4.dp).padding(top = 4.dp)) {
+                    PickLine("Period", PeriodFilter.entries, activeWidgetPeriod, { it.label }, onSelectWidgetPeriod)
+                    PickLine("Shows", WidgetDisplayMetric.entries, uiState.preferences.widgetDisplayMetric, { it.label }, onSelectWidgetMetric)
+                }
+            }
+            if (!canPlace) {
+                Text(
+                    text = "To add one, press and hold an empty spot on your home screen and choose Widgets.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
         }
     }
 }

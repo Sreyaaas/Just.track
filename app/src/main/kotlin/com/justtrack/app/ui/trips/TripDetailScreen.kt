@@ -358,6 +358,7 @@ fun TripDetailScreen(
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, summaryText)
             }
+            com.justtrack.app.ui.theme.Buzz.sending(context)
             context.startActivity(Intent.createChooser(sendIntent, "Share ${trip.tripName}"))
         },
         onSend = { showSendTripDialog = true },

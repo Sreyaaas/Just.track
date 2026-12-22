@@ -124,7 +124,27 @@ internal class MetroWidget : LiveWidget<MetroWidgetData>() {
         }
         val next = snapshot.trains.firstOrNull()
         Column(modifier = cardModifier(ink, open, vertical = if (low) 8.dp else 12.dp)) {
-            WidgetText(snapshot.ride, ink.text, if (low) 13.sp else 15.sp, FontWeight.Medium, maxLines = if (narrow && !low) 2 else 1)
+            WidgetText(snapshot.ride, ink.text, if (low) 13.sp else 14.sp, FontWeight.Medium, maxLines = if (narrow && !low) 2 else 1)
+            if (!low && next != null) {
+                // Always a dark board with amber times, like the one on the platform.
+                val amber = androidx.glance.unit.ColorProvider(androidx.compose.ui.graphics.Color(0xFFFFC04D))
+                val dim = androidx.glance.unit.ColorProvider(androidx.compose.ui.graphics.Color(0xFFB9A680))
+                Spacer(GlanceModifier.height(8.dp))
+                Row(
+                    modifier = GlanceModifier.fillMaxWidth().let { if (size.height > 230.dp) it.height(104.dp) else it.defaultWeight() }.roundedBg(ink.board, 14.dp).padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    WidgetText(next, amber, if (size.height < 150.dp) 24.sp else 30.sp, FontWeight.Bold)
+                    val more = ((size.width.value - 32f - 28f - 96f) / 52f).toInt().coerceIn(0, 5)
+                    snapshot.trains.drop(1).take(more).forEach {
+                        Spacer(GlanceModifier.width(14.dp))
+                        WidgetText(it, dim, 14.sp, FontWeight.Medium)
+                    }
+                }
+                if (size.height > 230.dp) Spacer(GlanceModifier.defaultWeight()) else Spacer(GlanceModifier.height(4.dp))
+                Footer(context, ink, snapshot, narrow)
+                return@Column
+            }
             Spacer(GlanceModifier.defaultWeight())
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (next == null) WidgetText(snapshot.note, ink.text, 16.sp, FontWeight.Bold, maxLines = 2)
@@ -140,17 +160,22 @@ internal class MetroWidget : LiveWidget<MetroWidgetData>() {
             }
             if (low) return@Column
             Spacer(GlanceModifier.defaultWeight())
-            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = GlanceModifier.defaultWeight()) {
-                    if (snapshot.cardName != null) WidgetText(
-                        widgetMoney(snapshot.balanceMinor, snapshot.currency, snapshot.hideAmounts) + if (narrow) "" else " on ${snapshot.cardName}",
-                        if (snapshot.low) ink.over else ink.text, 13.sp, FontWeight.Medium,
-                    )
-                    WidgetText(if (narrow) "As of ${snapshot.at}" else "Estimated, as of ${snapshot.at}", ink.muted, 12.sp)
-                }
-                Box(modifier = GlanceModifier.height(40.dp).clickable(actionRunCallback<RefreshMetroTimes>()).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                    WidgetText("Refresh", ink.accent, 13.sp, FontWeight.Medium)
-                }
+            Footer(context, ink, snapshot, narrow)
+        }
+    }
+
+    @Composable
+    private fun Footer(context: Context, ink: WidgetInk, snapshot: MetroWidgetData, narrow: Boolean) {
+        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = GlanceModifier.defaultWeight()) {
+                if (snapshot.cardName != null) WidgetText(
+                    widgetMoney(snapshot.balanceMinor, snapshot.currency, snapshot.hideAmounts) + if (narrow) "" else " on ${snapshot.cardName}",
+                    if (snapshot.low) ink.over else ink.text, 13.sp, FontWeight.Medium,
+                )
+                WidgetText(if (narrow) "As of ${snapshot.at}" else "Estimated, as of ${snapshot.at}", ink.muted, 12.sp)
+            }
+            Box(modifier = GlanceModifier.height(40.dp).clickable(actionRunCallback<RefreshMetroTimes>()).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                WidgetText("Refresh", ink.accent, 13.sp, FontWeight.Medium)
             }
         }
     }

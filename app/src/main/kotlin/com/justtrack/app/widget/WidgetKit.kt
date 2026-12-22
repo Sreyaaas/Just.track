@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -57,9 +58,24 @@ internal class WidgetInk(
     val accent: ColorProvider,
     val over: ColorProvider,
     val track: ColorProvider,
+    /** The accent as a wash, quiet enough to put words on. */
+    val soft: ColorProvider,
+    val softOver: ColorProvider,
+    /** Days still to come. */
+    val ahead: ColorProvider,
     val spend: ColorProvider,
     val receive: ColorProvider,
-)
+    private val pair: (Color, Color) -> ColorProvider,
+) {
+    /** A hint of [c] on the card. Mixed here, not see-through: Android below 12 would let white shine through. */
+    fun wash(c: Color): ColorProvider = pair(lerp(Color.White, c, 0.16f), lerp(Color(0xFF181C20), c, 0.26f))
+
+    /** [c] for an icon on its own [wash], lighter in the dark. */
+    fun mark(c: Color): ColorProvider = pair(c, lerp(c, Color.White, 0.35f))
+
+    /** The metro's board: dark either way. */
+    val board: ColorProvider = pair(Color(0xFF14171B), Color(0xFF2A3038))
+}
 
 @Composable
 internal fun widgetInk(style: WidgetStyle): WidgetInk {
@@ -75,10 +91,17 @@ internal fun widgetInk(style: WidgetStyle): WidgetInk {
         accent = pair(0xFF1F8A5B, 0xFF66D99F),
         over = pair(0xFFC93F3F, 0xFFFF8A80),
         track = if (style == WidgetStyle.TINTED) pair(0xFFB4DFCD, 0xFF2C5C4A) else pair(0xFFDDE4E1, 0xFF333B42),
+        soft = if (style == WidgetStyle.TINTED) pair(0xFFB4E3CF, 0xFF26553F) else pair(0xFFD9F1E5, 0xFF1D4031),
+        ahead = pair(0xFF97D6B6, 0xFF34755A),
+        softOver = pair(0xFFFBDDDA, 0xFF532B2B),
         spend = base.expenseColor,
         receive = base.incomeColor,
+        pair = { day, night -> if (alwaysDark) ColorProvider(night) else DayNightColorProvider(day = day, night = night) },
     )
 }
+
+/** At the smallest size a button would leave no room for the number, so the number wins. */
+internal val TINY = 150.dp
 
 /** The card every widget sits on; tapping anywhere that isn't a button opens [onClick]. */
 internal fun cardModifier(ink: WidgetInk, onClick: android.content.Intent, horizontal: Dp = 16.dp, vertical: Dp = 12.dp): GlanceModifier =
@@ -178,22 +201,93 @@ internal fun Meter(
     }
 }
 
+/**
+ * The whole card as a gauge: it fills from the left up to [fraction], behind everything else.
+ * [marker] is where today falls, as a notch at the bottom edge.
+ */
+@Composable
+internal fun CardFill(context: Context, fraction: Float, fill: ColorProvider, width: Dp, height: Dp, describe: String, marker: Float? = null, markerColor: ColorProvider = fill) {
+    // Big widgets are drawn a little coarser: what a widget may send to the launcher is limited.
+    val fine = minOf(1f, kotlin.math.sqrt(500_000f / (context.px(width).toFloat() * context.px(height)).coerceAtLeast(1f)))
+    val w = (context.px(width) * fine).toInt().coerceAtLeast(1)
+    val h = (context.px(height) * fine).toInt().coerceAtLeast(1)
+    val dp = context.resources.displayMetrics.density * fine
+    val whole = GlanceModifier.fillMaxSize()
+    Box(modifier = whole.semantics { contentDescription = describe }) {
+        if (fraction > 0f) Tinted(canvasOf(w, h) { paint ->
+            clipPath(android.graphics.Path().apply { addRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), 22 * dp, 22 * dp, android.graphics.Path.Direction.CW) })
+            val end = w * fraction.coerceIn(0.03f, 1f)
+            val round = if (fraction >= 1f) 0f else 10 * dp
+            drawRoundRect(-round, 0f, end, h.toFloat(), round, round, paint)
+        }, fill, whole)
+        if (marker != null) Tinted(canvasOf(w, h) { paint ->
+            val x = (w * marker).coerceIn(24 * dp, w - 24 * dp)
+            drawRoundRect(x - 1.25f * dp, h - 9 * dp, x + 1.25f * dp, h + 4 * dp, 1.25f * dp, 1.25f * dp, paint)
+        }, markerColor, whole)
+    }
+}
+
+/** A dot for every day of the month: gone, today, still to come. */
+@Composable
+internal fun MonthDots(context: Context, today: Int, days: Int, gone: ColorProvider, now: ColorProvider, ahead: ColorProvider, width: Dp, height: Dp, perRow: Int, describe: String) {
+    val size = GlanceModifier.width(width).height(height)
+    fun dots(which: (Int) -> Boolean) = canvasOf(context.px(width), context.px(height)) { paint ->
+        val rows = (days + perRow - 1) / perRow
+        val slotX = this.width.toFloat() / perRow
+        val slotY = this.height.toFloat() / rows
+        val r = minOf(slotX, slotY) * 0.32f
+        for (d in 1..days) if (which(d)) drawCircle(slotX * ((d - 1) % perRow) + slotX / 2, slotY * ((d - 1) / perRow) + slotY / 2, if (d == today) minOf(minOf(slotX, slotY) * 0.5f, r * 1.5f) else r, paint)
+    }
+    Box(modifier = size.semantics { contentDescription = describe }) {
+        Tinted(dots { it < today }, gone, size)
+        Tinted(dots { it > today }, ahead, size)
+        Tinted(dots { it == today }, now, size)
+    }
+}
+
+/** An icon in one colour, on nothing. */
+@Composable
+internal fun PlainIcon(context: Context, icon: ImageVector, color: ColorProvider, size: Dp) =
+    Tinted(icon.toBitmap(context.px(size)), color, GlanceModifier.size(size))
+
+/** An empty circle to tick. */
+@Composable
+internal fun OpenCircle(context: Context, color: ColorProvider, size: Dp) =
+    Tinted(arc(context.px(size), context.px(2.dp).toFloat(), 1f), color, GlanceModifier.size(size))
+
+/** The end of a ticket: its left edge filled with colour, with half circles bitten out along the tear. */
+@Composable
+internal fun TicketStub(context: Context, color: ColorProvider, width: Dp, height: Dp, modifier: GlanceModifier = GlanceModifier) {
+    val dp = context.resources.displayMetrics.density
+    Tinted(canvasOf(context.px(width), context.px(height)) { paint ->
+        val w = this.width.toFloat(); val h = this.height.toFloat()
+        val shape = android.graphics.Path().apply { addRoundRect(RectF(0f, 0f, w + 40 * dp, h), 22 * dp, 22 * dp, android.graphics.Path.Direction.CW) }
+        val bites = android.graphics.Path().apply {
+            val n = (h / (11 * dp)).toInt().coerceAtLeast(3)
+            for (i in 0 until n) addCircle(w, h * (i + 0.5f) / n, 3 * dp, android.graphics.Path.Direction.CW)
+        }
+        shape.op(bites, android.graphics.Path.Op.DIFFERENCE)
+        drawPath(shape, paint)
+    }, color, modifier.width(width).height(height))
+}
+
 /** The last days side by side, with today picked out. */
 @Composable
 internal fun DayBars(
-    context: Context, amounts: List<Long>, today: ColorProvider, others: ColorProvider, width: Dp, height: Dp,
+    context: Context, amounts: List<Long>, today: ColorProvider, others: ColorProvider, empty: ColorProvider, width: Dp, height: Dp,
 ) {
     val w = context.px(width)
     val h = context.px(height)
     val size = GlanceModifier.width(width).height(height)
     Box(modifier = size) {
+        Tinted(tubes(w, h, amounts.size), empty, size)
         Tinted(bars(w, h, amounts) { it < amounts.lastIndex }, others, size)
         Tinted(bars(w, h, amounts) { it == amounts.lastIndex }, today, size)
     }
 }
 
 @Composable
-private fun Tinted(bitmap: Bitmap, color: ColorProvider, modifier: GlanceModifier) {
+internal fun Tinted(bitmap: Bitmap, color: ColorProvider, modifier: GlanceModifier) {
     Image(
         provider = ImageProvider(bitmap),
         contentDescription = null,
@@ -229,14 +323,27 @@ private fun tick(width: Int, height: Int, thick: Float, at: Float) = canvasOf(wi
     drawRoundRect(x, 0f, x + thick, height.toFloat(), thick / 2f, thick / 2f, paint)
 }
 
+private fun tubeWidth(slot: Float, height: Int) = minOf(slot * 0.62f, height * 0.42f)
+
+/** What the days are poured into, so a day with nothing spent still shows. */
+private fun tubes(width: Int, height: Int, count: Int) = canvasOf(width, height) { paint ->
+    val slot = width / count.coerceAtLeast(1).toFloat()
+    val thick = tubeWidth(slot, height)
+    repeat(count) { i ->
+        val left = slot * i + (slot - thick) / 2f
+        drawRoundRect(left, 0f, left + thick, height.toFloat(), thick / 2f, thick / 2f, paint)
+    }
+}
+
 private fun bars(width: Int, height: Int, amounts: List<Long>, include: (Int) -> Boolean) = canvasOf(width, height) { paint ->
     if (amounts.isEmpty()) return@canvasOf
     val most = amounts.max().coerceAtLeast(1L)
     val slot = width / amounts.size.toFloat()
-    val thick = minOf(slot * 0.58f, height * 0.36f)
+    val thick = tubeWidth(slot, height)
     amounts.forEachIndexed { i, amount ->
         if (!include(i)) return@forEachIndexed
-        val tall = (height * (amount.toFloat() / most)).coerceAtLeast(thick * 0.4f)
+        val tall = (height * (amount.toFloat() / most)).coerceAtLeast(if (amount > 0L) thick else 0f)
+        if (tall <= 0f) return@forEachIndexed
         val round = minOf(thick, tall) / 2f
         val left = slot * i + (slot - thick) / 2f
         drawRoundRect(left, height - tall, left + thick, height.toFloat(), round, round, paint)

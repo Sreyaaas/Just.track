@@ -38,8 +38,15 @@ private fun blend(vararg colors: Long) = colors.toList()
 internal fun logoBitmap(context: Context, app: AiApp, size: Dp): Bitmap? =
     fullIcon(app)?.let { res ->
         val px = (size.value * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
-        android.graphics.BitmapFactory.decodeResource(context.resources, res)?.let { Bitmap.createScaledBitmap(it, px, px, true) }
+        android.graphics.BitmapFactory.decodeResource(context.resources, res)?.let { Bitmap.createScaledBitmap(it, px, px, true).rounded(px * 0.28f) }
     } ?: styleFor(app)?.let { logoTile(context, it.mark, it.colors, it.size, size) }
+
+/** The same corners as the other logos have. */
+private fun Bitmap.rounded(radius: Float): Bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { out ->
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    paint.shader = android.graphics.BitmapShader(this, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+    android.graphics.Canvas(out).drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), radius, radius, paint)
+}
 
 /** Apps whose logo is the whole app icon, as the app itself shows it (Gemini's coloured sparkle on white). */
 @DrawableRes

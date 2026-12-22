@@ -255,7 +255,7 @@ private suspend fun totalsIn(db: JustTrackDatabase, startEpochDay: Long, endEpoc
     )
 }
 
-private suspend fun loadWidgetSnapshot(context: Context): WidgetSnapshot = withContext(Dispatchers.IO) {
+internal suspend fun loadWidgetSnapshot(context: Context): WidgetSnapshot = withContext(Dispatchers.IO) {
     val prefs = runCatching { AppPreferences(context).state.value }.getOrNull()
         ?: return@withContext fallbackSnapshot()
 

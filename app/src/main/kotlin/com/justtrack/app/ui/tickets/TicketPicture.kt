@@ -168,6 +168,7 @@ internal object TicketPicture {
 
     fun share(context: Context, t: Ticket, withCode: Boolean) {
         val name = listOf(t.fromCode.ifBlank { Tickets.short(t.from) }, t.toCode.ifBlank { Tickets.short(t.to) }).filter { it.isNotBlank() }.joinToString(" → ").ifBlank { t.title }
+        com.justtrack.app.ui.theme.Buzz.sending(context)
         ShareCards.share(context, draw(context, t, withCode), "ticket", caption = "${t.kind.label}: $name", title = "Share ticket")
     }
 }
