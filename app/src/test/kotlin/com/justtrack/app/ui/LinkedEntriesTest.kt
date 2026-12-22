@@ -61,6 +61,12 @@ class LinkedEntriesTest {
         compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
     }
 
+    /** Saving finishes on the main thread, so that has to be let run while waiting. */
+    private fun untilSaved(done: () -> Boolean) = compose.waitUntil(30_000) {
+        shadowOf(Looper.getMainLooper()).idle()
+        done()
+    }
+
     private fun tapIcon(label: String) {
         compose.waitUntil(20_000) {
             shadowOf(Looper.getMainLooper()).idle()
@@ -85,6 +91,9 @@ class LinkedEntriesTest {
             compose.onAllNodes(hasText("CHOOSE CATEGORY")).onFirst().performClick()
             settle()
             compose.onAllNodes(hasText(category)).onLast().performClick()
+            settle()
+            // Picking one doesn't save by itself. On a slow machine the suggestion isn't in yet, so this is the way there.
+            compose.onAllNodes(hasText("ADD", substring = true) and hasText(category.uppercase(), substring = true)).onFirst().performClick()
         }
         settle()
     }
@@ -105,7 +114,7 @@ class LinkedEntriesTest {
             }
             waitFor("₹455 left")
             saveWith("Transport")
-            compose.waitUntil(30_000) { runBlocking { repository.cardBalance(card) } == 45_500L }
+            untilSaved { runBlocking { repository.cardBalance(card) } == 45_500L }
             runBlocking {
                 val ride = db.transactionDao().getAll().single()
                 assertEquals(4_500L, ride.amountMinor)
@@ -123,7 +132,7 @@ class LinkedEntriesTest {
             type("Lunch", "80")
             assertEquals(0, compose.onAllNodes(hasText("Deduct from", substring = true)).fetchSemanticsNodes().size)
             saveWith("Food")
-            compose.waitUntil(30_000) { runBlocking { db.transactionDao().getAll().size } == 2 }
+            untilSaved { runBlocking { db.transactionDao().getAll().size } == 2 }
             runBlocking {
                 assertNull(db.transactionDao().getAll().first { it.description == "Lunch" }.cardId)
                 assertEquals(45_500L, repository.cardBalance(card))
@@ -155,7 +164,7 @@ class LinkedEntriesTest {
             waitFor("ADD • SALARY")
             compose.onAllNodes(hasText("ADD • SALARY")).onLast().performClick()
             settle()
-            compose.waitUntil(30_000) { runBlocking { db.transactionDao().getAll().singleOrNull()?.jobId != null } }
+            untilSaved { runBlocking { db.transactionDao().getAll().singleOrNull()?.jobId != null } }
             runBlocking {
                 val paid = db.transactionDao().getAll().single()
                 assertEquals(TransactionType.INCOME, paid.type)
