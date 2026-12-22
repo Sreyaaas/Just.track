@@ -48,6 +48,7 @@ data class CategoryEntity(
     val sortOrder: Int = 0,
 )
 
+@Serializable
 @Entity(
     tableName = "transactions",
     foreignKeys = [
@@ -177,6 +178,7 @@ data class InvestmentMoveEntity(
     val createdAtMillis: Long = nowMillis(),
 )
 
+@Serializable
 @Entity(
     tableName = "trips",
     indices = [Index(value = ["name"], unique = true)],

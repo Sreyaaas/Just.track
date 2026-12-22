@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.justtrack.app.data.importTripShareUndoable
+import com.justtrack.app.data.undoTripSync
 import com.justtrack.app.data.CsvImportSummary
 import com.justtrack.app.CHAT_SHARE_SHORTCUT
 import com.justtrack.app.ShareTargets
@@ -903,7 +905,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             val hint = if (me != null && me == near && exact(forTrip) == null && exact(saved) == null) {
                 "Picked $me, the closest to your name $saved. Change it if that's not you."
             } else null
-            _pendingTripImport.value = TripImportState(file, choices, me, me?.let { repository.planTripImport(file, it) }.orEmpty(), hint)
+            _pendingTripImport.value = TripImportState(file, choices, me, me?.let { repository.planTripImport(file, it) }.orEmpty(), hint, repository.sameNameOtherTrip(file), repository.unknownSender(file))
         }
         return true
     }
@@ -921,14 +923,51 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             com.justtrack.app.data.local.PaymentStore.setSelfName(appContext, me)
             com.justtrack.app.data.local.PaymentStore.setTripSelf(appContext, state.file.trip.name, me)
-            val count = repository.importTripShare(state.file, me, keys)
+            val (count, back) = repository.importTripShareUndoable(state.file, me, keys)
             _pendingTripImport.value = null
-            _statusMessage.value = when (count) {
-                0 -> "Nothing new in ${state.file.trip.name}"
-                1 -> "1 change made to ${state.file.trip.name}"
-                else -> "$count changes made to ${state.file.trip.name}"
+            if (back == null) {
+                _statusMessage.value = "Nothing new in ${state.file.trip.name}"
+                return@launch
             }
+            rememberTripSync(back)
+            val said = if (count == 1) "1 change made to ${back.tripName}" else "$count changes made to ${back.tripName}"
+            undo.add("tripsync", { takeBackTripSync(back) }) { said }
         }
+    }
+
+    private val tripSyncFile get() = java.io.File(appContext.filesDir, "last_trip_sync.json")
+
+    /** The last sync, while it can still be taken back from the trip's menu. */
+    private val _lastTripSync = MutableStateFlow<com.justtrack.app.data.TripSyncUndo?>(null)
+    val lastTripSync: StateFlow<com.justtrack.app.data.TripSyncUndo?> = _lastTripSync.asStateFlow()
+
+    init {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val kept = runCatching { com.justtrack.app.data.TripSyncUndo.decode(tripSyncFile.takeIf { it.exists() }?.readText()) }.getOrNull()
+            if (kept != null && kept.atMillis > System.currentTimeMillis() - TRIP_SYNC_KEPT) _lastTripSync.compareAndSet(null, kept) else tripSyncFile.delete()
+        }
+    }
+
+    private suspend fun rememberTripSync(back: com.justtrack.app.data.TripSyncUndo?) {
+        _lastTripSync.value = back
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { if (back == null) tripSyncFile.delete() else tripSyncFile.writeText(back.encode()) }
+        }
+    }
+
+    private suspend fun takeBackTripSync(back: com.justtrack.app.data.TripSyncUndo) {
+        val left = repository.undoTripSync(back)
+        if (_lastTripSync.value == back) rememberTripSync(null)
+        _statusMessage.value = when (left) {
+            0 -> "${back.tripName} is as it was before the sync"
+            1 -> "Sync undone, except 1 entry changed since"
+            else -> "Sync undone, except $left entries changed since"
+        }
+    }
+
+    fun undoLastTripSync() {
+        val back = _lastTripSync.value ?: return
+        viewModelScope.launch { runCatching { takeBackTripSync(back) }.onFailure { _statusMessage.value = "Couldn't undo that" } }
     }
 
     fun dismissTripImport() {
@@ -2908,7 +2947,14 @@ data class TripImportState(
     val me: String?,
     val items: List<com.justtrack.app.domain.ImportItem>,
     val hint: String? = null,
+    /** A trip here by this name that shares no bills with the one sent. */
+    val sameNameOnly: String? = null,
+    /** You have this trip, but nobody in it by the sender's name. */
+    val unknownSender: Boolean = false,
 )
+
+/** A sync can be taken back for a week. */
+private const val TRIP_SYNC_KEPT = 7 * 86_400_000L
 
 private fun nameDistance(a: String, b: String): Int {
     val x = a.trim().lowercase(); val y = b.trim().lowercase()

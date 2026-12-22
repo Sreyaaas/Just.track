@@ -54,6 +54,19 @@ data class TripExtras(
 
     fun paymentSaved(trip: String, item: Long): TripExtras = copy(deletedPayments = deletedPayments.set(trip, item, null))
 
+    /** The times kept for these bills and payments as they were in [before], the rest as it is now. */
+    fun takingBack(trip: String, before: TripExtras, bills: Set<Long>, payments: Set<Long>): TripExtras {
+        var next = this
+        bills.forEach {
+            next = next.copy(
+                deletedExpenses = next.deletedExpenses.set(trip, it, before.deletedExpensesIn(trip)[it]),
+                edited = next.edited.set(trip, it, before.editedIn(trip)[it]),
+            )
+        }
+        payments.forEach { next = next.copy(deletedPayments = next.deletedPayments.set(trip, it, before.deletedPaymentsIn(trip)[it])) }
+        return next
+    }
+
     fun leftEarly(trip: String): List<String> = left[key(trip)].orEmpty()
 
     fun hasLeft(trip: String, member: String): Boolean = leftEarly(trip).any { it.equals(member.trim(), ignoreCase = true) }

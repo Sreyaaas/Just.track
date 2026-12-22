@@ -259,6 +259,95 @@ class TripSyncTest {
         assertEquals(sam.nets(), ravi.nets())
     }
 
+    private suspend fun longTrip() = samsTrip().apply {
+        (1..5).forEach { bill("Meal $it", 40_000L * it, "Ravi", four(10_000L * it), day = 20_003L + it) }
+    }
+
+    @Test
+    fun `a messed up phone can't quietly rewrite a good trip, and undo brings it all back`() = runBlocking {
+        val asha = Phone("Asha")
+        val sam = longTrip()
+        asha.merge(sam.send())
+        val good = asha.rows()
+        val nets = asha.nets()
+        // Sam deletes some, changes the rest, and adds one real bill.
+        (1..3).forEach { sam.repository.deleteTransaction(sam.row("Meal $it").id) }
+        (4..5).forEach { sam.bill("Oops $it", 4_000L, "Ravi", four(1_000), day = 20_100, id = sam.row("Meal $it").id) }
+        sam.bill("Cab", 8_000, "Ravi", four(2_000), day = 20_001, id = sam.row("Cab").id)
+        sam.bill("Ferry", 40_000, "Sam", four(10_000), day = 20_010)
+        val file = sam.send()
+        val seen = asha.preview(file)
+        assertEquals(listOf("Ferry"), seen.filter { it.suggested }.map { it.expense.note })
+        assertEquals(6, seen.count { it.held })
+        asha.merge(file)
+        assertTrue(asha.rows().containsAll(good))
+
+        // Even if she ticks everything, it can be taken back whole.
+        val before = asha.rows()
+        val (count, undo) = asha.repository.importTripShareUndoable(file, "Asha", asha.preview(file).map { it.expense.key }.toSet())
+        assertEquals(6, count)
+        val kept = TripSyncUndo.decode(undo!!.encode())!!
+        assertEquals(undo, kept)
+        assertEquals(0, asha.repository.undoTripSync(kept))
+        assertEquals(before, asha.rows())
+        asha.repository.deleteTransaction(asha.row("Ferry").id)
+        assertEquals(nets, asha.nets())
+        // And her good copy isn't marked as deleted for the others.
+        assertTrue(asha.send().deletedExpenses.none { gone -> good.any { it.createdAtMillis == gone.key } })
+    }
+
+    @Test
+    fun `undoing a sync leaves later work alone, and takes away a trip that only came with it`() = runBlocking {
+        val sam = samsTrip()
+        sam.repository.recordTripPayment("Goa", "Meera", "Ravi", 20_000, "INR")
+        val asha = Phone("Asha")
+        val file = sam.send()
+        suspend fun all() = asha.repository.importTripShareUndoable(file, "Asha", asha.preview(file).map { it.expense.key }.toSet()).second!!
+        assertEquals(0, asha.repository.undoTripSync(all()))
+        assertTrue(asha.repository.observeTrips().first().isEmpty())
+        assertTrue(asha.repository.observeTripPayments().first().isEmpty())
+
+        val again = all()
+        asha.bill("Cab", 240_000, "Ravi", four(60_000), day = 20_001, id = asha.row("Cab").id)
+        asha.bill("Lunch", 80_000, "Asha", four(20_000), day = 20_003)
+        assertEquals(1, asha.repository.undoTripSync(again))
+        assertEquals(setOf("Cab", "Lunch"), asha.rows().map { it.description }.toSet())
+    }
+
+    @Test
+    fun `a phone with its clock ahead doesn't win`() = runBlocking {
+        val sam = samsTrip()
+        val asha = Phone("Asha")
+        asha.merge(sam.send())
+        val ahead = System.currentTimeMillis() + 30 * 86_400_000L
+        val file = sam.send()
+        val cab = file.expenses.single { it.note == "Cab" }
+        val changed = file.copy(expenses = file.expenses.map { if (it == cab) it.copy(totalMinor = 4_000, shares = four(1_000), editedAtMillis = ahead) else it })
+        assertFalse(asha.preview(changed).single().suggested)
+        val gone = file.copy(expenses = file.expenses - cab, deletedExpenses = listOf(com.justtrack.app.domain.SharedDeletion(cab.key, ahead)))
+        assertFalse(asha.preview(gone).single().suggested)
+        // Accepted anyway, a later change here still counts as later.
+        asha.merge(changed, all = true)
+        asha.bill("Cab", 200_000, "Ravi", four(50_000), day = 20_001, id = asha.row("Cab").id)
+        assertTrue(asha.send().expenses.single { it.note == "Cab" }.editedAtMillis!! < ahead)
+    }
+
+    @Test
+    fun `a different trip with the same name, and a sender nobody knows, are pointed out`() = runBlocking {
+        val sam = samsTrip()
+        val asha = Phone("Asha")
+        assertEquals(null, asha.repository.sameNameOtherTrip(sam.send()))
+        asha.merge(sam.send())
+        assertEquals(null, asha.repository.sameNameOtherTrip(sam.send()))
+        assertFalse(asha.repository.unknownSender(sam.send()))
+        assertTrue(asha.repository.unknownSender(sam.send().copy(senderName = "Sammy")))
+        val other = Phone("Meera")
+        other.repository.ensureSeeded()
+        other.repository.upsertTrip(TripEntity(name = "Goa", membersCsv = "Zoya"))
+        other.bill("Old hotel", 90_000, "Meera", mapOf("Meera" to 45_000L, "Zoya" to 45_000L), day = 18_000)
+        assertEquals("Goa", other.repository.sameNameOtherTrip(sam.send()))
+    }
+
     @Test
     fun `merging the same file twice changes nothing`() = runBlocking {
         val sam = samsTrip()

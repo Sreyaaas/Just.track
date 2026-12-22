@@ -115,6 +115,8 @@ data class ImportItem(
     val payment: SharedPayment? = null,
     /** This phone's copy, when it is different. */
     val was: SharedExpense? = null,
+    /** Would be ticked, but it's part of so many changes at once that you're asked first. */
+    val held: Boolean = false,
 ) {
     val selectable: Boolean get() = status != ImportStatus.ALREADY_HERE && status != ImportStatus.KEPT
 }
@@ -372,6 +374,7 @@ object TripShare {
         trip: TripEntity = TripEntity(name = file.trip.name, createdAtMillis = 0L),
         payments: List<TripPaymentEntity> = emptyList(),
         extras: TripExtras = TripExtras(),
+        now: Long = nowMillis(),
     ): List<ImportItem> {
         val mine = export(me, trip, local, categoryName, payments, extras)
         val rows = local.filter { it.type == TransactionType.EXPENSE }.associateBy { it.createdAtMillis }
@@ -379,6 +382,8 @@ object TripShare {
         val mineByKey = mine.expenses.associateBy { it.key }
         val deletedHere = extras.deletedExpensesIn(trip.name)
         fun stamp(e: SharedExpense) = e.editedAtMillis ?: e.key
+        // A phone with its clock set ahead would win every time, so a change from the future proves nothing.
+        fun believable(at: Long) = at <= now + CLOCK_SLACK
 
         val expenses = file.expenses.map { exp ->
             val here = mineByKey[exp.key]
@@ -386,7 +391,7 @@ object TripShare {
             val deletedAt = deletedHere[exp.key]
             when {
                 here == null && deletedAt != null ->
-                    ImportItem(exp, ImportStatus.DELETED_HERE, suggested = stamp(exp) > deletedAt)
+                    ImportItem(exp, ImportStatus.DELETED_HERE, suggested = stamp(exp) > deletedAt && believable(stamp(exp)))
                 here == null && mine.expenses.any { it.key !in fileKeys && it.dateEpochDay == exp.dateEpochDay && it.totalMinor == exp.totalMinor } ->
                     ImportItem(exp, ImportStatus.MAYBE_DUPLICATE)
                 here == null -> ImportItem(exp, ImportStatus.NEW)
@@ -395,7 +400,7 @@ object TripShare {
                 else -> {
                     val fillsIn = !here.knowsEveryone && exp.knowsEveryone && sameBill(here, exp) && exp.shareOf(me) == here.shareOf(me)
                     val newer = if (exp.editedAtMillis != null) {
-                        exp.editedAtMillis > stamp(here)
+                        exp.editedAtMillis > stamp(here) && believable(exp.editedAtMillis)
                     } else {
                         // A payer's word on their own bill, when you haven't changed your copy.
                         same(exp.paidBy, file.senderName) && here.editedAtMillis == null && file.version < 2
@@ -409,7 +414,7 @@ object TripShare {
         val gone = file.deletedExpenses.filter { it.key !in fileKeys }.mapNotNull { deletion ->
             val here = mineByKey[deletion.key] ?: return@mapNotNull null
             val row = rows[deletion.key]
-            val safe = stamp(here) <= deletion.atMillis && !same(here.paidBy, me) && (row?.tripSettledMinor ?: 0L) == 0L
+            val safe = stamp(here) <= deletion.atMillis && believable(deletion.atMillis) && !same(here.paidBy, me) && (row?.tripSettledMinor ?: 0L) == 0L
             ImportItem(here, ImportStatus.DELETED, row?.id, suggested = safe)
         }
 
@@ -448,7 +453,21 @@ object TripShare {
             val safe = if (here.key < 0L) same(here.to, file.senderName) else !same(here.from, me)
             ImportItem(asLine(here), ImportStatus.DELETED, row.id, suggested = safe, payment = here)
         }
-        return expenses + paid + gone + paymentsGone
+        return holdingBack(expenses + paid + gone + paymentsGone, mineByKey.size)
+    }
+
+    private const val CLOCK_SLACK = 10 * 60_000L
+
+    /**
+     * One phone changing or deleting much of a trip in one go is more often a mistake than a plan, so none of it is
+     * ticked: you see what it would do and choose. New bills are still ticked; they take nothing away.
+     */
+    private fun holdingBack(items: List<ImportItem>, billsHere: Int): List<ImportItem> {
+        fun takesAway(it: ImportItem) = it.suggested && it.payment == null && (it.status == ImportStatus.DELETED || it.status == ImportStatus.UPDATED)
+        val deleted = items.count { takesAway(it) && it.status == ImportStatus.DELETED }
+        val touched = items.count(::takesAway)
+        val sweeping = (deleted >= 3 && deleted * 4 >= billsHere) || (touched >= 5 && touched * 2 >= billsHere)
+        return if (sweeping) items.map { if (takesAway(it)) it.copy(suggested = false, held = true) else it } else items
     }
 
     /** Trip members as the receiver sees them: everyone in the file except themselves. */

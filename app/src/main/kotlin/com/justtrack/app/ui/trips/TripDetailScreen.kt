@@ -87,6 +87,8 @@ fun TripDetailScreen(
     onSetSavingsGoal: (TripEntity, Long?, Long, Long?) -> Unit = { _, _, _, _ -> },
     onSendTrip: (tripName: String, senderName: String, onReady: (String, String) -> Unit) -> Unit = { _, _, _ -> },
     onReceiveTripJson: (String) -> Boolean = { false },
+    syncedFrom: String? = null,
+    onUndoSync: () -> Unit = {},
     extras: TripExtras = TripExtras(),
     settleActions: TripSettleActions = TripSettleActions(),
     savedPlaces: List<com.justtrack.app.data.local.PlaceEntity> = emptyList(),
@@ -366,6 +368,8 @@ fun TripDetailScreen(
         onPastPayments = { showPastPaymentsPicker = true },
         onSavings = { showSavingsGoalDialog = true },
         onUndo = { showTripUndo = true },
+        syncedFrom = syncedFrom,
+        onUndoSync = onUndoSync,
     )
 
     Scaffold(

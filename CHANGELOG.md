@@ -10,6 +10,13 @@ All notable changes to just.track. Each version is on the [Releases page](https:
 - **Deleting a card** no longer puts its old rides on your bank balance.
 - **A card top-up** opened from the list could be saved as a transfer to another account. It's now changed on the card, and deleting it puts both the card and the bank right.
 
+### Better
+- **Syncing a trip is safer.** Before anything is saved you see what would be added, changed and deleted in your copy.
+  - If a friend's phone would delete or change a lot of the trip at once, none of that is ticked until you choose it.
+  - A phone with its clock set ahead no longer wins over everyone else.
+  - You're told when the trip only shares its name with yours, or when the sender isn't in your trip.
+  - **Undo last sync** in the trip's menu puts the trip back as it was, for a week. Anything you changed since is left alone.
+
 ## v2.0.0
 
 The biggest update so far. Most pages are redrawn, trips sync between phones more easily, and there's a new Metro section. Your data comes across as it is. New sections start switched off, and a What's new page after the update lets you turn them on.

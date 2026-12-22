@@ -297,6 +297,28 @@ class TrackerRepository(
         )
     }
 
+    internal suspend fun tripOnThisPhone(file: TripShareFile): TripEntity? = tripFor(file)
+
+    internal fun tripExtrasNow(): TripExtras = tripExtrasStorage.load()
+
+    internal suspend fun refreshAfterSync() = notifyChanged()
+
+    /** A trip here with the same name whose bills are all different: maybe the same trip logged twice, maybe another one. */
+    suspend fun sameNameOtherTrip(file: TripShareFile): String? {
+        val trip = tripFor(file) ?: return null
+        val here = transactionDao.getForTripOrdered(trip.name).filter { it.type == TransactionType.EXPENSE }.map { it.createdAtMillis }.toSet()
+        val known = here + tripExtrasStorage.load().deletedExpensesIn(trip.name).keys
+        val theirs = file.expenses.map { it.key } + file.deletedExpenses.map { it.key }
+        return trip.name.takeIf { here.isNotEmpty() && file.expenses.isNotEmpty() && theirs.none { it in known } }
+    }
+
+    /** The trip is here, but whoever sent it isn't in it: most likely their name is spelled another way. */
+    suspend fun unknownSender(file: TripShareFile): Boolean {
+        val trip = tripFor(file) ?: return false
+        val people = TripShare.members(trip.membersCsv)
+        return people.isNotEmpty() && people.none { it.equals(file.senderName.trim(), ignoreCase = true) }
+    }
+
     suspend fun planTripImport(file: TripShareFile, me: String): List<ImportItem> = planFor(file, me, tripFor(file))
 
     /**
@@ -354,7 +376,7 @@ class TrackerRepository(
                 if (payment != null) {
                     if (item.status == ImportStatus.DELETED) {
                         tripPaymentDao.deleteById(item.localId ?: return@forEach)
-                        remember { it.paymentDeleted(tripName, payment.key, paymentDeletedAt[payment.key] ?: nowMillis()) }
+                        remember { it.paymentDeleted(tripName, payment.key, paymentDeletedAt[payment.key]?.coerceAtMost(nowMillis()) ?: nowMillis()) }
                     } else {
                         val row = TripPaymentEntity(
                             id = item.localId ?: 0L,
@@ -375,7 +397,7 @@ class TrackerRepository(
                 }
                 if (item.status == ImportStatus.DELETED) {
                     transactionDao.deleteById(item.localId ?: return@forEach)
-                    remember { it.expenseDeleted(tripName, exp.key, deletedAt[exp.key] ?: nowMillis()) }
+                    remember { it.expenseDeleted(tripName, exp.key, deletedAt[exp.key]?.coerceAtMost(nowMillis()) ?: nowMillis()) }
                     count++
                     return@forEach
                 }
@@ -402,7 +424,7 @@ class TrackerRepository(
                     tripPaidBy = split.tripPaidBy,
                 )
                 if (row != null) transactionDao.update(entity) else transactionDao.insert(entity)
-                remember { it.expenseSaved(tripName, exp.key, exp.editedAtMillis ?: nowMillis().takeIf { row != null }) }
+                remember { it.expenseSaved(tripName, exp.key, exp.editedAtMillis?.coerceAtMost(nowMillis()) ?: nowMillis().takeIf { row != null }) }
                 count++
             }
         }

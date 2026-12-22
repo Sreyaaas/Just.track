@@ -46,6 +46,9 @@ internal fun TripMenu(
     onPastPayments: () -> Unit,
     onSavings: () -> Unit,
     onUndo: () -> Unit,
+    /** Who the last sync came from, while it can still be undone. */
+    syncedFrom: String? = null,
+    onUndoSync: () -> Unit = {},
 ) {
     val look = tripLook(trip.tripName, trip.tripEntity.notes)
     val cs = MaterialTheme.colorScheme
@@ -78,6 +81,7 @@ internal fun TripMenu(
             Line(Icons.Rounded.History, "Add past payments", "Pick ones you already logged", cs.primary, onPastPayments)
             Line(Icons.Rounded.Savings, if ((trip.tripEntity.savingsGoalMinor ?: 0L) > 0L) "Edit savings goal" else "Save up for this trip", "Put money aside before you go", cs.primary, onSavings)
             if (undoable > 0) Line(Icons.AutoMirrored.Rounded.Undo, "Undo a settle", if (undoable == 1) "One from the last 24 hours" else "$undoable from the last 24 hours", cs.primary, onUndo)
+            if (syncedFrom != null) Line(Icons.AutoMirrored.Rounded.Undo, "Undo last sync", "Puts the trip back as it was before $syncedFrom's update", cs.primary, onUndoSync)
         }
     }
 }

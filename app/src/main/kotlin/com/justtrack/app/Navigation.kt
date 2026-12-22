@@ -131,6 +131,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val wishlistItems by viewModel.wishlistItems.collectAsStateWithLifecycle()
     val pendingSharedWishlist by viewModel.pendingSharedWishlist.collectAsStateWithLifecycle()
     val pendingTripImport by viewModel.pendingTripImport.collectAsStateWithLifecycle()
+    val lastTripSync by viewModel.lastTripSync.collectAsStateWithLifecycle()
     val catchUp by viewModel.catchUp.collectAsStateWithLifecycle()
     val recurringIous by viewModel.recurringIous.collectAsStateWithLifecycle()
     val giftPools by viewModel.giftPools.collectAsStateWithLifecycle()
@@ -1007,6 +1008,8 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             onSetSavingsGoal = viewModel::setTripSavingsGoal,
                             onSendTrip = viewModel::buildTripShare,
                             onReceiveTripJson = viewModel::openTripJson,
+                            syncedFrom = lastTripSync?.takeIf { it.tripName.equals(matchedTrip?.tripName, ignoreCase = true) }?.senderName,
+                            onUndoSync = viewModel::undoLastTripSync,
                             extras = tripExtras,
                             savedPlaces = if (matchedTrip == null || !uiState.preferences.shows(Feature.PLACES)) emptyList() else remember(places, matchedTrip.tripEntity) {
                                 com.justtrack.app.domain.Places.forTrip(places, matchedTrip.tripName, matchedTrip.tripEntity.notes)

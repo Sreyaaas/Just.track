@@ -4,6 +4,8 @@ import com.justtrack.app.ui.components.ModalBottomSheet
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -129,6 +131,8 @@ fun TripImportSheet(
                 .padding(bottom = 16.dp)
                 .navigationBarsPadding(),
         ) {
+            // Scrolls on its own, so the buttons are always in reach.
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             Text(
                 file.trip.name,
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
@@ -190,7 +194,35 @@ fun TripImportSheet(
                             if (bills.size > 4) Text("and ${bills.size - 4} more", style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    var details by remember { mutableStateOf(false) }
+                    // What would be lost here is said up front, never only inside the list.
+                    val held = shown.filter { it.held }
+                    val overwrites = shown.filter { it.status == ImportStatus.DELETED || it.status == ImportStatus.UPDATED }
+                    val gone = overwrites.count { it.status == ImportStatus.DELETED && it.expense.key in picked }
+                    val changed = overwrites.count { it.status == ImportStatus.UPDATED && it.expense.key in picked }
+                    state.sameNameOnly?.let {
+                        Text(
+                            "You already have a trip called $it, and none of its bills are in this one. If they're different trips, cancel and rename yours first.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    if (state.unknownSender) Text(
+                        "Nobody in your trip is called ${file.senderName}. If you have them under another name, ask them to send it again with that name.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                    )
+                    if (held.isNotEmpty()) {
+                        val dels = held.count { it.status == ImportStatus.DELETED }
+                        val edits = held.size - dels
+                        val what = listOfNotNull("delete $dels".takeIf { dels > 0 }, "change $edits".takeIf { edits > 0 }).joinToString(" and ")
+                        Text(
+                            "${file.senderName}'s copy would $what of the bills you have. That's a lot at once, so none of those are ticked. Check with them, then tick what's right.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    if (gone + changed > 0) Text(
+                        listOfNotNull("$gone deleted".takeIf { gone > 0 }, "$changed changed".takeIf { changed > 0 }).joinToString(" and ") + " in your copy. You can undo a sync for a week from the trip's menu.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    var details by remember(state.me, state.items) { mutableStateOf(overwrites.isNotEmpty()) }
                     TextButton(onClick = { details = !details }) { Text(if (details) "Hide details" else "Review one by one") }
                     if (details) LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
                         items(shown, key = { it.expense.key }) { item ->
@@ -217,6 +249,7 @@ fun TripImportSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancel") }
@@ -225,8 +258,9 @@ fun TripImportSheet(
                     onClick = { onImport(picked) },
                     modifier = Modifier.weight(1f),
                 ) {
-                    val all = shown.filter { it.suggested }.size
-                    Text(if (picked.isEmpty()) "Add" else if (picked.size == all) "Add all $all" else "Add ${picked.size}")
+                    val onlyNew = shown.none { it.expense.key in picked && it.status != ImportStatus.NEW }
+                    val word = if (onlyNew) "Add" else "Update"
+                    Text(if (picked.isEmpty()) word else if (picked.size == shown.size) "$word all ${picked.size}" else "$word ${picked.size}")
                 }
             }
         }
