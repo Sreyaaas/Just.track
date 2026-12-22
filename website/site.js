@@ -1,7 +1,7 @@
 {
   // The menu hides while reading down and comes back on the way up.
   const nav = document.querySelector('.top'), hero = document.querySelector('.hero');
-  let was = 0;
+  let was = scrollY;
   const menu = () => {
     const y = scrollY, end = hero ? hero.offsetHeight - 80 : 20;
     nav.classList.toggle('past', y > end);
@@ -9,6 +9,25 @@
     was = y;
   };
   addEventListener('scroll', menu, { passive: true });
+  addEventListener('hashchange', menu);
+  addEventListener('resize', menu, { passive: true });
+  menu();
+
+  // Keep fresh hash links accurate after lazy layout settles.
+  if (location.hash) {
+    let userScrolled = false;
+    const stop = () => { userScrolled = true; };
+    addEventListener('wheel', stop, { passive: true, once: true });
+    addEventListener('touchstart', stop, { passive: true, once: true });
+    addEventListener('load', () => {
+      if (userScrolled) return;
+      const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+      if (target) {
+        target.scrollIntoView({ behavior: 'instant', block: 'start' });
+        menu();
+      }
+    }, { once: true });
+  }
 
   // Things burst out of the phone on load, drift with the pointer, and go back in as you scroll.
   if (hero && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -34,10 +53,11 @@
       const off = clamp((p - 0.34) / 0.12), on = clamp((p - 0.47) / 0.14);
       ask.style.opacity = 1 - off; ask.style.transform = `translateY(${-off * 30}%)`;
       tell.style.opacity = on; tell.style.transform = `translateY(${(1 - on) * 30}%)`;
-      if (scrollY < hero.offsetHeight) raf = requestAnimationFrame(draw);
+      if (!document.hidden && scrollY < hero.offsetHeight) raf = requestAnimationFrame(draw);
     };
-    const wake = () => { if (!raf && scrollY < hero.offsetHeight) raf = requestAnimationFrame(draw); };
+    const wake = () => { if (!document.hidden && !raf && scrollY < hero.offsetHeight) raf = requestAnimationFrame(draw); };
     addEventListener('scroll', wake, { passive: true });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
     addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') { mx = e.clientX / innerWidth * 2 - 1; my = e.clientY / innerHeight * 2 - 1; } }, { passive: true });
     wake();
   }
