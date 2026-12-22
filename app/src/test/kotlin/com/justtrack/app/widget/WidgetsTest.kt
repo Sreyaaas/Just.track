@@ -123,9 +123,17 @@ class WidgetsTest {
     fun `all widgets can be drawn at the same time`() = runBlocking {
         SampleData.fill(app)
         // The widgets page starts all of these at once.
-        repeat(15) {
-            val drawn = WidgetCatalog.entries.map { entry -> async(Dispatchers.Default) { entry.draw(app) } }.awaitAll()
-            assertFalse(null in drawn)
+        repeat(15) { round ->
+            val drawing = WidgetCatalog.entries.map { entry -> async(Dispatchers.Default) { entry.draw(app, DpSize(340.dp, (150 + round).dp)) } }
+            // They're drawn on the main thread, which is this one: let it work instead of only waiting.
+            val giveUp = System.currentTimeMillis() + 60_000
+            while (drawing.any { !it.isCompleted } && System.currentTimeMillis() < giveUp) {
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(16))
+                kotlinx.coroutines.delay(5)
+            }
+            assertTrue("Still drawing after a minute", drawing.all { it.isCompleted })
+            val missing = WidgetCatalog.entries.zip(drawing.awaitAll()).filter { it.second == null }.map { it.first.name }
+            assertEquals("Round $round", emptyList<String>(), missing)
         }
     }
 

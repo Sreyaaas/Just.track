@@ -107,7 +107,7 @@ internal class MetroWidget : LiveWidget<MetroWidgetData>() {
         val size = LocalSize.current
         val open = Intent(Intent.ACTION_VIEW, "justtrack://open?page=METRO".toUri(), context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        val low = size.height < 126.dp
+        val low = size.height < textHeight(context, 93)
         val narrow = size.width < 220.dp
         if (snapshot.ride == null) {
             Row(modifier = cardModifier(ink, open, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

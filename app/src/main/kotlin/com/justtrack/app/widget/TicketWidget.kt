@@ -94,7 +94,7 @@ internal class TicketWidget : LiveWidget<TicketWidgetData>() {
             return
         }
 
-        val low = size.height < 126.dp
+        val low = size.height < textHeight(context, 93)
         val stub = if (size.width >= 230.dp) (if (low) 62.dp else 78.dp) else 0.dp
         val room = size.width - stub - 32.dp
         val white = ColorProvider(Color.White)

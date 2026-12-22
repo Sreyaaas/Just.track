@@ -229,7 +229,7 @@ internal class BudgetBarWidget : SnapshotGlanceWidget() {
         val over = pace != null && pace.remainingMinor < 0L
         val inside = size.width - 32.dp
         val showShortcuts = size.height >= 156.dp
-        val short = size.height < 112.dp
+        val short = size.height < 28.dp + textHeight(context, 62)
         val narrow = size.width < 220.dp
         val today = LocalDate.now()
 
