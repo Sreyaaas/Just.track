@@ -99,6 +99,7 @@ object TicketStore {
         com.justtrack.app.data.local.SafeFile.write(file(context), Tickets.encode(list))
         // Reminders follow what's in the wallet.
         runCatching { com.justtrack.app.notifications.TicketReminders.sync(context) }
+        com.justtrack.app.widget.JustTrackWidgetUpdater.refreshAllAsync(context)
     }
 
     fun put(context: Context, t: Ticket) {

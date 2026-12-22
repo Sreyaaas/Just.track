@@ -6,6 +6,7 @@ import android.widget.RemoteViews
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.DpSize
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.glance.GlanceId
 import androidx.glance.GlanceTheme
 import androidx.glance.appwidget.GlanceAppWidget
@@ -26,8 +27,8 @@ import java.time.LocalDate
 import kotlin.reflect.KClass
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -44,6 +45,7 @@ internal enum class WidgetCatalog(
     CHATS("Saved chats", "Open a chat in its own app", "4 × 2", ChatsWidget(), ChatsWidgetReceiver::class),
     LISTS("List", "Tick things off right on your home screen", "4 × 2", ListWidget(), ListWidgetReceiver::class),
     TRIP("Trip", "Countdown, your share and what friends owe", "4 × 2", TripWidget(), TripWidgetReceiver::class),
+    TICKETS("Next ticket", "Your next train, flight, stay or show, and the seat", "4 × 2", TicketWidget(), TicketWidgetReceiver::class),
     METRO("Next metro", "The next trains on your usual ride, and your card's balance", "4 × 2", MetroWidget(), MetroWidgetReceiver::class),
     TODAY("Today", "Today's spending next to the past week", "4 × 1", TodayPulseWidget(), TodayPulseWidgetReceiver::class),
     QUICK_ADD("Quick add", "One tap for each category", "4 × 1", QuickCategoriesWidget(), QuickCategoriesWidgetReceiver::class),
@@ -51,12 +53,12 @@ internal enum class WidgetCatalog(
     ;
 
     /** Only on the personal build, like the sections they belong to. */
-    val isPersonal: Boolean get() = this == LISTS || this == METRO
+    val isPersonal: Boolean get() = this == LISTS || this == METRO || this == TICKETS
 
     /**
      * Draws the widget exactly as a launcher would, with the data and look it would have there, or null
-     * if it can't. Glance can throw or never finish when several widgets are drawn at once, so these
-     * take turns, and a failed one gets another go. Nothing is drawn again while its numbers are the same.
+     * if it can't. Glance can throw or never finish now and then, so a failed one gets another go.
+     * Nothing is drawn again while its numbers are the same.
      */
     suspend fun draw(context: Context, size: DpSize = widget.placedSize, money: WidgetSnapshot? = null): RemoteViews? {
         val data: Any = if (money != null && widget is SnapshotGlanceWidget) money else withContext(Dispatchers.IO) { widget.load(context) }
@@ -65,17 +67,16 @@ internal enum class WidgetCatalog(
         val ready = holding(widget, data)
         repeat(DRAW_TRIES) {
             var problem = "took too long"
-            val views = oneAtATime.withLock {
-                withTimeoutOrNull(DRAW_MILLIS) {
-                    try {
-                        // On the main thread, as Android's own widget drawing does: elsewhere Glance sometimes hung.
-                        withContext(Dispatchers.Main) { ready.compose(context, size = size) }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        problem = "${e.javaClass.simpleName} ${e.stackTrace.take(8).joinToString(" < ")}"
-                        null
-                    }
+            val views = withTimeoutOrNull(DRAW_MILLIS) {
+                try {
+                    // On the main thread, as Android's own widget drawing does: elsewhere Glance sometimes hung.
+                    // An empty state is given, or Glance makes and saves one in a file for each drawing.
+                    withContext(Dispatchers.Main) { ready.compose(context, size = size, state = emptyPreferences()) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    problem = "${e.javaClass.simpleName} ${e.stackTrace.take(8).joinToString(" < ")}"
+                    null
                 }
             }
             if (views != null) {
@@ -108,10 +109,10 @@ internal enum class WidgetCatalog(
         /** The ones this build has. */
         val shown: List<WidgetCatalog> get() = entries.filter { !it.isPersonal || com.justtrack.app.Experiments.PERSONAL }
 
-        /** Draws them all from the top down, reading the money only once, and hands over each as it's done. */
+        /** Draws them all side by side, reading the money only once, and hands over each as it's done. */
         suspend fun drawAll(context: Context, width: androidx.compose.ui.unit.Dp, onDrawn: (WidgetCatalog, RemoteViews?) -> Unit = { _, _ -> }) {
             val money = withContext(Dispatchers.IO) { loadWidgetSnapshot(context) }
-            shown.forEach { onDrawn(it, it.draw(context, it.sizeIn(width), money)) }
+            coroutineScope { shown.forEach { launch { onDrawn(it, it.draw(context, it.sizeIn(width), money)) } } }
         }
     }
 
@@ -119,7 +120,6 @@ internal enum class WidgetCatalog(
     fun sizeIn(width: androidx.compose.ui.unit.Dp): DpSize = DpSize(minOf(widget.placedSize.width, width), widget.placedSize.height)
 }
 
-private val oneAtATime = Mutex()
 private const val DRAW_TRIES = 3
 private const val DRAW_MILLIS = 4_000L
 
@@ -212,6 +212,21 @@ internal object WidgetSamples {
             list = com.justtrack.app.data.local.TodoListEntity(id = -1, name = "Manali trip", emoji = "✈️"),
             left = listOf(item(-1, "Thermals", 1_499_00), item(-2, "Power bank"), item(-3, "Sunscreen", 399_00), item(-4, "Book the cab"), item(-5, "Woollen socks")),
             done = 3,
+            style = style(context),
+        )
+    }
+
+    fun tickets(context: Context): TicketWidgetData {
+        val today = LocalDate.now().toEpochDay()
+        fun t(id: Long, kind: com.justtrack.app.domain.TicketKind, title: String, from: String, fromCode: String, to: String, toCode: String, day: Long, at: Int, till: Int?, seat: String) =
+            com.justtrack.app.domain.Ticket(id = id, kind = kind, title = title, from = from, fromCode = fromCode, to = to, toCode = toCode, startDay = today + day, startMinute = at, endDay = today + day, endMinute = till, seat = seat)
+        return TicketWidgetData(
+            next = listOf(
+                t(-1, com.justtrack.app.domain.TicketKind.TRAIN, "12613 Tippu Express", "Bengaluru", "SBC", "Mysuru", "MYS", 4, 15 * 60, 17 * 60 + 30, "C2 34"),
+                t(-2, com.justtrack.app.domain.TicketKind.FLIGHT, "IndiGo 6E 2134", "Bengaluru", "BLR", "Delhi", "DEL", 12, 6 * 60 + 20, 9 * 60 + 5, "14A"),
+                t(-3, com.justtrack.app.domain.TicketKind.EVENT, "Prateek Kuhad live", "", "", "", "", 19, 19 * 60, null, "Gold"),
+            ),
+            today = today,
             style = style(context),
         )
     }

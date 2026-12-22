@@ -72,6 +72,7 @@ import kotlinx.datetime.toKotlinDayOfWeek
 import kotlinx.datetime.toKotlinLocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
@@ -113,13 +114,17 @@ object JustTrackWidgetUpdater {
                     TripWidget(),
                     ListWidget(),
                     MetroWidget(),
+                    TicketWidget(),
                 )
-                widgets.forEach { widget ->
-                    runCatching {
-                        manager.getGlanceIds(widget.javaClass).forEach { glanceId ->
-                            runCatching {
-                                updateAppWidgetState(appContext, glanceId) { it[WidgetRefreshKey] = stamp }
-                                widget.update(appContext, glanceId)
+                // Side by side, so the last one doesn't wait for all the others.
+                coroutineScope {
+                    widgets.forEach { widget ->
+                        runCatching { manager.getGlanceIds(widget.javaClass) }.getOrDefault(emptyList()).forEach { glanceId ->
+                            launch {
+                                runCatching {
+                                    updateAppWidgetState(appContext, glanceId) { it[WidgetRefreshKey] = stamp }
+                                    widget.update(appContext, glanceId)
+                                }
                             }
                         }
                     }
