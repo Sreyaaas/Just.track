@@ -387,6 +387,9 @@ class ScreenshotsTest {
     }
 
     @Test
+    fun onMeEdit() { promises(); screen("on-me-edit") { open("On me"); compose.onAllNodes(hasText("Send the trip photos", substring = true)); compose.onAllNodes(hasText("Vishal", substring = true) and hasClickAction()).onLast().performClick() } }
+
+    @Test
     fun onThem() { promises(); screen("on-them") { open("On me"); tap("They said they'd") } }
 
     /** The middle of the card is a button, so this uses the card's own click. */

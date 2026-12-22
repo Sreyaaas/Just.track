@@ -8,6 +8,13 @@ import kotlinx.serialization.json.Json
 @Serializable
 enum class OnMeWay { ON_ME, ON_THEM }
 
+/** How often a promise comes round again. */
+@Serializable
+enum class OnMeEvery(val label: String) { DAY("Every day"), WEEK("Every week"), MONTH("Every month"), YEAR("Every year") }
+
+@Serializable
+data class OnMeStep(val text: String, val done: Boolean = false)
+
 /** Open: still to do. Waiting: you did your part and are waiting to hear back. Done: closed. */
 @Serializable
 enum class OnMeState { OPEN, WAITING, DONE }
@@ -37,6 +44,10 @@ data class OnMeItem(
     val snoozedUntilMillis: Long? = null,
     /** When the last reminder was shown; each is shown once. */
     val nudgedAtMillis: Long? = null,
+    val every: OnMeEvery? = null,
+    /** The day of the month it belongs on, kept so one for the 31st comes back to the 31st after February. */
+    val monthDay: Int? = null,
+    val steps: List<OnMeStep> = emptyList(),
 )
 
 /** What a typed or shared line says, before it's saved. */
@@ -47,6 +58,7 @@ data class OnMeDraft(
     val dueDay: Long? = null,
     val dueMinute: Int? = null,
     val link: String = "",
+    val every: OnMeEvery? = null,
 )
 
 object OnMe {
@@ -109,6 +121,59 @@ object OnMe {
         return day
     }
 
+    /** The one after [item], for one that repeats: the next of its days after [today], with its steps unticked. */
+    fun nextTime(item: OnMeItem, today: Long, id: Long, nowMillis: Long): OnMeItem? {
+        val every = item.every ?: return null
+        val from = item.dueDay ?: today
+        val (_, _, dom) = dateOf(from)
+        val anchor = item.monthDay ?: dom
+        var day = from
+        var n = 0
+        while (day <= today || n == 0) {
+            n++
+            day = when (every) {
+                OnMeEvery.DAY -> maxOf(from + 1, today + 1)
+                OnMeEvery.WEEK -> from + 7L * n
+                OnMeEvery.MONTH, OnMeEvery.YEAR -> {
+                    val (y, m, _) = dateOf(from)
+                    val months = y * 12 + (m - 1) + n * (if (every == OnMeEvery.YEAR) 12 else 1)
+                    monthDay(months / 12, months % 12 + 1, anchor)
+                }
+            }
+        }
+        return item.copy(
+            id = id, dueDay = day, monthDay = if (every == OnMeEvery.MONTH || every == OnMeEvery.YEAR) anchor else null, steps = item.steps.map { it.copy(done = false) },
+            state = OnMeState.OPEN, createdAtMillis = nowMillis, doneAtMillis = null, snoozedUntilMillis = null, nudgedAtMillis = null,
+            followUpDay = item.followUpDay?.let { day },
+        )
+    }
+
+    /** The [dom] of a month, or its last day when it's shorter. */
+    private fun monthDay(year: Int, month: Int, dom: Int): Long {
+        val first = epochDay(year, month, 1)
+        val after = if (month == 12) epochDay(year + 1, 1, 1) else epochDay(year, month + 1, 1)
+        return first + minOf(dom.toLong(), after - first) - 1
+    }
+
+    fun everyLabel(item: OnMeItem): String? = item.every?.label?.lowercase()
+
+    /** The day it's shown on in the week: late ones are today's. Null when it has none. */
+    fun shownDay(item: OnMeItem, today: Long): Long? {
+        val theirs = item.way == OnMeWay.ON_THEM || item.state == OnMeState.WAITING
+        return (if (theirs) item.followUpDay ?: item.dueDay else item.dueDay)?.coerceAtLeast(today)
+    }
+
+    /** Of your last 20 finished promises that had a day, how many were done by it. */
+    fun kept(done: List<OnMeItem>, dayOf: (Long) -> Long): Pair<Int, Int> {
+        val last = done.filter { it.way == OnMeWay.ON_ME && it.state == OnMeState.DONE && it.dueDay != null && it.doneAtMillis != null }.sortedByDescending { it.doneAtMillis }.take(20)
+        return last.count { dayOf(it.doneAtMillis!!) <= it.dueDay!! } to last.size
+    }
+
+    fun moreTimeMessage(item: OnMeItem): String {
+        val what = item.what.trim().replaceFirstChar { it.lowercase() }.trimEnd('.', '!')
+        return "Hi ${item.who.trim().substringBefore(' ')}, I haven't been able to $what yet. Is it okay if I do it by tomorrow?"
+    }
+
     /** Due today or earlier, still to do by you. */
     fun isDueBy(item: OnMeItem, today: Long): Boolean =
         item.state == OnMeState.OPEN && item.way == OnMeWay.ON_ME && item.dueDay != null && item.dueDay <= today
@@ -151,6 +216,8 @@ object OnMe {
         listOf("monday", "mon"), listOf("tuesday", "tue", "tues"), listOf("wednesday", "wed"), listOf("thursday", "thu", "thurs"),
         listOf("friday", "fri"), listOf("saturday", "sat"), listOf("sunday", "sun"),
     )
+    private val EVERY = Regex("""\b(?:every|each)\s+(day|week|month|year|${WEEKDAYS.flatten().sortedByDescending { it.length }.joinToString("|")})\b""", RegexOption.IGNORE_CASE)
+    private val ON_THE = Regex("""\s(?:on\s|by\s)?(?:the\s)?(\d{1,2})(?:st|nd|rd|th)\b""", RegexOption.IGNORE_CASE)
     private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 
     /**
@@ -163,6 +230,18 @@ object OnMe {
         val link = URL.find(rest)?.value?.trimEnd('.', ',', ')') ?: ""
         if (link.isNotEmpty()) rest = rest.replace(link, " ")
 
+        var every: OnMeEvery? = null
+        EVERY.find(rest)?.let { m ->
+            val said = m.groupValues[1].lowercase()
+            every = when {
+                said.startsWith("day") -> OnMeEvery.DAY
+                said.startsWith("month") -> OnMeEvery.MONTH
+                said.startsWith("year") -> OnMeEvery.YEAR
+                else -> OnMeEvery.WEEK
+            }
+            // "every friday" still says which day; "every month on the 1st" says it after.
+            rest = rest.replaceRange(m.range, if (WEEKDAYS.any { said in it }) " $said " else " ")
+        }
         var who = ""
         var way = OnMeWay.ON_ME
         THEY_WILL.find(rest)?.let { m -> who = m.groupValues[1]; way = OnMeWay.ON_THEM; rest = rest.removeRange(m.range) }
@@ -181,7 +260,17 @@ object OnMe {
         }
         if (who.isEmpty()) FOR_SOMEONE.find(rest)?.let { who = it.groupValues[1] }
 
-        val (day, minute, left) = readWhen(rest, today)
+        var onThe: Long? = null
+        if (every == OnMeEvery.MONTH) ON_THE.find(rest)?.let { m ->
+            val dom = m.groupValues[1].toInt()
+            if (dom in 1..31) {
+                val (y, mo, _) = dateOf(today)
+                onThe = monthDay(y, mo, dom).takeIf { it >= today } ?: if (mo == 12) monthDay(y + 1, 1, dom) else monthDay(y, mo + 1, dom)
+                rest = rest.removeRange(m.range)
+            }
+        }
+        val (said, minute, left) = readWhen(rest, today)
+        val day = onThe ?: said ?: today.takeIf { every != null }
         val what = tidy(left)
         return OnMeDraft(
             what = what.ifEmpty { tidy(text.replace(link, " ")).ifEmpty { text.trim() } },
@@ -190,6 +279,7 @@ object OnMe {
             dueDay = day,
             dueMinute = minute,
             link = link,
+            every = every,
         )
     }
 
@@ -289,7 +379,10 @@ object OnMe {
         return era * 146097L + doe - 719468L
     }
 
-    private fun yearOf(day: Long): Int {
+    private fun yearOf(day: Long): Int = dateOf(day).first
+
+    /** Year, month and day of the month. */
+    private fun dateOf(day: Long): Triple<Int, Int, Int> {
         val z = day + 719468
         val era = z.floorDiv(146097L)
         val doe = z - era * 146097
@@ -297,7 +390,7 @@ object OnMe {
         val doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
         val mp = (5 * doy + 2) / 153
         val month = if (mp < 10) mp + 3 else mp - 9
-        return (yoe + era * 400 + if (month <= 2) 1 else 0).toInt()
+        return Triple((yoe + era * 400 + if (month <= 2) 1 else 0).toInt(), month.toInt(), (doy - (153 * mp + 2) / 5 + 1).toInt())
     }
 
     private val LEADING = Regex("""^(?:to|and|pls|please|plz|i\s+have\s+to|i\s+need\s+to|need\s+to|have\s+to|remember\s+to|gotta)\s+""", RegexOption.IGNORE_CASE)

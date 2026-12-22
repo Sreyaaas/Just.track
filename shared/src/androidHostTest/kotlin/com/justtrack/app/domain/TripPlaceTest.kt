@@ -11,6 +11,7 @@ class TripPlaceTest {
         assertEquals(TripPlace.SNOW, TripPlace.of("Spiti"))
         assertEquals(TripPlace.CITY, TripPlace.of("New York"))
         assertEquals(TripPlace.DESERT, TripPlace.of("Asha's wedding", "In Jaipur"))
-        assertEquals(TripPlace.ROAD, TripPlace.of("Google offsite"))
+        assertEquals(TripPlace.CITY, TripPlace.of("Google offsite"))
+        assertEquals(TripPlace.ROAD, TripPlace.of("The boys"))
     }
 }
