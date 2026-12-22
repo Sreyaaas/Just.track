@@ -164,7 +164,9 @@ def add_entry(button, digits, category):
         press(digit, exact=True, wait=0.3)
     hide_keyboard()
     press("choose category", wait=2)
-    press(category, wait=2.5)
+    press(category, wait=2)
+    # Picking a category only chooses it; this saves the entry.
+    press(f"ADD • {category}", wait=2.5)
 
 
 def open_from_sidebar(label):
