@@ -627,6 +627,18 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             onOpened = viewModel::openedChat,
                             onDelete = viewModel::deleteChat,
                             onTodos = { title, todos -> sections.newList(title, todos) },
+                            promptIdeas = remember(allTransactionsForAnalysis, liveTrips, wishlistItems, recurringBills, savedChats, uiState.preferences) {
+                                { mine ->
+                                    val prefs = uiState.preferences
+                                    com.justtrack.app.domain.Prompts.ideas(
+                                        today = java.time.LocalDate.now().toEpochDay(), currency = prefs.defaultCurrency, rows = allTransactionsForAnalysis,
+                                        trips = if (prefs.shows(Feature.TRIPS)) liveTrips.map { it.tripEntity } else emptyList(),
+                                        wishes = if (prefs.shows(Feature.WISHLIST)) wishlistItems else emptyList(),
+                                        bills = if (prefs.shows(Feature.BILLS)) recurringBills else emptyList(),
+                                        chats = savedChats.orEmpty().map { com.justtrack.app.domain.ChatPrompts.Kept(it.title, it.notes, it.url, "") }, mine = mine,
+                                    )
+                                }
+                            },
                         )
                         }
                     }

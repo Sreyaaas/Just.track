@@ -115,6 +115,15 @@ class ScreenshotsTest {
     fun chatMore() = screen("chat-more") { open("Saved chats"); tapIcon("More for Explain my salary slip"); settle(); tap("Carry on with another AI"); settle() }
 
     @Test
+    fun prompts() = screen("prompts") { open("Saved chats"); tap("Prompts"); settle() }
+
+    @Test
+    fun promptAsk() = screen("prompt-ask") { open("Saved chats"); tap("Prompts"); settle(); tap("Plan Goa"); settle() }
+
+    @Test
+    fun promptMake() = screen("prompt-make") { open("Saved chats"); tap("Prompts"); settle(); tapIcon("Make a prompt"); settle() }
+
+    @Test
     fun chatAskAll() = screen("chat-ask-all") { open("Saved chats"); tapIcon("More options"); tap("Ask your chats"); settle() }
 
     @Test

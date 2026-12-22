@@ -65,6 +65,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -81,6 +82,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
@@ -126,6 +128,8 @@ fun SavedChatsScreen(
     onDelete: (SavedChatEntity) -> Unit,
     /** Things a chat left to do, for a list named after it. */
     onTodos: (String, List<String>) -> Unit = { _, _ -> },
+    /** Prompts worth trying today, given the ones you've made. */
+    promptIdeas: (List<com.justtrack.app.domain.PromptTemplate>) -> List<com.justtrack.app.domain.PromptIdea> = { emptyList() },
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -140,6 +144,8 @@ fun SavedChatsScreen(
     var topMenu by remember { mutableStateOf(false) }
     var showing by rememberSaveable { mutableStateOf<Long?>(null) }
     var asking by rememberSaveable { mutableStateOf(false) }
+    var onPrompts by rememberSaveable { mutableStateOf(false) }
+    var making by rememberSaveable { mutableStateOf(false) }
     var unopened by rememberSaveable { mutableStateOf(false) }
 
     // Wait for the list, so a chat that's already saved opens for editing instead of doubling up.
@@ -281,66 +287,90 @@ fun SavedChatsScreen(
             )
         },
         floatingActionButton = {
-            if (all.isNotEmpty()) {
+            if (onPrompts) {
+                FloatingActionButton(onClick = { making = true }) { Icon(Icons.Rounded.Add, contentDescription = "Make a prompt") }
+            } else if (all.isNotEmpty()) {
                 FloatingActionButton(onClick = { draft = Draft() }) { Icon(Icons.Rounded.Add, contentDescription = "Save a chat") }
             }
         },
     ) { padding ->
         if (chats == null) return@Scaffold
-        if (all.isEmpty()) {
-            EmptyChats(
-                onPaste = { draft = Draft(link = clipboardLink(context)) },
-                modifier = Modifier.padding(padding).fillMaxSize(),
-            )
-            return@Scaffold
-        }
-        LazyColumn(
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = padding.calculateTopPadding() + 4.dp,
-                bottom = padding.calculateBottomPadding() + 104.dp,
-            ),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            if (all.size > 3) {
-                item(key = "search") {
-                    com.justtrack.app.ui.components.SlimSearch(query, { query = it }, "Search your chats")
-                }
+        Column(Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
+            PageTabs(onPrompts) { onPrompts = it }
+            if (onPrompts) {
+                PromptsPage(promptIdeas, making, onMade = { making = false }, padding = padding)
+                return@Column
             }
+            if (all.isEmpty()) {
+                EmptyChats(
+                    onPaste = { draft = Draft(link = clipboardLink(context)) },
+                    modifier = Modifier.padding(bottom = padding.calculateBottomPadding()).fillMaxSize(),
+                )
+                return@Column
+            }
+            LazyColumn(
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 4.dp,
+                    bottom = padding.calculateBottomPadding() + 104.dp,
+                ),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                if (all.size > 3) {
+                    item(key = "search") {
+                        com.justtrack.app.ui.components.SlimSearch(query, { query = it }, "Search your chats")
+                    }
+                }
 
-            if (apps.size > 1) item(key = "apps") { Box(Modifier.padding(top = 10.dp)) { AppBubbles(apps.map { it.key to it.value }, activeFilter) { appFilter = it } } }
+                if (apps.size > 1) item(key = "apps") { Box(Modifier.padding(top = 10.dp)) { AppBubbles(apps.map { it.key to it.value }, activeFilter) { appFilter = it } } }
 
-            val fresh = all.count { it.lastOpenedAtMillis == null }
-            if (topics.isNotEmpty() || (fresh > 0 && fresh < all.size)) item(key = "topics") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp).horizontalScroll(rememberScrollState())) {
-                    if (fresh > 0 && fresh < all.size) FilterChip(selected = onlyNew, onClick = { unopened = !unopened }, label = { Text("Not opened yet") })
-                    topics.forEach { topic ->
-                        FilterChip(selected = activeTopic == topic, onClick = { topicFilter = if (activeTopic == topic) null else topic }, label = { Text("#$topic") })
+                val fresh = all.count { it.lastOpenedAtMillis == null }
+                if (topics.isNotEmpty() || (fresh > 0 && fresh < all.size)) item(key = "topics") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp).horizontalScroll(rememberScrollState())) {
+                        if (fresh > 0 && fresh < all.size) FilterChip(selected = onlyNew, onClick = { unopened = !unopened }, label = { Text("Not opened yet") })
+                        topics.forEach { topic ->
+                            FilterChip(selected = activeTopic == topic, onClick = { topicFilter = if (activeTopic == topic) null else topic }, label = { Text("#$topic") })
+                        }
+                    }
+                }
+
+                // The one to go back to, when you're not looking for something else.
+                val next = if (query.isBlank() && activeFilter == null && activeTopic == null && !onlyNew && all.size > 3) all.toCarryOn() else null
+                if (next != null) item(key = "next") { CarryOnCard(next) { open(next) } }
+
+                if (shown.isEmpty()) item(key = "none") {
+                    EmptyNote(Icons.Rounded.Search, "Nothing found", "Try a shorter word, or turn off the filter.")
+                }
+
+                ChatGroup.entries.forEach { group ->
+                    val rows = shown.filter { groupOf(it) == group && it.id != next?.id }
+                    if (rows.isEmpty()) return@forEach
+                    item(key = group.name) { Box(Modifier.padding(top = 10.dp, bottom = 2.dp)) { GroupTitle(group.title) } }
+                    items(rows, key = { it.id }) { chat ->
+                        ChatRow(
+                            chat = chat,
+                            onOpen = { open(chat) },
+                            onMore = { showing = chat.id },
+                        )
                     }
                 }
             }
+        }
+    }
+}
 
-            // The one to go back to, when you're not looking for something else.
-            val next = if (query.isBlank() && activeFilter == null && activeTopic == null && !onlyNew && all.size > 3) all.toCarryOn() else null
-            if (next != null) item(key = "next") { CarryOnCard(next) { open(next) } }
-
-            if (shown.isEmpty()) item(key = "none") {
-                EmptyNote(Icons.Rounded.Search, "Nothing found", "Try a shorter word, or turn off the filter.")
-            }
-
-            ChatGroup.entries.forEach { group ->
-                val rows = shown.filter { groupOf(it) == group && it.id != next?.id }
-                if (rows.isEmpty()) return@forEach
-                item(key = group.name) { Box(Modifier.padding(top = 10.dp, bottom = 2.dp)) { GroupTitle(group.title) } }
-                items(rows, key = { it.id }) { chat ->
-                    ChatRow(
-                        chat = chat,
-                        onOpen = { open(chat) },
-                        onMore = { showing = chat.id },
-                    )
-                }
-            }
+/** Chats you kept, or prompts to start a new one. */
+@Composable
+private fun PageTabs(onPrompts: Boolean, onPick: (Boolean) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) {
+        listOf(false to "Chats", true to "Prompts").forEach { (which, name) ->
+            val on = which == onPrompts
+            Surface(
+                selected = on, onClick = { onPick(which) }, shape = CircleShape,
+                color = if (on) cs.secondaryContainer else Color.Transparent, contentColor = if (on) cs.onSecondaryContainer else cs.onSurfaceVariant,
+            ) { Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) }
         }
     }
 }

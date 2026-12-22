@@ -28,7 +28,7 @@ object AppExtras {
     private val SETTINGS = listOf(
         "just_track_prefs", "just_track_drawer", "via_order", "just_track_card_reminders", "just_track_nudges",
         "just_track_recurring_ious", "bill_learn", "cards_ui", "metro_prefs", "just_track_pet", "side_income",
-        "just_track_payments", "just_track_investing", "just_track_wish_links",
+        "just_track_payments", "just_track_investing", "just_track_wish_links", "just_track_prompts",
     )
 
     /** About this phone rather than you: the app lock, and when this phone last backed up. */
