@@ -25,8 +25,10 @@ import com.justtrack.app.domain.TripTotals
 import java.time.LocalDate
 import kotlin.reflect.KClass
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Every widget, in the order the app lists them. */
@@ -57,12 +59,18 @@ internal enum class WidgetCatalog(
      * take turns, and a failed one gets another go.
      */
     suspend fun draw(context: Context, size: DpSize = widget.placedSize): RemoteViews? {
+        // Reading the numbers can happen side by side; only the drawing has to queue.
+        val t0 = System.currentTimeMillis()
+        val ready = withContext(Dispatchers.IO) { loaded(widget, context) }
+        val t1 = System.currentTimeMillis()
         repeat(DRAW_TRIES) {
             var problem = "took too long"
+            var t2 = 0L
             val views = oneAtATime.withLock {
+                t2 = System.currentTimeMillis()
                 withTimeoutOrNull(DRAW_MILLIS) {
                     try {
-                        drawing(widget, context).compose(context, size = size)
+                        ready.compose(context, size = size)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -71,6 +79,7 @@ internal enum class WidgetCatalog(
                     }
                 }
             }
+            android.util.Log.i("WidgetTime", "$name load ${t1 - t0} wait ${t2 - t1} draw ${System.currentTimeMillis() - t2}")
             if (views != null) return views
             AppLog.i("Widget", "Drawing $name failed: $problem")
         }
@@ -78,7 +87,7 @@ internal enum class WidgetCatalog(
         return null
     }
 
-    private suspend fun <T : Any> drawing(widget: LiveWidget<T>, context: Context): GlanceAppWidget {
+    private suspend fun <T : Any> loaded(widget: LiveWidget<T>, context: Context): GlanceAppWidget {
         val data = widget.load(context)
         return object : GlanceAppWidget() {
             override val sizeMode: SizeMode = SizeMode.Exact

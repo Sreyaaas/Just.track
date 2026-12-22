@@ -50,7 +50,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * Decoration settings for the Home screen. Page-level effects (Aurora, Dot Grid, the lava lamp) are drawn
+ * Decoration settings for the Home screen. Page-level effects (Aurora, Dot Grid, the city) are drawn
  * by [HomeBackdrop]; chart-centred effects (Spend Glow, Orbit Rings) are drawn by the donut itself so
  * they line up exactly with the chart, read through [LocalHomeDecor].
  */
@@ -75,7 +75,7 @@ private data class DecorPalette(
 )
 
 /** Nothing spent yet: the theme's own colours. */
-private fun DecorPalette.wax() = listOf(primary to 4f, tertiary to 3f, secondary to 2f, primary to 1f)
+private fun DecorPalette.sample() = listOf(primary to 4f, tertiary to 3f, secondary to 2f, primary to 1f)
 
 @Composable
 private fun rememberDecorPalette(): DecorPalette {
@@ -115,7 +115,7 @@ fun HomeBackdrop(
     decor: HomeDecor,
     accents: List<Color>,
     modifier: Modifier = Modifier,
-    /** How much was spent on each of [accents], for the lava lamp. */
+    /** How much was spent on each of [accents], for the city. */
     amounts: List<Float> = emptyList(),
 ) {
     if (decor.style == HomeBackdropStyle.PLAIN) return
@@ -124,9 +124,9 @@ fun HomeBackdrop(
     val phase = rememberDecorPhase(motion, periodMillis = 22_000, label = "homeBackdrop")
     val k = decor.intensity
     if (decor.style == HomeBackdropStyle.FUNKY) {
-        val slow = rememberDecorPhase(motion, periodMillis = 70_000, label = "lava")
-        val wax = accents.mapIndexed { i, c -> c to amounts.getOrElse(i) { 1f } }.ifEmpty { palette.wax() }
-        LavaLamp(slow, k, palette.isDark, wax, modifier)
+        val slow = rememberDecorPhase(motion, periodMillis = 90_000, label = "city")
+        val spent = remember(accents, amounts, palette) { accents.mapIndexed { i, c -> c to amounts.getOrElse(i) { 1f } }.ifEmpty { palette.sample() } }
+        MoneyCity(slow, k, palette.isDark, MaterialTheme.colorScheme.background, spent, modifier)
         return
     }
     Canvas(modifier = modifier) {
@@ -237,7 +237,7 @@ private fun DrawScope.drawPageBackdrop(
             }
         }
 
-        // Drawn by LavaLamp.
+        // Drawn by MoneyCity.
         HomeBackdropStyle.FUNKY -> Unit
     }
 }
@@ -352,7 +352,6 @@ fun HomeBackdropPreviewTile(
     val palette = rememberDecorPalette()
     val shape = RoundedCornerShape(14.dp)
     val surface = MaterialTheme.colorScheme.surface
-    val lava = remember { if (style == HomeBackdropStyle.FUNKY && android.os.Build.VERSION.SDK_INT >= 33) runCatching { lavaShader() }.getOrNull() else null }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier.width(84.dp),
@@ -372,7 +371,7 @@ fun HomeBackdropPreviewTile(
                 drawRect(surface)
                 val accents = listOf(palette.primary, palette.tertiary, palette.secondary)
                 drawPageBackdrop(style, 0.18f, intensity, palette, accents)
-                if (style == HomeBackdropStyle.FUNKY) drawLava(0.18f, intensity, palette.isDark, palette.wax(), lava)
+                if (style == HomeBackdropStyle.FUNKY) drawCity(0.18f, 17.8f, intensity, palette.isDark, surface, palette.sample())
                 val c = Offset(size.width / 2f, size.height * 0.45f)
                 val donutR = size.minDimension * 0.22f
                 val ringR = size.minDimension * 0.36f

@@ -7,15 +7,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import android.widget.Toast
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -46,8 +41,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.draw.clip
@@ -57,11 +50,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
 import com.justtrack.app.data.local.Feature
 import com.justtrack.app.ui.sections.SaveTo
@@ -84,7 +74,6 @@ import com.justtrack.app.ui.sections.SmallButton
 import com.justtrack.app.ui.sections.dayText
 import com.justtrack.app.ui.sections.parseMinor
 import com.justtrack.app.ui.sections.today
-import com.justtrack.app.ui.theme.LocalAnimationsEnabled
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
 import kotlinx.coroutines.launch
@@ -441,67 +430,6 @@ private fun WishSheet(item: WishlistItemEntity, ideas: List<String>, hours: Stri
                 SmallButton("Put back on the list", filled = false) { onMove(WishlistStatus.WAITING) }
             }
         }
-    }
-}
-
-/** Getting what was wanted: a tick that draws itself. A slip of the finger is undone here too, before anything is logged. */
-@Composable
-private fun Bought(
-    item: WishlistItemEntity, onAdd: () -> Unit, onUndo: () -> Unit, onDismiss: () -> Unit,
-    already: TransactionDetailRow?, onLink: (TransactionDetailRow) -> Unit, onPick: () -> Unit,
-) {
-    val waited = today() - item.createdAtEpochDay
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-            Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.padding(horizontal = 32.dp).fillMaxWidth()) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(24.dp)) {
-                    GotIt()
-                    Text("It's yours", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
-                    Text(
-                        item.title + if (waited >= 2) ", after $waited days of wanting it" else "",
-                        style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
-                    )
-                    if (already != null) {
-                        Text("Was it this payment?", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
-                        PaymentRow(already, if (already.currency.equals(item.currency, ignoreCase = true)) priceMoved(item.priceMinor, already.amountMinor, already.currency) else null, cheaper = already.amountMinor < item.priceMinor) { onLink(already) }
-                        Button(onClick = { onLink(already) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) { Text("Yes, link it") }
-                        androidx.compose.material3.OutlinedButton(onClick = onAdd, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) { Text("No, add a new expense") }
-                    } else Button(onClick = onAdd, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                        Text("Add ${MoneyFormat.format(item.priceMinor, item.currency, masked = LocalPrivacyBlur.current)} to expenses")
-                    }
-                    TextButton(onClick = onPick, modifier = Modifier.fillMaxWidth()) { Text(if (already == null) "I already logged it" else "It was another payment") }
-                    Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        TextButton(onClick = onUndo) { Text("Undo") }
-                        TextButton(onClick = onDismiss) { Text("Not now") }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** A circle that settles in, then its tick is drawn in one stroke. */
-@Composable
-private fun GotIt() {
-    val moving = LocalAnimationsEnabled.current
-    val cs = MaterialTheme.colorScheme
-    val grow = remember { Animatable(if (moving) 0.6f else 1f) }
-    val draw = remember { Animatable(if (moving) 0f else 1f) }
-    LaunchedEffect(Unit) {
-        grow.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 380f))
-    }
-    LaunchedEffect(Unit) { draw.animateTo(1f, tween(380, delayMillis = 160)) }
-    Canvas(Modifier.size(72.dp)) {
-        drawCircle(cs.primary, radius = size.minDimension / 2 * grow.value)
-        val a = Offset(size.width * 0.30f, size.height * 0.52f)
-        val b = Offset(size.width * 0.44f, size.height * 0.66f)
-        val c = Offset(size.width * 0.71f, size.height * 0.37f)
-        val pen = 5.dp.toPx()
-        // The short side is a third of the stroke.
-        val first = (draw.value * 3f).coerceAtMost(1f)
-        val second = ((draw.value - 1f / 3f) * 1.5f).coerceAtLeast(0f)
-        if (first > 0f) drawLine(cs.onPrimary, a, a + (b - a) * first, pen, StrokeCap.Round)
-        if (second > 0f) drawLine(cs.onPrimary, b, b + (c - b) * second, pen, StrokeCap.Round)
     }
 }
 
