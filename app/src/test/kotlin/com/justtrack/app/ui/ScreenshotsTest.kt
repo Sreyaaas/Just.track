@@ -113,6 +113,38 @@ class ScreenshotsTest {
         tapIcon("Save a chat")
     }
 
+    private fun copied(text: String) = app.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("", text))
+
+    @Test
+    fun chatSumUp() = screen("chat-sum") {
+        open("Saved chats"); tapIcon("More for Explain my salary slip"); tap("Sum it up"); settle()
+        copied("Gist: PF is 12% of basic, and the new tax regime saves you about 14,000 a year. Ask HR to move the food card to meal vouchers.\nTopic: money\nTodo: Tell HR to switch to the new regime\nTodo: Download Form 16 by June")
+        tap("Paste its answer"); settle()
+    }
+
+    private fun openScan() { com.justtrack.app.ui.bills.BillScanTarget.open = true; settle() }
+
+    @Test
+    fun scan() = screen("scan") { openScan() }
+
+    @Test
+    fun scanSplit() = screen("scan-split") { openScan(); tap("Split with friends"); settle() }
+
+    @Test
+    fun scanBill() = screen("scan-bill") {
+        openScan()
+        copied("""{"merchant":"DMart","date":null,"currency":"INR","items":[{"name":"Atta 5 kg","quantity":1,"amount":285,"category":"Groceries"},{"name":"Milk","quantity":2,"amount":56,"category":"Groceries"},{"name":"Dish soap","quantity":1,"amount":110,"category":"Household"},{"name":"Chips","quantity":2,"amount":40,"category":"Food"}],"tax":12,"discount":0,"other_charges":0,"total":503,"payment_method":"UPI","notes":""}""")
+        compose.onAllNodes(hasText("Paste the answer")).onFirst().performScrollTo().performClick(); settle()
+    }
+
+    @Test
+    fun scanAnything() = screen("scan-anything") {
+        openScan()
+        compose.onAllNodes(hasText("Anything")).onFirst().performScrollTo().performClick(); settle()
+        copied("Kind: paid\nName: Swiggy\nAmount: 412\nCategory: Food\n\nKind: bill\nName: Airtel\nAmount: 599\nEvery: month\n\nKind: promise\nName: RSVP to the wedding\nWho: Asha\n\nKind: coupon\nName: 20% off\nWho: Myntra\nCode: NEW20")
+        tap("Paste its answer"); settle()
+    }
+
     @Test
     fun trips() = screen("trips") { open("Trips") }
 

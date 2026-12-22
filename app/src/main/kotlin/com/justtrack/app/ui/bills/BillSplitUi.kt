@@ -163,7 +163,7 @@ internal fun SplitBillPage(
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp)) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
             Column(Modifier.weight(1f)) {
-                Text("Split the bill", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+                Text("Split the bill", style = MaterialTheme.typography.titleLarge)
                 Text("${draft.merchant.ifBlank { "Bill" }} · ${money(draft.totalMinor)} · ${items.size} items", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -221,7 +221,7 @@ internal fun SplitBillPage(
             val mine = result.of(current)
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text("What did ${if (current == ME) "you" else current} have?", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                    Text("What did ${if (current == ME) "you" else current} have?", style = MaterialTheme.typography.titleMedium)
                     Text("${money(mine?.totalMinor ?: 0L)} with tax and charges", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 val i = plan.people.indexOf(current)
@@ -254,7 +254,7 @@ internal fun SplitBillPage(
                         Column(Modifier.weight(1f)) {
                             Text(
                                 (if (total > 1) "${total}× " else "") + item.name,
-                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             )
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(money(item.amountMinor), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -332,7 +332,7 @@ internal fun SplitBillPage(
             val claims = claimsOf(item)
             val total = portions(item)
             Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text((if (total > 1) "${total}× " else "") + item.name, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+                Text((if (total > 1) "${total}× " else "") + item.name, style = MaterialTheme.typography.titleLarge)
                 Text(
                     if (total > 1) "Tap who had it. Use + for anyone who had more than one." else "Tap everyone who shared it. It's split equally between them.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -383,7 +383,7 @@ private fun AddPeopleSheet(people: List<String>, friends: List<String>, onAdd: (
     var more by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Who's at the table?", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+            Text("Who's at the table?", style = MaterialTheme.typography.titleLarge)
             OutlinedTextField(
                 value = text, onValueChange = { text = it },
                 placeholder = { Text("Names, with commas: Asha, Ravi, Meera") },
@@ -454,7 +454,7 @@ private fun SharesPage(draft: BillDraft, plan: SplitPlan, settled: Set<String>, 
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp)) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
-            Text("Shares", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f))
+            Text("Shares", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             IconButton(onClick = {
                 val text = BillSplit.message(draft, result, if (payer == ME) (PaymentStore.selfName(context) ?: "me") else payer, cur, ::nameOf) +
                     (if (payer == ME) PaymentStore.handle(context)?.let { "\nUPI: $it" }.orEmpty() else "")
@@ -466,7 +466,7 @@ private fun SharesPage(draft: BillDraft, plan: SplitPlan, settled: Set<String>, 
                 Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(draft.merchant.ifBlank { "Bill" }, style = MaterialTheme.typography.labelLarge)
-                        Text(money(result.totalMinor), style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold))
+                        Text(money(result.totalMinor), style = MaterialTheme.typography.displaySmall)
                         Text(
                             "Bill ${money(result.billMinor)}" + (if (result.tipMinor > 0L) " + tip ${money(result.tipMinor)}" else "") + " · ${plan.people.size} people",
                             style = MaterialTheme.typography.bodySmall,
@@ -505,14 +505,14 @@ private fun SharesPage(draft: BillDraft, plan: SplitPlan, settled: Set<String>, 
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Avatar(s.person, 40, done = done)
                             Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                Text(nameOf(s.person) + if (s.person == payer) " · paid" else "", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
+                                Text(nameOf(s.person) + if (s.person == payer) " · paid" else "", style = MaterialTheme.typography.bodyLarge)
                                 Text(
                                     s.lines.joinToString(", ") { l -> if (l.ofPortions > 1 && l.portions < l.ofPortions) "${l.name} ${l.portions}/${l.ofPortions}" else l.name }.ifEmpty { "Nothing" },
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (expanded) 10 else 1, overflow = TextOverflow.Ellipsis,
                                 )
                             }
                             Column(horizontalAlignment = Alignment.End) {
-                                Text(money(s.totalMinor), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                                Text(money(s.totalMinor), style = MaterialTheme.typography.titleMedium)
                                 if (owes) PaidPill(done) { setPaid(s.person, !done) }
                             }
                         }
@@ -597,7 +597,7 @@ private fun QrPager(draft: BillDraft, settled: Set<String>, owing: List<BillSpli
             Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Rounded.QrCode2, contentDescription = null, modifier = Modifier.size(56.dp))
                 Spacer(Modifier.height(12.dp))
-                Text("Add your UPI ID first", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+                Text("Add your UPI ID first", style = MaterialTheme.typography.titleLarge)
                 Text("Settings → Budget & money → How friends pay you. Then each person gets a QR for exactly their share.", textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             return
@@ -610,8 +610,8 @@ private fun QrPager(draft: BillDraft, settled: Set<String>, owing: List<BillSpli
             val qr = remember(uri) { uri?.let { qrBitmap(context, it, 720) } }
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize().padding(24.dp)) {
                 Avatar(s.person, 64, done = done)
-                Text(nameOf(s.person), style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold))
-                Text(MoneyFormat.format(s.totalMinor, draft.currency), style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
+                Text(nameOf(s.person), style = MaterialTheme.typography.headlineSmall)
+                Text(MoneyFormat.format(s.totalMinor, draft.currency), style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
                 if (qr != null) Image(qr.asImageBitmap(), contentDescription = "UPI QR for ${nameOf(s.person)}", modifier = Modifier.fillMaxWidth(0.82f).aspectRatio(1f).clip(RoundedCornerShape(20.dp)))
                 else Text("QR codes work for rupee bills only.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("Scan with any UPI app. The amount is filled in.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

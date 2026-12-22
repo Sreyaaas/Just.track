@@ -172,6 +172,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                     add = sections::addBillDraft, update = sections::updateBillDraft,
                     delete = sections::deleteBillDraft, approve = sections::approveBillDraft, undo = sections::unlogBillDraft, approveSplit = sections::approveBillSplit, setPaid = sections::setBillSplitPaid,
                     returnItem = { name, shop, amount, cur, day, acc -> sections.startReturn(name, shop, amount, cur, day, null, acc) },
+                    logged = sections::everythingLogged, file = sections::fileSnap,
                 )
             },
         )
@@ -625,6 +626,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             onSave = viewModel::saveChat,
                             onOpened = viewModel::openedChat,
                             onDelete = viewModel::deleteChat,
+                            onTodos = { title, todos -> sections.newList(title, todos) },
                         )
                         }
                     }

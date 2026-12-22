@@ -207,6 +207,86 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
     val expenseCategories: StateFlow<List<com.justtrack.app.data.local.CategoryEntity>> =
         repository.observeActiveCategories().map { cats -> cats.filter { it.type == com.justtrack.app.data.local.CategoryType.EXPENSE } }.held()
 
+    /** A new list with [things] on it, to tick off. */
+    fun newList(name: String, things: List<String>) = act {
+        val list = db.todoDao().upsertList(TodoListEntity(name = name.take(60), emoji = "💬", sortOrder = (todoLists.value.maxOfOrNull { it.sortOrder } ?: 0) + 1))
+        things.forEachIndexed { i, t -> db.todoDao().upsertItem(TodoItemEntity(listId = list, text = t, sortOrder = i)) }
+        listsChanged()
+    }
+
+    suspend fun everythingLogged(): List<com.justtrack.app.data.local.TransactionEntity> = db.transactionDao().getAll()
+
+    /** What was read from a picture or message, each put where it belongs. Undo takes all of it back out. */
+    fun fileSnap(found: List<com.justtrack.app.domain.Snap.Found>, accountId: Long?, category: (String) -> Long?) = act {
+        val app = getApplication<Application>()
+        val account = db.accountDao().getAll().let { all -> all.firstOrNull { it.id == accountId } ?: all.first() }
+        val cur = account.currency
+        val income = db.categoryDao().getAll().filter { it.type == com.justtrack.app.data.local.CategoryType.INCOME && !it.isArchived }
+        val back = mutableListOf<suspend () -> Unit>()
+        val now = System.currentTimeMillis()
+        val todo = found.filter { it.kind == com.justtrack.app.domain.Snap.Kind.TODO }
+        found.forEachIndexed { i, f ->
+            when (f.kind) {
+                com.justtrack.app.domain.Snap.Kind.PAID, com.justtrack.app.domain.Snap.Kind.RECEIVED -> {
+                    val spent = f.kind == com.justtrack.app.domain.Snap.Kind.PAID
+                    val id = repository.saveTransaction(
+                        accountId = account.id,
+                        categoryId = if (spent) learnedCategory(f.name) ?: category(f.category) else (income.firstOrNull { it.name.equals(f.category, ignoreCase = true) } ?: income.firstOrNull())?.id,
+                        type = if (spent) com.justtrack.app.data.local.TransactionType.EXPENSE else com.justtrack.app.data.local.TransactionType.INCOME,
+                        amountMinor = f.amountMinor ?: return@forEachIndexed, currency = cur, dateEpochDay = f.day ?: today(), description = f.name,
+                    )
+                    back += { repository.deleteTransaction(id) }
+                }
+                com.justtrack.app.domain.Snap.Kind.BILL -> {
+                    val cycle = when { "week" in f.every -> com.justtrack.app.data.local.BillingCycle.WEEKLY; "3" in f.every || "quarter" in f.every -> com.justtrack.app.data.local.BillingCycle.QUARTERLY; "year" in f.every -> com.justtrack.app.data.local.BillingCycle.YEARLY; else -> com.justtrack.app.data.local.BillingCycle.MONTHLY }
+                    val due = f.day ?: today()
+                    if (f.every.isBlank()) {
+                        // Once only: a reminder to pay it, not something that comes back every month.
+                        val item = com.justtrack.app.domain.OnMeItem(id = now + i, what = "Pay ${f.name}, ${MoneyFormat.format(f.amountMinor ?: 0L, cur)}", dueDay = due, note = f.note, createdAtMillis = now)
+                        com.justtrack.app.ui.onme.OnMeStore.put(app, item)
+                        back += { com.justtrack.app.ui.onme.OnMeStore.save(app, com.justtrack.app.ui.onme.OnMeStore.all(app).filterNot { it.id == item.id }) }
+                    } else {
+                        val id = db.recurringBillDao().upsert(
+                            com.justtrack.app.data.local.RecurringBillEntity(
+                                name = f.name, kind = com.justtrack.app.data.local.RecurringBillKind.RECURRING_BILL, amountMinor = f.amountMinor ?: 0L, currency = cur, accountId = account.id,
+                                categoryId = category("Bills"), billingCycle = cycle, nextDueEpochDay = due, notes = f.note, anchorDayOfMonth = com.justtrack.app.domain.BillingCycleHelper.anchorForNewDueDate(cycle, due),
+                            ),
+                        )
+                        back += { repository.deleteRecurringBill(id, false) }
+                    }
+                }
+                com.justtrack.app.domain.Snap.Kind.REFUND -> {
+                    val id = db.refundDao().upsert(com.justtrack.app.data.local.RefundEntity(title = f.name, amountMinor = f.amountMinor ?: 0L, currency = cur, expectedEpochDay = f.day ?: (today() + 7), notes = f.note))
+                    back += { repository.deleteRefund(id) }
+                }
+                com.justtrack.app.domain.Snap.Kind.PROMISE, com.justtrack.app.domain.Snap.Kind.THEIRS -> {
+                    val item = com.justtrack.app.domain.OnMeItem(
+                        id = now + i, what = f.name, who = f.who, dueDay = f.day, dueMinute = f.minute.takeIf { f.day != null }, note = f.note, createdAtMillis = now,
+                        way = if (f.kind == com.justtrack.app.domain.Snap.Kind.PROMISE) com.justtrack.app.domain.OnMeWay.ON_ME else com.justtrack.app.domain.OnMeWay.ON_THEM,
+                    )
+                    com.justtrack.app.ui.onme.OnMeStore.put(app, item)
+                    back += { com.justtrack.app.ui.onme.OnMeStore.save(app, com.justtrack.app.ui.onme.OnMeStore.all(app).filterNot { it.id == item.id }) }
+                }
+                com.justtrack.app.domain.Snap.Kind.COUPON -> {
+                    val id = db.cardDao().upsertCoupon(CouponEntity(title = f.name, store = f.who, code = f.code, valueMinor = f.amountMinor, currency = cur, expiryEpochDay = f.day, notes = f.note))
+                    back += { db.cardDao().deleteCoupon(id) }
+                }
+                com.justtrack.app.domain.Snap.Kind.PLACE -> {
+                    val id = db.placeDao().upsert(PlaceEntity(name = f.name, note = f.note, recommendedBy = f.who, isBucket = true))
+                    back += { repository.deletePlace(id) }
+                }
+                com.justtrack.app.domain.Snap.Kind.TODO -> Unit
+            }
+        }
+        if (todo.isNotEmpty()) {
+            val list = db.todoDao().upsertList(TodoListEntity(name = "From a picture", emoji = "📷", sortOrder = (todoLists.value.maxOfOrNull { it.sortOrder } ?: 0) + 1))
+            todo.forEachIndexed { i, f -> db.todoDao().upsertItem(TodoItemEntity(listId = list, text = f.name, note = f.note, priceMinor = f.amountMinor, sortOrder = i)) }
+            back += { db.todoDao().deleteItemsOf(list); db.todoDao().deleteList(list) }
+            listsChanged()
+        }
+        undo.add("snap", { back.asReversed().forEach { it() }; listsChanged() }) { if (found.size == 1) "Saved ${found.single().name}" else "${found.size} things saved" }
+    }
+
     // ---- Scan a bill: drafts wait here until approved. ----
     private val draftsFile get() = java.io.File(java.io.File(getApplication<Application>().filesDir, "bills").apply { mkdirs() }, "drafts.json")
     private val learnPrefs get() = getApplication<Application>().getSharedPreferences("bill_learn", android.content.Context.MODE_PRIVATE)
