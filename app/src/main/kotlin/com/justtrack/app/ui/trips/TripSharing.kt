@@ -218,8 +218,9 @@ fun TripImportSheet(
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
                         )
                     }
-                    if (gone + changed > 0) Text(
-                        listOfNotNull("$gone deleted".takeIf { gone > 0 }, "$changed changed".takeIf { changed > 0 }).joinToString(" and ") + " in your copy. You can undo a sync for a week from the trip's menu.",
+                    // Always there once something could be lost, so ticking a row never moves the others under your finger.
+                    if (overwrites.isNotEmpty()) Text(
+                        "Ticked: $gone to delete, $changed to change",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     var details by remember(state.me, state.items) { mutableStateOf(overwrites.isNotEmpty()) }
@@ -241,6 +242,7 @@ fun TripImportSheet(
                 }
                 val footnote = buildList {
                     if (alreadyHere > 0) add("$alreadyHere already on this phone")
+                    if (shown.isNotEmpty()) add("You can undo this for a week from the trip's menu")
                     add("Not live: this is the trip as it was when ${file.senderName} sent it")
                 }.joinToString(" · ")
                 Text(
