@@ -1,5 +1,7 @@
 package com.justtrack.app.ui.onme
 
+import com.justtrack.app.ui.components.sheetScroll
+import com.justtrack.app.ui.components.ModalBottomSheet
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
@@ -47,7 +49,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -339,7 +340,7 @@ internal fun OnMeEditor(
     var pickTime by remember { mutableStateOf(false) }
     val today = LocalDate.now().toEpochDay()
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.sheetScroll().imePadding().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 listOf(OnMeWay.ON_ME to "On me", OnMeWay.ON_THEM to "On them").forEachIndexed { i, (way, label) ->
                     SegmentedButton(

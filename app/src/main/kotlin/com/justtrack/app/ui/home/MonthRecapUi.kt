@@ -1,5 +1,7 @@
 package com.justtrack.app.ui.home
 
+import com.justtrack.app.ui.components.sheetScroll
+import com.justtrack.app.ui.components.ModalBottomSheet
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
@@ -27,7 +29,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -123,7 +124,7 @@ private fun MonthRecapSheet(recap: MonthRecap, monthName: String, masked: Boolea
     fun money(m: Long) = MoneyFormat.format(m, cur, masked = masked)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp),
+            Modifier.fillMaxWidth().sheetScroll().padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Column {

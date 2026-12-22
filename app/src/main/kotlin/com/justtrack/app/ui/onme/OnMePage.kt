@@ -23,7 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Link
@@ -147,7 +147,7 @@ fun OnMeScreen(people: List<String>, onBack: () -> Unit) {
                 actions = {
                     var open by remember { mutableStateOf(false) }
                     Box {
-                        IconButton(onClick = { open = true }) { Icon(Icons.Rounded.AutoAwesome, contentDescription = "Ask an AI") }
+                        IconButton(onClick = { open = true }) { Icon(Icons.Rounded.Forum, contentDescription = "Ask an AI") }
                         DropdownMenu(open, { open = false }) {
                             DropdownMenuItem(text = { Text("Find promises in a chat") }, onClick = { open = false; fromChat = true })
                             DropdownMenuItem(text = { Text("Plan my day") }, enabled = onYou.isNotEmpty(), onClick = { open = false; planning = true })

@@ -1,5 +1,7 @@
 package com.justtrack.app.ui.tickets
 
+import com.justtrack.app.ui.components.sheetScroll
+import com.justtrack.app.ui.components.ModalBottomSheet
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.ui.draw.drawBehind
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -1044,7 +1046,7 @@ private fun AddTicketSheet(onReceive: () -> Unit, onPaste: () -> Unit, onFile: (
     var many by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp),
+            Modifier.sheetScroll().padding(horizontal = 20.dp).padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("Add a ticket", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
@@ -1053,7 +1055,7 @@ private fun AddTicketSheet(onReceive: () -> Unit, onPaste: () -> Unit, onFile: (
             Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Rounded.DocumentScanner, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("Let an AI read it", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f))
                         Text("Best", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onPrimary,
@@ -1163,7 +1165,7 @@ private fun TicketEditor(start: TicketRead, trips: List<TicketTrip>, onDismiss: 
     fun edit(f: TicketField, change: (Ticket) -> Ticket) { t = change(t); touched = touched + f }
     fun flag(f: TicketField): String? = problems[f] ?: if (f in guessed) "Guessed: check it" else null
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.sheetScroll().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(if (wasRead) "Check the ticket" else if (start.ticket.raw.isBlank() && start.ticket.title.isBlank()) "New ticket" else "Edit the ticket", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
             val word = if ("AI" in start.source) "Ticket" else "Journey"
             if (start.legs > 1) Text(

@@ -1,5 +1,6 @@
 package com.justtrack.app.ui.trips
 
+import com.justtrack.app.ui.components.ModalBottomSheet
 import android.nfc.NfcAdapter
 import androidx.compose.material.icons.rounded.Contactless
 import androidx.compose.ui.platform.LocalContext
@@ -67,7 +68,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold

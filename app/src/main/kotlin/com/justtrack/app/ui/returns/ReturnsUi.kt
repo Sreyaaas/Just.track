@@ -1,5 +1,7 @@
 package com.justtrack.app.ui.returns
 
+import com.justtrack.app.ui.components.sheetScroll
+import com.justtrack.app.ui.components.ModalBottomSheet
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.animation.animateContentSize
@@ -50,7 +52,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -420,7 +421,7 @@ private fun NewReturnSheet(past: List<ReturnItem>, accounts: List<AccountEntity>
     var search by remember { mutableStateOf("") }
     val policy = remember(store, past) { Returns.policyFor(store, past) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.sheetScroll().padding(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
             Text("Return something", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
             Text("From what you bought", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             com.justtrack.app.ui.components.SlimSearch(search, { search = it }, "Find it: Decathlon, shoes…")
@@ -520,7 +521,7 @@ private fun ReturnDetail(item: ReturnItem, accounts: List<AccountEntity>, action
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.sheetScroll().padding(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(item.name, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))

@@ -435,8 +435,11 @@ fun HomeScreen(
         }
     }
 
+    BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
+    val openMenu = remember(drawerState) { { haptics.tick(); scope.launch { drawerState.open() }; Unit } }
     ModalNavigationDrawer(
         drawerState = drawerState,
+        modifier = Modifier.opensMenuNearEdge(enabled = !drawerState.isOpen, onOpen = openMenu),
         drawerContent = {
             ModalDrawerSheet(
                 modifier = Modifier.width(292.dp),

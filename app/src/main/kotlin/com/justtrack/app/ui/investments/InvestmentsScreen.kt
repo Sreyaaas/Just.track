@@ -1,5 +1,9 @@
 package com.justtrack.app.ui.investments
 
+import com.justtrack.app.ui.sections.bleed
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.animation.animateContentSize
@@ -138,7 +142,6 @@ fun InvestmentsScreen(
     onHoldings: (List<InvestmentEntity>, List<InvestmentEntity>) -> Unit = { _, _ -> },
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var everything by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var reading by remember { mutableStateOf(false) }
     var growing by remember { mutableStateOf(false) }
     var settingGoal by remember { mutableStateOf(false) }
@@ -169,7 +172,17 @@ fun InvestmentsScreen(
     fun accountOf(item: InvestmentEntity) = moves.filter { it.investmentId == item.id && it.amountMinor > 0L }.minByOrNull { it.id }
         ?.let { m -> accounts.firstOrNull { it.accountId == m.accountId }?.name }
 
-    if (reading) HoldingsSheet(mine, currency, { reading = false }) { updated, added -> onHoldings(updated, added); reading = false; everything = true }
+    // Page 0, on the right, is everything together, then this month and each one before it going left. Counted from the
+    // newest, so months that turn up once the entries are read don't move the page that's open.
+    val thisMonth = LocalDate.now().withDayOfMonth(1)
+    val firstMonth = minOf(putIns.minOfOrNull { it.month } ?: thisMonth, thisMonth)
+    val months = remember(firstMonth, thisMonth) { generateSequence(thisMonth) { it.minusMonths(1) }.takeWhile { it >= firstMonth }.toList() }
+    val pager = androidx.compose.foundation.pager.rememberPagerState(1) { months.size + 1 }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val everything = pager.targetPage == 0
+    fun go(page: Int) { scope.launch { pager.animateScrollToPage(page.coerceIn(0, months.size)) } }
+
+    if (reading) HoldingsSheet(mine, currency, { reading = false }) { updated, added -> onHoldings(updated, added); reading = false; go(0) }
     if (growing) GrowSheet(currency, mine.sumOf { it.sipAmountMinor ?: 0L }) { growing = false }
     if (settingGoal) {
         var goalText by remember { mutableStateOf(goal?.let { "${it / 100}" }.orEmpty()) }
@@ -197,14 +210,24 @@ fun InvestmentsScreen(
                     }
                 }
             }
-            item(key = "view") { Choices(listOf(false, true), everything, { if (it) "Everything" else "By month" }) { everything = it } }
-            val outs = moves.filter { it.investmentId in ids && it.investmentId !in ipoIds && it.amountMinor < 0L }
-            if (everything) item(key = "all") { AllPage(mine.filter { it.ipoStatus == null || it.ipoStatus == IpoStatus.ALLOTTED }, currency, masked, onOpen = { openId = it }, onScreenshot = { reading = true }) }
-            else {
-                item(key = "month") { MonthPage(putIns, currency, masked, goal, onGoal = { settingGoal = true }, onOpen = { openId = it }) }
-                item(key = "ahead") { Ahead(remember(mine) { com.justtrack.app.domain.InvestAhead.next(mine, today()) }, masked) { openId = it } }
-                item(key = "withdraw") { QuickWithdraw(banks, currency, onWithdraw = onWithdraw, onPickOne = { withdrawing = true }) }
-                if (outs.isNotEmpty()) item(key = "outs") { Withdrawals(outs, byId, accounts, currency, masked, onOpen = { openId = it }) }
+            item(key = "view") { Choices(listOf(false, true), everything, { if (it) "Everything" else "By month" }) { go(if (it) 0 else 1) } }
+            item(key = "pages") {
+                val outs = moves.filter { it.investmentId in ids && it.investmentId !in ipoIds && it.amountMinor < 0L }
+                // At least most of the screen, so an empty part of it can be swiped too.
+                val tall = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp - 260).coerceAtLeast(200).dp
+                androidx.compose.foundation.pager.HorizontalPager(
+                    pager, reverseLayout = true, contentPadding = PaddingValues(horizontal = 16.dp), pageSpacing = 24.dp, verticalAlignment = Alignment.Top,
+                    key = { months.getOrNull(it - 1)?.toEpochDay() ?: "all" }, modifier = Modifier.bleed(16.dp).heightIn(min = tall),
+                ) { page ->
+                    val month = months.getOrNull(page - 1)
+                    if (month == null) AllPage(mine.filter { it.ipoStatus == null || it.ipoStatus == IpoStatus.ALLOTTED }, currency, masked, onOpen = { openId = it }, onScreenshot = { reading = true })
+                    else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        MonthPage(month, { go(months.indexOf(it) + 1) }, putIns, currency, masked, goal, onGoal = { settingGoal = true }, onOpen = { openId = it })
+                        Ahead(remember(mine) { com.justtrack.app.domain.InvestAhead.next(mine, today()) }, masked) { openId = it }
+                        QuickWithdraw(banks, currency, onWithdraw = onWithdraw, onPickOne = { withdrawing = true })
+                        if (outs.isNotEmpty()) Withdrawals(outs, byId, accounts, currency, masked, onOpen = { openId = it })
+                    }
+                }
             }
             if (pastIpos.isNotEmpty()) {
                 item {

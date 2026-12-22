@@ -1,5 +1,6 @@
 package com.justtrack.app.ui.chats
 
+import com.justtrack.app.ui.components.ModalBottomSheet
 import android.Manifest
 import android.content.ClipboardManager
 import android.content.Context
@@ -57,7 +58,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration

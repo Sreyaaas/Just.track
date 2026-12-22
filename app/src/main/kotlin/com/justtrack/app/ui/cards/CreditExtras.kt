@@ -80,64 +80,9 @@ import com.justtrack.app.ui.theme.LocalAnimationsEnabled
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
 
-/** The weeks ahead as a line from today: a ring where a bill is made, a full dot where one has to be paid. The days are written out below it. */
-@Composable
-internal fun BillTimeline(cards: List<Cards.WithBalance>, transactions: List<TransactionDetailRow>, onPick: (CardEntity) -> Unit) {
-    val dates = remember(cards, transactions) { BillDates.ahead(cards, transactions, todayLocal()) }
-    if (dates.isEmpty()) return
-    val cs = MaterialTheme.colorScheme
-    val masked = LocalPrivacyBlur.current
-    val urgent = LocalTrackerColors.current.expense
-    val now = today()
-    val span = (dates.last().epochDay - now).coerceAtLeast(7L)
-    Surface(shape = RoundedCornerShape(16.dp), color = cs.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(vertical = 12.dp)) {
-            Text("Coming up", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 14.dp))
-            Canvas(Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(top = 10.dp).height(22.dp).clearAndSetSemantics {}) {
-                val edge = 8.dp.toPx()
-                val y = size.height / 2
-                fun x(day: Long) = edge + (size.width - edge * 2) * (day - now) / span
-                drawLine(cs.outlineVariant, Offset(edge, y), Offset(size.width - edge, y), 3.dp.toPx(), StrokeCap.Round)
-                // A tick each week, to judge how far off things are.
-                for (d in 7..span step 7) drawLine(cs.outlineVariant, Offset(x(now + d), y - 5.dp.toPx()), Offset(x(now + d), y + 5.dp.toPx()), 2.dp.toPx())
-                drawLine(cs.primary, Offset(edge, y - 9.dp.toPx()), Offset(edge, y + 9.dp.toPx()), 4.dp.toPx(), StrokeCap.Round)
-                dates.forEach { d ->
-                    val at = Offset(x(d.epochDay), y)
-                    drawCircle(cs.surfaceContainerLow, 10.dp.toPx(), at)
-                    if (d.toPay) drawCircle(if (d.epochDay - now <= 3L) urgent else cs.primary, 8.dp.toPx(), at)
-                    else drawCircle(cs.primary, 6.5.dp.toPx(), at, style = Stroke(3.dp.toPx()))
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
-                Text("Today", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
-                Text(dayText(now + span), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-            }
-            Spacer(Modifier.height(4.dp))
-            dates.filter { it.amountMinor > 0L }.take(3).forEach { d ->
-                val soon = d.toPay && d.epochDay - now <= 3L
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { onPick(d.card) }.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                    Box(Modifier.size(12.dp).background(if (soon) urgent else cs.primary, CircleShape), contentAlignment = Alignment.Center) {
-                        if (!d.toPay) Box(Modifier.size(6.dp).background(cs.surfaceContainerLow, CircleShape))
-                    }
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(if (d.toPay) "Pay by ${dayText(d.epochDay)}" else "Bill made ${dayText(d.epochDay)}", style = MaterialTheme.typography.bodyMedium, color = if (soon) urgent else cs.onSurface)
-                        Text(if (cards.size > 1) d.card.name else inDays(d.epochDay - now), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(MoneyFormat.format(d.amountMinor, d.card.currency, masked = masked), style = MaterialTheme.typography.titleSmall, color = if (soon) urgent else cs.onSurface)
-                        if (d.soFar) Text("so far", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun inDays(days: Long) = when (days) { 0L -> "Today"; 1L -> "Tomorrow"; else -> "In $days days" }
-
 /** The card's own picture with what's owed. Tapping turns it over, to its limit, dates, fee and benefits. */
 @Composable
-internal fun CreditFlip(held: Cards.WithBalance, transactions: List<TransactionDetailRow>) {
+internal fun CreditFlip(held: Cards.WithBalance, transactions: List<TransactionDetailRow>, only: Boolean = false) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("cards_ui", Context.MODE_PRIVATE) }
     var learnt by remember { mutableStateOf(prefs.getBoolean("card_turned", false)) }
@@ -152,7 +97,7 @@ internal fun CreditFlip(held: Cards.WithBalance, transactions: List<TransactionD
                     if (!learnt) { learnt = true; prefs.edit().putBoolean("card_turned", true).apply() }
                 },
         ) {
-            if (turn <= 90f) CreditFaceOf(held, transactions) else Box(Modifier.graphicsLayer { rotationY = 180f }) { Back(held, transactions) }
+            if (turn <= 90f) CreditFaceOf(held, transactions, only) else Box(Modifier.graphicsLayer { rotationY = 180f }) { Back(held, transactions) }
         }
         if (!learnt) Text("Tap the card to turn it over", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
     }
@@ -200,8 +145,7 @@ internal fun ColumnScope.BillSplitBar(card: CardEntity, transactions: List<Trans
     // The rest together, so every part is wide enough to see.
     val shown = if (parts.size > 4) parts.take(3) + BillDates.Part("Everything else", null, parts.drop(3).sumOf { it.amountMinor }) else parts
     fun tint(part: BillDates.Part) = part.colorHex?.let { Color(it or 0xFF000000L) } ?: cs.outline
-    Text(if (card.billDay == null) "This month's spending" else "On this bill so far", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp)).clearAndSetSemantics {}) {
+    if (shown.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.padding(top = 14.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).clearAndSetSemantics {}) {
         shown.forEach { Box(Modifier.weight((it.amountMinor.toFloat() / total).coerceAtLeast(0.03f)).fillMaxSize().background(tint(it))) }
     }
     Column(Modifier.padding(top = 6.dp, bottom = 6.dp)) {

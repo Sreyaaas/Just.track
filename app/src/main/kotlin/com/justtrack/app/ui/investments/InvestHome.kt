@@ -16,7 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Checkbox
@@ -111,15 +111,13 @@ private fun Split(kinds: List<Pair<InvestmentKind, Long>>, money: (Long) -> Stri
     }
 }
 
-/** One month: how much went in, against the goal and the months before it, and into what. Tap a bar to go to its month. */
+/** One month, a page of its own to swipe between: how much went in, against the goal and the months before it, and into what. Tap a bar to go to its month. */
 @Composable
-internal fun MonthPage(putIns: List<PutIn>, currency: String, masked: Boolean, goal: Long?, onGoal: () -> Unit, onOpen: (Long) -> Unit) {
+internal fun MonthPage(month: LocalDate, onMonth: (LocalDate) -> Unit, putIns: List<PutIn>, currency: String, masked: Boolean, goal: Long?, onGoal: () -> Unit, onOpen: (Long) -> Unit) {
     fun money(minor: Long) = MoneyFormat.format(minor, currency, masked = masked)
     val cs = MaterialTheme.colorScheme
     val now = LocalDate.now().withDayOfMonth(1)
     val first = remember(putIns) { putIns.minOfOrNull { it.month } ?: now }
-    var back by rememberSaveable { mutableStateOf(0) }
-    val month = now.minusMonths(back.toLong())
     val byMonth = remember(putIns) { putIns.groupBy { it.month }.mapValues { (_, l) -> l.sumOf { it.amountMinor } } }
     val rows = putIns.filter { it.month == month }
     val total = rows.sumOf { it.amountMinor }
@@ -129,13 +127,13 @@ internal fun MonthPage(putIns: List<PutIn>, currency: String, masked: Boolean, g
         Column(Modifier.padding(horizontal = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = MaterialTheme.typography.titleSmall, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
-                IconButton(onClick = { back++ }, enabled = month > first) { Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous month") }
-                IconButton(onClick = { back-- }, enabled = back > 0) { Icon(Icons.Rounded.ChevronRight, contentDescription = "Next month") }
+                IconButton(onClick = { onMonth(month.minusMonths(1)) }, enabled = month > first) { Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous month") }
+                IconButton(onClick = { onMonth(month.plusMonths(1)) }, enabled = month < now) { Icon(Icons.Rounded.ChevronRight, contentDescription = "Next month") }
             }
             Text(money(total), style = MaterialTheme.typography.headlineLarge, maxLines = 1)
             Text(
                 when {
-                    total == 0L -> "Nothing put in" + if (back == 0) " yet this month" else ""
+                    total == 0L -> "Nothing put in" + if (month == now) " yet this month" else ""
                     before == 0L -> "Put in"
                     total == before -> "Put in, the same as the month before"
                     total > before -> "Put in, ${money(total - before)} more than the month before"
@@ -150,7 +148,7 @@ internal fun MonthPage(putIns: List<PutIn>, currency: String, masked: Boolean, g
                     style = MaterialTheme.typography.bodyMedium, color = cs.primary, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Change the goal", onClick = onGoal).padding(vertical = 6.dp),
                 )
             } else TextButton(onClick = onGoal, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("Set a monthly goal") }
-            Bars(byMonth, now, first, month) { back = java.time.temporal.ChronoUnit.MONTHS.between(it, now).toInt() }
+            Bars(byMonth, now, first, month, onMonth)
             Split(InvestmentKind.entries.map { k -> k to rows.filter { it.item.kind == k }.sumOf { it.amountMinor } }.filter { it.second > 0L }, ::money)
         }
         rows.groupBy { it.item.id }.values.sortedByDescending { l -> l.sumOf { it.amountMinor } }.forEach { list ->
@@ -205,7 +203,7 @@ internal fun AllPage(items: List<InvestmentEntity>, currency: String, masked: Bo
         }
         Surface(onClick = onScreenshot, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f), modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                Icon(Icons.Rounded.Screenshot, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text("Update from a screenshot", style = MaterialTheme.typography.bodyLarge)
                     Text("Of Kite, Coin, Groww or any other app", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -353,7 +351,7 @@ internal fun PickType(onPick: (AddType) -> Unit, onScreenshot: () -> Unit) {
     )
     Surface(onClick = onScreenshot, shape = RoundedCornerShape(16.dp), color = cs.primaryContainer, contentColor = cs.onPrimaryContainer, modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(22.dp))
+            Icon(Icons.Rounded.Screenshot, contentDescription = null, modifier = Modifier.size(22.dp))
             Column(Modifier.padding(start = 12.dp)) {
                 Text("Bring them all from a screenshot", style = MaterialTheme.typography.bodyLarge)
                 Text("Your holdings in Kite, Coin, Groww or any app", style = MaterialTheme.typography.bodySmall)

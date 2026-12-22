@@ -52,7 +52,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.ShoppingCart
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
@@ -191,7 +191,10 @@ private val accents = listOf(
 )
 internal fun accentOf(list: TodoListEntity) = accents[(list.id % accents.size).toInt()]
 
-private val emojis = listOf("✈️", "🛒", "🧹", "💻", "👟", "🏋️", "📚", "🎁", "🏠", "🌱", "💡", "✨")
+/** The list's own picture, or a plain note. Lists made before kept a sparkle as their default. */
+internal fun listEmoji(list: TodoListEntity) = list.emoji.takeUnless { it.isEmpty() || it == "\u2728" } ?: "📝"
+
+private val emojis = listOf("✈️", "🛒", "🧹", "💻", "👟", "🏋️", "📚", "🎁", "🏠", "🌱", "💡", "📝")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -287,14 +290,14 @@ fun ListsScreen(
 
     var making by rememberSaveable { mutableStateOf(false) }
     if (making) MakeListSheet(onDismiss = { making = false }) { made ->
-        actions.addThings(TodoListEntity(name = made.name.ifBlank { "New list" }, emoji = made.emoji.ifEmpty { "✨" }), made.things) { openId = it }
+        actions.addThings(TodoListEntity(name = made.name.ifBlank { "New list" }, emoji = made.emoji.ifEmpty { "📝" }), made.things) { openId = it }
     }
     var query by rememberSaveable { mutableStateOf("") }
     val live = shown.map { it.id }.toSet()
     val toDo = items.count { !it.isDone && it.listId in live }
     com.justtrack.app.ui.sections.SectionPage(
         "Lists", onBack, "New list", { editing = TodoListEntity(name = "") }, snackbar = homeSnackbar,
-        actions = { IconButton(onClick = { making = true }) { Icon(Icons.Rounded.AutoAwesome, contentDescription = "Make a list with an AI") } },
+        actions = { IconButton(onClick = { making = true }) { Icon(Icons.Rounded.Forum, contentDescription = "Make a list with an AI") } },
     ) {
         if (lists.isEmpty()) item(key = "none") {
             com.justtrack.app.ui.sections.EmptyNote(Icons.Rounded.Check, "One list per thought", "A trip to pack for, a room to clean, things to buy. Start your own, or from one below.")
@@ -477,7 +480,7 @@ private fun ListPage(
                     navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") } },
                     actions = {
                         if (items.isNotEmpty()) {
-                            IconButton(onClick = { helping = true }) { Icon(Icons.Rounded.AutoAwesome, contentDescription = "Ask an AI about this list") }
+                            IconButton(onClick = { helping = true }) { Icon(Icons.Rounded.Forum, contentDescription = "Ask an AI about this list") }
                             IconButton(onClick = { shopping = !shopping }) { Icon(Icons.Rounded.ShoppingCart, contentDescription = if (shopping) "Leave shopping" else "Go shopping", tint = if (shopping) accent else MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                         Box {
@@ -669,7 +672,7 @@ private fun ListHeader(
                     .clip(RoundedCornerShape(16.dp))
                     .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.55f), accent.copy(alpha = 0.2f))))
                     .clickable(onClick = onEdit),
-            ) { Text(list.emoji.ifEmpty { "✨" }, fontSize = 24.sp) }
+            ) { Text(listEmoji(list), fontSize = 24.sp) }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(list.name, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -781,7 +784,7 @@ private fun SwipeRow(
             }
             DropdownMenu(expanded = moveMenu, onDismissRequest = { moveMenu = false }) {
                 otherLists.forEach { other ->
-                    DropdownMenuItem(text = { Text("${other.emoji.ifEmpty { "✨" }}  ${other.name}") }, onClick = { moveMenu = false; onMove?.invoke(other) })
+                    DropdownMenuItem(text = { Text("${listEmoji(other)}  ${other.name}") }, onClick = { moveMenu = false; onMove?.invoke(other) })
                 }
             }
         }
@@ -960,7 +963,7 @@ private fun AddBar(accent: Color, onAdd: (String) -> Unit) {
 @Composable
 private fun ListSheet(list: TodoListEntity, trips: List<TripChoice>, onDismiss: () -> Unit, onSave: (TodoListEntity) -> Unit, onDelete: (() -> Unit)?) {
     var name by remember { mutableStateOf(list.name) }
-    var emoji by remember { mutableStateOf(list.emoji.ifEmpty { "✨" }) }
+    var emoji by remember { mutableStateOf(listEmoji(list)) }
     var trip by remember { mutableStateOf(list.tripName) }
     var mode by remember { mutableStateOf(LogMode.of(list)) }
     // Ones still to come or going on first: those are the ones a list is for.
@@ -986,7 +989,7 @@ private fun ListSheet(list: TodoListEntity, trips: List<TripChoice>, onDismiss: 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(selected = trip == null, onClick = { trip = null }, label = { Text("No trip") })
                 (tripsShown.map { it.name } + listOfNotNull(trip).filter { t -> tripsShown.none { it.name == t } }).forEach { t ->
-                    FilterChip(selected = trip == t, onClick = { trip = t; if (emoji == "✨") emoji = "✈️" }, label = { Text("✈️ $t") })
+                    FilterChip(selected = trip == t, onClick = { trip = t; if (emoji == "📝") emoji = "✈️" }, label = { Text("✈️ $t") })
                 }
             }
             if (trip != null) Text("What you log from this list goes on the trip.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1245,7 +1248,7 @@ internal fun ShareToListSheet(
         FieldLabel("To")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             lists.forEach { l ->
-                FilterChip(selected = target == l.id, onClick = { target = l.id }, label = { Text("${l.emoji.ifEmpty { "✨" }} ${l.name}") })
+                FilterChip(selected = target == l.id, onClick = { target = l.id }, label = { Text("${listEmoji(l)} ${l.name}") })
             }
             FilterChip(selected = target == null, onClick = { target = null }, label = { Text("＋ New list") })
         }
@@ -1311,7 +1314,7 @@ fun PinnedListsStrip(pinned: List<PinnedList>, onMeDue: Int = 0, onOpenOnMe: () 
                             strokeCap = StrokeCap.Round,
                             modifier = Modifier.size(30.dp),
                         )
-                        Text(p.list.emoji.ifEmpty { "✨" }, fontSize = 13.sp)
+                        Text(listEmoji(p.list), fontSize = 13.sp)
                     }
                     Spacer(Modifier.width(10.dp))
                     Column {

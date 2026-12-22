@@ -62,17 +62,33 @@ class MetroCardMathTest {
     }
 
     @Test
-    fun `bill dates come soonest first, and paying the bill takes its date away`() {
+    fun `the bill being filled runs from the last bill to the next, day by day`() {
         val card = CardEntity(id = 1, name = "Card", kind = CardKind.CREDIT, accountId = 7, billDay = 14, dueDay = 3)
         val today = LocalDate(2026, 12, 21)
         fun day(m: Int, d: Int, y: Int = 2027) = java.time.LocalDate.of(y, m, d).toEpochDay()
         val rows = listOf(row(1, LocalDate(2026, 12, 10), 1_000_00), row(2, LocalDate(2026, 12, 20), 300_00, "Fuel"), row(3, LocalDate(2026, 12, 18), 100_00))
-        val owing = BillDates.ahead(listOf(Cards.WithBalance(card, -1_400_00)), rows, today)
-        assertEquals(listOf(Triple(day(1, 3), true, 1_000_00L), Triple(day(1, 14), false, 400_00L), Triple(day(2, 3), true, 400_00L)), owing.map { Triple(it.epochDay, it.toPay, it.amountMinor) })
-        val paid = BillDates.ahead(listOf(Cards.WithBalance(card, -400_00)), rows, today)
-        assertEquals(listOf(day(1, 14), day(2, 3)), paid.map { it.epochDay })
-        assertEquals(emptyList<BillDates.Date>(), BillDates.ahead(listOf(Cards.WithBalance(card.copy(billDay = null), -400_00)), rows, today))
+        val bill = BillDates.filling(card, rows, today)
+        assertEquals(day(12, 15, 2026), bill.fromEpochDay); assertEquals(day(1, 14), bill.toEpochDay); assertEquals(day(2, 3), bill.payByEpochDay)
+        assertEquals(31, bill.perDay.size); assertEquals(400_00L, bill.perDay.sum()); assertEquals(300_00L, bill.perDay[5])
+        // On the bill day itself the new one starts tomorrow, with nothing on it yet.
+        val fresh = BillDates.filling(card, rows, LocalDate(2026, 12, 14))
+        assertEquals(day(12, 15, 2026), fresh.fromEpochDay); assertEquals(0L, fresh.perDay.sum())
+        // Without a bill day it's the month, and nothing to pay by.
+        val month = BillDates.filling(card.copy(billDay = null), rows, today)
+        assertEquals(day(12, 1, 2026), month.fromEpochDay); assertEquals(1_400_00L, month.perDay.sum()); assertNull(month.payByEpochDay)
         // Only what's gone on since the last bill, biggest first.
         assertEquals(listOf("Fuel" to 300_00L, "Food" to 100_00L), BillDates.spentByCategory(card, rows, today).map { it.name to it.amountMinor })
+    }
+
+    @Test
+    fun `tiles fill the whole space, stay inside it, and keep the order of their sums`() {
+        listOf(listOf(590L, 199L, 119L, 75L), listOf(5L), listOf(10_000L, 1L, 1L), List(7) { 100L }).forEach { sums ->
+            val tiles = com.justtrack.app.domain.Treemap.of(sums, 340f, 188f)
+            assertEquals(sums.size, tiles.size)
+            assertEquals(340f * 188f, tiles.sumOf { (it.width * it.height).toDouble() }.toFloat(), 5f)
+            assertTrue(tiles.all { it.x >= -0.1f && it.y >= -0.1f && it.x + it.width <= 340.1f && it.y + it.height <= 188.1f && it.width > 20f && it.height > 20f })
+            assertTrue(tiles.zipWithNext().all { (a, b) -> a.width * a.height >= b.width * b.height - 1f })
+        }
+        assertEquals(emptyList<Treemap.Tile>(), Treemap.of(emptyList(), 340f, 188f))
     }
 }

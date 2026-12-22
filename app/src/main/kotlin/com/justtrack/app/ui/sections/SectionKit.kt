@@ -1,5 +1,6 @@
 package com.justtrack.app.ui.sections
 
+import com.justtrack.app.ui.components.ModalBottomSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -44,7 +45,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -65,6 +65,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -108,6 +109,8 @@ internal fun SectionPage(
     onAdd: () -> Unit,
     snackbar: SnackbarHostState? = null,
     actions: @Composable RowScope.() -> Unit = {},
+    /** Only a plus, for pages where adding is rare. */
+    smallAdd: Boolean = false,
     content: LazyListScope.() -> Unit,
 ) {
     Scaffold(
@@ -126,6 +129,7 @@ internal fun SectionPage(
                 onClick = onAdd,
                 icon = { Icon(Icons.Rounded.Add, contentDescription = addLabel) },
                 text = { Text(addLabel) },
+                expanded = !smallAdd,
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             )
@@ -138,6 +142,13 @@ internal fun SectionPage(
             content = content,
         )
     }
+}
+
+/** Lets something that scrolls sideways reach the edges of the screen, past the page's own [margin]. */
+internal fun Modifier.bleed(margin: androidx.compose.ui.unit.Dp) = layout { measurable, constraints ->
+    val wide = constraints.maxWidth + margin.roundToPx() * 2
+    val placed = measurable.measure(constraints.copy(minWidth = wide, maxWidth = wide))
+    layout(constraints.maxWidth, placed.height) { placed.place(-margin.roundToPx(), 0) }
 }
 
 @Composable

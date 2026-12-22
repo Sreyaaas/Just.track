@@ -15,7 +15,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Animation
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CreditCard
@@ -141,7 +141,7 @@ internal fun settingIcon(title: String): ImageVector? = when (title) {
     "Show month strip", "Last month" -> Icons.Rounded.CalendarMonth
     "Fill the chart with your budget" -> Icons.Rounded.WaterDrop
     "List groups by day" -> Icons.AutoMirrored.Rounded.FormatListBulleted
-    "Suggest category from note" -> Icons.Rounded.AutoAwesome
+    "Suggest category from note" -> Icons.Rounded.Sell
     "Vibration feedback" -> Icons.Rounded.Vibration
     "Leave rent and EMIs out" -> Icons.Rounded.HomeWork
     "Lock the app" -> Icons.Rounded.Lock

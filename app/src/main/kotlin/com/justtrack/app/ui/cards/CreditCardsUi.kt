@@ -82,13 +82,13 @@ private fun standingOf(held: Cards.WithBalance, transactions: List<TransactionDe
     remember(held, transactions) { CreditCards.standing(held.card, held.balanceMinor, transactions, todayLocal()) }
 
 @Composable
-private fun Face(held: Cards.WithBalance, standing: CreditCards.Standing) {
+private fun Face(held: Cards.WithBalance, standing: CreditCards.Standing, spentMinor: Long? = null) {
     val masked = LocalPrivacyBlur.current
     val extra = standing.owedMinor < 0L
     CreditFace(
         CreditDesign.of(held.card) ?: CreditDesign.PLAIN, held.card.name,
-        if (extra) "Paid extra" else "Outstanding",
-        MoneyFormat.format(if (extra) -standing.owedMinor else standing.owedMinor, held.card.currency, masked = masked),
+        if (spentMinor != null) "Spent this month" else if (extra) "Paid extra" else "Outstanding",
+        MoneyFormat.format(if (spentMinor != null) spentMinor else if (extra) -standing.owedMinor else standing.owedMinor, held.card.currency, masked = masked),
         arrive = held.balanceMinor,
     )
 }
@@ -144,50 +144,10 @@ private fun Details(card: CardEntity, standing: CreditCards.Standing, modifier: 
     }
 }
 
-/** The card's own picture, with what's owed on it. */
+/** The card's own picture, with what's owed on it. The [only] card has that written above it, so it says what was spent instead. */
 @Composable
-internal fun CreditFaceOf(held: Cards.WithBalance, transactions: List<TransactionDetailRow>) = Face(held, standingOf(held, transactions))
-
-/** What to do with the card that's showing, and its few numbers. With [only] one card, what the top already says is left out. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun CreditFacts(held: Cards.WithBalance, transactions: List<TransactionDetailRow>, only: Boolean, onPay: () -> Unit, onAddExpense: () -> Unit, onOpen: () -> Unit) {
-    val card = held.card
-    val masked = LocalPrivacyBlur.current
-    val standing = standingOf(held, transactions)
-    val own = remember(held, transactions) { CreditCards.overview(listOf(held), transactions, todayLocal()) }
-    fun money(minor: Long) = MoneyFormat.format(minor, card.currency, masked = masked)
-    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (standing.owedMinor > 0L) SmallButton("Pay bill", onClick = onPay)
-                SmallButton("Add expense", filled = false, onClick = onAddExpense)
-                SmallButton("Details", filled = false, onClick = onOpen)
-            }
-            BillSplitBar(card, transactions)
-            val due = standing.dueEpochDay
-            if (!only && standing.billLeftMinor > 0L) Fact(
-                if (due == null || due < today()) "Left from the last bill" else "To pay by ${dayText(due)}", money(standing.billLeftMinor),
-                if (due != null && due - today() in 0L..3L) LocalTrackerColors.current.expense else null,
-            )
-            val limit = card.limitMinor
-            val left = standing.availableMinor
-            if (!only && limit != null && left != null) {
-                Fact(if (left >= 0L) "Left of ${money(limit)}" else "Over your limit", money(if (left >= 0L) left else -left), if (left < 0L) LocalTrackerColors.current.expense else null)
-            }
-            Fact("Spent this month", money(own.spentMinor))
-            if (own.spentLastMonthMinor > 0L) Fact("Spent last month", money(own.spentLastMonthMinor))
-        }
-    }
-}
-
-@Composable
-private fun Fact(label: String, value: String, accent: Color? = null) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.titleSmall, color = accent ?: MaterialTheme.colorScheme.onSurface)
-    }
-}
+internal fun CreditFaceOf(held: Cards.WithBalance, transactions: List<TransactionDetailRow>, only: Boolean = false) =
+    Face(held, standingOf(held, transactions), if (only) remember(held, transactions) { CreditCards.overview(listOf(held), transactions, todayLocal()).spentMinor } else null)
 
 /** The last few things on the card, and a way to the rest. */
 @Composable
@@ -328,35 +288,6 @@ internal fun PayBillDialog(held: Cards.WithBalance, transactions: List<Transacti
     )
 }
 
-/** What you owe on all the credit cards, how much of the limits that is, and what to pay next. */
-@Composable
-internal fun CreditOverview(cards: List<Cards.WithBalance>, transactions: List<TransactionDetailRow>, currency: String) {
-    val all = remember(cards, transactions) { CreditCards.overview(cards, transactions, todayLocal()) }
-    val masked = LocalPrivacyBlur.current
-    fun money(minor: Long) = MoneyFormat.format(minor, currency, masked = masked)
-    TopSum("Total outstanding", money(all.owedMinor), if (all.limitMinor > 0L) "${money(all.leftMinor)} of your limit left" else null, side = all.used?.let { used -> { UsedRing(used) } }) {
-        val due = all.nextDue
-        val days = due?.let { it.epochDay - today() }
-        val title = when {
-            all.billLeftMinor <= 0L -> "Nothing to pay right now"
-            // What was owed when a card was added may not have been billed yet, so this isn't called late.
-            due == null || days!! < 0L -> "${money(all.billLeftMinor)} left from the last bill"
-            days == 0L -> "${money(due.leftMinor)} to pay today"
-            days == 1L -> "${money(due.leftMinor)} to pay tomorrow"
-            else -> "${money(due.leftMinor)} to pay by ${dayText(due.epochDay)}"
-        }
-        val note = listOfNotNull(
-            due?.name?.takeIf { cards.size > 1 && all.billLeftMinor > 0L },
-            days?.takeIf { it > 1L && all.billLeftMinor > 0L }?.let { "in $it days" },
-            due?.takeIf { days!! >= 0L && all.billLeftMinor > it.leftMinor }?.let { "${money(all.billLeftMinor)} on all your bills" },
-        ).joinToString(" · ")
-        Column {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = if (days != null && days in 0L..3L) LocalTrackerColors.current.expense else MaterialTheme.colorScheme.onSurface)
-            if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
 /** The one thing to know at the top of each kind of card: a sum, a word about it, and what's next. */
 @Composable
 internal fun TopSum(label: String, sum: String, note: String?, side: (@Composable () -> Unit)? = null, next: (@Composable () -> Unit)? = null) {
@@ -373,25 +304,6 @@ internal fun TopSum(label: String, sum: String, note: String?, side: (@Composabl
             if (next != null) Surface(shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface, modifier = Modifier.fillMaxWidth()) {
                 Box(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) { next() }
             }
-        }
-    }
-}
-
-/** How much of the limits is used, as a ring. */
-@Composable
-private fun UsedRing(used: Float, modifier: Modifier = Modifier) {
-    val ink = MaterialTheme.colorScheme.onPrimaryContainer
-    val full = if (used > 0.8f) LocalTrackerColors.current.expense else MaterialTheme.colorScheme.primary
-    val percent = if (used > 0f && used < 0.01f) "<1%" else "${(used * 100).toInt()}%"
-    Box(contentAlignment = Alignment.Center, modifier = modifier.size(68.dp).clearAndSetSemantics { contentDescription = "$percent of the limit used" }) {
-        Canvas(Modifier.fillMaxSize().padding(5.dp)) {
-            val line = Stroke(7.dp.toPx(), cap = StrokeCap.Round)
-            drawArc(ink.copy(alpha = 0.14f), 0f, 360f, false, style = line)
-            if (used > 0f) drawArc(full, -90f, 360f * used.coerceAtLeast(0.01f), false, style = line)
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(percent, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
-            Text("used", style = MaterialTheme.typography.labelSmall)
         }
     }
 }

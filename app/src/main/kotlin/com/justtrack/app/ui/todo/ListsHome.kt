@@ -63,7 +63,7 @@ internal fun ListRow(list: TodoListEntity, items: List<TodoItemEntity>, modifier
                     progress = { if (items.isEmpty()) 0f else (items.size - left.size) / items.size.toFloat() },
                     color = accent, trackColor = accent.copy(alpha = 0.18f), strokeWidth = 3.dp, strokeCap = StrokeCap.Round, modifier = Modifier.size(44.dp),
                 )
-                Text(list.emoji.ifEmpty { "✨" }, fontSize = 20.sp)
+                Text(listEmoji(list), fontSize = 20.sp)
             }
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -121,7 +121,7 @@ internal fun Starters(onPick: (ListStarter) -> Unit, onAi: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 12.dp)) {
         GroupTitle("Start from")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-            AssistChip(onClick = onAi, label = { Text("A recipe, photo or idea") }, leadingIcon = { Text("✨") })
+            AssistChip(onClick = onAi, label = { Text("A recipe, photo or idea") }, leadingIcon = { Text("🍳") })
             ListStarter.entries.forEach { s -> AssistChip(onClick = { onPick(s) }, label = { Text(s.label) }, leadingIcon = { Text(s.emoji) }) }
         }
     }

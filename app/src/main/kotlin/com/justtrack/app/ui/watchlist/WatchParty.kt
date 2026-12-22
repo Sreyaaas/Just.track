@@ -1,5 +1,7 @@
 package com.justtrack.app.ui.watchlist
 
+import com.justtrack.app.ui.components.sheetScroll
+import com.justtrack.app.ui.components.ModalBottomSheet
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
@@ -32,7 +34,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -168,7 +169,7 @@ internal fun WatchPartySheet(
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 32.dp),
+            modifier = Modifier.sheetScroll().padding(start = 20.dp, end = 20.dp, bottom = 32.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.LocalMovies, contentDescription = null, tint = MaterialTheme.colorScheme.primary)

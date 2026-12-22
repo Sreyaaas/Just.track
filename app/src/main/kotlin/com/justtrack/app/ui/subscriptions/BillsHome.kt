@@ -1,5 +1,6 @@
 package com.justtrack.app.ui.subscriptions
 
+import com.justtrack.app.ui.components.ModalBottomSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -18,7 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.LocalShipping
@@ -28,7 +29,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -78,11 +78,11 @@ internal fun BillLogo(bill: RecurringBillEntity, category: CategoryEntity?, size
     }
 }
 
-/** What it all comes to, and the next 30 days with each bill's logo on the day it's due. */
+/** What it all comes to, and what a month of it goes on. */
 @Composable
 internal fun BillsHead(
     monthlyMinor: Long, yearlyMinor: Long, weekMinor: Long, trialMinor: Long, refundMinor: Long, currency: String, masked: Boolean,
-    due: Map<Long, List<RecurringBillEntity>>, categoryById: Map<Long, CategoryEntity>, today: Long, picked: Long?, onPick: (Long?) -> Unit,
+    paying: List<RecurringBillEntity>, categoryById: Map<Long, CategoryEntity>, onOpen: (RecurringBillEntity) -> Unit,
 ) {
     fun money(minor: Long) = MoneyFormat.format(minor, currency, masked = masked)
     val cs = MaterialTheme.colorScheme
@@ -99,33 +99,7 @@ internal fun BillsHead(
             if (trialMinor > 0L) Text("${money(trialMinor)} more a month if you keep your trials", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
             if (refundMinor > 0L) Text("${money(refundMinor)} coming back in refunds", style = MaterialTheme.typography.bodyMedium, color = LocalTrackerColors.current.income)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 14.dp).fillMaxWidth().horizontalScroll(rememberScrollState())) {
-            (today..today + 30).forEach { day ->
-                val date = LocalDate.ofEpochDay(day)
-                val bills = due[day].orEmpty()
-                val on = picked == day
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.width(48.dp).clip(RoundedCornerShape(16.dp))
-                        .background(if (on) cs.primaryContainer else if (bills.isNotEmpty()) cs.surfaceContainerHigh else cs.surfaceContainerLow)
-                        .clickable(enabled = bills.isNotEmpty()) { onPick(if (on) null else day) }
-                        .semantics(mergeDescendants = true) { contentDescription = date.format(DateTimeFormatter.ofPattern("d MMMM")) + if (bills.isEmpty()) ", nothing due" else ", " + bills.joinToString { it.name } }
-                        .padding(vertical = 8.dp),
-                ) {
-                    Text(
-                        if (day == today) "Today" else if (date.dayOfMonth == 1) date.format(DateTimeFormatter.ofPattern("MMM")) else date.format(DateTimeFormatter.ofPattern("EEE")),
-                        style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1,
-                    )
-                    Text("${date.dayOfMonth}", style = MaterialTheme.typography.titleMedium, color = if (bills.isEmpty()) cs.onSurfaceVariant else cs.onSurface)
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(top = 4.dp).height(28.dp).fillMaxWidth()) {
-                        if (bills.isNotEmpty()) BillLogo(bills.first(), bills.first().categoryId?.let { categoryById[it] }, 26.dp)
-                        if (bills.size > 1) Box(contentAlignment = Alignment.Center, modifier = Modifier.offset(x = 13.dp, y = 9.dp).size(17.dp).clip(CircleShape).background(cs.primary)) {
-                            Text("${bills.size}", style = MaterialTheme.typography.labelSmall, color = cs.onPrimary)
-                        }
-                    }
-                }
-            }
-        }
+        BillsMosaic(paying, currency, masked, categoryById, onOpen)
     }
 }
 
@@ -163,7 +137,7 @@ internal fun AddBillSheet(
             Text("What do you pay for?", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp))
             Surface(onClick = onScreenshot, shape = RoundedCornerShape(16.dp), color = cs.primaryContainer, contentColor = cs.onPrimaryContainer, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(22.dp))
+                    Icon(Icons.Rounded.Screenshot, contentDescription = null, modifier = Modifier.size(22.dp))
                     Column(Modifier.padding(start = 12.dp)) {
                         Text("Find them all from a screenshot", style = MaterialTheme.typography.bodyLarge)
                         Text("Google Play, UPI autopay or a bank statement", style = MaterialTheme.typography.bodySmall)

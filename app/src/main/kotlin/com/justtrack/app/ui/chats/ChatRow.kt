@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Summarize
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -100,7 +100,7 @@ internal fun ChatRow(
             IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = "More for ${chat.title}", tint = cs.onSurfaceVariant) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 MenuAction("Open", Icons.AutoMirrored.Rounded.OpenInNew) { menu = false; onOpen() }
-                MenuAction("Sum it up", Icons.Rounded.AutoAwesome) { menu = false; onSumUp() }
+                MenuAction("Sum it up", Icons.Rounded.Summarize) { menu = false; onSumUp() }
                 MenuAction("Edit", Icons.Rounded.Edit) { menu = false; onEdit() }
                 MenuAction(if (chat.isPinned) "Unpin" else "Pin to top", Icons.Rounded.PushPin) { menu = false; onTogglePin() }
                 MenuAction("Share link", Icons.Rounded.Share) { menu = false; onShare() }

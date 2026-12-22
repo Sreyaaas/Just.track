@@ -1,5 +1,9 @@
 package com.justtrack.app.ui
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.onRoot
 import android.app.Application
 import android.content.Intent
 import android.graphics.Bitmap
@@ -562,6 +566,17 @@ class ScreenshotsTest {
 
     @Test
     fun investAll() = screen("invest-all") { open("Investments"); tap("Everything") }
+
+    @Test
+    fun investSwiped() = screen("invest-swiped") {
+        open("Investments")
+        val month = java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy")
+        val now = java.time.LocalDate.now()
+        compose.onAllNodes(hasText(now.format(month))).onFirst().assertExists()
+        compose.onRoot().performTouchInput { swipe(Offset(width * 0.2f, height * 0.7f), Offset(width * 0.9f, height * 0.7f), 200) }
+        settle()
+        compose.onAllNodes(hasText(now.minusMonths(1).format(month))).onFirst().assertExists()
+    }
 
     @Test
     fun investFund() = screen("invest-fund") { open("Investments"); tapIcon("Add"); compose.onAllNodes(hasText("Mutual fund")).onFirst().performClick() }

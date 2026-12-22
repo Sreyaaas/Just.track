@@ -7,7 +7,6 @@ import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Apartment
 import androidx.compose.material.icons.rounded.AttachMoney
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.BakeryDining
 import androidx.compose.material.icons.rounded.BeachAccess
@@ -178,7 +177,7 @@ object CategoryIconCatalog {
         IconOption("cash", "Cash", Icons.Rounded.Payments),
         IconOption("money", "Money", Icons.Rounded.AttachMoney),
         IconOption("crypto", "Crypto", Icons.Rounded.CurrencyBitcoin),
-        IconOption("sparkles", "Bonus", Icons.Rounded.AutoAwesome),
+        IconOption("sparkles", "Bonus", Icons.Rounded.Celebration),
         IconOption("star", "Other", Icons.Rounded.Star),
     )
 

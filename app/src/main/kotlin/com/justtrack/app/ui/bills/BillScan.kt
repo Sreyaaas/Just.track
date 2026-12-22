@@ -37,7 +37,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AllInbox
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -265,7 +265,7 @@ private fun DraftList(drafts: List<BillDraft>, accounts: List<AccountEntity>, ca
                     Header("Not just bills")
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Max)) {
                         SnapCard(Icons.Rounded.History, "Catch up", "Log days of payments from screenshots", Modifier.weight(1f).fillMaxHeight()) { SnapTarget.anything = false }
-                        SnapCard(Icons.Rounded.AutoAwesome, "Anything", "An invite, a notice, a message, an offer", Modifier.weight(1f).fillMaxHeight()) { SnapTarget.anything = true }
+                        SnapCard(Icons.Rounded.AllInbox, "Anything", "An invite, a notice, a message, an offer", Modifier.weight(1f).fillMaxHeight()) { SnapTarget.anything = true }
                     }
                 }
             }

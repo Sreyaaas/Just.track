@@ -1,5 +1,7 @@
 package com.justtrack.app.ui.watchlist
 
+import com.justtrack.app.ui.components.sheetScroll
+import com.justtrack.app.ui.components.ModalBottomSheet
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.Image
@@ -39,7 +41,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -115,7 +116,7 @@ internal fun RecommendHost() {
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
+            modifier = Modifier.sheetScroll().padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
         ) {
             // Header: what's being recommended.
             Row(verticalAlignment = Alignment.CenterVertically) {

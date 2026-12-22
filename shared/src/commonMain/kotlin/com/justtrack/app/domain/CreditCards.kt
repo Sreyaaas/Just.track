@@ -104,20 +104,21 @@ object CreditCards {
 
 /** The days that matter on your credit cards from today on, and what each bill is made of. */
 object BillDates {
-    /** A bill being made, or having [toPay]. [soFar] when more can still go on it. */
-    data class Date(val card: CardEntity, val epochDay: Long, val toPay: Boolean, val amountMinor: Long, val soFar: Boolean)
+    /** The bill being filled: what went on it each day from [fromEpochDay] to the day it's made, and when it will have to be paid. */
+    data class Filling(val fromEpochDay: Long, val toEpochDay: Long, val perDay: List<Long>, val payByEpochDay: Long?)
 
-    /** Soonest first, up to the day the next bills have to be paid by. A card without a bill day has none. */
-    fun ahead(cards: List<Cards.WithBalance>, rows: List<TransactionDetailRow>, today: LocalDate): List<Date> = cards.flatMap { held ->
-        val card = held.card
-        val now = CreditCards.standing(card, held.balanceMinor, rows, today)
-        val made = now.nextBillEpochDay ?: return@flatMap emptyList()
-        listOfNotNull(
-            now.dueEpochDay?.takeIf { it >= today.toEpochDay() }?.let { Date(card, it, toPay = true, now.billLeftMinor, soFar = false) },
-            Date(card, made, toPay = false, now.sinceMinor, soFar = true),
-            card.dueDay?.takeIf { now.sinceMinor > 0L }?.let { Date(card, CreditCards.nextOn(it, LocalDate.fromEpochDays(made.toInt())).toEpochDay(), toPay = true, now.sinceMinor, soFar = true) },
+    /** From the day after the last bill to the next one, or this month for a card without a bill day. */
+    fun filling(card: CardEntity, rows: List<TransactionDetailRow>, today: LocalDate): Filling {
+        val month = yearMonthOf(today)
+        val from = card.billDay?.let { CreditCards.lastOn(it, today).toEpochDay() + 1 } ?: month.atDay(1).toEpochDay()
+        val made = card.billDay?.let { CreditCards.nextOn(it, today) } ?: month.atEndOfMonth()
+        val spent = rows.filter { it.accountId == card.accountId && it.dateEpochDay in from..today.toEpochDay() }
+            .groupBy { it.dateEpochDay }.mapValues { (_, day) -> day.sumOf(CreditCards::spentOn) }
+        return Filling(
+            from, made.toEpochDay(), (from..made.toEpochDay()).map { spent[it] ?: 0L },
+            card.dueDay?.takeIf { card.billDay != null }?.let { CreditCards.nextOn(it, made).toEpochDay() },
         )
-    }.sortedWith(compareBy<Date> { it.epochDay }.thenByDescending { it.toPay })
+    }
 
     data class Part(val name: String, val colorHex: Long?, val amountMinor: Long)
 

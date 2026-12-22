@@ -1,5 +1,6 @@
 package com.justtrack.app.ui.trips
 
+import com.justtrack.app.ui.components.ModalBottomSheet
 import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
@@ -24,7 +25,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text

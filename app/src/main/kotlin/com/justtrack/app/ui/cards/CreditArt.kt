@@ -58,6 +58,9 @@ private enum class Motif { MEAL, COINS, SWIGGY, SUPER_AXIS, SUPER_UTKARSH, PIXEL
 internal class CreditLook(val from: Color, val to: Color, val ink: Color, private val marks: List<Color>, motif: String) {
     private val motif = Motif.valueOf(motif)
 
+    /** Every colour in the picture. */
+    val shades: List<Color> get() = listOf(from, to) + marks
+
     private fun mark(i: Int) = marks[i % marks.size]
 
     /** [sheen] goes from 0 to 1 as light passes over the card. */

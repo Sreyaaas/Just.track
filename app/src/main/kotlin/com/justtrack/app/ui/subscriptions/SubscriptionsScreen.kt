@@ -1,5 +1,6 @@
 package com.justtrack.app.ui.subscriptions
 
+import com.justtrack.app.ui.components.ModalBottomSheet
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,7 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -62,7 +64,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -234,7 +235,6 @@ fun SubscriptionsScreen(
     var payLess by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var starting by remember { mutableStateOf<Service?>(null) }
     var newRecharge by remember { mutableStateOf(false) }
-    var pickedDay by remember { mutableStateOf<Long?>(null) }
     var topMenu by remember { mutableStateOf(false) }
     var editingRefund by remember { mutableStateOf<RefundEntity?>(null) }
     var showRefundEditor by remember { mutableStateOf(false) }
@@ -247,13 +247,11 @@ fun SubscriptionsScreen(
     val monthlyTotal = remember(paying) { paying.sumOf { com.justtrack.app.domain.moneyIn(BillingCycleHelper.monthlyEquivalentMinor(it), it.currency, currency) } }
     val yearlyTotal = remember(paying) { paying.sumOf { com.justtrack.app.domain.moneyIn(BillingCycleHelper.yearlyEquivalentMinor(it), it.currency, currency) } }
     val (waitingRefunds, receivedRefunds) = remember(refunds) { refunds.partition { it.receivedEpochDay == null } }
-    val showRefunds = pickedDay == null && (filterTab == BillFilterTab.ALL || filterTab == BillFilterTab.REFUNDS)
+    val showRefunds = filterTab == BillFilterTab.ALL || filterTab == BillFilterTab.REFUNDS
     val categoryById = remember(categories) { categories.associateBy { it.id } }
     val paymentsByBill = remember(payments) { payments.groupBy { it.billId } }
 
-    val filteredBills = remember(bills, filterTab, pickedDay) {
-        // A day picked on the strip shows only what's due then.
-        pickedDay?.let { d -> return@remember bills.filter { it.isActive && it.nextDueEpochDay == d } }
+    val filteredBills = remember(bills, filterTab) {
         when (filterTab) {
             BillFilterTab.ALL -> bills
             BillFilterTab.SUBSCRIPTIONS -> bills.filter { it.kind == RecurringBillKind.SUBSCRIPTION }
@@ -439,7 +437,7 @@ fun SubscriptionsScreen(
                     }
                 },
                 actions = {
-                    if (paying.isNotEmpty()) IconButton(onClick = { payLess = true }) { Icon(Icons.Rounded.AutoAwesome, contentDescription = "Could I pay less?") }
+                    if (paying.isNotEmpty()) IconButton(onClick = { payLess = true }) { Icon(Icons.Rounded.Savings, contentDescription = "Could I pay less?") }
                     Box {
                         IconButton(onClick = { topMenu = true }) {
                             Icon(Icons.Rounded.MoreVert, contentDescription = "More")
@@ -472,6 +470,7 @@ fun SubscriptionsScreen(
                 onClick = { adding = true },
                 icon = { Icon(Icons.Rounded.Add, contentDescription = "Add") },
                 text = { Text("Add") },
+                expanded = false,
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             )
@@ -484,7 +483,7 @@ fun SubscriptionsScreen(
                 top = innerPadding.calculateTopPadding() + 4.dp,
                 bottom = innerPadding.calculateBottomPadding() + 96.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
             if (bills.isNotEmpty()) item(key = "summary") {
@@ -497,11 +496,9 @@ fun SubscriptionsScreen(
                     refundMinor = waitingRefunds.sumOf { com.justtrack.app.domain.moneyIn(it.amountMinor, it.currency, currency) },
                     currency = currency,
                     masked = privacyBlur,
-                    due = remember(activeBills) { activeBills.groupBy { it.nextDueEpochDay } },
+                    paying = paying,
                     categoryById = categoryById,
-                    today = todayEpoch,
-                    picked = pickedDay,
-                    onPick = { pickedDay = it; if (it != null) filterTab = BillFilterTab.ALL },
+                    onOpen = { detailsBill = it },
                 )
             }
 
@@ -513,10 +510,20 @@ fun SubscriptionsScreen(
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
                     ) {
-                        BillFilterTab.entries.filter { it != BillFilterTab.RETURNS || returnsSection != null }.forEach { tab ->
+                        // Only the kinds there are, and the one that's open.
+                        BillFilterTab.entries.filter { tab ->
+                            tab == filterTab || when (tab) {
+                                BillFilterTab.ALL -> true
+                                BillFilterTab.SUBSCRIPTIONS -> bills.any { it.kind == RecurringBillKind.SUBSCRIPTION }
+                                BillFilterTab.BILLS -> bills.any { it.kind == RecurringBillKind.RECURRING_BILL }
+                                BillFilterTab.RECHARGES -> bills.any { it.kind == RecurringBillKind.RECHARGE }
+                                BillFilterTab.REFUNDS -> refunds.isNotEmpty()
+                                BillFilterTab.RETURNS -> returnsSection != null
+                            }
+                        }.forEach { tab ->
                             FilterChip(
-                                selected = filterTab == tab && pickedDay == null,
-                                onClick = { filterTab = tab; pickedDay = null },
+                                selected = filterTab == tab,
+                                onClick = { filterTab = tab },
                                 label = { Text(tab.label) },
                             )
                         }
@@ -561,7 +568,7 @@ fun SubscriptionsScreen(
                     }
                 }
                 if (!collapsible || showPaused) {
-                    items(groupBills, key = { it.id }) { bill ->
+                    itemsIndexed(groupBills, key = { _, it -> it.id }) { n, bill ->
                         if (group == DueGroup.TRIALS) {
                             TrialRow(
                                 bill = bill,
@@ -572,7 +579,7 @@ fun SubscriptionsScreen(
                                 onCharged = { onMarkPaid(bill) },
                                 modifier = Modifier.animateItem(),
                             )
-                            return@items
+                            return@itemsIndexed
                         }
                         BillRow(
                             bill = bill,
@@ -580,6 +587,7 @@ fun SubscriptionsScreen(
                             category = bill.categoryId?.let { categoryById[it] },
                             todayEpoch = todayEpoch,
                             masked = privacyBlur,
+                            sameDay = n > 0 && groupBills[n - 1].nextDueEpochDay == bill.nextDueEpochDay,
                             onDetails = { detailsBill = bill },
                             onPay = { payOrRecharge(bill) },
                             onSkip = { onSkipCycle(bill) },
@@ -589,7 +597,7 @@ fun SubscriptionsScreen(
                 }
             }
 
-            if (returnsSection != null && pickedDay == null && (filterTab == BillFilterTab.ALL || filterTab == BillFilterTab.RETURNS)) {
+            if (returnsSection != null && (filterTab == BillFilterTab.ALL || filterTab == BillFilterTab.RETURNS)) {
                 item(key = "returns") { returnsSection() }
             }
             if (showRefunds && waitingRefunds.isNotEmpty()) {
@@ -673,6 +681,8 @@ private fun BillRow(
     category: CategoryEntity?,
     todayEpoch: Long,
     masked: Boolean,
+    /** Due the same day as the one above it, which already has the date beside it. */
+    sameDay: Boolean,
     onDetails: () -> Unit,
     onPay: () -> Unit,
     onSkip: () -> Unit,
@@ -719,11 +729,22 @@ private fun BillRow(
     ) {
         Surface(
             shape = RoundedCornerShape(18.dp),
-            color = if (overdue) trackerColors.expenseContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surfaceContainerLow,
+            color = MaterialTheme.colorScheme.surface,
             onClick = onDetails,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp, vertical = 9.dp)) {
+                if (bill.isActive) Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(end = 10.dp).width(38.dp)) {
+                    if (!sameDay) {
+                        val date = LocalDate.ofEpochDay(bill.nextDueEpochDay)
+                        val near = daysLeft in 0L..6L
+                        Text("${date.dayOfMonth}", style = MaterialTheme.typography.titleMedium, color = if (overdue) trackerColors.expense else MaterialTheme.colorScheme.onSurface)
+                        Text(
+                            if (near) date.format(DateTimeFormatter.ofPattern("EEE")) else date.format(DateTimeFormatter.ofPattern(if (daysLeft > 300L) "MMM yy" else "MMM")),
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                        )
+                    }
+                }
                 BillLogo(bill, category, 38.dp, Modifier.alpha(if (bill.isActive) 1f else 0.45f))
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -735,14 +756,11 @@ private fun BillRow(
                     )
                     Text(
                         text = if (bill.isActive && paid) {
-                            val date = LocalDate.ofEpochDay(bill.nextDueEpochDay)
-                                .format(DateTimeFormatter.ofPattern(if (daysLeft > 60L) "d MMM yyyy" else "d MMM"))
-                            if (bill.kind == RecurringBillKind.RECHARGE) "Recharged ✓ · runs out $date" else "${paidLabel(bill.billingCycle)} ✓ · renews $date"
+                            "${paidLabel(bill)} ✓"
                         } else if (bill.isActive) {
-                            val date = LocalDate.ofEpochDay(bill.nextDueEpochDay).format(DateTimeFormatter.ofPattern("d MMM"))
                             if (bill.kind == RecurringBillKind.RECHARGE) {
                                 listOfNotNull(if (daysLeft < 0L) countdownLabel(daysLeft) else if (daysLeft == 0L) "Runs out today" else "Runs out in $daysLeft ${if (daysLeft == 1L) "day" else "days"}", bill.dataPerDay).joinToString(" · ")
-                            } else if (daysLeft in 0L..1L) "${countdownLabel(daysLeft)} · ${bill.billingCycle.label}" else "${countdownLabel(daysLeft)} · $date"
+                            } else "${countdownLabel(daysLeft)} · ${cycleText(bill)}"
                         } else {
                             if (bill.isTrial) "Cancelled before it charged" else "Paused · ${cycleText(bill)}"
                         },

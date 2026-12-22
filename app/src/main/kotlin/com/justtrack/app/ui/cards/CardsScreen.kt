@@ -1,5 +1,6 @@
 package com.justtrack.app.ui.cards
 
+import com.justtrack.app.ui.components.ModalBottomSheet
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -50,7 +51,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.window.SecureFlagPolicy
@@ -257,6 +257,8 @@ fun CardsScreen(
         onBack = onBack,
         addLabel = if (onCoupons) "Add coupon" else "Add card",
         onAdd = { adding = true },
+        // You add a credit card once in a while, so the button stays out of the way of the bill.
+        smallAdd = tab == Tab.CREDIT && creditCards.isNotEmpty(),
         actions = {
             // Discreet overflow menu for Archived items (no loud badge or banner).
             Box {
@@ -305,34 +307,18 @@ fun CardsScreen(
                     item { EmptyNote(Icons.Rounded.CreditCard, "No credit cards yet", "Add yours to see what you owe, how much of the limit is left and when the bill is due.") }
                 }
                 if (creditCards.isNotEmpty()) {
-                    item(key = "credit-top") { CreditOverview(creditCards.filter { it.card.currency == currency }.ifEmpty { creditCards.take(1) }, transactions, currency) }
-                    item(key = "credit-ahead") {
-                        BillTimeline(creditCards, transactions) { picked ->
-                            val page = creditCards.indexOfFirst { it.card.id == picked.id }
-                            if (creditCards.size == 1 || page == creditPager.currentPage) openCardId = picked.id
-                            else if (page >= 0) pageScope.launch { creditPager.animateScrollToPage(page) }
-                        }
+                    item(key = "credit-top") { CreditTotal(creditCards.filter { it.card.currency == currency }.ifEmpty { creditCards.take(1) }, transactions, currency) }
+                    if (creditCards.size > 1) item(key = "credit-pick") {
+                        CreditPicker(creditCards, transactions, creditPager.currentPage) { pageScope.launch { creditPager.animateScrollToPage(it) } }
                     }
-                    item(key = "credit-faces") {
-                        if (creditCards.size == 1) CreditFlip(creditCards.first(), transactions)
-                        else Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            androidx.compose.foundation.pager.HorizontalPager(
-                                creditPager, contentPadding = PaddingValues(end = 28.dp), pageSpacing = 10.dp, key = { creditCards.getOrNull(it)?.card?.id ?: it },
-                            ) { page -> creditCards.getOrNull(page)?.let { held -> CreditFlip(held, transactions) } }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 10.dp)) {
-                                creditCards.indices.forEach { n ->
-                                    val on = n == creditPager.currentPage
-                                    Box(Modifier.size(width = if (on) 18.dp else 6.dp, height = 6.dp).clip(RoundedCornerShape(3.dp)).background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant))
-                                }
-                            }
-                        }
-                    }
+                    item(key = "credit-faces") { CreditCarousel(creditCards, transactions, creditPager) }
                     val held = creditCards[creditPager.currentPage.coerceIn(creditCards.indices)]
-                    item(key = "credit-facts") {
-                        CreditFacts(held, transactions, only = creditCards.size == 1, onPay = { payingBill = held.card.id }, onAddExpense = { credit.onAddExpense(held.card) }, onOpen = { openCardId = held.card.id })
+                    item(key = "credit-pay") { PayStrip(held, transactions) { payingBill = held.card.id } }
+                    item(key = "credit-buttons") {
+                        CreditButtons(onAddExpense = { credit.onAddExpense(held.card) }, onReminders = { pickingReminders = true }, onDetails = { openCardId = held.card.id })
                     }
+                    item(key = "credit-now") { BillNow(held.card, transactions) }
                     item(key = "credit-recent") { CreditRecent(held.card, transactions, credit.onOpenEntry) { openCardId = held.card.id } }
-                    item { SmallButton("Reminders", filled = false) { pickingReminders = true } }
                 }
                 return@SectionPage
             }

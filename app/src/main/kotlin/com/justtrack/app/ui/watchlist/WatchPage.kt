@@ -14,7 +14,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -323,7 +324,7 @@ private fun Scores(text: String) {
 private fun ForYou(text: String) {
     val cs = MaterialTheme.colorScheme
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(cs.primaryContainer).padding(16.dp)) {
-        Icon(Icons.Rounded.AutoAwesome, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(20.dp))
+        Icon(Icons.Rounded.ThumbUp, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(20.dp))
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("Would you like it?", style = MaterialTheme.typography.titleSmall, color = cs.onPrimaryContainer)
             Text(text, style = MaterialTheme.typography.bodyMedium, color = cs.onPrimaryContainer)
@@ -367,7 +368,7 @@ private fun FillIn(item: WatchItemEntity, all: List<WatchItemEntity>, onSave: (W
     val filled = WatchFacts.any(item)
     var open by remember(item.id) { mutableStateOf(!filled) }
     if (!open) TextButton(onClick = { open = true }, contentPadding = PaddingValues(0.dp)) {
-        Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Ask an AI again")
+        Icon(Icons.Rounded.Forum, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Ask an AI again")
     } else Part(if (filled) "Ask again" else "Fill this page in") {
         if (!filled) Text("One question to an AI app brings back the story, scores, who's in it, what to know before you start, and whether you'd like it.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         AskAi(prompt = { WatchAi.prompt(item.title, item.kind, loved = WatchAi.loved(all, item)) }, onAsked = { note = null }, note = note) { copied ->

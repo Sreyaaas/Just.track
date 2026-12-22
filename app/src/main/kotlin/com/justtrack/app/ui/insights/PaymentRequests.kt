@@ -1,5 +1,6 @@
 package com.justtrack.app.ui.insights
 
+import com.justtrack.app.ui.components.ModalBottomSheet
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
@@ -46,7 +47,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton

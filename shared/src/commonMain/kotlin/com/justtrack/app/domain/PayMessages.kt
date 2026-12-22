@@ -20,7 +20,7 @@ object PayMessages {
         { f, a, w -> "Missing: $a$w. Last seen with $f. The family just wants it back safe. 🙏" },
         { f, a, w -> "Scientists say people who send $a$w today sleep better tonight, $f. Who are we to argue with science? 🧪" },
         { f, a, w -> "Our friendship: priceless. The $a$w: very much priced. 😄 Over to you, $f." },
-        { f, a, w -> "$f, you have been selected for an exclusive offer: send $a$w and get one (1) happy friend. ✨" },
+        { f, a, w -> "$f, you have been selected for an exclusive offer: send $a$w and get one (1) happy friend. 🏆" },
         { f, a, w -> "Dear $f, my wallet asked about you today. It misses $a$w. 💔" },
         { f, a, w -> "Plot twist, $f: the chai is on me next time. The $a$w is on you this time. ☕" },
         { f, a, w -> "$f, I checked under the sofa, in my old jeans and behind the fridge. Still short by $a$w. Any ideas? 🔍" },

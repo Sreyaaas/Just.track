@@ -27,7 +27,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Badge
@@ -212,7 +212,7 @@ fun WatchlistScreen(
             "Watchlist", onBack, "Add title", { addName = ""; adding = true }, snackbar = snackbar,
             actions = {
                 if (services.isNotEmpty() || items.any { it.whereTo.isNotBlank() }) IconButton(onClick = { appsOpen = true }) { Icon(Icons.Rounded.Subscriptions, contentDescription = "Your apps") }
-                IconButton(onClick = { fromReel = true }) { Icon(Icons.Rounded.AutoAwesome, contentDescription = "Add with an AI") }
+                IconButton(onClick = { fromReel = true }) { Icon(Icons.Rounded.Forum, contentDescription = "Add with an AI") }
             },
         ) {
             if (items.size > 5 || query.isNotEmpty()) item(key = "search") {
@@ -468,7 +468,7 @@ private fun FriendSheet(name: String, items: List<WatchItemEntity>, onDismiss: (
     val picks = items.filter { it.recommendedBy.trim().equals(name.trim(), ignoreCase = true) }
     val rated = picks.filter { it.status == WatchStatus.FINISHED && it.rating > 0 }
     val average = rated.takeIf { it.isNotEmpty() }?.map { it.rating }?.average()
-    androidx.compose.material3.ModalBottomSheet(
+    com.justtrack.app.ui.components.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {

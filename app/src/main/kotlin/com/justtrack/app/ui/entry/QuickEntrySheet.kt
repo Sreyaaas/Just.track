@@ -1,5 +1,6 @@
 package com.justtrack.app.ui.entry
 
+import com.justtrack.app.ui.components.ModalBottomSheet
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
@@ -63,7 +64,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -95,7 +96,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -1811,7 +1811,7 @@ fun QuickEntrySheet(
                                 },
                                 leadingIcon = {
                                     Icon(
-                                        Icons.Rounded.AutoAwesome,
+                                        Icons.Rounded.Sell,
                                         contentDescription = null,
                                         tint = catColor,
                                         modifier = Modifier.size(16.dp),
