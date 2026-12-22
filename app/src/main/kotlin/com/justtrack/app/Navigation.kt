@@ -1158,7 +1158,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                 onTopUp = { card, amount -> topUpAsk = card to amount },
             ),
             metro = com.justtrack.app.ui.metro.MetroForEntry(
-                enabled = Experiments.METRO_ROUTES,
+                enabled = uiState.preferences.shows(com.justtrack.app.data.local.Feature.METRO),
                 city = metroCity,
                 rides = metroRides,
                 onOpenRoute = { f, t ->

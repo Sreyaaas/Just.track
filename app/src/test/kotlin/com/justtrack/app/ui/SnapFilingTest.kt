@@ -82,10 +82,22 @@ class SnapFilingTest {
         until("saved") { sections.undo.offer.value != null }
         assertEquals("10 things saved", sections.undo.offer.value!!.message)
         // The fee is due once, so it's a reminder and not a bill that comes back every month.
-        assertEquals(listOf(2, 2, 1, 1, 1, 1, 1), counts().zip(start) { a, b -> a - b })
+        // A build without On me has nowhere for that, so there it's a bill.
+        val onMe = com.justtrack.app.data.local.AppPreferences(app).state.value.shows(com.justtrack.app.data.local.Feature.ON_ME)
+        assertEquals(if (onMe) listOf(2, 2, 1, 1, 1, 1, 1) else listOf(2, 1, 1, 1, 1, 2, 1), counts().zip(start) { a, b -> a - b })
         assertEquals(today - 1, runBlocking { db.transactionDao().getAll().single { it.description == "Swiggy" }.dateEpochDay })
         sections.runUndo(sections.undo.offer.value!!)
         until("undone") { counts() == start }
+    }
+
+    @Test
+    fun `only pages that are on are offered to the AI`() {
+        val prefs = com.justtrack.app.data.local.AppPreferences(app).state.value
+        val kinds = com.justtrack.app.ui.bills.snapKinds(prefs)
+        assertEquals(prefs.shows(com.justtrack.app.data.local.Feature.LISTS), Snap.Kind.TODO in kinds)
+        assertEquals(prefs.shows(com.justtrack.app.data.local.Feature.ON_ME), Snap.Kind.PROMISE in kinds)
+        val none = Snap.anythingPrompt("today", listOf("Food"), kinds = Snap.kindsWith(bills = true, coupons = true, onMe = false, places = false, lists = false))
+        listOf("promise (", "waiting (", "place (", "todo (").forEach { assertTrue(it, it !in none) }
     }
 
     @Test

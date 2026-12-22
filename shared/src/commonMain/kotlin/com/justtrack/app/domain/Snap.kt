@@ -28,11 +28,32 @@ Date: YYYY-MM-DD
 Category: the closest of ${categories.take(40).joinToString(", ")}
 """.trim()
 
-    fun anythingPrompt(today: String, categories: List<String>, message: String = ""): String = """
+    /** The kinds there's a page for: anything else would be saved where it can't be seen. */
+    fun kindsWith(bills: Boolean, coupons: Boolean, onMe: Boolean, places: Boolean, lists: Boolean): Set<Kind> = buildSet {
+        add(Kind.PAID); add(Kind.RECEIVED)
+        if (bills) { add(Kind.BILL); add(Kind.REFUND) }
+        if (onMe) { add(Kind.PROMISE); add(Kind.THEIRS) }
+        if (coupons) add(Kind.COUPON)
+        if (places) add(Kind.PLACE)
+        if (lists) add(Kind.TODO)
+    }
+
+    private fun meaning(kind: Kind): String = when (kind) {
+        Kind.PAID -> "paid (I paid money)"
+        Kind.RECEIVED -> "received (I got money)"
+        Kind.BILL -> "bill (I have to pay it later or again and again)"
+        Kind.REFUND -> "refund (money coming back to me)"
+        Kind.PROMISE -> "promise (something I have to do for someone)"
+        Kind.THEIRS -> "waiting (something someone will do for me)"
+        Kind.COUPON -> "coupon (an offer or gift card with a code)"
+        Kind.PLACE -> "place (somewhere to go)"
+        Kind.TODO -> "todo (anything else to do or buy)"
+    }
+
+    fun anythingPrompt(today: String, categories: List<String>, message: String = "", kinds: Set<Kind> = Kind.entries.toSet()): String = """
 Today is $today. ${if (message.isBlank()) "I'm attaching a photo, a screenshot or a message." else "There's a message at the end."} Work out what in it I'd want to remember, and leave out ads and small talk. Reply with ONLY these lines for each thing, in exactly this form, with an empty line between them. Skip a line you have nothing for, and never guess an amount, a code or a date:
 Kind: one of these words:
-  paid (I paid money), received (I got money), bill (I have to pay it later or again and again), refund (money coming back to me),
-  promise (something I have to do for someone), waiting (something someone will do for me), coupon (an offer or gift card with a code), place (somewhere to go), todo (anything else to do or buy)
+  ${Kind.entries.filter { it in kinds }.joinToString(", ") { meaning(it) }}${if (kinds.size < Kind.entries.size) ". Leave out anything that is none of these" else ""}
 Name: what it is, under 10 words
 Amount: number only
 Date: YYYY-MM-DD. When it was paid, is due, or runs out

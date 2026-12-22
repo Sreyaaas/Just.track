@@ -241,7 +241,8 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
                 com.justtrack.app.domain.Snap.Kind.BILL -> {
                     val cycle = when { "week" in f.every -> com.justtrack.app.data.local.BillingCycle.WEEKLY; "3" in f.every || "quarter" in f.every -> com.justtrack.app.data.local.BillingCycle.QUARTERLY; "year" in f.every -> com.justtrack.app.data.local.BillingCycle.YEARLY; else -> com.justtrack.app.data.local.BillingCycle.MONTHLY }
                     val due = f.day ?: today()
-                    if (f.every.isBlank()) {
+                    // Without On me there's nowhere to keep a one-time reminder, so it's a monthly bill, as the sheet said.
+                    if (f.every.isBlank() && com.justtrack.app.data.local.AppPreferences(app).state.value.shows(com.justtrack.app.data.local.Feature.ON_ME)) {
                         // Once only: a reminder to pay it, not something that comes back every month.
                         val item = com.justtrack.app.domain.OnMeItem(id = now + i, what = "Pay ${f.name}, ${MoneyFormat.format(f.amountMinor ?: 0L, cur)}", dueDay = due, note = f.note, createdAtMillis = now)
                         com.justtrack.app.ui.onme.OnMeStore.put(app, item)

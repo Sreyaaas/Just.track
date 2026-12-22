@@ -53,7 +53,7 @@ internal enum class WidgetCatalog(
     ;
 
     /** Only on the personal build, like the sections they belong to. */
-    val isPersonal: Boolean get() = this == LISTS || this == METRO || this == TICKETS
+    val isPersonal: Boolean get() = this == LISTS
 
     /**
      * Draws the widget exactly as a launcher would, with the data and look it would have there, or null

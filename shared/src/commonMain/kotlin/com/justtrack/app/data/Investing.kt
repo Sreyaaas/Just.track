@@ -126,7 +126,9 @@ suspend fun TrackerRepository.applyDueSips(todayEpochDay: Long = todayLocal().to
         }
         added += days.size
     }
-    if (added > 0 || refreshDeposits(todayEpochDay)) notifyChanged()
+    // Always, so an instalment that just went in is counted in the deposit's worth the same day.
+    val grown = refreshDeposits(todayEpochDay)
+    if (added > 0 || grown) notifyChanged()
     return added
 }
 

@@ -396,7 +396,6 @@
 
         <receiver
             android:name=".widget.TicketWidgetReceiver"
-            android:enabled="@bool/personal_build"
             android:exported="true"
             android:label="Next ticket">
             <intent-filter>
@@ -409,7 +408,6 @@
 
         <receiver
             android:name=".widget.MetroWidgetReceiver"
-            android:enabled="@bool/personal_build"
             android:exported="true"
             android:label="Next metro">
             <intent-filter>

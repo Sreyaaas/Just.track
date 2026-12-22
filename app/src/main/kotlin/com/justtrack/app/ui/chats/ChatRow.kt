@@ -107,7 +107,13 @@ internal fun SumUpSheet(chat: SavedChatEntity, onOpen: () -> Unit, onDismiss: ()
     var found by remember { mutableStateOf<ChatGist?>(null) }
     var off by remember { mutableStateOf(emptySet<String>()) }
     var problem by remember { mutableStateOf<String?>(null) }
-    EditorSheet(if (found == null) "Sum it up" else "What it came to", onDismiss, onSave = found?.let { g -> { onSave(chat.copy(notes = g.into(chat.notes)), g.todos.filter { it !in off }) } }) {
+    // Without Lists the things to do stay in the chat's own note.
+    val lists = remember { com.justtrack.app.data.local.AppPreferences(context).state.value.shows(com.justtrack.app.data.local.Feature.LISTS) }
+    EditorSheet(if (found == null) "Sum it up" else "What it came to", onDismiss, onSave = found?.let { g -> {
+        val todo = g.todos.filter { it !in off }
+        if (lists) onSave(chat.copy(notes = g.into(chat.notes)), todo)
+        else onSave(chat.copy(notes = g.copy(gist = (listOf(g.gist) + todo.map { "• $it" }).joinToString("\n")).into(chat.notes)), emptyList())
+    } }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AiAppLogo(AiApp.fromUrl(chat.url), 36.dp)
             Text(chat.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
@@ -115,7 +121,7 @@ internal fun SumUpSheet(chat: SavedChatEntity, onOpen: () -> Unit, onDismiss: ()
         val g = found
         if (g == null) {
             Text(
-                "The chat knows what was said, so ask it. The question gets copied and the chat opens: paste, send, copy the answer and come back. You get a short note here and your to-dos in Lists.",
+                "The chat knows what was said, so ask it. The question gets copied and the chat opens: paste, send, copy the answer and come back. You get a short note here${if (lists) " and your to-dos in Lists" else " with what's left to do"}.",
                 style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
             )
             FilledTonalButton(
@@ -154,7 +160,7 @@ internal fun SumUpSheet(chat: SavedChatEntity, onOpen: () -> Unit, onDismiss: ()
             }
         }
         if (g.todos.isNotEmpty()) Column {
-            GroupTitle("Put these in Lists")
+            GroupTitle(if (lists) "Put these in Lists" else "Left to do")
             g.todos.forEach { t ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { off = if (t in off) off - t else off + t }.padding(vertical = 8.dp)) {
                     Checkbox(checked = t !in off, onCheckedChange = null, modifier = Modifier.padding(horizontal = 8.dp))

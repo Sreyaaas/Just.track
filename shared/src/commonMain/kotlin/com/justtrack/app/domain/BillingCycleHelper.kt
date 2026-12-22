@@ -36,6 +36,13 @@ object BillingCycleHelper {
         bill.validityDays?.takeIf { it > 0 }?.let { fromEpochDay + it }
             ?: advanceDueDate(fromEpochDay, bill.billingCycle, anchorDayFor(bill))
 
+    /**
+     * The due date once it's paid on [paidOnEpochDay]. A recharge that had run out starts again from the day it's
+     * recharged; one done early adds to what was left. Other bills keep their own day, however late they're paid.
+     */
+    fun dueAfterPaying(bill: RecurringBillEntity, paidOnEpochDay: Long): Long =
+        bill.validityDays?.takeIf { it > 0 }?.let { maxOf(bill.nextDueEpochDay, paidOnEpochDay) + it } ?: advance(bill)
+
     /** When the cycle the bill is in now began. */
     fun cycleStart(bill: RecurringBillEntity): Long =
         bill.validityDays?.takeIf { it > 0 }?.let { bill.nextDueEpochDay - it }

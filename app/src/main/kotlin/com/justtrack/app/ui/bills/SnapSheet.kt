@@ -104,6 +104,9 @@ internal fun SnapSheet(
     val on = found.filterIndexed { i, _ -> i !in off }
     val money = on.any { it.kind == Snap.Kind.PAID || it.kind == Snap.Kind.RECEIVED }
     val cs = MaterialTheme.colorScheme
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val shown = remember { com.justtrack.app.data.local.AppPreferences(context).state.value }
+    val kinds = remember { snapKinds(shown) }
     EditorSheet(
         if (found.isNotEmpty()) (if (found.size == 1) "Found 1 thing" else "Found ${found.size} things") else if (anything) "Sort out anything" else "Catch up on payments", onDismiss,
         canSave = on.isNotEmpty() && (!money || account != null),
@@ -111,7 +114,7 @@ internal fun SnapSheet(
     ) {
         if (found.isEmpty()) {
             Text(
-                if (anything) "A wedding invite, a warranty card, a notice from school, a long WhatsApp message, an offer, a friend's list of places. It works out what's in it and puts each thing where it belongs: On me, Bills, Lists, Places, Coupons."
+                if (anything) snapAbout(kinds)
                 else "Forgot to log for a few days? Screenshot your history in Google Pay, PhonePe, Paytm or your bank app, as many as you need. Every payment comes back, and the ones you've logged already are spotted.",
                 style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
             )
@@ -122,12 +125,13 @@ internal fun SnapSheet(
             AskAi(
                 prompt = {
                     val now = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, yyyy-MM-dd", java.util.Locale.ENGLISH))
-                    if (anything) Snap.anythingPrompt(now, categories.map { it.name }, SnapTarget.text) else Snap.paymentsPrompt(now, categories.map { it.name })
+                    if (anything) Snap.anythingPrompt(now, categories.map { it.name }, SnapTarget.text, kinds) else Snap.paymentsPrompt(now, categories.map { it.name })
                 },
                 note = note, photos = true, given = SnapTarget.photos,
             ) { answer ->
-                found = Snap.read(answer, today())
-                if (found.isEmpty()) note = "Nothing to use in what you copied. Copy the AI's whole answer and try again."
+                val all = Snap.read(answer, today())
+                found = all.filter { it.kind in kinds }
+                if (found.isEmpty()) note = if (all.isEmpty()) "Nothing to use in what you copied. Copy the AI's whole answer and try again." else "There's nothing in it that has a page here."
             }
             return@EditorSheet
         }
@@ -147,6 +151,7 @@ internal fun SnapSheet(
                             val about = listOfNotNull(
                                 if (i in here) "logged already" else null,
                                 f.day?.let(::dayText) ?: if (kind == Snap.Kind.PAID || kind == Snap.Kind.RECEIVED) "today" else null,
+                                if (kind == Snap.Kind.BILL && f.every.isBlank() && Snap.Kind.PROMISE !in kinds) "every month" else null,
                                 f.who.takeIf { it.isNotBlank() && !it.equals(f.name, ignoreCase = true) }, f.code.takeIf { it.isNotBlank() },
                                 if (kind == Snap.Kind.PAID) matchCategory(f.category, categories)?.name else null,
                             ).joinToString(" · ")
@@ -162,6 +167,27 @@ internal fun SnapSheet(
             Choices(accounts, account, { it.name }) { account = it }
         }
     }
+}
+
+/** What a picture can be sorted into on this phone: only pages that are on. */
+internal fun snapKinds(prefs: com.justtrack.app.data.local.UserPreferences): Set<Snap.Kind> =
+    Snap.kindsWith(
+        bills = prefs.shows(com.justtrack.app.data.local.Feature.BILLS), coupons = prefs.shows(com.justtrack.app.data.local.Feature.CARDS),
+        onMe = prefs.shows(com.justtrack.app.data.local.Feature.ON_ME), places = prefs.shows(com.justtrack.app.data.local.Feature.PLACES),
+        lists = prefs.shows(com.justtrack.app.data.local.Feature.LISTS),
+    )
+
+private fun snapAbout(kinds: Set<Snap.Kind>): String {
+    val examples = listOfNotNull(
+        if (Snap.Kind.PROMISE in kinds) "a wedding invite" else null, if (Snap.Kind.PROMISE in kinds) "a notice from school" else null,
+        if (Snap.Kind.BILL in kinds) "an electricity bill" else null, if (Snap.Kind.REFUND in kinds) "a refund mail" else null,
+        if (Snap.Kind.COUPON in kinds) "an offer" else null, if (Snap.Kind.PLACE in kinds) "a friend's list of places" else null, "a payment message",
+    )
+    val pages = listOfNotNull(
+        "your entries", if (Snap.Kind.BILL in kinds) "Bills" else null, if (Snap.Kind.COUPON in kinds) "Coupons" else null, if (Snap.Kind.PROMISE in kinds) "On me" else null,
+        if (Snap.Kind.TODO in kinds) "Lists" else null, if (Snap.Kind.PLACE in kinds) "Places" else null,
+    )
+    return examples.joinToString(", ").replaceFirstChar { it.uppercase() } + ". It works out what's in it and puts each thing where it belongs: " + pages.joinToString(", ") + "."
 }
 
 /** One of the other things a picture can be used for. */

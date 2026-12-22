@@ -1416,7 +1416,7 @@ private fun SettingsPageContent(
                 SettingsGroup("App lock") {
                     com.justtrack.app.lock.LockSettings(prefs.biometricLockEnabled, onToggleBiometricLock)
                     // Kept quiet, under the lock: a friend scrolling Settings won't trip over it.
-                    com.justtrack.app.ui.settings.ShowModeRow()
+                    if (com.justtrack.app.Experiments.PERSONAL) com.justtrack.app.ui.settings.ShowModeRow()
                 }
                 val reminderTimes = prefs.reminderTimes
                 val formatTimeLabel: (Int, Int) -> String = { h, m ->

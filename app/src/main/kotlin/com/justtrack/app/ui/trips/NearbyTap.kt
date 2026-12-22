@@ -165,12 +165,14 @@ object NearbyTap {
         val advertising = object : AdvertiseCallback() {
             override fun onStartFailure(errorCode: Int) { emit(Event.Failed("Couldn't start Bluetooth here (error $errorCode). Turn it off and on, then try again.")) }
         }
-        advertiser.startAdvertising(
+        // Bluetooth can be switched off between the check and here, and then this throws.
+        val on = runCatching { advertiser.startAdvertising(
             AdvertiseSettings.Builder().setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
                 .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_MEDIUM).setConnectable(true).build(),
             AdvertiseData.Builder().addServiceUuid(ParcelUuid(SERVICE)).setIncludeDeviceName(false).build(),
             advertising,
-        )
+        ) }.isSuccess
+        if (!on) { runCatching { server.close() }; return null }
         return object : Session {
             override fun stop() {
                 if (stopped) return
@@ -279,11 +281,12 @@ object NearbyTap {
 
             override fun onScanFailed(errorCode: Int) { emit(Event.Failed("Couldn't look for phones nearby (error $errorCode). Turn Bluetooth off and on, then try again.")) }
         }
-        scanner.startScan(
+        val on = runCatching { scanner.startScan(
             listOf(ScanFilter.Builder().setServiceUuid(ParcelUuid(SERVICE)).build()),
             ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),
             scan,
-        )
+        ) }.isSuccess
+        if (!on) return null
         return object : Session {
             override fun stop() {
                 if (stopped) return

@@ -83,6 +83,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -348,8 +349,9 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         repository.observeTrips(),
         allTransactionsForAnalysis,
         repository.observeTripPayments(),
-    ) { tripEntities, allTxs, payments ->
-        com.justtrack.app.domain.TripSummaries.build(tripEntities, allTxs, payments, prefs.state.value.defaultCurrency)
+        prefs.state.map { it.defaultCurrency }.distinctUntilChanged(),
+    ) { tripEntities, allTxs, payments, currency ->
+        com.justtrack.app.domain.TripSummaries.build(tripEntities, allTxs, payments, currency)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),

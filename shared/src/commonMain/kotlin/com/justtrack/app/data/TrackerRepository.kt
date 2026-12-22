@@ -744,7 +744,8 @@ class TrackerRepository(
         val earlier = recurringBillDao.paymentsOf(billId).firstOrNull { it.id != payment.id }
         recurringBillDao.upsert(
             bill.copy(
-                nextDueEpochDay = BillingCycleHelper.previousDueDate(bill.nextDueEpochDay, bill.billingCycle, BillingCycleHelper.anchorDayFor(bill)),
+                // A recharge goes back by its validity, everything else by one cycle.
+                nextDueEpochDay = BillingCycleHelper.cycleStart(bill),
                 lastPaidEpochDay = earlier?.dateEpochDay,
             ),
         )
@@ -762,7 +763,7 @@ class TrackerRepository(
         var result: Pair<BillState, BillState>? = null
         db.inTransaction {
             val bill = recurringBillDao.findById(billId) ?: return@inTransaction
-            val nextDue = BillingCycleHelper.advance(bill)
+            val nextDue = if (markPaid) BillingCycleHelper.dueAfterPaying(bill, paidOnEpochDay) else BillingCycleHelper.advance(bill)
             val updated = bill.copy(
                 nextDueEpochDay = nextDue,
                 anchorDayOfMonth = BillingCycleHelper.anchorDayFor(bill),
