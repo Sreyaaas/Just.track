@@ -4,20 +4,22 @@ All notable changes to just.track. Each version is on the [Releases page](https:
 
 ## v2.0.1
 
-### Fixed
+Fixes for 2.0.0, and everything that came with it, in case you're updating from an older version.
+
+### Fixed since 2.0.0
 - **Account history** now ends on the same balance the account shows everywhere else. It took metro card rides, bills a friend paid and money friends had already paid back off the bank a second time, and left out investments.
 - **Paying with a metro card, wallet or gift card** takes the money off that card only. If the card had never been topped up from a bank, the ride came off the bank too. The expense page now names the card it's paid from.
 - **Deleting a card** no longer puts its old rides on your bank balance.
 - **A card top-up** opened from the list could be saved as a transfer to another account. It's now changed on the card, and deleting it puts both the card and the bank right.
 
-### Better
+### Safer trip syncing
 - **Syncing a trip is safer.** Before anything is saved you see what would be added, changed and deleted in your copy.
   - If a friend's phone would delete or change a lot of the trip at once, none of that is ticked until you choose it.
   - A phone with its clock set ahead no longer wins over everyone else.
   - You're told when the trip only shares its name with yours, or when the sender isn't in your trip.
   - **Undo last sync** in the trip's menu puts the trip back as it was, for a week. Anything you changed since is left alone.
 
-## v2.0.0
+### Everything in 2.0
 
 The biggest update so far. Most pages are redrawn, trips sync between phones more easily, and there's a new Metro section. Your data comes across as it is. New sections start switched off, and a What's new page after the update lets you turn them on.
 
@@ -74,6 +76,10 @@ The biggest update so far. Most pages are redrawn, trips sync between phones mor
 ### Good to know
 - just.track still has no internet permission. Where an AI app helps, you send the question yourself and paste the answer back.
 - Bluetooth is only used while you're sending or receiving. Android 11 and older also need Location switched on for it.
+
+## v2.0.0
+
+First release of 2.0. Everything in it is listed under v2.0.1 above.
 
 ## v1.6.1
 
