@@ -31,6 +31,11 @@ data class MetroNetwork(
 ) {
     private val byId: Map<String, MetroStation> by lazy { stations.associateBy { it.id } }
 
+    /** Every spelling of each station, as typed text is compared with it. */
+    private val spellings: Map<String, List<String>> by lazy {
+        stations.associate { s -> s.id to (listOf(s.name) + s.aka).map(Metro::squash).filter { it.isNotEmpty() } }
+    }
+
     fun station(id: String): MetroStation? = byId[id]
 
     /** The lines that stop at [stationId], in the order the city lists them. */
@@ -43,7 +48,7 @@ data class MetroNetwork(
     fun findStation(text: String): MetroStation? {
         val wanted = Metro.squash(text)
         if (wanted.length < 3) return null
-        fun names(s: MetroStation) = (listOf(s.name) + s.aka).map(Metro::squash).filter { it.isNotEmpty() }
+        fun names(s: MetroStation) = spellings[s.id].orEmpty()
         stations.firstOrNull { s -> names(s).any { it == wanted } }?.let { return it }
         // "seetharam" for Seetharampalya, "mg road metro" for MG Road: the shortest name that starts with, or is in, what was typed.
         val starts = stations.mapNotNull { s -> names(s).filter { it.startsWith(wanted) }.minOfOrNull { it.length }?.let { s to it } }
@@ -62,7 +67,7 @@ data class MetroNetwork(
         val q = Metro.squash(query)
         if (q.isEmpty()) return stations.sortedBy { it.name.lowercase() }
         return stations.mapNotNull { s ->
-            val names = (listOf(s.name) + s.aka).map(Metro::squash)
+            val names = spellings[s.id].orEmpty()
             when {
                 names.any { it == q } -> s to 0
                 names.any { it.startsWith(q) } -> s to 1

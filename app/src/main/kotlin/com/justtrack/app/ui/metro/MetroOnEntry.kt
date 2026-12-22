@@ -93,7 +93,7 @@ fun MetroRideStops(
     // The note says where: fill in what it names, and the usual start when it only says where to.
     LaunchedEffect(note, network, pickedByHand) {
         if (pickedByHand) return@LaunchedEffect
-        val read = MetroNote.read(note, network)
+        val read = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { MetroNote.read(note, network) }
         if (read.fromId == null && read.toId == null) return@LaunchedEffect
         val to = read.toId?.let { Metro.stopKey(city, it) }
         val from = read.fromId?.let { Metro.stopKey(city, it) }

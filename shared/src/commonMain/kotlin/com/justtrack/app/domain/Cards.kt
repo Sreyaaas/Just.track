@@ -8,8 +8,10 @@ import com.justtrack.app.data.local.TransactionType
 
 /** Whether a note is about something: matched on whole words, so "ev" doesn't turn up in "seven". */
 internal object WordMatch {
-    private fun words(text: String): List<String> =
-        text.lowercase().split(Regex("""[^\p{L}\p{M}\p{N}]+""")).filter { it.isNotEmpty() }
+    // Made once: this runs for every letter typed, and over every entry.
+    private val between = Regex("""[^\p{L}\p{M}\p{N}]+""")
+
+    private fun words(text: String): List<String> = text.lowercase().split(between).filter { it.isNotEmpty() }
 
     fun mentions(note: String, phrase: String): Boolean {
         val wanted = words(phrase)
