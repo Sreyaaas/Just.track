@@ -59,6 +59,9 @@ class TripSettleActions(
     val onRemoveSettled: (member: String) -> Unit = {},
     val onThroughYou: (Boolean) -> Unit = {},
     val onLeftEarly: (member: String, gone: Boolean) -> Unit = { _, _ -> },
+    val onRename: (from: String, to: String) -> Unit = { _, _ -> },
+    val onBetween: SaveTripBills = { _, _, _, _ -> },
+    val accounts: List<PayFrom> = emptyList(),
 )
 
 private fun pays(from: String, to: String): String = when {

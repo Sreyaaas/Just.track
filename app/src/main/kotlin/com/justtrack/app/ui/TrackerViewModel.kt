@@ -349,7 +349,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         allTransactionsForAnalysis,
         repository.observeTripPayments(),
     ) { tripEntities, allTxs, payments ->
-        com.justtrack.app.domain.TripSummaries.build(tripEntities, allTxs, payments)
+        com.justtrack.app.domain.TripSummaries.build(tripEntities, allTxs, payments, prefs.state.value.defaultCurrency)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -2641,6 +2641,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 memberName = memberName,
                 amountMinor = amountMinor,
                 targetTransactionId = targetTransactionId,
+                currency = currency,
             )
             if (outcome.appliedMinor > 0L) {
                 recordSettlementUndo(UndoKind.TRIP_SETTLEMENT, memberName, tripName, currency, outcome)
@@ -2661,6 +2662,31 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             recordSettlementUndo(UndoKind.TRIP_SETTLEMENT, who, tripName, currency, outcome)
             _statusMessage.value = "Marked ${MoneyFormat.formatCompact(outcome.appliedMinor, currency)} as paid"
             if (to.isBlank() && from.isNotBlank()) askWherePaybackCame(from, outcome.appliedMinor, currency, outcome.postSettlementSnapshots)
+        }
+    }
+
+    /** A bill between anyone on the trip, or several at once from a group chat. One Undo takes them all back. */
+    fun saveTripBills(tripName: String, bills: List<com.justtrack.app.domain.TripBills.Bill>, gave: List<com.justtrack.app.domain.TripBills.Gave>, newPeople: List<String> = emptyList(), accountId: Long? = null) {
+        viewModelScope.launch {
+            val saved = runCatching { repository.saveTripBills(tripName, bills, gave, newPeople, accountId) }.getOrNull()
+            if (saved == null || saved.isEmpty) {
+                _statusMessage.value = "Couldn't save that"
+                return@launch
+            }
+            val n = bills.size + gave.size
+            val said = if (n > 1) "$n added to $tripName" else gave.firstOrNull()?.let { g ->
+                "${g.from.ifEmpty { "You" }} gave ${g.to.ifEmpty { "you" }} ${MoneyFormat.formatCompact(g.amountMinor, g.currency)}"
+            } ?: "${bills.first().note.ifBlank { "Bill" }} added to $tripName"
+            undo.add("tripbill", { repository.removeTripBills(saved) }) { said }
+        }
+    }
+
+    fun renameTripMember(trip: TripEntity, from: String, to: String) {
+        val now = to.trim().replace(Regex("[,;=]"), " ").trim()
+        if (now.isEmpty() || now == from.trim()) return
+        viewModelScope.launch {
+            repository.renameTripMember(trip.name, from, now)
+            _statusMessage.value = "$from is now $now on ${trip.name}"
         }
     }
 

@@ -338,21 +338,7 @@ class TrackerRepository(
                 ?: accountDao.getAll().minByOrNull { it.sortOrder }?.id
                 ?: return@inTransaction
             val excludeFromBudget = local.any { it.excludeFromBudget }
-            val categories = categoryDao.getAll().filter { it.type == CategoryType.EXPENSE && !it.isArchived }.toMutableList()
-            // Same name, or one meaning the same ("Stay" for "Accommodation"); else it's added here, so nothing lands uncategorised.
-            suspend fun categoryId(name: String?): Long? {
-                val n = name?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-                com.justtrack.app.domain.CategoryMatch.match(n, categories.map { it.name })?.let { m -> return categories.first { it.name == m }.id }
-                val made = CategoryEntity(
-                    name = n, type = CategoryType.EXPENSE,
-                    iconKey = com.justtrack.app.data.local.PresetCatalog.guessIconKey(n, CategoryType.EXPENSE),
-                    colorHex = com.justtrack.app.data.local.PresetCatalog.colorForName(n), isCustom = true,
-                    sortOrder = (categories.maxOfOrNull { it.sortOrder } ?: 0) + 1,
-                )
-                val id = categoryDao.insert(made)
-                categories += made.copy(id = id)
-                return id
-            }
+            val categoryId = categoryFinder()
             val deletedAt = file.deletedExpenses.associate { it.key to it.atMillis }
             val paymentDeletedAt = file.deletedPayments.associate { it.key to it.atMillis }
             fun remember(change: (TripExtras) -> TripExtras) {
@@ -360,6 +346,8 @@ class TrackerRepository(
                 extras = { change(before(it)) }
             }
 
+            val wanted = chosen.map { it.expense.key }.toSet()
+            val loose = transactionDao.getAll().filter { it.createdAtMillis in wanted && it.tripTag.isNullOrBlank() && it.type == TransactionType.EXPENSE }.associateBy { it.createdAtMillis }
             chosen.forEach { item ->
                 val exp = item.expense
                 val payment = item.payment
@@ -391,7 +379,8 @@ class TrackerRepository(
                     count++
                     return@forEach
                 }
-                val row = item.localId?.let { transactionDao.findById(it) }
+                // The same bill can be on this phone outside the trip, when it was taken off it. It goes back in, never in twice.
+                val row = item.localId?.let { transactionDao.findById(it) } ?: loose[exp.key]?.copy(tripTag = tripName)
                 val split = TripShare.splitFor(exp, item.was, row, me) ?: return@forEach
                 val entity = (row ?: TransactionEntity(
                     accountId = accountId,
@@ -425,6 +414,143 @@ class TrackerRepository(
         }
         notifyChanged()
         return count
+    }
+
+    /** Finds the category meant by a name: the same one, or one meaning the same ("Stay" for "Accommodation"); else it's added, so nothing lands uncategorised. */
+    private suspend fun categoryFinder(): suspend (String?) -> Long? {
+        val categories = categoryDao.getAll().filter { it.type == CategoryType.EXPENSE && !it.isArchived }.toMutableList()
+        return find@{ name ->
+            val n = name?.trim()?.takeIf { it.isNotEmpty() } ?: return@find null
+            com.justtrack.app.domain.CategoryMatch.match(n, categories.map { it.name })?.let { m -> return@find categories.first { it.name == m }.id }
+            val made = CategoryEntity(
+                name = n, type = CategoryType.EXPENSE,
+                iconKey = com.justtrack.app.data.local.PresetCatalog.guessIconKey(n, CategoryType.EXPENSE),
+                colorHex = com.justtrack.app.data.local.PresetCatalog.colorForName(n), isCustom = true,
+                sortOrder = (categories.maxOfOrNull { it.sortOrder } ?: 0) + 1,
+            )
+            val id = categoryDao.insert(made)
+            categories += made.copy(id = id)
+            id
+        }
+    }
+
+    /** What [saveTripBills] made, to take it back. */
+    class SavedBills(val tripName: String, val entryIds: List<Long>, val paymentKeys: List<Long>, internal val entryKeys: List<Long>, internal val before: List<TransactionEntity>) {
+        val isEmpty: Boolean get() = entryIds.isEmpty() && paymentKeys.isEmpty() && before.isEmpty()
+    }
+
+    /**
+     * Saves bills whoever paid them, and money handed over, all or nothing. A bill several people paid is one entry
+     * for each of them. Every entry gets its own creation time, which is what other phones know it by.
+     */
+    suspend fun saveTripBills(
+        tripName: String,
+        bills: List<com.justtrack.app.domain.TripBills.Bill>,
+        gave: List<com.justtrack.app.domain.TripBills.Gave>,
+        newPeople: List<String> = emptyList(),
+        accountId: Long? = null,
+    ): SavedBills {
+        ensureSeeded()
+        val ids = mutableListOf<Long>()
+        val entryKeys = mutableListOf<Long>()
+        val keys = mutableListOf<Long>()
+        val before = linkedMapOf<Long, TransactionEntity>()
+        db.inTransaction {
+            val trip = tripDao.findByNameIgnoreCase(tripName) ?: TripEntity(name = tripName.trim()).let { it.copy(id = tripDao.insert(it)) }
+            val people = (TripShare.members(trip.membersCsv) + newPeople.map { it.trim() }.filter { it.isNotEmpty() }).distinctBy { it.lowercase() }.joinToString(",")
+            if (people != trip.membersCsv) tripDao.update(trip.copy(membersCsv = people))
+            val local = transactionDao.getForTripOrdered(trip.name)
+            val account = accountId ?: local.filter { it.tripPaidBy == null }.groupingBy { it.accountId }.eachCount().maxByOrNull { it.value }?.key
+                ?: accountDao.getAll().minByOrNull { it.sortOrder }?.id ?: return@inTransaction
+            val outside = local.any { it.excludeFromBudget }
+            val categoryId = categoryFinder()
+            var key = maxOf(nowMillis(), (transactionDao.getAll().maxOfOrNull { it.createdAtMillis }?.takeIf { it < nowMillis() + 60_000L } ?: 0L) + 1L)
+            bills.filter { it.isComplete }.forEach { bill ->
+                com.justtrack.app.domain.TripBills.perPayer(bill).forEach { (payer, shares) ->
+                    val split = TripShare.toLocal(com.justtrack.app.domain.SharedExpense(key, bill.dateEpochDay, bill.paid.getValue(payer), bill.currency, paidBy = payer, shares = shares), com.justtrack.app.domain.TripBills.ME)
+                    entryKeys += key
+                    ids += transactionDao.insert(
+                        TransactionEntity(
+                            accountId = account, categoryId = categoryId(bill.category), type = TransactionType.EXPENSE, amountMinor = split.amountMinor,
+                            currency = bill.currency, dateEpochDay = bill.dateEpochDay, createdAtMillis = key++, description = bill.note.trim(), tripTag = trip.name,
+                            excludeFromBudget = outside, tripSplitWith = split.tripSplitWith, tripOwedMinor = split.tripOwedMinor,
+                            tripSplitShares = split.tripSplitShares, tripPaidBy = split.tripPaidBy,
+                        ),
+                    )
+                }
+            }
+            gave.filter { it.amountMinor > 0L && !it.from.trim().equals(it.to.trim(), ignoreCase = true) }.forEach { g ->
+                val done = payOnTrip(trip.name, g.from, g.to, g.amountMinor, g.currency, g.dateEpochDay, g.note)
+                done.paymentKey?.let { keys += it }
+                done.preSettlementSnapshots.forEach { if (it.id !in before) before[it.id] = it }
+            }
+        }
+        notifyChanged()
+        return SavedBills(tripName, ids, keys, entryKeys, before.values.filter { it.id !in ids })
+    }
+
+    suspend fun removeTripBills(saved: SavedBills) {
+        db.inTransaction {
+            saved.entryIds.forEach { transactionDao.deleteById(it) }
+            saved.paymentKeys.forEach { key -> tripPaymentDao.findByKey(key)?.let { tripPaymentDao.deleteById(it.id) } }
+            saved.before.forEach { transactionDao.update(it) }
+        }
+        // In case the trip was sent on in between, the next update says they're gone.
+        val now = nowMillis()
+        updateTripExtras { extras ->
+            val less = saved.entryKeys.fold(extras) { e, key -> e.expenseDeleted(saved.tripName, key, now) }
+            saved.paymentKeys.fold(less) { e, key -> e.paymentDeleted(saved.tripName, key, now) }
+        }
+        notifyChanged()
+    }
+
+    /**
+     * Calls someone something else on one trip, everywhere on it. When [to] is already on the trip the two become
+     * one person: for "Rayan K" from a friend's phone who is your "Rayan". Totals never change.
+     */
+    suspend fun renameTripMember(tripName: String, from: String, to: String) {
+        val old = from.trim()
+        val new = to.trim()
+        if (old.isEmpty() || new.isEmpty()) return
+        val changed = mutableListOf<Long>()
+        val gone = mutableListOf<Long>()
+        db.inTransaction {
+            val trip = tripDao.findByNameIgnoreCase(tripName) ?: return@inTransaction
+            tripDao.update(trip.copy(membersCsv = com.justtrack.app.domain.TripBills.renamedCsv(trip.membersCsv, old, new).orEmpty()))
+            transactionDao.getForTripOrdered(trip.name).forEach { tx ->
+                // Everyone's part is written down first, or an equal split between fewer names would come out different.
+                val shares = if (tx.type == TransactionType.EXPENSE && tx.tripPaidBy.isNullOrBlank()) {
+                    com.justtrack.app.domain.TripSplitCodec.encodeShares(
+                        com.justtrack.app.domain.TripSettlementEngine.initialMemberShares(tx.type, tx.tripOwedMinor, tx.tripSettledMinor, tx.tripSplitWith, tx.tripSplitShares, null),
+                    ) ?: tx.tripSplitShares
+                } else tx.tripSplitShares
+                val named = tx.copy(
+                    tripPaidBy = if (tx.tripPaidBy?.trim().equals(old, ignoreCase = true)) new else tx.tripPaidBy,
+                    tripSplitWith = com.justtrack.app.domain.TripBills.renamedCsv(tx.tripSplitWith, old, new),
+                    tripSplitShares = com.justtrack.app.domain.TripBills.renamedShares(shares, old, new),
+                    tripSettledShares = com.justtrack.app.domain.TripBills.renamedShares(tx.tripSettledShares, old, new),
+                )
+                if (named.tripPaidBy == tx.tripPaidBy && named.tripSplitWith == tx.tripSplitWith && named.tripSettledShares == tx.tripSettledShares) return@forEach
+                transactionDao.update(named)
+                if (tx.type == TransactionType.EXPENSE) changed += tx.createdAtMillis
+            }
+            tripPaymentDao.getForTrip(trip.name).forEach { p ->
+                val next = p.copy(
+                    fromName = if (p.fromName.trim().equals(old, ignoreCase = true)) new else p.fromName,
+                    toName = if (p.toName.trim().equals(old, ignoreCase = true)) new else p.toName,
+                )
+                // Money someone gave themself, once two names turn out to be one person.
+                if (next.fromName.equals(next.toName, ignoreCase = true)) { tripPaymentDao.deleteById(p.id); gone += p.createdAtMillis } else if (next != p) tripPaymentDao.update(next)
+            }
+        }
+        val now = nowMillis()
+        updateTripExtras { before ->
+            var next = before
+            changed.forEach { next = next.expenseSaved(tripName, it, now) }
+            gone.forEach { next = next.paymentDeleted(tripName, it, now) }
+            if (next.hasLeft(tripName, old)) next.withLeft(tripName, old, false).withLeft(tripName, new, true) else next
+        }
+        notifyChanged()
     }
 
     suspend fun upsertTrip(trip: TripEntity, previousName: String? = null) {
@@ -1065,10 +1191,11 @@ class TrackerRepository(
         memberName: String,
         amountMinor: Long,
         targetTransactionId: Long? = null,
+        currency: String? = null,
     ): TripSettlementOutcome {
         if (amountMinor <= 0L) return TripSettlementOutcome(0L, emptyList())
         var outcome = TripSettlementOutcome(0L, emptyList())
-        db.inTransaction { outcome = settleOnBills(tripName, memberName, amountMinor, targetTransactionId) }
+        db.inTransaction { outcome = settleOnBills(tripName, memberName, amountMinor, targetTransactionId, currency) }
         if (outcome.appliedMinor > 0L) {
             notifyChanged()
         }
@@ -1081,8 +1208,12 @@ class TrackerRepository(
         memberName: String,
         amountMinor: Long,
         targetTransactionId: Long? = null,
+        currency: String? = null,
     ): TripSettlementOutcome {
-        val bills = transactionDao.getForTripOrdered(tripName).filter { targetTransactionId == null || it.id == targetTransactionId }
+        // Rupees never come off a dollar bill: what's left over stays a payment, which is converted when it's counted.
+        val bills = transactionDao.getForTripOrdered(tripName).filter {
+            if (targetTransactionId != null) it.id == targetTransactionId else currency == null || it.currency.isBlank() || it.currency.equals(currency, ignoreCase = true)
+        }
         val result = TripSettlementEngine.applySettlementAllocation(
             tripExpenses = bills,
             memberName = memberName,
@@ -1111,33 +1242,36 @@ class TrackerRepository(
         dateEpochDay: Long = todayLocal().toEpochDay(),
         note: String = "",
     ): TripSettlementOutcome {
-        val payer = from.trim()
-        val payee = to.trim()
-        if (amountMinor <= 0L || payer.equals(payee, ignoreCase = true)) return TripSettlementOutcome(0L, emptyList())
+        if (amountMinor <= 0L || from.trim().equals(to.trim(), ignoreCase = true)) return TripSettlementOutcome(0L, emptyList())
         var outcome = TripSettlementOutcome(0L, emptyList())
-        db.inTransaction {
-            if (payee.isEmpty()) outcome = settleOnBills(tripName, payer, amountMinor)
-            val rest = amountMinor - outcome.appliedMinor
-            if (rest > 0L) {
-                var key = nowMillis()
-                while (tripPaymentDao.findByKey(key) != null) key++
-                tripPaymentDao.insert(
-                    TripPaymentEntity(
-                        tripName = tripDao.findByNameIgnoreCase(tripName)?.name ?: tripName.trim(),
-                        fromName = payer,
-                        toName = payee,
-                        amountMinor = rest,
-                        currency = currency,
-                        dateEpochDay = dateEpochDay,
-                        createdAtMillis = key,
-                        note = note.trim(),
-                    ),
-                )
-                outcome = outcome.copy(appliedMinor = amountMinor, paymentKey = key)
-            }
-        }
+        db.inTransaction { outcome = payOnTrip(tripName, from, to, amountMinor, currency, dateEpochDay, note) }
         notifyChanged()
         return outcome
+    }
+
+    /** Call inside a transaction. */
+    private suspend fun payOnTrip(tripName: String, from: String, to: String, amountMinor: Long, currency: String, dateEpochDay: Long, note: String): TripSettlementOutcome {
+        val payer = from.trim()
+        val payee = to.trim()
+        var outcome = TripSettlementOutcome(0L, emptyList())
+        if (payee.isEmpty()) outcome = settleOnBills(tripName, payer, amountMinor, currency = currency)
+        val rest = amountMinor - outcome.appliedMinor
+        if (rest <= 0L) return outcome
+        var key = nowMillis()
+        while (tripPaymentDao.findByKey(key) != null) key++
+        tripPaymentDao.insert(
+            TripPaymentEntity(
+                tripName = tripDao.findByNameIgnoreCase(tripName)?.name ?: tripName.trim(),
+                fromName = payer,
+                toName = payee,
+                amountMinor = rest,
+                currency = currency,
+                dateEpochDay = dateEpochDay,
+                createdAtMillis = key,
+                note = note.trim(),
+            ),
+        )
+        return outcome.copy(appliedMinor = amountMinor, paymentKey = key)
     }
 
     suspend fun deleteTripPayment(key: Long): Boolean {

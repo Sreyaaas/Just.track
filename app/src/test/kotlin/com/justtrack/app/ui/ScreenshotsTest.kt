@@ -49,6 +49,29 @@ import org.robolectric.annotation.GraphicsMode
  * Off unless SCREENSHOT_DIR is set:
  * SCREENSHOT_DIR=/some/folder ./gradlew :app:testDebugUnitTest --tests "*ScreenshotsTest*"
  */
+private const val CHAT_ANSWER = """
+What: Cab to the monastery
+Kind: Bill
+Amount: 1200
+Currency: INR
+Paid by: Asha
+For: everyone
+Date: 2026-05-02
+Category: Transport
+
+What: Chai stop
+Kind: Bill
+Amount: 300
+Paid by: Zoya
+For: Ravi, me
+
+What: Cash for tickets
+Kind: Gave money
+Amount: 500
+Paid by: Ravi
+For: Asha
+"""
+
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w400dp-h866dp-xxhdpi")
@@ -136,6 +159,33 @@ class ScreenshotsTest {
         tap("Expenses")
         settle()
         compose.onAllNodes(hasText("Jeep to", substring = true)).onFirst().performScrollTo().performClick()
+    }
+
+    @Test
+    fun tripBetween() = screen("trip-between") {
+        openTrip()
+        tapIcon("Someone else paid, or gave money")
+        compose.onNode(hasSetTextAction() and hasText("Amount")).performTextInput("1200")
+        compose.onNode(hasSetTextAction() and hasText("What for")).performTextInput("Momos")
+    }
+
+    @Test
+    fun tripGave() = screen("trip-gave") {
+        openTrip()
+        tapIcon("Someone else paid, or gave money")
+        tap("Gave money")
+        settle()
+        compose.onNode(hasSetTextAction() and hasText("Amount")).performTextInput("500")
+    }
+
+    @Test
+    fun tripChat() = screen("trip-chat") {
+        openTrip()
+        tapIcon("Someone else paid, or gave money")
+        tap("From the group chat")
+        settle()
+        app.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("", CHAT_ANSWER))
+        compose.onAllNodes(hasText("Paste its answer")).onFirst().performScrollTo().performClick()
     }
 
     @Test

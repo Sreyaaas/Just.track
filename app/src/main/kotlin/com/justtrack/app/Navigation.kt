@@ -1016,6 +1016,9 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 onRemoveSettled = { viewModel.removeTripMemberSettlements(key.tripName, it) },
                                 onThroughYou = { viewModel.setTripThroughYou(key.tripName, it) },
                                 onLeftEarly = { member, gone -> viewModel.setTripMemberLeft(key.tripName, member, gone) },
+                                onRename = { from, to -> matchedTrip?.let { viewModel.renameTripMember(it.tripEntity, from, to) } },
+                                onBetween = { bills, gave, people, account -> viewModel.saveTripBills(key.tripName, bills, gave, people, account) },
+                                accounts = uiState.accounts.filter { it.cardId == null }.map { com.justtrack.app.ui.trips.PayFrom(it.accountId, it.name) },
                             ),
                         )
                         }

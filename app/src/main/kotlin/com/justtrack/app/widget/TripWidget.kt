@@ -63,7 +63,7 @@ internal class TripWidget : LiveWidget<TripWidgetData>() {
                 TripGlance.withEntryDays(trip, tagged[trip.name.lowercase()].orEmpty().map { it.dateEpochDay }, LocalDate.now())
             }
             TripGlance.pick(trips, prefs.activeTripTag, LocalDate.now())?.let {
-                it to TripTotals.of(tagged[it.name.lowercase()].orEmpty(), db.tripPaymentDao().getForTrip(it.name))
+                it to TripTotals.of(tagged[it.name.lowercase()].orEmpty().map { tx -> com.justtrack.app.domain.TripBills.counted(tx, prefs.defaultCurrency) }, com.justtrack.app.domain.TripBills.counted(db.tripPaymentDao().getForTrip(it.name), prefs.defaultCurrency))
             }
         }.getOrNull()
         TripWidgetData(

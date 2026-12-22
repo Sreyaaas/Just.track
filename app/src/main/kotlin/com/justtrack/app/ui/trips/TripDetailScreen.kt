@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FlightTakeoff
@@ -203,6 +204,17 @@ fun TripDetailScreen(
         )
     }
     var showSendTripDialog by remember { mutableStateOf(false) }
+    var showBetween by remember { mutableStateOf(false) }
+    var showChat by remember { mutableStateOf(false) }
+    if (showBetween) TripBetweenSheet(
+        members = trip.members, left = extras.leftEarly(trip.tripName), currency = currency, accounts = settleActions.accounts,
+        onDismiss = { showBetween = false }, onChat = { showBetween = false; showChat = true },
+        onSave = { bills, gave, people, account -> haptics.confirm(); settleActions.onBetween(bills, gave, people, account) },
+    )
+    if (showChat) TripChatSheet(
+        members = trip.members, me = com.justtrack.app.data.local.PaymentStore.run { tripSelf(context, trip.tripName) ?: selfName(context) }.orEmpty(), currency = currency,
+        onDismiss = { showChat = false }, onSave = { bills, gave, people, account -> haptics.confirm(); settleActions.onBetween(bills, gave, people, account) },
+    )
     var showTapSyncSheet by remember { mutableStateOf(false) }
     val hasNfc = remember(context) { runCatching { NfcAdapter.getDefaultAdapter(context) != null }.getOrDefault(false) }
 
@@ -404,13 +416,19 @@ fun TripDetailScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    haptics.click()
-                    onAddTripExpense(trip.tripName)
-                },
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Add Trip Expense")
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (trip.members.isNotEmpty()) androidx.compose.material3.SmallFloatingActionButton(
+                    onClick = { haptics.click(); showBetween = true },
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                ) { Icon(Icons.Rounded.Group, contentDescription = "Someone else paid, or gave money") }
+                FloatingActionButton(
+                    onClick = {
+                        haptics.click()
+                        onAddTripExpense(trip.tripName)
+                    },
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Add Trip Expense")
+                }
             }
         },
     ) { innerPadding ->
@@ -488,7 +506,7 @@ fun TripDetailScreen(
                     settleActions = settleActions,
                     onSettleExpenseForMember = { memberName, txId, amountMinor ->
                         haptics.confirm()
-                        onSettleMember(trip.tripName, memberName, amountMinor, currency, txId)
+                        onSettleMember(trip.tripName, memberName, amountMinor, allTransactions.firstOrNull { it.id == txId }?.currency ?: currency, txId)
                     },
                     onUndoExpenseForMember = { memberName, txId ->
                         haptics.tick()
@@ -522,7 +540,7 @@ private fun TripOverviewTab(
     ticketsCard: (@Composable () -> Unit)? = null,
 ) {
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 156.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier.fillMaxSize(),
     ) {

@@ -87,6 +87,28 @@ internal fun TripMembersTab(
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
     var actionTarget by remember { mutableStateOf<Triple<String, TransactionDetailRow, Long>?>(null) }
 
+    var renaming by remember { mutableStateOf<String?>(null) }
+    renaming?.let { old ->
+        var text by remember(old) { mutableStateOf(old) }
+        val same = trip.members.firstOrNull { it.equals(text.trim(), true) && !it.equals(old, true) }
+        AlertDialog(
+            onDismissRequest = { renaming = null },
+            title = { Text("Rename $old") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.OutlinedTextField(text, { text = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Text(
+                        if (same != null) "$same is already on this trip. Saving makes them one person, with everything added together. This can't be undone."
+                        else "Changes it on every bill and payment of this trip. For two spellings of one person, type the other one to join them.",
+                        style = MaterialTheme.typography.bodySmall, color = if (same != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = { Button(enabled = text.isNotBlank() && text.trim() != old, onClick = { settleActions.onRename(old, same ?: text.trim()); renaming = null }) { Text(if (same != null) "Join" else "Save") } },
+            dismissButton = { TextButton(onClick = { renaming = null }) { Text("Cancel") } },
+        )
+    }
+
     actionTarget?.let { (memberName, tx, remainingShare) ->
         val label = tx.description.ifBlank { tx.categoryName ?: "Expense" }
         AlertDialog(
@@ -129,7 +151,7 @@ internal fun TripMembersTab(
     fun short(minor: Long) = MoneyFormat.formatCompact(minor, currency, masked = privacyBlur)
 
     LazyColumn(
-        contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(top = 16.dp, bottom = 156.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
@@ -156,7 +178,7 @@ internal fun TripMembersTab(
         if (trip.memberBalances.isEmpty()) {
             item(key = "alone") {
                 Text(
-                    "Just you so far. Add who's coming, then turn on Trip Split when you log something to share it.",
+                    "Just you so far. Add who's coming, then you can split what anyone pays.",
                     style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp),
                 )
             }
@@ -246,6 +268,7 @@ internal fun TripMembersTab(
                                     val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)
                                     ctx.startActivity(Intent.createChooser(send, "Send to ${person.memberName}"))
                                 })
+                                DropdownMenuItem(text = { Text("Rename") }, onClick = { menuOpen = false; renaming = person.memberName })
                                 DropdownMenuItem(text = { Text(if (hasLeft) "Back on the trip" else "Left early") }, onClick = { menuOpen = false; settleActions.onLeftEarly(person.memberName, !hasLeft) })
                                 if (uninvolved) DropdownMenuItem(text = { Text("Remove") }, onClick = { menuOpen = false; onRemoveMember(person.memberName) })
                             }

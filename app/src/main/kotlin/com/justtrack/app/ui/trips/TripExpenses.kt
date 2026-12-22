@@ -278,7 +278,7 @@ internal fun TripExpensesTab(
             TripExpenseSort.LOWEST -> base.sortedBy { it.amountMinor }
         }
     }
-    val filteredTotal = filteredTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amountMinor }
+    val filteredTotal = filteredTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { com.justtrack.app.domain.moneyIn(it.amountMinor, it.currency, currency) }
 
     val groupedByCategory = remember(filteredTxs, selectedCategory, sortOrder) {
         if (selectedCategory != null) emptyList()
@@ -290,7 +290,7 @@ internal fun TripExpensesTab(
                 }
                 .entries
                 .map { (catName, list) ->
-                    Triple(catName, list.sumOf { it.amountMinor }, list)
+                    Triple(catName, list.sumOf { com.justtrack.app.domain.moneyIn(it.amountMinor, it.currency, currency) }, list)
                 }
                 .let { groups ->
                     when (sortOrder) {
@@ -315,7 +315,7 @@ internal fun TripExpensesTab(
     val cs = MaterialTheme.colorScheme
 
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 156.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
@@ -377,7 +377,7 @@ internal fun TripExpensesTab(
                         Text(name ?: date, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
                         Text(if (name != null) date else "", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 8.dp))
                         Text(
-                            MoneyFormat.format(rows.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amountMinor }, currency, masked = privacyBlur),
+                            MoneyFormat.format(rows.filter { it.type == TransactionType.EXPENSE }.sumOf { com.justtrack.app.domain.moneyIn(it.amountMinor, it.currency, currency) }, currency, masked = privacyBlur),
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"), maxLines = 1,
                         )
                     }

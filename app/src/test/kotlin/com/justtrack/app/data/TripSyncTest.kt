@@ -93,6 +93,147 @@ class TripSyncTest {
         bill("Pottery", 60_000, "Asha", mapOf("Asha" to 30_000L, "Meera" to 30_000L), day = 20_002)
     }
 
+    private fun bill(paid: Map<String, Long>, shares: Map<String, Long>, note: String = "Dinner", currency: String = "INR") =
+        com.justtrack.app.domain.TripBills.Bill(note, currency, 20_003, "Food", paid, shares)
+
+    @Test
+    fun `a bill between two friends reaches everyone and never counts as mine`() = runBlocking {
+        val sam = samsTrip()
+        val before = sam.nets()
+        val saved = sam.repository.saveTripBills("Goa", listOf(bill(mapOf("Ravi" to 10_000L), mapOf("Meera" to 10_000L), "Scarf")), emptyList())
+        assertEquals((before["Ravi"] ?: 0L) + 10_000, sam.nets()["Ravi"])
+        assertEquals((before["Meera"] ?: 0L) - 10_000, sam.nets()["Meera"])
+        assertEquals(before["Sam"], sam.nets()["Sam"])
+        val meera = Phone("Meera")
+        meera.merge(sam.send())
+        assertEquals(sam.nets(), meera.nets())
+        assertEquals(10_000L, meera.row("Scarf").tripOwedMinor)
+        // Undone after it was sent: it goes from the other phone too.
+        sam.repository.removeTripBills(saved)
+        assertEquals(before, sam.nets())
+        meera.merge(sam.send(), all = true)
+        assertEquals(before, meera.nets())
+    }
+
+    @Test
+    fun `a bill two people paid adds up and mirrors`() = runBlocking {
+        val sam = samsTrip()
+        val before = sam.nets()
+        sam.repository.saveTripBills("Goa", listOf(bill(mapOf("" to 33_333L, "Ravi" to 66_668L), mapOf("" to 25_001L, "Ravi" to 25_000L, "Asha" to 25_000L, "Meera" to 25_000L))), emptyList())
+        val after = sam.nets()
+        fun moved(n: String) = (after[n] ?: 0L) - (before[n] ?: 0L)
+        assertEquals(33_333L - 25_001L, moved("Sam"))
+        assertEquals(66_668L - 25_000L, moved("Ravi"))
+        assertEquals(-25_000L, moved("Asha"))
+        assertEquals(-25_000L, moved("Meera"))
+        assertEquals(sam.rows().size, sam.rows().map { it.createdAtMillis }.toSet().size)
+        val ravi = Phone("Ravi")
+        val file = sam.send()
+        ravi.merge(file)
+        assertEquals(after, ravi.nets())
+        assertEquals(0, ravi.preview(sam.send()).size)
+        assertEquals(after, sam.apply { merge(ravi.send()) }.nets())
+    }
+
+    @Test
+    fun `a friend giving a friend money mirrors on a third phone`() = runBlocking {
+        val sam = samsTrip()
+        sam.repository.saveTripBills("Goa", emptyList(), listOf(com.justtrack.app.domain.TripBills.Gave("Asha", "Ravi", 5_000, "INR", 20_003, "cash")))
+        val meera = Phone("Meera")
+        meera.merge(sam.send())
+        assertEquals(sam.nets(), meera.nets())
+        assertEquals(0, meera.preview(sam.send()).size)
+    }
+
+    @Test
+    fun `money given back to me is taken off my bills and undo restores them`() = runBlocking {
+        val sam = samsTrip()
+        val before = sam.nets()
+        val saved = sam.repository.saveTripBills("Goa", emptyList(), listOf(com.justtrack.app.domain.TripBills.Gave("Asha", "", 150_000, "INR", 20_003)))
+        assertEquals((before["Asha"] ?: 0L) + 150_000, sam.nets()["Asha"])
+        sam.repository.removeTripBills(saved)
+        assertEquals(before, sam.nets())
+    }
+
+    @Test
+    fun `two spellings of one person can be joined and the others hear of it`() = runBlocking {
+        val sam = samsTrip()
+        sam.repository.saveTripBills("Goa", listOf(bill(mapOf("Ravi K" to 40_000L), mapOf("" to 20_000L, "Ravi" to 20_000L))), emptyList(), newPeople = listOf("Ravi K"))
+        val before = sam.nets()
+        val asha = Phone("Asha").apply { merge(sam.send()) }
+        sam.repository.renameTripMember("Goa", "Ravi K", "Ravi")
+        assertEquals((before["Ravi"] ?: 0L) + (before["Ravi K"] ?: 0L), sam.nets()["Ravi"] ?: 0L)
+        assertEquals(before["Sam"], sam.nets()["Sam"])
+        assertEquals(null, sam.nets()["Ravi K"])
+        asha.merge(sam.send())
+        assertEquals(sam.nets(), asha.nets())
+    }
+
+    @Test
+    fun `a renamed trip still finds itself and nothing comes in twice`() = runBlocking {
+        val sam = samsTrip()
+        val ravi = Phone("Ravi").apply { merge(sam.send()) }
+        val trip = ravi.db.tripDao().findByNameIgnoreCase("Goa")!!
+        ravi.repository.upsertTrip(trip.copy(name = "Goa with Sam"), "Goa")
+        assertEquals(0, ravi.preview(sam.send()).size)
+        sam.bill("Lunch", 8_000, "Sam", four(2_000), day = 20_004)
+        assertEquals(1, ravi.merge(sam.send()))
+        assertEquals(1, ravi.db.tripDao().getAll().size)
+    }
+
+    @Test
+    fun `a bill taken off the trip goes back in instead of being copied`() = runBlocking {
+        val sam = samsTrip()
+        val ravi = Phone("Ravi").apply { merge(sam.send()) }
+        val all = ravi.db.transactionDao().getAll().size
+        val cab = ravi.row("Cab")
+        ravi.repository.saveTransaction(existingId = cab.id, accountId = cab.accountId, categoryId = null, type = TransactionType.EXPENSE, amountMinor = 200_000, dateEpochDay = 20_001, description = "Cab")
+        ravi.merge(sam.send(), all = true)
+        assertEquals(all, ravi.db.transactionDao().getAll().size)
+        assertEquals(sam.nets(), ravi.nets())
+    }
+
+    @Test
+    fun `a dollar bill counts in rupees and still mirrors`() = runBlocking {
+        val sam = samsTrip()
+        sam.repository.saveTripBills("Goa", listOf(bill(mapOf("" to 10_001L), mapOf("" to 3_335L, "Asha" to 3_333L, "Ravi" to 3_333L), "Dive", "USD")), emptyList())
+        suspend fun Phone.inRupees() = TripSummaries.build(repository.observeTrips().first(), repository.observeAllTransactions(null).first(), repository.observeTripPayments().first(), "INR").single { it.tripName == "Goa" }
+        val here = sam.inRupees()
+        assertEquals(0L, here.group.people.sumOf { it.netMinor })
+        assertEquals(660_000L + com.justtrack.app.domain.moneyIn(10_001, "USD", "INR"), here.totalSpentMinor)
+        assertEquals("USD", here.transactions.first { it.description == "Dive" }.currency)
+        val asha = Phone("Asha").apply { merge(sam.send()) }
+        fun nets(owner: String, t: TripSummary) = t.group.people.associate { it.name.ifEmpty { owner } to it.netMinor }
+        assertEquals(nets("Sam", here), nets("Asha", asha.inRupees()))
+        // Rupees from Asha never come off the dollar bill.
+        sam.repository.recordTripPayment("Goa", "Asha", "", 100_000_000, "INR")
+        assertEquals(10_001L, sam.row("Dive").amountMinor)
+    }
+
+    @Test
+    fun `a damaged file does no harm`() = runBlocking {
+        val sam = samsTrip()
+        val good = sam.repository.exportTripShare("Goa", "Sam")!!
+        val text = TripShare.encode(good)
+        assertEquals(null, TripShare.decodeOrNull(text.dropLast(20)))
+        assertEquals(null, TripShare.decodeOrNull(text.replace("\"version\":2", "\"version\":3")))
+        assertEquals(null, TripShare.decodeOrNull(TripShare.encode(good.copy(trip = good.trip.copy(name = "  ")))))
+        val one = good.expenses.first()
+        val bad = good.copy(
+            expenses = listOf(
+                one.copy(dateEpochDay = Long.MAX_VALUE), one.copy(key = 5, totalMinor = Long.MAX_VALUE), one.copy(key = 6, totalMinor = -5),
+                one.copy(key = 7, paidBy = "Ravi, K", shares = mapOf("Ravi, K" to one.totalMinor)), one.copy(key = 8, shares = mapOf("Sam" to one.totalMinor * 3)),
+            ),
+        )
+        val read = TripShare.decodeOrNull(TripShare.encode(bad))!!
+        assertEquals(listOf(7L, 8L), read.expenses.map { it.key })
+        assertEquals("Ravi K", read.expenses[0].paidBy)
+        assertTrue(read.expenses[1].shares.isEmpty())
+        val asha = Phone("Asha")
+        asha.merge(read, all = true)
+        assertEquals(0L, asha.trip().group.people.sumOf { it.netMinor })
+    }
+
     @Test
     fun `balances mirror on every phone and back again`() = runBlocking {
         val sam = samsTrip()

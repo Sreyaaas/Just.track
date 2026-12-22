@@ -23,6 +23,8 @@ object TripSummaries {
         tripEntities: List<TripEntity>,
         allTxs: List<TransactionDetailRow>,
         allPayments: List<TripPaymentEntity> = emptyList(),
+        /** What the totals and balances are in. Bills paid in another currency are converted for them. */
+        currency: String? = null,
     ): List<TripSummary> {
         val paymentsByTrip = allPayments.groupBy { it.tripName.trim().lowercase() }
         val txsByTripLower = allTxs
@@ -41,8 +43,11 @@ object TripSummaries {
 
         return mergedEntities.map { entity ->
             val list = txsByTripLower[entity.name.lowercase()].orEmpty()
-            val payments = paymentsByTrip[entity.name.lowercase()].orEmpty()
-            val expenses = list.filter { it.type == TransactionType.EXPENSE }
+            val payments = TripBills.counted(paymentsByTrip[entity.name.lowercase()].orEmpty(), currency)
+            val counted = list.map { TripBills.counted(it, currency) }
+            val asPaid = list.associateBy { it.id }
+            fun real(tx: TransactionDetailRow) = asPaid[tx.id] ?: tx
+            val expenses = counted.filter { it.type == TransactionType.EXPENSE }
             val total = expenses.sumOf { it.amountMinor }
             val catBreakdown = expenses
                 .groupBy { it.categoryName ?: "Uncategorized" }
@@ -85,7 +90,7 @@ object TripSummaries {
             fun canonicalMember(raw: String): String =
                 allMembers.firstOrNull { it.equals(raw, ignoreCase = true) } ?: raw
 
-            list.forEach { tx ->
+            counted.forEach { tx ->
                 val payerRaw = tx.tripPaidBy?.trim()?.takeIf { it.isNotEmpty() }
                 if (tx.type == TransactionType.EXPENSE && payerRaw != null) {
                     val payer = canonicalMember(payerRaw)
@@ -93,7 +98,7 @@ object TripSummaries {
                     if (yourShare > 0L) {
                         paidBackByMember[payer] = (paidBackByMember[payer] ?: 0L) + yourShare
                     }
-                    entriesByMember.getOrPut(payer) { mutableListOf() }.add(tx)
+                    entriesByMember.getOrPut(payer) { mutableListOf() }.add(real(tx))
                     return@forEach
                 }
 
@@ -117,7 +122,7 @@ object TripSummaries {
                             if (settledAmt > 0L) {
                                 paidBackByMember[member] = (paidBackByMember[member] ?: 0L) + settledAmt
                             }
-                            entriesByMember.getOrPut(member) { mutableListOf() }.add(tx)
+                            entriesByMember.getOrPut(member) { mutableListOf() }.add(real(tx))
                         }
                     }
                 } else if (tx.type == TransactionType.INCOME) {
@@ -134,7 +139,7 @@ object TripSummaries {
                             val member = canonicalMember(rawName)
                             val share = perPerson + if (idx == 0) rem else 0L
                             paidBackByMember[member] = (paidBackByMember[member] ?: 0L) + share
-                            entriesByMember.getOrPut(member) { mutableListOf() }.add(tx)
+                            entriesByMember.getOrPut(member) { mutableListOf() }.add(real(tx))
                         }
                     }
                 }
@@ -161,7 +166,7 @@ object TripSummaries {
 
             val totalPaidGross = expenses.sumOf { it.amountMinor + it.tripSettledMinor }
             val totalSettledBack = expenses.sumOf { it.tripSettledMinor }
-            val totals = TripTotals.of(list, payments)
+            val totals = TripTotals.of(counted, payments)
 
             val dayCount = if (startDate != null && endDate != null) {
                 (endDate.toEpochDay() - startDate.toEpochDay() + 1L).coerceAtLeast(1L)
@@ -177,7 +182,7 @@ object TripSummaries {
                 .sortedBy { it.key }
                 .map { it.key to it.value }
 
-            val biggestExpense = expenses.maxByOrNull { it.amountMinor }
+            val biggestExpense = expenses.maxByOrNull { it.amountMinor }?.let(::real)
 
             TripSummary(
                 tripEntity = entity,
@@ -192,7 +197,7 @@ object TripSummaries {
                 startDate = startDate,
                 endDate = endDate,
                 members = allMembers,
-                group = TripGroup.of(allMembers, list, payments),
+                group = TripGroup.of(allMembers, counted, payments),
                 budgetMinor = entity.budgetMinor,
                 memberBalances = memberBalances,
                 dailySpendBars = dailySpendBars,

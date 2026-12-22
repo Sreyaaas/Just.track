@@ -133,6 +133,34 @@ internal fun TripEntryCard(
                 }
             }
 
+            // A friend's bill: who it was for. Nothing to settle here, since it isn't owed to you.
+            val friend = tx.tripPaidBy?.trim()?.takeIf { it.isNotEmpty() && tx.type == TransactionType.EXPENSE }
+            if (friend != null) {
+                val known = com.justtrack.app.domain.FriendPaidSplit.isComplete(tx.amountMinor, tx.tripOwedMinor, tx.tripSplitShares)
+                val all = buildMap {
+                    if (tx.tripOwedMinor > 0L) put("", tx.tripOwedMinor)
+                    if (known) putAll(com.justtrack.app.domain.TripSplitCodec.decodeShares(tx.tripSplitShares))
+                }
+                Text(if (known) "Who it was for" else "Who else shared it isn't known. Tap Edit to say.", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (known) Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(vertical = 4.dp)) {
+                        all.forEach { (name, minor) ->
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                                Face(name, 30.dp)
+                                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                    Text(name.ifEmpty { "You" }, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+                                    Text(
+                                        if (name.equals(friend, true)) "Their own part" else if (name.isEmpty()) "You owe $friend this" else "Owes $friend this",
+                                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Text(money(minor), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
+                            }
+                        }
+                    }
+                }
+            }
+
             OutlinedButton(onClick = onEdit, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))

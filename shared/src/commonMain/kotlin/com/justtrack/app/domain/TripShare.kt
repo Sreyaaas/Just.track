@@ -142,17 +142,47 @@ object TripShare {
     fun decodeOrNull(raw: String): TripShareFile? = runCatching {
         json.decodeFromString(TripShareFile.serializer(), raw)
             .takeIf { it.format == TripShareFile.FORMAT && it.version <= TripShareFile.VERSION }
+            ?.takeIf { it.trip.name.isNotBlank() && it.senderName.isNotBlank() }
+            ?.let(::tidied)
             ?.let { file ->
                 file.copy(
                     expenses = file.expenses
-                        .filter { it.totalMinor > 0L && it.paidBy.isNotBlank() }
+                        .filter { it.totalMinor in 1..MOST && it.paidBy.isNotBlank() && it.dateEpochDay in DAYS }
                         .distinctBy { it.key }
                         .map { exp -> exp.copy(shares = exp.shares.filterValues { it > 0L }) }
                         .map { if (file.version < 2) withPayersShare(it, file.senderName) else it },
-                    payments = file.payments.filter { it.amountMinor > 0L && !same(it.from, it.to) }.distinctBy { it.key },
+                    payments = file.payments.filter { it.amountMinor in 1..MOST && it.from.isNotBlank() && it.to.isNotBlank() && !same(it.from, it.to) && it.dateEpochDay in DAYS }.distinctBy { it.key },
                 )
             }
     }.getOrNull()
+
+    /** Years 1900 to 2200. A date outside them can't be shown, so a damaged file can't stop the trip from opening. */
+    private val DAYS = -25_567L..84_006L
+
+    /** Ten trillion: more than any bill, and small enough that adding up can't overflow. */
+    private const val MOST = 1_000_000_000_000_000L
+
+    /** A name as it can be kept: commas and the like separate people on this phone. */
+    private fun name(raw: String) = raw.replace(Regex("[,;=\n\r\t]"), " ").replace(Regex(" {2,}"), " ").trim().take(60)
+
+    /** Names cleaned up the same way everywhere in the file, and shares that can't be right left out rather than believed. */
+    private fun tidied(file: TripShareFile): TripShareFile = file.copy(
+        senderName = name(file.senderName),
+        trip = file.trip.copy(
+            name = file.trip.name.trim(), members = file.trip.members.map(::name).filter { it.isNotEmpty() }.distinctBy { it.lowercase() },
+            startEpochDay = file.trip.startEpochDay?.takeIf { it in DAYS }, endEpochDay = file.trip.endEpochDay?.takeIf { it in DAYS },
+        ),
+        expenses = file.expenses.map { exp ->
+            val shares = linkedMapOf<String, Long>()
+            exp.shares.forEach { (raw, minor) ->
+                val n = name(raw)
+                val key = shares.keys.firstOrNull { it.equals(n, ignoreCase = true) } ?: n
+                if (n.isNotEmpty() && minor in 1..MOST) shares[key] = (shares[key] ?: 0L) + minor
+            }
+            exp.copy(paidBy = name(exp.paidBy), shares = if (shares.values.sum() > exp.totalMinor) emptyMap() else shares)
+        },
+        payments = file.payments.map { it.copy(from = name(it.from), to = name(it.to)) },
+    )
 
     /** Version 1 left the payer out of the shares, and only knew everyone's on the sender's own bills. */
     private fun withPayersShare(exp: SharedExpense, sender: String): SharedExpense {

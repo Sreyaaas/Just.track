@@ -271,7 +271,7 @@ internal fun TripBag(rows: List<TransactionDetailRow>, currency: String, masked:
                     Text("${rows.size} ${if (rows.size == 1) "thing" else "things"}, not in the trip's total", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                 }
                 Text(
-                    MoneyFormat.formatCompact(rows.filter { it.currency == currency }.sumOf { it.amountMinor }, currency, masked = masked),
+                    MoneyFormat.formatCompact(rows.sumOf { com.justtrack.app.domain.moneyIn(it.amountMinor, it.currency, currency) }, currency, masked = masked),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1,
                 )
                 Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp).size(22.dp))

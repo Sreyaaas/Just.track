@@ -63,14 +63,14 @@ internal object EveningNotices {
         val repository = TrackerRepository(context)
         val day = today.toEpochDay()
         val extras = repository.observeTripExtras().first()
-        val trips = TripSummaries.build(repository.observeTrips().first().filterNot { extras.isArchived(it.name) }, repository.observeAllTransactions(null).first(), repository.observeTripPayments().first())
+        val trips = TripSummaries.build(repository.observeTrips().first().filterNot { extras.isArchived(it.name) }, repository.observeAllTransactions(null).first(), repository.observeTripPayments().first(), prefs.defaultCurrency)
         if (NudgeStore.enabled(context, Extra.TRIP_DAY)) {
             trips.firstOrNull { trip ->
                 val start = trip.tripEntity.startDateEpochDay
                 val end = trip.tripEntity.endDateEpochDay
                 start != null && end != null && day in start..end
             }?.let { trip ->
-                val spent = trip.transactions.filter { it.type == TransactionType.EXPENSE && it.dateEpochDay == day }.sumOf { it.amountMinor }
+                val spent = trip.transactions.filter { it.type == TransactionType.EXPENSE && it.dateEpochDay == day }.sumOf { com.justtrack.app.domain.moneyIn(it.amountMinor, it.currency, prefs.defaultCurrency) }
                 val notice = NoticeText.tripDay(trip.tripName, day - trip.tripEntity.startDateEpochDay!! + 1, spent, prefs.defaultCurrency, prefs.privacyBlurEnabled)
                 val add = Notices.open(context, link("justtrack://entry", "type" to "EXPENSE", "trip" to trip.tripName))
                 Notices.post(
