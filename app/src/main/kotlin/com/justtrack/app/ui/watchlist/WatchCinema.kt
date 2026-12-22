@@ -76,6 +76,7 @@ import com.justtrack.app.ui.bills.clipboard
 import com.justtrack.app.ui.components.BrandLogoImage
 import com.justtrack.app.ui.components.brandLogoFor
 import com.justtrack.app.ui.sections.AskAi
+import com.justtrack.app.ui.sections.Choices
 import com.justtrack.app.ui.sections.EditorSheet
 import com.justtrack.app.ui.sections.Field
 import com.justtrack.app.ui.sections.FieldLabel
@@ -89,7 +90,7 @@ internal val Gold = Color(0xFFF5B400)
  * lettering that always come out the same for the same title.
  */
 @Composable
-internal fun PosterArt(item: WatchItemEntity, modifier: Modifier = Modifier, maxSide: Int = 500, text: TextUnit = 17.sp, content: @Composable BoxScope.() -> Unit = {}) {
+internal fun PosterArt(item: WatchItemEntity, modifier: Modifier = Modifier, maxSide: Int = 500, text: TextUnit = 17.sp, title: Boolean = true, content: @Composable BoxScope.() -> Unit = {}) {
     val poster = rememberPoster(item, maxSide)
     val seed = item.title.trim().lowercase().hashCode() and 0x7FFFFFFF
     Box(modifier.background(posterBrush(item.title))) {
@@ -98,7 +99,7 @@ internal fun PosterArt(item: WatchItemEntity, modifier: Modifier = Modifier, max
         } else {
             Canvas(Modifier.matchParentSize()) { clipRect { pattern(seed) } }
         }
-        Text(
+        if (title) Text(
             item.title,
             fontSize = text, lineHeight = text * 1.12f, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 4, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
@@ -140,7 +141,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.pattern(seed: Int) 
 
 /** One title on the shelf: all poster, and one line under it. */
 @Composable
-internal fun PosterTile(item: WatchItemEntity, showFriend: Boolean, modifier: Modifier, onOpen: () -> Unit) {
+internal fun PosterTile(item: WatchItemEntity, showFriend: Boolean, modifier: Modifier, label: String? = null, onOpen: () -> Unit) {
     val who = item.recommendedBy.trim()
     Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = modifier.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Open", onClick = onOpen)) {
         PosterArt(item, Modifier.fillMaxWidth().aspectRatio(0.68f).clip(RoundedCornerShape(16.dp)), maxSide = 400, text = 15.sp) {
@@ -157,6 +158,7 @@ internal fun PosterTile(item: WatchItemEntity, showFriend: Boolean, modifier: Mo
             if (who.isNotEmpty() && showFriend) FriendAvatar(who, 18.dp)
             Text(
                 when {
+                    label != null -> label
                     item.status == WatchStatus.FINISHED -> item.finishedEpochDay?.let { dayText(it) } ?: item.kind.done
                     who.isNotEmpty() && showFriend -> who
                     item.runtimeMinutes > 0 && item.kind == WatchKind.MOVIE -> WatchTonight.lengthText(item.runtimeMinutes)
@@ -183,7 +185,7 @@ internal fun ContinueTile(item: WatchItemEntity, onOpen: () -> Unit, onNext: () 
             if (item.kind == WatchKind.MOVIE) "Halfway" else Watchlist.progress(item), color = Color.White, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), maxLines = 1,
             modifier = Modifier.align(Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 7.dp, vertical = 3.dp),
         )
-        if (item.kind != WatchKind.MOVIE) Box(
+        if (item.kind != WatchKind.MOVIE && !Watchlist.caughtUp(item)) Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier.align(Alignment.TopEnd).size(48.dp).clickable(onClickLabel = "One more", role = Role.Button, onClick = onNext),
         ) { Icon(Icons.Rounded.Add, contentDescription = "One more of ${item.title}", tint = Color.Black, modifier = Modifier.clip(CircleShape).background(Color.White).padding(5.dp).size(18.dp)) }
@@ -232,9 +234,27 @@ internal fun NowCard(item: WatchItemEntity, onOpen: () -> Unit, onLink: () -> Un
                 )
                 Spacer(Modifier.weight(1f))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (item.kind == WatchKind.SERIES) SmallButton("+1 episode", onClick = onNext)
+                    if (item.kind == WatchKind.SERIES && !Watchlist.caughtUp(item)) SmallButton("+1 episode", onClick = onNext)
                     if (item.kind == WatchKind.BOOK || item.kind == WatchKind.GAME) SmallButton(Watchlist.stepLabel(item), onClick = onNext)
-                    SmallButton("Finished", filled = item.kind == WatchKind.MOVIE, onClick = onFinish)
+                    SmallButton("Finished", filled = item.kind == WatchKind.MOVIE || Watchlist.caughtUp(item), onClick = onFinish)
+                }
+            }
+        }
+    }
+}
+
+/** What kind of thing, always in sight. Tapping the one you're on goes back to everything. */
+@Composable
+internal fun KindTabs(counts: Map<WatchKind, Int>, selected: WatchKind?, onPick: (WatchKind?) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        WatchKind.entries.forEach { kind ->
+            val on = kind == selected
+            Surface(selected = on, onClick = { onPick(if (on) null else kind) }, shape = RoundedCornerShape(18.dp), color = if (on) cs.primaryContainer else cs.surfaceContainerLow, contentColor = if (on) cs.onPrimaryContainer else cs.onSurface, modifier = Modifier.weight(1f)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.padding(vertical = 10.dp)) {
+                    Icon(kind.icon, contentDescription = null, modifier = Modifier.size(22.dp))
+                    Text(kind.plural, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                    Text("${counts[kind] ?: 0} to go", style = MaterialTheme.typography.labelSmall, color = if (on) cs.onPrimaryContainer else cs.onSurfaceVariant)
                 }
             }
         }
@@ -264,6 +284,22 @@ private val Theatre = Color(0xFF15101F)
 /** "What tonight?": how long you have and what you're in the mood for, answered from your own list. */
 @Composable
 internal fun TonightCard(items: List<WatchItemEntity>, onOpen: (WatchItemEntity) -> Unit, onPlay: (WatchItemEntity) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    if (!open) {
+        // One line till it's wanted, so your own shelf is what you see first.
+        Surface(onClick = { open = true }, shape = RoundedCornerShape(20.dp), color = Theatre, contentColor = Color.White, modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.drawBehind {
+                drawRect(Brush.radialGradient(listOf(Color(0xFFFFE9B8).copy(alpha = 0.3f), Color.Transparent), Offset(size.width, 0f), size.width * 0.6f))
+            }.padding(start = 18.dp, end = 14.dp, top = 12.dp, bottom = 12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("What tonight?", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+                    Text("Say how long you have, and it picks one", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f))
+                }
+                Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = Gold)
+            }
+        }
+        return
+    }
     var minutes by rememberSaveable { mutableStateOf<Int?>(null) }
     var mood by rememberSaveable { mutableStateOf<WatchTonight.Mood?>(null) }
     // A different one each day, until you ask for another.
@@ -345,6 +381,8 @@ internal fun WatchReelSheet(
     onSave: (List<WatchItemEntity>) -> Unit,
     answer: String? = null,
     onTypeIt: (() -> Unit)? = null,
+    /** Offers "Picks for me" too, starting with this kind. */
+    picksFor: WatchKind? = null,
     header: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -388,8 +426,23 @@ internal fun WatchReelSheet(
         }
         return
     }
-    EditorSheet("Everything in a reel", onDismiss) {
+    var picks by rememberSaveable { mutableStateOf(false) }
+    var kind by rememberSaveable { mutableStateOf(picksFor ?: WatchKind.MOVIE) }
+    var mood by rememberSaveable { mutableStateOf("") }
+    EditorSheet(if (picksFor == null) "Everything in a reel" else "Add with an AI", onDismiss) {
         header?.invoke()
+        if (picksFor != null) Choices(listOf(false, true), picks, { if (it) "Picks for me" else "From a reel or post" }) { picks = it; note = null }
+        if (picks) {
+            Text("Five to try, going by what you've rated. You choose which ones to keep.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Choices(WatchKind.entries, kind, { it.plural }) { kind = it }
+            Field(mood, { mood = it.take(200) }, "In the mood for (optional)", placeholder = "Something short and funny")
+            FieldLabel("Send it to an AI, copy its whole answer, then paste it here")
+            AskAi(prompt = { WatchAi.picksPrompt(known, kind, mood) }, onAsked = { note = null }, note = note) { copied ->
+                val got = WatchAi.readAll(copied)
+                if (got.isEmpty()) note = "No titles in what you copied. Copy the AI's whole answer, then tap Paste again." else { found = got; skip = have(got) }
+            }
+            return@EditorSheet
+        }
         Text("\"10 thrillers you missed\" becomes ten posters on your list.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Field(url, { url = it.trim() }, "Link", placeholder = "https://www.instagram.com/reel/…")
         Field(caption, { caption = it }, "Caption (optional)", singleLine = false, hint = "Some AIs can't open Instagram. Pasting the caption helps.")

@@ -40,7 +40,7 @@ internal object WatchFacts {
 
 /** Type a name, pick an AI: it answers with the year, cast, scores and the rest, and Paste fills them in. */
 @Composable
-internal fun AskAiCard(name: String, kind: WatchKind, filled: Boolean, note: String?, onPaste: () -> Unit) {
+internal fun AskAiCard(name: String, kind: WatchKind, filled: Boolean, note: String?, loved: List<String> = emptyList(), onPaste: () -> Unit) {
     val context = LocalContext.current
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -50,12 +50,12 @@ internal fun AskAiCard(name: String, kind: WatchKind, filled: Boolean, note: Str
                 Text(if (filled) "Filled in by AI. Ask again to refresh" else "Fill the rest in with an AI", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f))
             }
             if (name.isBlank()) {
-                Text("Type the name above, then pick an AI. It answers with the year, cast, scores, where to watch, the mood, what's like it and a fun fact.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Type the name above, then pick an AI. It answers with the story, scores, cast, what to know before you start, and whether you'd like it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Assistant.entries.forEach { ai ->
                         Surface(
-                            onClick = { openAssistant(context, ai, WatchAi.prompt(name, kind), toast = "Asked ${ai.label}. Copy its whole answer, then come back and tap Paste") },
+                            onClick = { openAssistant(context, ai, WatchAi.prompt(name, kind, loved = loved), toast = "Asked ${ai.label}. Copy its whole answer, then come back and tap Paste") },
                             shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.weight(1f),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.padding(vertical = 10.dp)) {
@@ -100,62 +100,7 @@ internal fun MoreAboutIt(item: WatchItemEntity, kind: WatchKind, open: Boolean, 
         Field(item.vibe, { onChange(item.copy(vibe = it.take(80))) }, "Vibe", placeholder = "slow, tender, bittersweet")
         Field(item.similar, { onChange(item.copy(similar = it.take(160))) }, "If you liked", capitals = KeyboardCapitalization.Words)
         Field(item.awards, { onChange(item.copy(awards = it.take(160))) }, "Awards")
-        Field(item.trivia, { onChange(item.copy(trivia = it.take(300))) }, "Fun fact", singleLine = false)
+        Field(item.trivia, { onChange(item.copy(trivia = it.take(com.justtrack.app.domain.WatchExtras.MAX))) }, "Good to know, one per line", singleLine = false)
     }
 }
 
-/** On the detail page: the facts as a strip, the vibe as chips, then the story, cast and the fun fact. */
-@Composable
-internal fun FactsBlock(item: WatchItemEntity) {
-    if (!WatchFacts.any(item)) return
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-        val strip = listOfNotNull(
-            item.year.takeIf { it > 0 }?.toString(),
-            item.runtimeMinutes.takeIf { it > 0 }?.let { WatchFacts.runtime(it) + if (item.kind == WatchKind.SERIES) " an episode" else "" },
-            item.language.ifBlank { null },
-            item.ageRating.ifBlank { null },
-        )
-        if (strip.isNotEmpty()) Text(strip.joinToString("  ·  "), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        val chips = WatchFacts.list(item.genres) + WatchFacts.list(item.vibe)
-        if (chips.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-            WatchFacts.list(item.genres).forEach { Pill(it, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer) }
-            WatchFacts.list(item.vibe).forEach { Pill(it, MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer) }
-        }
-        if (item.scores.isNotBlank()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-            item.scores.split('·', '|', ';').map { it.trim() }.filter { it.isNotEmpty() }.forEach { score ->
-                val num = Regex("[\\d.]+%?(/\\d+)?$").find(score)?.value
-                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                    Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                        Text(num ?: score, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
-                        if (num != null) Text(score.removeSuffix(num).trim(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
-        if (item.synopsis.isNotBlank()) Text(item.synopsis, style = MaterialTheme.typography.bodyMedium)
-        if (item.castNames.isNotBlank()) Labelled(if (item.kind == WatchKind.BOOK) "Narrated by" else "With", item.castNames)
-        if (item.similar.isNotBlank()) Labelled("If you liked", item.similar)
-        if (item.awards.isNotBlank()) Row(verticalAlignment = Alignment.Top) {
-            Icon(Icons.Rounded.EmojiEvents, null, tint = androidx.compose.ui.graphics.Color(0xFFE0A100), modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp)); Text(item.awards, style = MaterialTheme.typography.bodySmall)
-        }
-        if (item.trivia.isNotBlank()) Row(
-            verticalAlignment = Alignment.Top,
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)).padding(12.dp),
-        ) {
-            Icon(Icons.Rounded.Lightbulb, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(item.trivia, style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic))
-        }
-    }
-}
-
-@Composable
-private fun Pill(text: String, bg: androidx.compose.ui.graphics.Color, fg: androidx.compose.ui.graphics.Color) =
-    Text(text, style = MaterialTheme.typography.labelMedium, color = fg, maxLines = 1, modifier = Modifier.clip(RoundedCornerShape(50)).background(bg).padding(horizontal = 10.dp, vertical = 4.dp))
-
-@Composable
-private fun Labelled(label: String, value: String) = Column {
-    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(value, style = MaterialTheme.typography.bodyMedium)
-}

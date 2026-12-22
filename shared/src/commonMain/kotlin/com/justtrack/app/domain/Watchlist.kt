@@ -88,7 +88,9 @@ object Watchlist {
 
     /** One more episode seen; after a season's last one, that's the next season's first. */
     fun nextEpisode(item: WatchItemEntity, today: Long): WatchItemEntity =
-        if (seasonDone(item)) start(item, today).copy(season = item.season + 1, episode = 1)
+        // Nothing left to see: a season that isn't out isn't made up.
+        if (caughtUp(item)) start(item, today)
+        else if (seasonDone(item)) start(item, today).copy(season = item.season + 1, episode = 1)
         else start(item, today).copy(episode = item.episode + 1)
 
     /** On to the next season, nothing of it seen yet. */
@@ -113,6 +115,21 @@ object Watchlist {
 
     fun finish(item: WatchItemEntity, rating: Int, today: Long): WatchItemEntity =
         item.copy(status = WatchStatus.FINISHED, rating = rating.coerceIn(0, 5), finishedEpochDay = today, touchedEpochDay = today)
+
+    /** From the start again; the rating stays till it's finished once more. */
+    fun again(item: WatchItemEntity, today: Long): WatchItemEntity = start(item, today).copy(season = 1, episode = 0, progress = 0)
+
+    /** An app things are on: what's still to see there, and what it costs when it's a subscription of yours. */
+    data class App(val name: String, val waiting: List<WatchItemEntity>, val use: ServiceUse?)
+
+    /** Every app with something on it or a cost, the paid ones first. */
+    fun apps(items: List<WatchItemEntity>, services: List<ServiceUse>): List<App> {
+        val open = items.filter { it.status != WatchStatus.FINISHED && it.whereTo.isNotBlank() }
+        val paid = services.map { s -> App(s.name, open.filter { sameService(it.whereTo, s.name) }, s) }
+        val rest = open.filter { i -> services.none { sameService(i.whereTo, it.name) } }.groupBy { plain(it.whereTo) }.values
+            .map { App(it.first().whereTo.trim(), it, null) }.sortedByDescending { it.waiting.size }
+        return paid.sortedByDescending { it.waiting.size } + rest
+    }
 
     /** [item] after being moved between lists by hand. */
     fun moved(item: WatchItemEntity, from: WatchStatus, to: WatchStatus, today: Long): WatchItemEntity = when {

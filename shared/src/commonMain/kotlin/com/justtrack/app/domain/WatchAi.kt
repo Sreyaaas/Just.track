@@ -9,34 +9,77 @@ import com.justtrack.app.data.local.nowMillis
  * The prompt asks for plain "Key: value" lines, so any AI app's answer can be pasted and read here.
  */
 object WatchAi {
-    private fun form(country: String) = """
-Title: 
-Type: Movie, Series, Book or Game
-Year: 
-Creator: director, showrunner, author or studio
-Genres: up to 3, comma-separated
-Length: minutes for a film or an episode, pages for a book, hours to finish for a game
-Episodes per season: for a series, comma-separated, e.g. 10,8,9
-Language: 
-Cast: up to 5 leads, comma-separated (narrator for an audiobook)
-Where: where to watch, read or play it in $country, e.g. Netflix, Prime Video, Kindle, Steam
-Synopsis: 2 sentences, no spoilers
-Scores: e.g. IMDb 8.4 · Rotten Tomatoes 96% · Goodreads 4.2 · Metacritic 90
-Age rating: 
-Vibe: 3 to 5 mood words, comma-separated
-If you liked: 3 similar titles, comma-separated
-Awards: the biggest wins, short
-Trivia: one surprising fact, one sentence
-""".trim()
+    /** The lines every kind has, then the ones only that kind does. */
+    private fun form(country: String, kind: WatchKind?): String = listOfNotNull(
+        "Title: ",
+        "Type: Movie, Series, Book or Game",
+        "Hook: one line that would make a friend start it tonight, no spoilers",
+        "Year: ",
+        "Creator: director, showrunner, author or studio",
+        "Genres: up to 3, comma-separated",
+        when (kind) {
+            WatchKind.MOVIE -> "Length: minutes"
+            WatchKind.SERIES -> "Length: minutes an episode"
+            WatchKind.BOOK -> "Length: pages"
+            WatchKind.GAME -> "Length: hours to finish the main story"
+            null -> "Length: minutes for a film or an episode, pages for a book, hours to finish for a game"
+        },
+        "Episodes per season: for a series, comma-separated, e.g. 10,8,9".takeIf { kind == null || kind == WatchKind.SERIES },
+        "Language: ",
+        if (kind == WatchKind.BOOK) "Cast: the audiobook's narrator" else "Cast: up to 5 leads, comma-separated (narrator for an audiobook)",
+        "Where: the one best place to get it in $country, e.g. " + when (kind) {
+            WatchKind.BOOK -> "Kindle, Audible"
+            WatchKind.GAME -> "Steam, PlayStation"
+            WatchKind.MOVIE, WatchKind.SERIES -> "Netflix, Prime Video, JioHotstar"
+            null -> "Netflix, Prime Video, Kindle, Steam"
+        },
+        "Synopsis: 2 sentences, no spoilers",
+        "Scores: only ones you're sure of, e.g. " + when (kind) {
+            WatchKind.BOOK -> "Goodreads 4.2"
+            WatchKind.GAME -> "Metacritic 90 · Steam 95%"
+            WatchKind.MOVIE, WatchKind.SERIES -> "IMDb 8.4 · Rotten Tomatoes 96%"
+            null -> "IMDb 8.4 · Rotten Tomatoes 96% · Goodreads 4.2 · Metacritic 90"
+        },
+        "Age rating: ",
+        "Vibe: 3 to 5 mood words, comma-separated",
+        "If you liked: 3 similar titles, comma-separated",
+        "Awards: the biggest wins, short",
+    ).plus(kind?.let { k -> WatchExtras.asked(k).map { (label, how) -> "$label: $how" } }.orEmpty())
+        .plus("Fun fact: one surprising thing, one sentence").joinToString("\n")
 
-    fun prompt(name: String, kind: WatchKind?, country: String = "India"): String {
+    /** Asks about one title. With [loved], what you've rated highly, it also says whether you'd like it. */
+    fun prompt(name: String, kind: WatchKind?, country: String = "India", loved: List<String> = emptyList()): String {
         val what = when (kind) {
             WatchKind.MOVIE -> "the film"; WatchKind.SERIES -> "the TV series"; WatchKind.BOOK -> "the book"; WatchKind.GAME -> "the video game"; null -> "the film, series, book or game"
         }
-        return """
-Tell me about $what "${name.trim()}". Reply with ONLY these lines, exactly in this form, one per line, nothing before or after. Leave a value empty if you're not sure. No spoilers.
-${form(country)}
-""".trim()
+        return buildString {
+            append("Tell me about $what \"${name.trim()}\". Look it up if you can. Reply with ONLY these lines, exactly in this form, one per line, nothing before or after. Leave a value empty if you're not sure. Keep each short. No spoilers.\n")
+            append(form(country, kind))
+            if (loved.isNotEmpty()) append("\n${WatchExtras.FOR_YOU}: I loved ${loved.joinToString(", ")}. In one honest sentence, would I like this too, and why or why not?")
+        }
+    }
+
+    /** Your highest rated, the same kind first, to compare a new one with. */
+    fun loved(items: List<WatchItemEntity>, than: WatchItemEntity? = null, max: Int = 6): List<String> = items
+        .filter { it.rating >= 4 && it.id != than?.id }
+        .sortedWith(compareByDescending<WatchItemEntity> { it.kind == than?.kind }.thenByDescending { it.rating }.thenByDescending { it.finishedEpochDay ?: 0L })
+        .take(max).map { it.title.trim() }
+
+    /** "What should I watch next?", from what you've rated and without what you already have. */
+    fun picksPrompt(items: List<WatchItemEntity>, kind: WatchKind, mood: String = "", country: String = "India"): String = buildString {
+        fun names(list: List<WatchItemEntity>) = list.joinToString(", ") { it.title.trim() }
+        val word = when (kind) { WatchKind.MOVIE -> "films"; WatchKind.SERIES -> "series"; WatchKind.BOOK -> "books"; WatchKind.GAME -> "games" }
+        append("Recommend 5 $word for me. Skip the obvious ones everyone has heard of, unless one fits perfectly.\n")
+        val loved = loved(items, WatchItemEntity(id = -1, title = "", kind = kind), 12)
+        if (loved.isNotEmpty()) append("I loved: ").append(loved.joinToString(", ")).append('\n')
+        val disliked = items.filter { it.rating in 1..2 }.take(8)
+        if (disliked.isNotEmpty()) append("I didn't like: ").append(names(disliked)).append('\n')
+        if (mood.isNotBlank()) append("I'm in the mood for: ").append(mood.trim().take(200)).append('\n')
+        val have = items.filter { it.kind == kind }.take(80)
+        if (have.isNotEmpty()) append("I already have these, so leave them out: ").append(names(have)).append('\n')
+        append("\nReply with ONLY these lines for each one, in exactly this form, with an empty line between titles. Leave a value empty if you're not sure. No spoilers.\n\n")
+        append(form(country, kind))
+        append("\n${WatchExtras.FOR_YOU}: one honest sentence on why it suits me")
     }
 
     /** The answer's lines by key, lower-cased; markdown bold and bullets dropped. */
@@ -78,7 +121,7 @@ ${form(country)}
             vibe = s("vibe", "mood").take(80).ifBlank { item.vibe },
             similar = s("if you liked", "similar").take(160).ifBlank { item.similar },
             awards = s("awards").take(160).ifBlank { item.awards },
-            trivia = s("trivia", "fun fact").take(300).ifBlank { item.trivia },
+            trivia = WatchExtras.fill(item.trivia, kind, m),
         )
         if (length > 0) out = when (kind) {
             WatchKind.MOVIE, WatchKind.SERIES -> out.copy(runtimeMinutes = length.coerceAtMost(999))
@@ -95,7 +138,7 @@ ${form(country)}
         if (caption.isNotBlank()) append("What it says: ").append(caption.trim().take(2500)).append('\n')
         append("\nOpen or look up the post and list every title it shows or names, in its order. If you can't see it, don't guess: say so, and ask me for a screenshot or the caption.\n")
         append("Then reply with ONLY these lines for each title, in exactly this form, with an empty line between titles. Leave a value empty if you're not sure. No spoilers.\n\n")
-        append(form(country))
+        append(form(country, null))
     }
 
     private val KEYS = setOf("type", "year", "creator", "genres", "length", "language", "cast", "where", "synopsis", "scores", "vibe")

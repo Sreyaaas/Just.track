@@ -58,6 +58,8 @@ import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.Subscriptions
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -140,7 +142,6 @@ fun WatchlistScreen(
 ) {
     var tab by rememberSaveable { mutableStateOf(WatchStatus.WAITING) }
     var filterKind by rememberSaveable { mutableStateOf<WatchKind?>(null) }
-    var filterService by rememberSaveable { mutableStateOf<String?>(null) }
     var order by rememberSaveable { mutableStateOf(Order.NEWEST) }
     var query by rememberSaveable { mutableStateOf("") }
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -149,8 +150,10 @@ fun WatchlistScreen(
     var friendOpen by rememberSaveable { mutableStateOf<String?>(null) }
     var partyFor by rememberSaveable { mutableStateOf<Long?>(null) }
     var finishing by remember { mutableStateOf<WatchItemEntity?>(null) }
-    var searching by rememberSaveable { mutableStateOf(false) }
-    var sorting by rememberSaveable { mutableStateOf(false) }
+    var appsOpen by rememberSaveable { mutableStateOf(false) }
+    // Set when it's added from "More like this" on another title's page.
+    var addName by rememberSaveable { mutableStateOf("") }
+    val pages = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     var fromReel by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
@@ -168,75 +171,66 @@ fun WatchlistScreen(
         }
     }
 
-    val kindsAll = WatchKind.entries.filter { k -> items.any { it.kind == k } }
-    val kindNow = filterKind?.takeIf { it in kindsAll }
+    // Wherever it was saved from, the shelf you come back to is the one it's on.
+    fun land(item: WatchItemEntity) {
+        onSave(item)
+        tab = item.status
+        query = ""
+        if (filterKind != null) filterKind = item.kind
+    }
+
+    val kindNow = filterKind
     val ofKind = items.filter { kindNow == null || it.kind == kindNow }
-    val inTab = ofKind.filter { it.status == tab }
-    val serviceNames = inTab.mapNotNull { it.whereTo.trim().ifBlank { null } }.distinctBy { it.lowercase() }
-    val serviceNow = filterService?.takeIf { f -> serviceNames.any { it.equals(f, ignoreCase = true) } }
     val needle = query.trim().lowercase()
-    val shown = inTab
-        .filter { serviceNow == null || it.whereTo.trim().equals(serviceNow, ignoreCase = true) }
-        .filter { needle.isEmpty() || listOf(it.title, it.recommendedBy, it.whereTo, it.notes).any { f -> f.lowercase().contains(needle) } }
-        .let { list ->
-            when {
-                tab != WatchStatus.WAITING -> list.sortedByDescending { it.touchedEpochDay ?: it.finishedEpochDay ?: 0L }
-                order == Order.OLDEST -> list.sortedBy { it.createdAtMillis }
-                else -> list.sortedByDescending { it.createdAtMillis }
-            }
-        }
+    val inTab = ofKind.filter { it.status == tab }
+    // A search looks everywhere: not knowing which shelf it's on is why you're searching.
+    val shown = when {
+        needle.isNotEmpty() -> items.filter { i -> listOf(i.title, i.recommendedBy, i.whereTo, i.notes, i.creator, i.castNames, i.genres, i.vibe).any { needle in it.lowercase() } }
+            .sortedWith(compareByDescending<WatchItemEntity> { it.title.lowercase().startsWith(needle) }.thenBy { it.status }.thenByDescending { it.createdAtMillis })
+        tab != WatchStatus.WAITING -> inTab.sortedByDescending { it.touchedEpochDay ?: it.finishedEpochDay ?: 0L }
+        order == Order.OLDEST -> inTab.sortedBy { it.createdAtMillis }
+        else -> inTab.sortedByDescending { it.createdAtMillis }
+    }
     val watching = ofKind.filter { it.status == WatchStatus.STARTED }.sortedByDescending { it.touchedEpochDay ?: 0L }
-    SectionPage(
-        "Watchlist", onBack, "Add title", { adding = true }, snackbar = snackbar,
-        actions = {
-            IconButton(onClick = { fromReel = true }) { Icon(Icons.Rounded.AutoAwesome, contentDescription = "Add from a reel") }
-            if (items.size > 5) IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
-                Icon(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, contentDescription = if (searching) "Close search" else "Search")
+    val page = items.firstOrNull { it.id == openId }
+
+    pages.SaveableStateProvider(if (page != null) "title-${page.id}" else if (appsOpen) "apps" else "list") {
+        if (page != null) WatchPage(
+            item = page,
+            all = items,
+            onBack = { openId = null },
+            onEdit = { editId = page.id },
+            onDelete = { delete(page); openId = null; appsOpen = false },
+            onSave = onSave,
+            onFinish = { finishing = page },
+            onOpen = { openId = it.id },
+            onAddSimilar = { addName = it; adding = true },
+            outings = outings[Posters.key(page)].orEmpty(),
+            onWatchedWith = onRecordOuting?.takeIf { page.kind == WatchKind.MOVIE || page.kind == WatchKind.SERIES }?.let { { partyFor = page.id } },
+        ) else if (appsOpen) WatchAppsPage(items, services, onBack = { appsOpen = false }, onOpen = { openId = it.id }, onOpenBills = onOpenBills)
+        else SectionPage(
+            "Watchlist", onBack, "Add title", { addName = ""; adding = true }, snackbar = snackbar,
+            actions = {
+                if (services.isNotEmpty() || items.any { it.whereTo.isNotBlank() }) IconButton(onClick = { appsOpen = true }) { Icon(Icons.Rounded.Subscriptions, contentDescription = "Your apps") }
+                IconButton(onClick = { fromReel = true }) { Icon(Icons.Rounded.AutoAwesome, contentDescription = "Add with an AI") }
+            },
+        ) {
+            if (items.size > 5 || query.isNotEmpty()) item(key = "search") {
+                com.justtrack.app.ui.components.SlimSearch(query, { query = it.take(60) }, "Search titles, people, moods")
             }
-            // Everything that narrows the list is behind one button, with a dot while it's narrowed.
-            if (kindsAll.size > 1 || serviceNames.size > 1 || inTab.size > 1) IconButton(onClick = { sorting = !sorting }) {
-                val narrowed = kindNow != null || serviceNow != null || order != Order.NEWEST
-                BadgedBox(badge = { if (narrowed) Badge() }) { Icon(Icons.Rounded.Tune, contentDescription = "Sort and filter") }
+            if (needle.isEmpty()) {
+                item(key = "kinds") { KindTabs(WatchKind.entries.associateWith { k -> items.count { it.kind == k && it.status != WatchStatus.FINISHED } }, kindNow) { filterKind = it } }
+                item(key = "tabs") { ShelfTabs(WatchStatus.entries.associateWith { s -> ofKind.count { it.status == s } }, tab) { tab = it } }
             }
-        },
-    ) {
-        if (searching) item(key = "search") {
-            com.justtrack.app.ui.components.SlimSearch(query, { query = it.take(60) }, "Search titles, friends, services")
-        }
-        if (sorting) item(key = "sort") {
-            Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    if (kindsAll.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                        kindsAll.forEach { k ->
-                            FilterChip(
-                                selected = kindNow == k, onClick = { filterKind = if (kindNow == k) null else k; filterService = null }, label = { Text(k.plural) },
-                                leadingIcon = { Icon(k.icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            )
-                        }
-                    }
-                    if (serviceNames.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                        serviceNames.forEach { name ->
-                            val on = serviceNow.equals(name, ignoreCase = true)
-                            FilterChip(selected = on, onClick = { filterService = if (on) null else name }, label = { Text(name) }, leadingIcon = brandLogoFor(name)?.let { logo -> { BrandLogoImage(logo, 18.dp) } })
-                        }
-                    }
-                    if (tab == WatchStatus.WAITING) Choices(Order.entries, order, { it.label }) { order = it }
-                }
-            }
-        }
-        item(key = "tabs") {
-            ShelfTabs(WatchStatus.entries.associateWith { s -> ofKind.count { it.status == s } }, tab) { tab = it; filterService = null }
-        }
-        if (tab == WatchStatus.WAITING && needle.isEmpty() && inTab.isNotEmpty() && ofKind.count { it.status != WatchStatus.FINISHED } > 1) {
-            item(key = "tonight") {
-                TonightCard(ofKind, onOpen = { openId = it.id }) { picked ->
+            // Films and series are for tonight; a book or a game is picked up any time.
+            val forTonight = ofKind.filter { it.kind == WatchKind.MOVIE || it.kind == WatchKind.SERIES }
+            if (tab == WatchStatus.WAITING && needle.isEmpty() && forTonight.count { it.status != WatchStatus.FINISHED } > 1) item(key = "tonight") {
+                TonightCard(forTonight, onOpen = { openId = it.id }) { picked ->
                     if (picked.status == WatchStatus.WAITING) onSave(Watchlist.start(picked, today()))
                     if (picked.url.isNotBlank() && Watchlist.isStreaming(picked.whereTo)) openLink(context, picked.url) else openId = picked.id
                 }
             }
-        }
-        if (tab == WatchStatus.WAITING && watching.isNotEmpty() && needle.isEmpty()) {
-            item(key = "watching") {
+            if (tab == WatchStatus.WAITING && watching.isNotEmpty() && needle.isEmpty()) item(key = "watching") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ShelfTitle("Where you left off")
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -244,67 +238,55 @@ fun WatchlistScreen(
                     }
                 }
             }
-        }
-        if (shown.isEmpty()) {
-            item(key = "empty") {
+            if (shown.isEmpty()) item(key = "empty") {
+                val things = kindNow?.plural?.lowercase()
                 when {
-                    needle.isNotEmpty() || serviceNow != null -> EmptyNote(Icons.Rounded.Search, "Nothing matches", "Try a friend's name, another service, or clear the search.")
-                    tab == WatchStatus.WAITING -> EmptyNote(kindNow?.icon ?: Icons.Rounded.Movie, "Nothing lined up", "When a friend tells you about a film or a show, add it with their name so you remember who said it. Share one from Netflix, Hotstar, IMDb or Google, or type its name.")
+                    needle.isNotEmpty() -> EmptyNote(Icons.Rounded.Search, "Nothing matches", "Try part of the title, a friend's name or a mood.")
+                    tab == WatchStatus.WAITING -> EmptyNote(kindNow?.icon ?: Icons.Rounded.Movie, if (things == null) "Nothing lined up" else "No $things lined up", "Add one when a friend tells you about it, share it here from another app, or ask an AI for picks with the sparkle at the top.")
                     tab == WatchStatus.STARTED -> EmptyNote(kindNow?.icon ?: Icons.Rounded.LiveTv, "Nothing on the go", when (kindNow) { WatchKind.BOOK -> "Start a book and it stays here till you finish it."; WatchKind.GAME -> "Start a game and it stays here till you finish it."; else -> "Start something and it remembers the episode you're on." })
                     else -> EmptyNote(Icons.Rounded.Star, "Nothing finished yet", "What you've finished, and what you thought of it.")
                 }
             }
-        }
 
-        // A wall of posters, three to a row; what's on the go gets wide cards, with the next step on them.
-        fun section(list: List<WatchItemEntity>, keyPrefix: String, showFriend: Boolean) {
-            if (tab == WatchStatus.STARTED) items(list, key = { "$keyPrefix-${it.id}" }) { item ->
-                NowCard(item, onOpen = { openId = item.id }, onLink = { openLink(context, item.url) }, onNext = { onSave(Watchlist.step(item, today())) }, onFinish = { finishing = item })
-            } else list.chunked(3).forEach { row ->
-                item(key = "$keyPrefix-${row.first().id}") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        row.forEach { item -> PosterTile(item, showFriend, Modifier.weight(1f)) { openId = item.id } }
-                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            // A wall of posters, three to a row; what's on the go gets wide cards, with the next step on them.
+            fun section(list: List<WatchItemEntity>, keyPrefix: String, showFriend: Boolean) {
+                if (tab == WatchStatus.STARTED && needle.isEmpty()) items(list, key = { "$keyPrefix-${it.id}" }) { item ->
+                    NowCard(item, onOpen = { openId = item.id }, onLink = { openLink(context, item.url) }, onNext = { onSave(Watchlist.step(item, today())) }, onFinish = { finishing = item })
+                } else list.chunked(3).forEach { row ->
+                    item(key = "$keyPrefix-${row.first().id}") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            row.forEach { item -> PosterTile(item, showFriend, Modifier.weight(1f), label = item.status.label.takeIf { needle.isNotEmpty() }) { openId = item.id } }
+                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
                     }
                 }
             }
-        }
-        if (tab == WatchStatus.WAITING && shown.isNotEmpty()) item(key = "shelf") { ShelfTitle("On the shelf") }
-
-        if (tab == WatchStatus.WAITING && order == Order.BY_FRIEND) {
-            shown.groupBy { it.recommendedBy.trim().lowercase() }
-                .toList()
-                .sortedWith(compareBy<Pair<String, List<WatchItemEntity>>> { it.first.isEmpty() }.thenByDescending { it.second.size })
-                .forEach { (key, group) ->
-                    item(key = "friend-$key") { FriendHeader(group.first().recommendedBy.trim(), group.size) }
-                    section(group, "f-$key", showFriend = false)
+            if (tab == WatchStatus.WAITING && needle.isEmpty() && shown.isNotEmpty()) item(key = "shelf") {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Box(Modifier.weight(1f)) { ShelfTitle("On the shelf") }
+                    if (shown.size > 1) Box {
+                        var open by remember { mutableStateOf(false) }
+                        TextButton(onClick = { open = true }) { Text(order.label); Icon(Icons.Rounded.ArrowDropDown, contentDescription = "Change the order") }
+                        androidx.compose.material3.DropdownMenu(open, { open = false }) {
+                            Order.entries.forEach { o -> androidx.compose.material3.DropdownMenuItem(text = { Text(o.label) }, onClick = { order = o; open = false }) }
+                        }
+                    }
                 }
-        } else {
-            section(shown, "all", showFriend = true)
-        }
-        val taste = WatchFriends.taste(items)
-        if (taste.isNotEmpty() && tab != WatchStatus.STARTED && needle.isEmpty()) {
-            item(key = "taste") { TasteCard(taste) { friendOpen = it } }
-        }
-        if (services.isNotEmpty()) {
-            item(key = "services") { ServicesCard(services, onOpenBills) }
+            }
+            if (tab == WatchStatus.WAITING && order == Order.BY_FRIEND && needle.isEmpty()) {
+                shown.groupBy { it.recommendedBy.trim().lowercase() }.toList()
+                    .sortedWith(compareBy<Pair<String, List<WatchItemEntity>>> { it.first.isEmpty() }.thenByDescending { it.second.size })
+                    .forEach { (key, group) ->
+                        item(key = "friend-$key") { FriendHeader(group.first().recommendedBy.trim(), group.size) }
+                        section(group, "f-$key", showFriend = false)
+                    }
+            } else section(shown, "all", showFriend = true)
+            val taste = WatchFriends.taste(items)
+            if (taste.isNotEmpty() && tab != WatchStatus.STARTED && needle.isEmpty()) item(key = "taste") { TasteCard(taste) { friendOpen = it } }
         }
     }
 
-    val opened = items.firstOrNull { it.id == openId }
     val editing = items.firstOrNull { it.id == editId }
-    if (opened != null && editing == null) {
-        WatchDetail(
-            item = opened,
-            onDismiss = { openId = null },
-            onEdit = { editId = opened.id },
-            onDelete = { delete(opened); openId = null },
-            onSave = onSave,
-            onFinish = { finishing = opened },
-            outings = outings[Posters.key(opened)].orEmpty(),
-            onWatchedWith = onRecordOuting?.takeIf { opened.kind == WatchKind.MOVIE || opened.kind == WatchKind.SERIES }?.let { { partyFor = opened.id } },
-        )
-    }
     val party = items.firstOrNull { it.id == partyFor }
     if (party != null && onRecordOuting != null) {
         val theatres = remember(outings) {
@@ -333,19 +315,27 @@ fun WatchlistScreen(
             onOpenOther = { editId = null; openId = it.id },
         )
         adding -> WatchEditor(
-            start = WatchItemEntity(title = "", kind = kindNow ?: WatchKind.MOVIE, status = tab),
+            start = remember {
+                if (addName.isEmpty()) WatchItemEntity(title = "", kind = kindNow ?: WatchKind.MOVIE, status = tab)
+                else WatchItemEntity(title = addName, kind = page?.kind ?: WatchKind.MOVIE)
+            },
             services = bills.map { it.name },
             friends = friends,
             others = items,
             onDismiss = { adding = false },
-            onSave = { onSave(it); adding = false },
+            onSave = { if (page == null) land(it) else onSave(it); adding = false },
             onOpenOther = { adding = false; openId = it.id },
             header = { SmallButton("Saw a list in a reel? Add them all", filled = false) { adding = false; fromReel = true } },
         )
     }
     if (fromReel) WatchReelSheet(
         link = "", known = items, onDismiss = { fromReel = false },
-        onSave = { found -> found.forEach(onSave); fromReel = false; tab = WatchStatus.WAITING },
+        picksFor = kindNow ?: WatchKind.MOVIE,
+        onSave = { found ->
+            found.forEach(onSave)
+            fromReel = false; tab = WatchStatus.WAITING; query = ""
+            if (filterKind != null) filterKind = found.map { it.kind }.distinct().singleOrNull()
+        },
         onTypeIt = { fromReel = false; adding = true },
     )
     friendOpen?.let { name ->
@@ -647,9 +637,9 @@ private fun fits(name: String, kind: WatchKind): Boolean {
     }
 }
 
-private val WatchKind.plural: String
+internal val WatchKind.plural: String
     get() = when (this) {
-        WatchKind.MOVIE -> "Movies"
+        WatchKind.MOVIE -> "Films"
         WatchKind.SERIES -> "Series"
         WatchKind.BOOK -> "Books"
         WatchKind.GAME -> "Games"
@@ -657,7 +647,7 @@ private val WatchKind.plural: String
 
 /** 1 to 5; tapping the same star again clears it. */
 @Composable
-private fun Stars(rating: Int, onRate: (Int) -> Unit) {
+internal fun Stars(rating: Int, onRate: (Int) -> Unit) {
     Row {
         (1..5).forEach { star ->
             IconButton(onClick = { onRate(if (star == rating) 0 else star) }) {
@@ -666,46 +656,6 @@ private fun Stars(rating: Int, onRate: (Int) -> Unit) {
                     contentDescription = if (star == 1) "1 star" else "$star stars",
                     tint = if (star <= rating) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-        }
-    }
-}
-
-/** What each subscription costs per title finished. */
-@Composable
-private fun ServicesCard(services: List<ServiceUse>, onOpenBills: () -> Unit) {
-    val masked = LocalPrivacyBlur.current
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        GroupTitle("Worth what you pay?")
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            onClick = onOpenBills,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
-                services.forEach { service ->
-                    fun money(minor: Long) = MoneyFormat.format(minor, service.currency, masked = masked)
-                    Row {
-                        Column(Modifier.weight(1f)) {
-                            Text(service.name, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
-                            Text(
-                                when {
-                                    service.isIdle -> service.lastUsedEpochDay?.let { "Nothing on it since ${dayText(it)}" } ?: "Nothing on it in two months"
-                                    service.finished == 0 -> "Nothing finished lately"
-                                    service.finished == 1 -> "1 title in three months"
-                                    else -> "${service.finished} titles in three months"
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (service.isIdle) LocalTrackerColors.current.expense else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Text(
-                            service.perTitleMinor?.let { "${money(it)} each" } ?: "${money(service.monthlyMinor)} a month",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        )
-                    }
-                }
             }
         }
     }
@@ -802,6 +752,7 @@ internal fun WatchEditor(
             kind = kind,
             filled = WatchFacts.any(more),
             note = aiNote,
+            loved = com.justtrack.app.domain.WatchAi.loved(others, start.copy(kind = kind)),
             onPaste = {
                 val current = start.copy(title = title, kind = kind, creator = creator, whereTo = where,
                     progressTotal = totalText.toIntOrNull() ?: 0, seasonLengths = "").let { e ->

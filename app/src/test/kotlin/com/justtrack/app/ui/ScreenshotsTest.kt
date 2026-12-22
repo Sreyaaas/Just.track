@@ -446,7 +446,22 @@ class ScreenshotsTest {
     fun wishlistGame() = screen("wishlist-game") { open("Wishlist"); tap("This or that?"); settle() }
 
     @Test
-    fun watchReel() = screen("watch-reel") { open("Watchlist"); tapIcon("Add from a reel"); settle() }
+    fun watchReel() = screen("watch-reel") { open("Watchlist"); tapIcon("Add with an AI"); settle() }
+
+    @Test
+    fun watchPage() = screen("watch-page") { open("Watchlist"); tap("Films"); settle(); compose.onAllNodes(hasText("Arrival") and androidx.compose.ui.test.hasClickAction()).onFirst().performClick(); settle() }
+
+    @Test
+    fun watchPageMore() = screen("watch-page-more") { open("Watchlist"); tap("Films"); settle(); compose.onAllNodes(hasText("Arrival") and androidx.compose.ui.test.hasClickAction()).onFirst().performClick(); settle(); compose.onNode(hasText("More like this")).performScrollTo(); settle() }
+
+    @Test
+    fun watchTonight() = screen("watch-tonight") { open("Watchlist"); tap("What tonight?"); settle() }
+
+    @Test
+    fun watchBooks() = screen("watch-books") { open("Watchlist"); tap("Books"); settle() }
+
+    @Test
+    fun watchApps() = screen("watch-apps") { open("Watchlist"); tapIcon("Your apps"); settle() }
 
     @Test
     fun tripArchive() = screen("trip-archive") { open("Trips"); tapIcon("More"); settle() }
