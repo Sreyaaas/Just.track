@@ -16,12 +16,22 @@ class FreshDatabase : ExternalResource() {
     private fun reset() {
         val field = Class.forName("com.justtrack.app.data.local.JustTrackDatabaseBuilderKt").getDeclaredField("instance")
         field.isAccessible = true
-        runCatching { (field.get(null) as JustTrackDatabase?)?.close() }
+        (field.get(null) as JustTrackDatabase?)?.let(leaving::addLast)
+        while (leaving.size > KEPT_OPEN) runCatching { leaving.removeFirst().close() }
         field.set(null, null)
 
         val application = ViewModelProvider.AndroidViewModelFactory::class.java.declaredFields
             .single { it.type == ViewModelProvider.AndroidViewModelFactory::class.java }
         application.isAccessible = true
         application.set(null, null)
+    }
+
+    private companion object {
+        /**
+         * A test can end while the app it opened is still starting. Closing the database under it throws in the
+         * background, and the next test gets the blame, so each one closes a few tests later.
+         */
+        const val KEPT_OPEN = 4
+        val leaving = ArrayDeque<JustTrackDatabase>()
     }
 }
