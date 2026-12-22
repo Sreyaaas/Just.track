@@ -1794,7 +1794,8 @@ fun QuickEntrySheet(
                 )
 
 
-                AnimatedVisibility(visible = suggestedCategory != null) {
+                // Nothing to suggest once it's the category already chosen.
+                AnimatedVisibility(visible = suggestedCategory != null && suggestedCategory?.id != selectedCategoryId) {
                     suggestedCategory?.let { sug ->
                         val catColor = Color(sug.colorHex)
                         Row(
