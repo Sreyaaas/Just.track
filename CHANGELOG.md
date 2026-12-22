@@ -13,6 +13,7 @@ Fixes for 2.0.0, and everything that came with it, in case you're updating from 
 - **A card top-up** opened from the list could be saved as a transfer to another account. It's now changed on the card, and deleting it puts both the card and the bank right.
 - **Trip bills that were there twice.** On older versions, deleting a trip and receiving it again left a second copy of each bill outside the trip. They counted twice in your spending, and Settle up said you still owed money you'd paid. Exact copies are now taken out when you open the app.
 - **Ticket reminders** were on but never appeared on phones where notifications weren't allowed yet. Tickets now asks once, when you have a ticket coming up.
+- **On a ticket,** places like Agra (AGR) and Delhi (DEL) show their name under the code again, and people's initials come from their name, not from Mr or Ms.
 - **A friend's page in Settle up** shows your part of each bill they paid, not the whole bill.
 
 ### Safer trip syncing

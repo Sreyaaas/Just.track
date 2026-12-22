@@ -810,7 +810,7 @@ private fun Place(code: String, name: String, time: String, big: Boolean, align:
         } else {
             Text(code, color = Color.White, fontWeight = FontWeight.Black, fontSize = if (big) 34.sp else 26.sp, maxLines = 1)
             // The airport or station's own name only on the big card, and only when it says more than the code.
-            if (big && name.isNotBlank() && !name.trim().startsWith(code, true)) Text(
+            if (big && name.isNotBlank() && !name.trim().substringBefore(' ').equals(code, true)) Text(
                 shortPlace(name), color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelMedium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = if (end) androidx.compose.ui.text.style.TextAlign.End else null,
             )
@@ -1361,7 +1361,7 @@ private fun PeopleCard(t: Ticket) {
             t.people.forEachIndexed { i, p ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.size(30.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer)) {
-                        Text(p.name.firstOrNull()?.uppercase() ?: "${i + 1}", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                        Text(p.name.replace(Regex("""^\s*(mr|mrs|ms|miss|mstr|master|dr)\b\.?\s+""", RegexOption.IGNORE_CASE), "").trim().firstOrNull()?.uppercase() ?: "${i + 1}", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
