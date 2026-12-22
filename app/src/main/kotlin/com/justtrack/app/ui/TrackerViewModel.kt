@@ -1713,6 +1713,15 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** Holdings read off a screenshot. The new ones were paid for long ago, so no account changes. */
+    fun saveHoldings(updated: List<InvestmentEntity>, added: List<InvestmentEntity>) {
+        viewModelScope.launch {
+            updated.forEach { repository.upsertInvestment(it) }
+            added.forEach { repository.startInvestment(it, null) }
+            _statusMessage.value = listOfNotNull(if (added.isEmpty()) null else "${added.size} added", if (updated.isEmpty()) null else "${updated.size} brought up to date").joinToString(", ").replaceFirstChar { it.uppercase() }.ifEmpty { "Nothing to change" }
+        }
+    }
+
     fun moveInvestmentMoney(item: InvestmentEntity, amountMinor: Long, accountId: Long?, epochDay: Long) {
         viewModelScope.launch {
             repository.moveInvestmentMoney(item.id, amountMinor, accountId, epochDay)

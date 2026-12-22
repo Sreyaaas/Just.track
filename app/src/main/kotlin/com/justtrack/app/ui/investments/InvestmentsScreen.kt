@@ -86,7 +86,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ChevronLeft
 import kotlin.math.abs
 
-private val InvestmentKind.icon: ImageVector
+internal val InvestmentKind.icon: ImageVector
     get() = when (this) {
         InvestmentKind.MUTUAL_FUND -> Icons.Rounded.Savings
         InvestmentKind.STOCK -> Icons.Rounded.ShowChart
@@ -103,7 +103,7 @@ private val InvestmentKind.icon: ImageVector
 
 /** One colour per kind, for the split bars. */
 @Composable
-private fun kindShades(): List<Color> = listOf(
+internal fun kindShades(): List<Color> = listOf(
     MaterialTheme.colorScheme.primary, LocalTrackerColors.current.transfer, MaterialTheme.colorScheme.tertiary,
     Color(0xFF2E9E57), Color(0xFFE08A00), Color(0xFF8E5BD6), Color(0xFF00897B), Color(0xFFD81B60), Color(0xFFB8860B), Color(0xFF5C6BC0), Color(0xFFF57C00),
 )
@@ -112,7 +112,7 @@ private fun kindShades(): List<Color> = listOf(
 private val InvestmentKind.isDeposit get() = this == InvestmentKind.FIXED_DEPOSIT || this == InvestmentKind.RECURRING_DEPOSIT
 
 /** More can come out than went in after a gain, and then there's nothing of yours left in it. */
-private val InvestmentEntity.putInMinor: Long get() = investedMinor.coerceAtLeast(0L)
+internal val InvestmentEntity.putInMinor: Long get() = investedMinor.coerceAtLeast(0L)
 
 private enum class Way { IN, OUT }
 
@@ -134,7 +134,15 @@ fun InvestmentsScreen(
     onReopenIpo: (InvestmentEntity) -> Unit = {},
     /** Money taken out of an app like Kite or Groww into a bank account: the app's name, how much, which account. */
     onWithdraw: (String, Long, Long?) -> Unit = { _, _, _ -> },
+    /** Read off a screenshot: ones here with a new worth, and new ones. */
+    onHoldings: (List<InvestmentEntity>, List<InvestmentEntity>) -> Unit = { _, _ -> },
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var everything by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var reading by remember { mutableStateOf(false) }
+    var growing by remember { mutableStateOf(false) }
+    var settingGoal by remember { mutableStateOf(false) }
+    var goal by remember(currency) { mutableStateOf(InvestGoal.get(context, currency)) }
     val masked = LocalPrivacyBlur.current
     var openId by remember { mutableStateOf<Long?>(null) }
     var adding by remember { mutableStateOf(false) }
@@ -161,7 +169,23 @@ fun InvestmentsScreen(
     fun accountOf(item: InvestmentEntity) = moves.filter { it.investmentId == item.id && it.amountMinor > 0L }.minByOrNull { it.id }
         ?.let { m -> accounts.firstOrNull { it.accountId == m.accountId }?.name }
 
-    SectionPage("Investments", onBack, "Add", { adding = true }) {
+    if (reading) HoldingsSheet(mine, currency, { reading = false }) { updated, added -> onHoldings(updated, added); reading = false; everything = true }
+    if (growing) GrowSheet(currency, mine.sumOf { it.sipAmountMinor ?: 0L }) { growing = false }
+    if (settingGoal) {
+        var goalText by remember { mutableStateOf(goal?.let { "${it / 100}" }.orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { settingGoal = false },
+            title = { Text("A monthly goal") },
+            text = { Field(goalText, { goalText = it }, "Every month (${MoneyFormat.symbolFor(currency).trim()})", number = true, hint = "What you'd like to put in each month") },
+            confirmButton = { TextButton(enabled = (parseMinor(goalText) ?: 0L) > 0L, onClick = { goal = parseMinor(goalText); InvestGoal.set(context, currency, goal); settingGoal = false }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { if (goal != null) { goal = null; InvestGoal.set(context, currency, null) }; settingGoal = false }) { Text(if (goal != null) "Remove" else "Cancel") } },
+        )
+    }
+
+    SectionPage(
+        "Investments", onBack, "Add", { adding = true },
+        actions = { IconButton(onClick = { growing = true }) { Icon(Icons.AutoMirrored.Rounded.TrendingUp, contentDescription = "What could it grow to?") } },
+    ) {
         if (investments.isEmpty()) {
             item { EmptyNote(Icons.Rounded.Savings, "Nothing invested yet", "Add a fund or a stock and pick the account you paid from. It leaves that account but isn't counted as spending.") }
         } else {
@@ -173,12 +197,15 @@ fun InvestmentsScreen(
                     }
                 }
             }
-            item {
-                QuickWithdraw(banks, currency, onWithdraw = onWithdraw, onPickOne = { withdrawing = true })
-            }
-            item { MonthView(putIns, currency, masked, onOpen = { openId = it }) }
+            item(key = "view") { Choices(listOf(false, true), everything, { if (it) "Everything" else "By month" }) { everything = it } }
             val outs = moves.filter { it.investmentId in ids && it.investmentId !in ipoIds && it.amountMinor < 0L }
-            if (outs.isNotEmpty()) item { Withdrawals(outs, byId, accounts, currency, masked, onOpen = { openId = it }) }
+            if (everything) item(key = "all") { AllPage(mine.filter { it.ipoStatus == null || it.ipoStatus == IpoStatus.ALLOTTED }, currency, masked, onOpen = { openId = it }, onScreenshot = { reading = true }) }
+            else {
+                item(key = "month") { MonthPage(putIns, currency, masked, goal, onGoal = { settingGoal = true }, onOpen = { openId = it }) }
+                item(key = "ahead") { Ahead(remember(mine) { com.justtrack.app.domain.InvestAhead.next(mine, today()) }, masked) { openId = it } }
+                item(key = "withdraw") { QuickWithdraw(banks, currency, onWithdraw = onWithdraw, onPickOne = { withdrawing = true }) }
+                if (outs.isNotEmpty()) item(key = "outs") { Withdrawals(outs, byId, accounts, currency, masked, onOpen = { openId = it }) }
+            }
             if (pastIpos.isNotEmpty()) {
                 item {
                     TextButton(onClick = { showPastIpos = !showPastIpos }) { Text(if (showPastIpos) "Hide past IPOs" else "Past IPOs · ${pastIpos.size}") }
@@ -192,6 +219,7 @@ fun InvestmentsScreen(
 
     if (adding) Editor(
         null, banks, currency, { adding = false }, { item, from -> onSave(item, from); adding = false }, null,
+        onScreenshot = { adding = false; reading = true },
         lastPlatform = { kind -> investments.filter { it.kind == kind && it.platform != null && it.investedMinor > 0L }.maxByOrNull { it.id }?.platform },
     )
     editing?.let { item ->
@@ -229,7 +257,7 @@ fun InvestmentsScreen(
                                     Text(item.name.ifBlank { item.kind.label }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(item.kind.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Text(MoneyFormat.format(item.currentValueMinor, item.currency, masked = masked), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
+                                Text(MoneyFormat.format(item.currentValueMinor, item.currency, masked = masked), style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }
@@ -252,92 +280,8 @@ fun InvestmentsScreen(
     }
 }
 
-@Composable
-private fun Total(items: List<InvestmentEntity>, thisMonth: Long, currency: String, masked: Boolean) {
-    fun money(minor: Long) = MoneyFormat.format(minor, currency, masked = masked)
-    val worth = items.sumOf { it.putInMinor }
-    val shades = kindShades()
-    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp)) {
-            Text("Put in so far", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(money(worth), style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold), maxLines = 1)
-            val kinds = InvestmentKind.entries.map { kind -> kind to items.filter { it.kind == kind }.sumOf { it.putInMinor } }.filter { it.second > 0L }
-            if (kinds.size > 1) {
-                Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.padding(top = 16.dp).fillMaxWidth().height(10.dp).clip(CircleShape)) {
-                    kinds.forEach { (kind, value) -> Box(Modifier.weight(value.toFloat()).height(10.dp).background(shades[kind.ordinal])) }
-                }
-                Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    kinds.forEach { (kind, value) -> Share(kind.label, money(value), shades[kind.ordinal]) }
-                }
-            }
-            if (thisMonth > 0L) Text("${money(thisMonth)} put in this month · ${items.size} investments", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
-        }
-    }
-}
-
-private class PutIn(val epochDay: Long, val item: InvestmentEntity, val amountMinor: Long) {
+internal class PutIn(val epochDay: Long, val item: InvestmentEntity, val amountMinor: Long) {
     val month: LocalDate get() = LocalDate.ofEpochDay(epochDay).withDayOfMonth(1)
-}
-
-/** Only the month picked with the arrows: how much went in, split by kind, and into what. */
-@Composable
-private fun MonthView(putIns: List<PutIn>, currency: String, masked: Boolean, onOpen: (Long) -> Unit) {
-    fun money(minor: Long) = MoneyFormat.format(minor, currency, masked = masked)
-    val now = LocalDate.now().withDayOfMonth(1)
-    val first = remember(putIns) { putIns.minOfOrNull { it.month } ?: now }
-    var month by remember { mutableStateOf(now) }
-    val fmt = remember { java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy") }
-    val rows = putIns.filter { it.month == month }
-    val total = rows.sumOf { it.amountMinor }
-    val before = putIns.filter { it.month == month.minusMonths(1) }.sumOf { it.amountMinor }
-    val shades = kindShades()
-    val kinds = InvestmentKind.entries.map { kind -> kind to rows.filter { it.item.kind == kind }.sumOf { it.amountMinor } }.filter { it.second > 0L }
-    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 8.dp, vertical = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { month = month.minusMonths(1) }, enabled = month > first) { Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous month") }
-                Text(month.format(fmt), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                IconButton(onClick = { month = month.plusMonths(1) }, enabled = month < now) { Icon(Icons.Rounded.ChevronRight, contentDescription = "Next month") }
-            }
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-                Text("Put in", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(money(total), style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold), maxLines = 1)
-                Text(
-                    when {
-                        total == 0L -> "Nothing put in this month"
-                        before == 0L -> "Nothing the month before"
-                        total == before -> "Same as last month"
-                        total >= before -> "${money(total - before)} more than last month"
-                        else -> "${money(before - total)} less than last month"
-                    },
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (kinds.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.padding(top = 16.dp).fillMaxWidth().height(10.dp).clip(CircleShape)) {
-                        kinds.forEach { (kind, value) -> Box(Modifier.weight(value.toFloat()).height(10.dp).background(shades[kind.ordinal])) }
-                    }
-                    Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        kinds.forEach { (kind, value) -> Share(kind.label, money(value), shades[kind.ordinal]) }
-                    }
-                }
-            }
-        }
-    }
-    if (rows.isNotEmpty()) Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        rows.groupBy { it.item.id }.values.sortedByDescending { list -> list.sumOf { it.amountMinor } }.forEach { list ->
-            val item = list.first().item
-            Surface(onClick = { onOpen(item.id) }, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    InvestmentIcon(item, shades[item.kind.ordinal])
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(item.name.ifBlank { item.kind.label }, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(listOfNotNull(item.kind.label, item.platform?.let { "on $it" }).joinToString(" ") + (if (item.sipAmountMinor != null) " · SIP" else "") + if (list.size > 1) " · ${list.size} times" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Text(money(list.sumOf { it.amountMinor }), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-                }
-            }
-        }
-    }
 }
 
 /** Where investments live; withdrawals come out of one of these. */
@@ -440,7 +384,7 @@ private fun QuickWithdraw(banks: List<AccountBalanceRow>, currency: String, onWi
                 modifier = Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
                 Icon(Icons.Rounded.AccountBalance, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                Text("Withdrew to bank", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f).padding(start = 10.dp))
+                Text("Withdrew to bank", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f).padding(start = 10.dp))
                 if (!open) Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) { listOf(Platform.KITE, Platform.COIN, Platform.GROWW).forEach { PlatformBadge(it, 22.dp) } }
                 Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = if (open) "Close" else "Open", modifier = Modifier.padding(start = 8.dp))
             }
@@ -453,7 +397,7 @@ private fun QuickWithdraw(banks: List<AccountBalanceRow>, currency: String, onWi
                         placeholder = { Text("Amount") },
                         prefix = { Text(MoneyFormat.symbolFor(currency).trim() + " ") },
                         singleLine = true,
-                        textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        textStyle = MaterialTheme.typography.titleMedium,
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f),
@@ -490,7 +434,7 @@ private fun Withdrawals(outs: List<InvestmentMoveEntity>, byId: Map<Long, Invest
     var all by remember { mutableStateOf(false) }
     val sorted = outs.sortedWith(compareByDescending<InvestmentMoveEntity> { it.dateEpochDay }.thenByDescending { it.id })
     Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Withdrawn · ${MoneyFormat.format(-outs.sumOf { it.amountMinor }, currency, masked = masked)} in all", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+        Text("Withdrawn · ${MoneyFormat.format(-outs.sumOf { it.amountMinor }, currency, masked = masked)} in all", style = MaterialTheme.typography.titleSmall)
         (if (all) sorted else sorted.take(3)).forEach { move ->
             val item = byId[move.investmentId] ?: return@forEach
             val to = accounts.firstOrNull { it.accountId == move.accountId }?.name
@@ -501,7 +445,7 @@ private fun Withdrawals(outs: List<InvestmentMoveEntity>, byId: Map<Long, Invest
                         Text(item.name.ifBlank { item.kind.label }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(listOfNotNull(dayText(move.dateEpochDay), to?.let { "to $it" }).joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text(MoneyFormat.format(-move.amountMinor, currency, masked = masked), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = LocalTrackerColors.current.income)
+                    Text(MoneyFormat.format(-move.amountMinor, currency, masked = masked), style = MaterialTheme.typography.bodyMedium, color = LocalTrackerColors.current.income)
                 }
             }
         }
@@ -510,15 +454,15 @@ private fun Withdrawals(outs: List<InvestmentMoveEntity>, byId: Map<Long, Invest
 }
 
 @Composable
-private fun Share(label: String, amount: String, shade: Color) {
+internal fun Share(label: String, amount: String, shade: Color) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(shade))
         Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(start = 8.dp))
-        Text(amount, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+        Text(amount, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
-private fun percent(change: Long, of: Long) = "%.1f%%".format(abs(change) * 100.0 / of)
+internal fun percent(change: Long, of: Long) = "%.1f%%".format(abs(change) * 100.0 / of)
 
 /** "₹3,200 up (6.4%) on ₹50,000 put in". */
 @Composable
@@ -538,27 +482,6 @@ private fun Gain(worth: Long, putIn: Long, currency: String, masked: Boolean) {
     )
 }
 
-@Composable
-private fun InvestmentCard(item: InvestmentEntity, onOpen: () -> Unit, onAddMoney: () -> Unit) {
-    val masked = LocalPrivacyBlur.current
-    val colors = LocalTrackerColors.current
-    Surface(onClick = onOpen, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(item.kind.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(item.name.ifBlank { item.kind.label }, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(item.kind.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(MoneyFormat.format(item.putInMinor, item.currency, masked = masked), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-                }
-            }
-            Box(Modifier.padding(start = 20.dp)) { SmallButton("Add money", filled = false, onClick = onAddMoney) }
-        }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Details(
@@ -575,6 +498,7 @@ private fun Details(
     fun money(minor: Long) = MoneyFormat.format(minor, item.currency, masked = masked)
     fun nameOf(move: InvestmentMoveEntity) = accounts.firstOrNull { it.accountId == move.accountId }?.name
     var removing by remember { mutableStateOf<InvestmentMoveEntity?>(null) }
+    var explaining by remember { mutableStateOf(false) }
     removing?.let { move ->
         AlertDialog(
             onDismissRequest = { removing = null },
@@ -586,7 +510,7 @@ private fun Details(
     }
     EditorSheet(item.name.ifBlank { item.kind.label }, onDismiss) {
         Column {
-            Text(money(item.putInMinor), style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold))
+            Text(money(item.putInMinor), style = MaterialTheme.typography.headlineLarge)
             Text(
                 when (item.ipoStatus) {
                     IpoStatus.APPLIED -> "Blocked for the IPO" + (item.ipoListingEpochDay?.let { " · result by ${dayText(it)}" } ?: "")
@@ -596,7 +520,7 @@ private fun Details(
                 },
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (item.ipoStatus == IpoStatus.ALLOTTED && item.currentValueMinor != item.investedMinor) Gain(item.currentValueMinor, item.putInMinor, item.currency, masked)
+            if (item.ipoStatus != IpoStatus.APPLIED && !item.kind.isDeposit && item.investedMinor > 0L && item.currentValueMinor != item.investedMinor) Gain(item.currentValueMinor, item.putInMinor, item.currency, masked)
             Platform.of(item.platform ?: "")?.let { p ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
                     PlatformBadge(p, 20.dp)
@@ -625,6 +549,11 @@ private fun Details(
             }
             if (item.ipoStatus == IpoStatus.ALLOTTED || item.ipoStatus == IpoStatus.NOT_ALLOTTED) SmallButton("Change result", filled = false, onClick = onReopenIpo)
             SmallButton("Edit", filled = false, onClick = onEdit)
+            SmallButton("Explain it to me", filled = false) { explaining = !explaining }
+        }
+        if (explaining) {
+            Text("Asks an AI what it is, what it costs, how it's taxed and what could go wrong. Only its name goes along, never your amounts.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            com.justtrack.app.ui.sections.AskAi(prompt = { com.justtrack.app.domain.InvestAi.explainPrompt(item.name.ifBlank { item.kind.label }, item.kind) }, toast = "Prompt's in. Send it and read the answer there")
         }
         Column {
             moves.forEach { move ->
@@ -652,7 +581,7 @@ private fun HistoryRow(title: String, day: String, amount: String, onRemove: (()
             Text(title, style = MaterialTheme.typography.bodyMedium)
             Text(day, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text(amount, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+        Text(amount, style = MaterialTheme.typography.bodyMedium)
         if (onRemove != null) IconButton(onClick = onRemove) { Icon(Icons.Rounded.Close, contentDescription = "Remove $amount, $day", modifier = Modifier.size(18.dp)) }
     }
 }
@@ -699,7 +628,7 @@ private fun MoveDialog(item: InvestmentEntity, way: Way, banks: List<AccountBala
 }
 
 /** What's being added: a kind of investment, or an IPO application. */
-private enum class AddType(val label: String, val about: String, val icon: ImageVector) {
+internal enum class AddType(val label: String, val about: String, val icon: ImageVector) {
     MUTUAL_FUND("Mutual fund", "SIP, index, ELSS", Icons.Rounded.Savings),
     STOCK("Stock", "Shares you bought", Icons.Rounded.ShowChart),
     IPO("IPO", "Applied, money blocked", Icons.Rounded.RocketLaunch),
@@ -713,6 +642,9 @@ private enum class AddType(val label: String, val about: String, val icon: Image
     CRYPTO("Crypto", "Bitcoin and the rest", Icons.Rounded.CurrencyBitcoin),
     OTHER("Other", "Anything else", Icons.AutoMirrored.Rounded.TrendingUp),
     ;
+
+    /** Fits a small tile. */
+    val short: String get() = when (this) { FD -> "FD"; RD -> "RD"; else -> label }
 
     val kind: InvestmentKind get() = when (this) {
         MUTUAL_FUND -> InvestmentKind.MUTUAL_FUND
@@ -732,32 +664,6 @@ private enum class AddType(val label: String, val about: String, val icon: Image
     val usualRate: String get() = when (this) { FD -> "7"; RD -> "6.8"; PPF -> "7.1"; EPF -> "8.25"; else -> "" }
 }
 
-/** A big tile for each type: icon, name and a line on what it's for. */
-@Composable
-private fun TypeTile(type: AddType, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val primary = MaterialTheme.colorScheme.primary
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-        border = androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 1.dp, if (selected) primary else MaterialTheme.colorScheme.outlineVariant),
-        modifier = modifier,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(12.dp)) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.size(38.dp).clip(CircleShape).background(if (selected) primary else MaterialTheme.colorScheme.surfaceContainerHighest),
-            ) {
-                Icon(type.icon, contentDescription = null, tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-            }
-            Column(Modifier.padding(start = 10.dp)) {
-                Text(type.label, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), maxLines = 1)
-                Text(type.about, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
-}
-
 /** The amount, big, with the currency in front. */
 @Composable
 private fun BigAmount(text: String, onChange: (String) -> Unit, label: String, symbol: String) {
@@ -766,7 +672,7 @@ private fun BigAmount(text: String, onChange: (String) -> Unit, label: String, s
         onValueChange = { v -> onChange(v.filter { it.isDigit() || it == '.' || it == ',' }) },
         label = { Text(label) },
         prefix = { Text("$symbol ", style = MaterialTheme.typography.headlineSmall) },
-        textStyle = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+        textStyle = MaterialTheme.typography.headlineSmall,
         singleLine = true,
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
         shape = RoundedCornerShape(16.dp),
@@ -784,7 +690,10 @@ private fun Editor(
     onDelete: (() -> Unit)?,
     /** The app the last one of each type went into, to start with the same. */
     lastPlatform: (InvestmentKind) -> String? = { null },
+    onScreenshot: () -> Unit = {},
 ) {
+    var picked by remember { mutableStateOf(initial != null) }
+    var more by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf(initial?.name.orEmpty()) }
     var platform by remember { mutableStateOf(Platform.of((if (initial != null) initial.platform else lastPlatform(InvestmentKind.MUTUAL_FUND)) ?: "")) }
     var type by remember {
@@ -824,13 +733,13 @@ private fun Editor(
     EditorSheet(
         when {
             initial != null -> "Edit"
-            ipo -> "Apply for an IPO"
-            else -> "Add an investment"
+            !picked -> "What did you put money in?"
+            else -> "Add"
         },
         onDismiss,
         canSave = if (initial != null) !sipOn || (sipAmount != null && sipSource != null)
         else amount != null && source != null && (worth.isBlank() || parseMinor(worth) != null) && (!ipo || name.isNotBlank()),
-        onSave = {
+        onSave = if (!picked) null else ({
             val named = name.trim().ifEmpty { type.label }
             if (initial != null) {
                 onSave(
@@ -870,45 +779,29 @@ private fun Editor(
                     source?.accountId,
                 )
             }
-        },
+        }),
         deleteNote = "Money it took from your accounts goes back to them, as if you never added it.",
         onDelete = onDelete,
     ) {
-        if (initial == null) {
-            // Two to a row, so each has room for its name and what it's for.
-            fun pick(t: AddType) {
-                type = t
-                if (rateText.isBlank() || AddType.entries.any { it.usualRate == rateText }) rateText = t.usualRate
-                if (t == AddType.PPF && maturity == null) maturity = com.justtrack.app.domain.Deposits.plusMonths(day, 15 * 12)
-                val fits = platformsFor(t)
-                platform = Platform.of(lastPlatform(t.kind) ?: "")?.takeIf { it in fits }
-                    ?: platform?.takeIf { it in fits && it != Platform.OTHER }
-                    ?: when (platform) { Platform.KITE -> Platform.COIN; Platform.COIN -> Platform.KITE; else -> null }?.takeIf { it in fits }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                types.take(4).chunked(2).forEach { pair ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        pair.forEach { t ->
-                            TypeTile(t, t == type, Modifier.weight(1f)) { pick(t) }
-                        }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
-                    }
-                }
-                // The rest, smaller: deposits, retirement, gold and the like.
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    types.drop(4).forEach { t ->
-                        androidx.compose.material3.FilterChip(
-                            selected = t == type, onClick = { pick(t) },
-                            label = { Text(t.label) },
-                            leadingIcon = { Icon(t.icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        )
-                    }
-                }
-            }
+        fun pick(t: AddType) {
+            type = t
+            if (rateText.isBlank() || AddType.entries.any { it.usualRate == rateText }) rateText = t.usualRate
+            maturity = if (t == AddType.PPF) com.justtrack.app.domain.Deposits.plusMonths(day, 15 * 12) else null
+            val fits = platformsFor(t)
+            platform = Platform.of(lastPlatform(t.kind) ?: "")?.takeIf { it in fits }
+            picked = true
         }
-        if (platformsFor(type).isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            FieldLabel(if (ipo) "Applied through" else "Bought on")
-            PlatformChips(platform, { platform = it }, platformsFor(type))
+        if (!picked) {
+            PickType(::pick, onScreenshot)
+            return@EditorSheet
+        }
+        if (initial == null) Row(verticalAlignment = Alignment.CenterVertically) {
+            TypeIcon(type.icon, kindShades()[type.kind.ordinal], 38.dp)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(type.label, style = MaterialTheme.typography.bodyLarge)
+                Text(type.about, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TextButton(onClick = { picked = false }) { Text("Change") }
         }
         Field(
             name, { name = it }, if (ipo) "Company" else "Name",
@@ -927,6 +820,10 @@ private fun Editor(
                 AddType.OTHER -> "What it is"
             },
         )
+        if (platformsFor(type).isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            FieldLabel(if (ipo) "Applied through" else "Bought on")
+            PlatformChips(platform, { platform = it }, platformsFor(type))
+        }
         if (initial == null) {
             BigAmount(text, { text = it }, when { ipo -> "Amount applied for (blocked)"; rd -> "Every month"; type == AddType.FD -> "Amount deposited"; else -> "Amount put in" }, symbol)
             SourcePicker(if (ipo) "Blocked in which account?" else "From which account?", "Already paid", banks, currency, source) { source = it }
@@ -937,7 +834,7 @@ private fun Editor(
             )
             DayField(if (ipo) "Applied on" else "When", day.takeIf { it != today() }, none = "Today") { day = it ?: today() }
             if (!ipo && !deposit) SipSwitch(sip, { sip = it }, if (sip && amount != null) "${MoneyFormat.format(amount, currency)} goes in on the ${ordinal(sipDayOfMonth)} of every month, from that account" else "Put the same amount in every month, by itself")
-            if (!ipo && !deposit) Field(worth, { worth = it }, "Worth now (optional)", number = true, placeholder = "Same as put in")
+            if (!ipo && !deposit && more) Field(worth, { worth = it }, "Worth now (optional)", number = true, placeholder = "Same as put in")
         } else if (initial.ipoStatus != IpoStatus.APPLIED && !deposit) {
             Field(worth, { worth = it }, "Worth now ($symbol)", number = true, hint = "Update it when the value changes")
         }
@@ -959,7 +856,8 @@ private fun Editor(
         if (ipo || initial?.ipoStatus != null) {
             DayField("Result or listing day", listing, quick = listOf("In 3 days" to 3L, "In 6 days" to 6L), none = "Not sure") { listing = it ?: (today() + 6) }
         }
-        Field(notes, { notes = it }, "Note (optional)", singleLine = false)
+        if (initial != null || more) Field(notes, { notes = it }, "Note (optional)", singleLine = false)
+        else TextButton(onClick = { more = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text(if (ipo || deposit) "Add a note" else "What it's worth now, or a note") }
     }
 }
 
@@ -976,7 +874,7 @@ private fun SipSwitch(on: Boolean, onChange: (Boolean) -> Unit, about: String) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             Icon(Icons.Rounded.EventRepeat, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text("Monthly SIP", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+                Text("Monthly SIP", style = MaterialTheme.typography.titleSmall)
                 Text(about, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             androidx.compose.material3.Switch(checked = on, onCheckedChange = onChange)
@@ -993,7 +891,7 @@ private fun IpoBlockedBanner(waiting: List<InvestmentEntity>, masked: Boolean) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(16.dp)) {
             Icon(Icons.Rounded.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
             Column(Modifier.padding(start = 12.dp)) {
-                Text("${MoneyFormat.format(total, currency, masked = masked)} blocked", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onTertiaryContainer)
+                Text("${MoneyFormat.format(total, currency, masked = masked)} blocked", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
                 Text(
                     "In ${waiting.size} IPO${if (waiting.size == 1) "" else "s"}. Not spent, not invested yet: it's yours until the result.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -1018,7 +916,7 @@ private fun IpoCard(ipo: InvestmentEntity, account: String?, masked: Boolean, on
                     Icon(Icons.Rounded.RocketLaunch, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.size(20.dp))
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(ipo.name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(ipo.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         listOfNotNull(
                             account?.let { "Blocked in $it" },
@@ -1033,10 +931,10 @@ private fun IpoCard(ipo: InvestmentEntity, account: String?, masked: Boolean, on
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Text(MoneyFormat.format(applied, ipo.currency, masked = masked), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                Text(MoneyFormat.format(applied, ipo.currency, masked = masked), style = MaterialTheme.typography.titleMedium)
             }
             if (due) {
-                Text("Did you get it?", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+                Text("Did you get it?", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = if (due) 0.dp else 10.dp)) {
                 SmallButton(if (due) "Got it" else "Got the result: allotted", filled = due, onClick = onGotIt)
@@ -1053,7 +951,7 @@ private fun PastIpoRow(ipo: InvestmentEntity, masked: Boolean, onOpen: () -> Uni
     Surface(onClick = onOpen, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Column(Modifier.weight(1f)) {
-                Text(ipo.name, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(ipo.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     if (got) "Allotted ${MoneyFormat.format(ipo.investedMinor, ipo.currency, masked = masked)}" else "Not allotted, all came back",
                     style = MaterialTheme.typography.bodySmall,
@@ -1109,7 +1007,7 @@ fun IpoResultCards(due: List<InvestmentEntity>, onGotIt: () -> Unit, onNotAllott
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.RocketLaunch, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text("${ipo.name} IPO: result's out", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onTertiaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${ipo.name} IPO: result's out", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onTertiaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             "${MoneyFormat.format(ipo.ipoAppliedMinor ?: ipo.investedMinor, ipo.currency, masked = masked)} blocked. Did you get it?",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -1126,7 +1024,7 @@ fun IpoResultCards(due: List<InvestmentEntity>, onGotIt: () -> Unit, onNotAllott
 }
 
 
-private fun trimRate(r: Double) = if (r % 1.0 == 0.0) "${r.toInt()}" else "$r"
+internal fun trimRate(r: Double) = if (r % 1.0 == 0.0) "${r.toInt()}" else "$r"
 
 /** What a deposit pays out on maturity: a fixed deposit grows; a recurring one adds an instalment a month. */
 private fun maturityAmount(kind: InvestmentKind, invested: Long, instalment: Long?, rate: Double, start: Long, maturity: Long): Long? = when (kind) {
@@ -1177,7 +1075,7 @@ private fun DepositTerms(
         val putIn = if (kind == InvestmentKind.RECURRING_DEPOSIT) amount * months else amount
         Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp)) {
-                Text("${MoneyFormat.format(atEnd, currency)} on ${dayText(maturity)}", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text("${MoneyFormat.format(atEnd, currency)} on ${dayText(maturity)}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 Text(
                     (if (kind == InvestmentKind.RECURRING_DEPOSIT) "$months instalments, ${MoneyFormat.format(putIn, currency)} in all, " else "") +
                         "${MoneyFormat.format(atEnd - putIn, currency)} interest. Its worth grows here by itself as the days go.",

@@ -511,6 +511,15 @@ class ScreenshotsTest {
     fun newInvestment() = screen("new-investment") { open("Investments"); tapIcon("Add") }
 
     @Test
+    fun investAll() = screen("invest-all") { open("Investments"); tap("Everything") }
+
+    @Test
+    fun investFund() = screen("invest-fund") { open("Investments"); tapIcon("Add"); compose.onAllNodes(hasText("Mutual fund")).onFirst().performClick() }
+
+    @Test
+    fun investGrow() = screen("invest-grow") { open("Investments"); tapIcon("What could it grow to?") }
+
+    @Test
     fun wishlist() = screen("wishlist") { open("Wishlist") }
 
     @Test
