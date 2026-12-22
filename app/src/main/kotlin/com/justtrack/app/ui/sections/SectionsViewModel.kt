@@ -38,6 +38,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.justtrack.app.domain.about
+import com.justtrack.app.domain.with
 
 /** Cards & coupons, Places, Watchlist and Side income. */
 class SectionsViewModel(application: Application) : AndroidViewModel(application) {
@@ -48,6 +50,10 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
 
     /** Shown once at the bottom of the screen. */
     val message = MutableStateFlow<String?>(null)
+
+    val undo = com.justtrack.app.ui.UndoQueue()
+
+    fun runUndo(offer: com.justtrack.app.ui.UndoQueue.Offer) = act { undo.run(offer) }
 
     private fun act(said: String? = null, work: suspend () -> Unit) {
         viewModelScope.launch {
@@ -103,16 +109,27 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
     fun useCoupon(coupon: CouponEntity, used: Boolean) =
         act { db.cardDao().upsertCoupon(coupon.copy(usedEpochDay = if (used) today() else null)) }
 
-    val places: StateFlow<List<PlaceEntity>> = db.placeDao().observeAll().held()
+    private val everyPlace = db.placeDao().observeAll()
+    val places: StateFlow<List<PlaceEntity>> = everyPlace.map { all -> all.filterNot { it.about.archived } }.held()
+    val archivedPlaces: StateFlow<List<PlaceEntity>> = everyPlace.map { all -> all.filter { it.about.archived } }.held()
+
+    fun archivePlace(place: PlaceEntity, on: Boolean) = act(if (on) null else "${place.name} is back") {
+        db.placeDao().upsert(place.with(place.about.copy(archived = on)))
+        if (on) undo.add("place", { db.placeDao().upsert(place) }) { n -> if (n == 1) "${place.name} moved to the archive" else "$n places moved to the archive" }
+    }
     val placeVisits: StateFlow<List<PlaceVisitEntity>> = db.placeDao().observeVisits().held()
 
     fun savePlace(place: PlaceEntity) = act(if (place.id != 0L) "Saved" else if (place.isBucket) "Added to your bucket list" else "Saved to Places") { db.placeDao().upsert(place) }
+
+    fun savePlaces(places: List<PlaceEntity>) = act(if (places.size == 1) "${places.first().name} saved" else "${places.size} places saved") {
+        places.forEach { db.placeDao().upsert(it) }
+    }
 
     fun deletePlace(place: PlaceEntity) = act("${place.name} removed") { repository.deletePlace(place.id) }
 
     fun visitPlace(place: PlaceEntity) = act {
         db.placeDao().addVisit(PlaceVisitEntity(placeId = place.id, dateEpochDay = today()))
-        if (!place.isDone) db.placeDao().upsert(place.copy(isDone = true))
+        db.placeDao().upsert(place.copy(isDone = true))
     }
 
     fun removeVisit(place: PlaceEntity, day: Long) = act { db.placeDao().deleteVisit(place.id, day) }
@@ -193,18 +210,15 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
     // ---- Scan a bill: drafts wait here until approved. ----
     private val draftsFile get() = java.io.File(java.io.File(getApplication<Application>().filesDir, "bills").apply { mkdirs() }, "drafts.json")
     private val learnPrefs get() = getApplication<Application>().getSharedPreferences("bill_learn", android.content.Context.MODE_PRIVATE)
-    private val _billDrafts = MutableStateFlow(runCatching { com.justtrack.app.domain.BillDrafts.decode(draftsFile.readText()) }.getOrDefault(emptyList()))
+    private val _billDrafts = MutableStateFlow(readDrafts())
+    private fun readDrafts() = com.justtrack.app.data.local.SafeFile.read(draftsFile, emptyList()) { com.justtrack.app.domain.BillDrafts.decodeOrNull(it) }
     val billDrafts: StateFlow<List<com.justtrack.app.domain.BillDraft>> = _billDrafts
 
     private fun storeDrafts(list: List<com.justtrack.app.domain.BillDraft>) {
         // Logged ones are kept for a while to spot a bill scanned twice; drafts are kept until you decide.
         val kept = list.filter { !it.isLogged } + list.filter { it.isLogged }.sortedByDescending { it.loggedAtMillis ?: 0L }.take(40)
         _billDrafts.value = kept.sortedByDescending { it.createdAtMillis }
-        runCatching {
-            val tmp = java.io.File(draftsFile.parentFile, "drafts.tmp")
-            tmp.writeText(com.justtrack.app.domain.BillDrafts.encode(_billDrafts.value))
-            tmp.renameTo(draftsFile)
-        }
+        com.justtrack.app.data.local.SafeFile.write(draftsFile, com.justtrack.app.domain.BillDrafts.encode(_billDrafts.value))
     }
 
     /** The category you picked last time for an item with this name. */
@@ -246,6 +260,19 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
     // ---- Returns: things going back to the shop, inside Bills & subscriptions. ----
     private val _returns = MutableStateFlow(com.justtrack.app.data.local.ReturnsStore.read(application))
     val returns: StateFlow<List<com.justtrack.app.domain.ReturnItem>> = _returns
+
+    init {
+        // A restore replaced the files: show those, or the next save would write the old ones back over them.
+        viewModelScope.launch {
+            var seen = com.justtrack.app.data.transfer.AppExtras.restored.value
+            com.justtrack.app.data.transfer.AppExtras.restored.collect { n ->
+                if (n == seen) return@collect
+                seen = n
+                _returns.value = com.justtrack.app.data.local.ReturnsStore.read(getApplication())
+                _billDrafts.value = readDrafts()
+            }
+        }
+    }
 
     /** Spending from the last 90 days, to start a return from what you bought. */
     val recentBuys: StateFlow<List<com.justtrack.app.data.local.TransactionDetailRow>> = repository.observeAllTransactions(null)
@@ -493,7 +520,20 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
 
     fun deleteTitle(item: WatchItemEntity) = act(null) { db.watchDao().deleteById(item.id) }
 
-    val sideJobs: StateFlow<List<SideJobEntity>> = db.sideJobDao().observeAll().held()
+    private val everyJob = db.sideJobDao().observeAll()
+    val sideJobs: StateFlow<List<SideJobEntity>> = everyJob.map { all -> all.filterNot { it.about.archived } }.held()
+    val archivedJobs: StateFlow<List<SideJobEntity>> = everyJob.map { all -> all.filter { it.about.archived } }.held()
+
+    fun archiveJob(job: SideJobEntity, on: Boolean) = act(if (on) null else "Job is back") {
+        // Its clock stops too, or it would run unseen.
+        db.sideJobDao().upsert(job.with(job.about.stopped(System.currentTimeMillis()).copy(archived = on)))
+        if (on) undo.add("job", { db.sideJobDao().upsert(job) }) { n -> if (n == 1) "Job moved to the archive" else "$n jobs moved to the archive" }
+    }
+
+    fun saveJobs(jobs: List<SideJobEntity>) = act(if (jobs.size == 1) "Job added" else "${jobs.size} jobs added") { jobs.forEach { db.sideJobDao().upsert(it) } }
+
+    /** The clock, a reminder sent: saved without saying so. */
+    fun noteJob(job: SideJobEntity) = act { db.sideJobDao().upsert(job) }
 
     fun saveJob(job: SideJobEntity) = act(if (job.id == 0L) "Job added" else "Saved") { db.sideJobDao().upsert(job) }
 
@@ -617,7 +657,11 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
 
     fun clearDone(listId: Long) = act("Cleared") { db.todoDao().clearDone(listId) }
 
-    fun deleteCoupon(coupon: CouponEntity) = act("${coupon.title} removed") { db.cardDao().deleteCoupon(coupon.id) }
+    fun deleteCoupon(coupon: CouponEntity) =
+        act {
+            db.cardDao().deleteCoupon(coupon.id)
+            undo.add("coupon", { db.cardDao().upsertCoupon(coupon) }) { n -> if (n == 1) "${coupon.title} removed" else "$n coupons removed" }
+        }
 }
 
 /** "amazon.in" for a link, as a stand-in name. */

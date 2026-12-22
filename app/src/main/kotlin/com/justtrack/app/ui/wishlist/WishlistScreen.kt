@@ -49,6 +49,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.background
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -73,7 +78,6 @@ import com.justtrack.app.ui.sections.EditorSheet
 import com.justtrack.app.ui.sections.EmptyNote
 import com.justtrack.app.ui.sections.Field
 import com.justtrack.app.ui.sections.FieldLabel
-import com.justtrack.app.ui.sections.Headline
 import com.justtrack.app.ui.sections.SectionPage
 import com.justtrack.app.ui.sections.SmallButton
 import com.justtrack.app.ui.sections.dayText
@@ -116,6 +120,8 @@ fun WishlistScreen(
     var openId by remember { mutableStateOf<Long?>(null) }
     var showEditor by remember { mutableStateOf(false) }
     var prefill by remember { mutableStateOf<ParsedWishlistShare?>(null) }
+    var playing by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<WishlistItemEntity?>(null) }
     var celebrating by remember { mutableStateOf<WishlistItemEntity?>(null) }
     LaunchedEffect(pendingShared) {
         if (pendingShared != null) {
@@ -135,6 +141,23 @@ fun WishlistScreen(
             // Put back exactly as it was, whichever list it came from.
             if (snackbar.showSnackbar(said, actionLabel = "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) onMoveItem(item, item.status)
         }
+    }
+
+    fun delete(item: WishlistItemEntity) {
+        onDeleteItem(item.id)
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            if (snackbar.showSnackbar("Deleted ${item.title.take(30)}", actionLabel = "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) onMoveItem(item, item.status)
+        }
+    }
+    deleting?.let { item ->
+        com.justtrack.app.ui.sections.ConfirmDelete(
+            "Delete ${item.title.take(40)}?", "It goes from your wishlist for good. To keep a record of what you didn't buy, skip it instead.", { deleting = null }, confirm = "Delete",
+        ) { showEditor = false; prefill = null; delete(item) }
+    }
+    if (playing) ThisOrThat(items.filter { it.status == WishlistStatus.WAITING }, { playing = false }) { winner ->
+        playing = false
+        if (winner.coolDownDays != 1) onSaveItem(winner.copy(coolDownDays = 1))
     }
 
     celebrating?.let { item ->
@@ -162,7 +185,7 @@ fun WishlistScreen(
             onMoveShared = { showEditor = false; prefill = null; onMoveShared(it) },
             onDismiss = { showEditor = false; prefill = null },
             onSave = { onSaveItem(it); showEditor = false; prefill = null },
-            onDelete = { onDeleteItem(it); showEditor = false; prefill = null },
+            onDelete = { id -> deleting = items.firstOrNull { it.id == id } },
         )
     }
 
@@ -176,12 +199,7 @@ fun WishlistScreen(
         )
     }
     SectionPage("Wishlist", onBack, "Add", { editing = null; prefill = null; showEditor = true }, snackbar = snackbar) {
-        item {
-            Choices(WishlistStatus.entries, shown, { status ->
-                val count = items.count { it.status == status }
-                tabName(status) + if (count == 0) "" else " $count"
-            }) { shown = it }
-        }
+        item(key = "tabs") { WishTabs(WishlistStatus.entries.associateWith { s -> items.count { it.status == s } }, shown) { shown = it } }
         if (list.isEmpty()) {
             item {
                 when (shown) {
@@ -191,16 +209,9 @@ fun WishlistScreen(
                 }
             }
         } else {
-            item {
+            item(key = "hero") {
                 val total = MoneyFormat.format(list.filter { it.currency == currency }.sumOf { it.priceMinor }, currency, masked = masked)
-                Headline(
-                    when (shown) {
-                        WishlistStatus.WAITING -> "Everything on your list"
-                        WishlistStatus.BOUGHT -> "Spent on things you wanted"
-                        WishlistStatus.SKIPPED -> "Kept by skipping"
-                    },
-                    total,
-                )
+                WishHero(shown, list.size, total, onPlay = { playing = true }.takeIf { shown == WishlistStatus.WAITING && list.size > 1 })
             }
             items(list, key = { it.id }) { item ->
                 WishCard(
@@ -210,20 +221,14 @@ fun WishlistScreen(
                     onEdit = { editing = item; prefill = null; showEditor = true },
                     onMove = { move(item, it) },
                     onLog = { onLogItem(item) },
-                    onDelete = {
-                        onDeleteItem(item.id)
-                        scope.launch {
-                            snackbar.currentSnackbarData?.dismiss()
-                            if (snackbar.showSnackbar("Deleted ${item.title.take(30)}", actionLabel = "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) onMoveItem(item, item.status)
-                        }
-                    },
+                    onDelete = { deleting = item },
                 )
             }
         }
     }
 }
 
-private fun tabName(status: WishlistStatus) = when (status) {
+internal fun tabName(status: WishlistStatus) = when (status) {
     WishlistStatus.WAITING -> "Want"
     WishlistStatus.BOUGHT -> "Bought"
     WishlistStatus.SKIPPED -> "Skipped"
@@ -242,17 +247,20 @@ private fun WishCard(
     val masked = LocalPrivacyBlur.current
     var menu by remember { mutableStateOf(false) }
     val waiting = item.status == WishlistStatus.WAITING
-    Surface(onClick = onOpen, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(start = 16.dp, top = 8.dp, end = 4.dp, bottom = if (waiting) 8.dp else 14.dp)) {
+    val skipped = item.status == WishlistStatus.SKIPPED
+    // Hung a little crooked, each its own way.
+    Surface(
+        onClick = onOpen, shape = TagShape, color = if (skipped) MaterialTheme.colorScheme.surfaceContainerHigh else paperOf(item),
+        contentColor = if (skipped) MaterialTheme.colorScheme.onSurface else TagInk,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).rotate(if (skipped) 0f else if (item.id % 2 == 0L) -0.8f else 0.8f),
+    ) {
+        Column(Modifier.padding(start = 42.dp, top = 10.dp, end = 6.dp, bottom = 14.dp)) {
             Row {
-                ShopBadge(item.storeName, item.url, modifier = Modifier.padding(top = 8.dp, end = 12.dp))
-                Column(Modifier.weight(1f).padding(top = 8.dp)) {
-                    Text(item.title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    val about = listOfNotNull(
-                        item.storeName.takeIf { it.isNotBlank() },
-                        if (waiting) priorityLabel(item.coolDownDays).takeIf { item.coolDownDays != 2 } else item.resolvedAtEpochDay?.let(::dayText),
-                    ).joinToString(", ")
-                    if (about.isNotEmpty()) Text(about, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                    ShopBadge(item.storeName, item.url, size = 30.dp)
+                    val about = if (waiting) item.storeName else listOfNotNull(item.storeName.ifBlank { null }, item.resolvedAtEpochDay?.let(::dayText)).joinToString(" · ")
+                    Text(about, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (item.status == WishlistStatus.BOUGHT) Stamp("Got it") else if (waiting && item.coolDownDays == 1) Stamp("Must have")
                 }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = "More for ${item.title}") }
@@ -270,25 +278,26 @@ private fun WishCard(
                     }
                 }
             }
-            Text(
-                MoneyFormat.format(item.priceMinor, item.currency, masked = masked),
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                color = if (item.status == WishlistStatus.SKIPPED) LocalTrackerColors.current.income else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-            if (idea != null) Text(idea, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (waiting || item.url.isNotBlank()) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().padding(top = 4.dp, end = 8.dp)) {
-                    if (waiting) {
-                        SmallButton("Bought it") { onMove(WishlistStatus.BOUGHT) }
-                        SmallButton("Skip", filled = false) { onMove(WishlistStatus.SKIPPED) }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    if (item.url.isNotBlank()) {
-                        val open = openLink(item)
-                        TextButton(onClick = open) {
-                            Text("Open")
-                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "link for ${item.title}", modifier = Modifier.padding(start = 6.dp).size(18.dp))
+            Column(Modifier.padding(end = 12.dp)) {
+                Text(
+                    item.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, textDecoration = if (skipped) TextDecoration.LineThrough else null),
+                )
+                Text(
+                    (if (skipped) "+" else "") + MoneyFormat.format(item.priceMinor, item.currency, masked = masked),
+                    style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold), maxLines = 1,
+                    color = if (skipped) LocalTrackerColors.current.income else TagInk,
+                )
+                if (idea != null) Text(idea, style = MaterialTheme.typography.bodyMedium)
+                if (waiting || item.url.isNotBlank()) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        if (waiting) {
+                            Button(onClick = { onMove(WishlistStatus.BOUGHT) }, colors = ButtonDefaults.buttonColors(containerColor = TagInk, contentColor = Color.White)) { Text("Bought it") }
+                            TextButton(onClick = { onMove(WishlistStatus.SKIPPED) }, colors = ButtonDefaults.textButtonColors(contentColor = TagInk)) { Text("Skip") }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if (item.url.isNotBlank()) IconButton(onClick = openLink(item)) {
+                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open the link for ${item.title}")
                         }
                     }
                 }
@@ -312,8 +321,8 @@ private fun WishSheet(item: WishlistItemEntity, ideas: List<String>, hours: Stri
     val waiting = item.status == WishlistStatus.WAITING
     val days = today() - item.createdAtEpochDay
     EditorSheet(item.title, onDismiss) {
-        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(20.dp)) {
+        Surface(shape = TagShape, color = paperOf(item), contentColor = TagInk, modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(start = 42.dp, top = 22.dp, end = 20.dp, bottom = 22.dp)) {
                 if (item.storeName.isNotBlank() || shopFor(item.storeName, item.url) != null || com.justtrack.app.ui.components.brandLogoFor(item.storeName, item.url) != null) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ShopBadge(item.storeName, item.url, size = 24.dp)
@@ -322,7 +331,7 @@ private fun WishSheet(item: WishlistItemEntity, ideas: List<String>, hours: Stri
                 }
                 Text(
                     MoneyFormat.format(item.priceMinor, item.currency, masked = LocalPrivacyBlur.current),
-                    style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.Bold), maxLines = 1,
                 )
                 Text(
                     when {
@@ -349,9 +358,17 @@ private fun WishSheet(item: WishlistItemEntity, ideas: List<String>, hours: Stri
             }
         }
         if (waiting && (ideas.isNotEmpty() || hours != null)) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                FieldLabel("Ways to get there")
-                (ideas + listOfNotNull(hours?.let { "It costs $it" })).forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Ways to get there", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+                (ideas + listOfNotNull(hours?.let { "It costs $it" })).forEachIndexed { i, way ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(14.dp),
+                    ) {
+                        Text("${i + 1}", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
+                        Text(way, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

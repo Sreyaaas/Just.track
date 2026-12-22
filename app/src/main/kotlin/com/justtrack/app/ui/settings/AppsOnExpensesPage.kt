@@ -50,7 +50,7 @@ internal fun AppsOnExpensesRow(hidden: Set<String>, onOpen: () -> Unit) {
     val shown = ViaGroup.entries.sumOf { g -> SpendVia.options(g).count { "${g.name}:${it.key}" !in hidden } }
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth().findable("Apps on expenses").clickable(onClick = onOpen).padding(vertical = 6.dp),
     ) {
         Icon(Icons.Rounded.Apps, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(12.dp))

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
@@ -54,6 +56,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Toll
 import androidx.compose.material.icons.rounded.Visibility
@@ -84,6 +87,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -176,7 +181,18 @@ fun CardsScreen(
     onShownCard: () -> Unit = {},
     /** Opens the metro map, in the card's city when it has one; null on builds without it. */
     onMetroMap: ((city: String?) -> Unit)? = null,
+    /** Rides with stations, for the usual one on the metro card; and opening one. */
+    metroRides: List<com.justtrack.app.domain.MetroHabits.Ride> = emptyList(),
+    onMetroRide: (from: String, to: String) -> Unit = { _, _ -> },
+    /** Logs a ride on this card in one tap. */
+    onLogRide: (card: CardEntity, from: String, to: String, fareMinor: Long) -> Unit = { _, _, _, _ -> },
 ) {
+    fun metroOn(card: CardEntity) = if (onMetroMap == null) MetroCardActions() else MetroCardActions(
+        metroRides, onMetroRide,
+        // One with no city of its own (Bharat Yatra) opens where you last rode.
+        onMap = { onMetroMap(com.justtrack.app.domain.Metro.cityFor(MetroDesign.of(card))) },
+        onLogRide = { f, t, fare -> onLogRide(card, f, t, fare) },
+    )
     // Opens on credit cards, unless the only active cards are of the other kind.
     val activeCards = remember(cards) { cards.filter { !it.card.isArchived } }
     val archivedCards = remember(cards) { cards.filter { it.card.isArchived } }
@@ -192,6 +208,7 @@ fun CardsScreen(
     var editingCard by remember { mutableStateOf<CardEntity?>(null) }
     var openCardId by rememberSaveable { mutableStateOf<Long?>(null) }
     var editingCoupon by remember { mutableStateOf<CouponEntity?>(null) }
+    var showingCoupon by remember { mutableStateOf<CouponEntity?>(null) }
     var payingQr by remember { mutableStateOf<CardEntity?>(null) }
     var pickingReminders by remember { mutableStateOf(false) }
     var payingBill by remember { mutableStateOf<Long?>(null) }
@@ -226,6 +243,14 @@ fun CardsScreen(
 
     val (creditCards, nonCredit) = activeCards.partition { it.card.kind == CardKind.CREDIT }
     val (giftCards, others) = nonCredit.partition { it.card.kind == CardKind.GIFT }
+    val waiting = remember(activeCards, activeCoupons, transactions, now) { waitingTabs(activeCards, activeCoupons, transactions, now) }
+    // The credit card that's showing; the numbers under it are this one's.
+    val creditPager = androidx.compose.foundation.pager.rememberPagerState { creditCards.size }
+    val pageScope = androidx.compose.runtime.rememberCoroutineScope()
+    androidx.compose.runtime.LaunchedEffect(openCardId) {
+        val page = creditCards.indexOfFirst { it.card.id == openCardId }
+        if (page >= 0 && page != creditPager.currentPage) creditPager.scrollToPage(page)
+    }
 
     SectionPage(
         title = "Cards & coupons",
@@ -239,6 +264,11 @@ fun CardsScreen(
                     Icon(Icons.Rounded.MoreVert, contentDescription = "More options")
                 }
                 DropdownMenu(expanded = topMenu, onDismissRequest = { topMenu = false }) {
+                    if (creditCards.isNotEmpty()) DropdownMenuItem(
+                        text = { Text("Bill reminders") },
+                        leadingIcon = { Icon(Icons.Rounded.Notifications, contentDescription = null) },
+                        onClick = { topMenu = false; pickingReminders = true },
+                    )
                     DropdownMenuItem(
                         text = { Text("Archived") },
                         leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null) },
@@ -248,7 +278,7 @@ fun CardsScreen(
             }
         },
     ) {
-        item { Choices(Tab.entries, tab, { it.label }) { chosen = it } }
+        item { CardTabs(tab, waiting) { chosen = it } }
         if (!onCoupons) {
             val (withMoney, bank) = others.partition { it.card.kind.hasBalance }
             // Metro for anyone: no card needed. Shown until closed, and only when there's no metro card to open it from.
@@ -257,7 +287,7 @@ fun CardsScreen(
                     MetroNoCardTile(onOpen = onMetroMap, onHide = {
                         context.getSharedPreferences("cards_ui", Context.MODE_PRIVATE).edit().putBoolean("metro_tile_hidden", true).apply()
                         metroTileHidden = true
-                        Toast.makeText(context, "Hidden. Add a metro card to see the map there", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Hidden. Metro is still in the side menu", Toast.LENGTH_SHORT).show()
                     })
                 }
             }
@@ -273,23 +303,48 @@ fun CardsScreen(
             if (tab == Tab.CREDIT) {
                 if (creditCards.isEmpty()) {
                     item { EmptyNote(Icons.Rounded.CreditCard, "No credit cards yet", "Add yours to see what you owe, how much of the limit is left and when the bill is due.") }
-                } else {
-                    item {
-                        CreditOverview(creditCards.filter { it.card.currency == currency }.ifEmpty { creditCards.take(1) }, transactions, currency)
-                    }
                 }
-                item { SmallButton("Reminders", filled = false) { pickingReminders = true } }
-                items(creditCards, key = { "card${it.card.id}" }) { held ->
-                    CreditCardItem(held, transactions, onOpen = { openCardId = held.card.id }, onPay = { payingBill = held.card.id }, onAddExpense = { credit.onAddExpense(held.card) })
+                if (creditCards.isNotEmpty()) {
+                    item(key = "credit-top") { CreditOverview(creditCards.filter { it.card.currency == currency }.ifEmpty { creditCards.take(1) }, transactions, currency) }
+                    item(key = "credit-ahead") {
+                        BillTimeline(creditCards, transactions) { picked ->
+                            val page = creditCards.indexOfFirst { it.card.id == picked.id }
+                            if (creditCards.size == 1 || page == creditPager.currentPage) openCardId = picked.id
+                            else if (page >= 0) pageScope.launch { creditPager.animateScrollToPage(page) }
+                        }
+                    }
+                    item(key = "credit-faces") {
+                        if (creditCards.size == 1) CreditFlip(creditCards.first(), transactions)
+                        else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            androidx.compose.foundation.pager.HorizontalPager(
+                                creditPager, contentPadding = PaddingValues(end = 28.dp), pageSpacing = 10.dp, key = { creditCards.getOrNull(it)?.card?.id ?: it },
+                            ) { page -> creditCards.getOrNull(page)?.let { held -> CreditFlip(held, transactions) } }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 10.dp)) {
+                                creditCards.indices.forEach { n ->
+                                    val on = n == creditPager.currentPage
+                                    Box(Modifier.size(width = if (on) 18.dp else 6.dp, height = 6.dp).clip(RoundedCornerShape(3.dp)).background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant))
+                                }
+                            }
+                        }
+                    }
+                    val held = creditCards[creditPager.currentPage.coerceIn(creditCards.indices)]
+                    item(key = "credit-facts") {
+                        CreditFacts(held, transactions, only = creditCards.size == 1, onPay = { payingBill = held.card.id }, onAddExpense = { credit.onAddExpense(held.card) }, onOpen = { openCardId = held.card.id })
+                    }
+                    item(key = "credit-recent") { CreditRecent(held.card, transactions, credit.onOpenEntry) { openCardId = held.card.id } }
+                    item { SmallButton("Reminders", filled = false) { pickingReminders = true } }
                 }
                 return@SectionPage
             }
+            // One card already says its own balance.
+            if (withMoney.size > 1) item(key = "other-top") {
+                val mine = withMoney.filter { it.card.currency == currency }
+                val low = withMoney.filter { it.isLow }.map { it.card.name }
+                TopSum("On your cards", MoneyFormat.format(mine.sumOf { it.balanceMinor }, currency, masked = masked), if (low.isEmpty()) "Across ${withMoney.size} cards" else "Running low: ${low.joinToString(", ")}")
+            }
             items(withMoney, key = { "card${it.card.id}" }) { held ->
-                BalanceCard(
-                    held, transactions, onOpen = { openCardId = held.card.id }, onTopUp = { onTopUp(held.card, it) }, onOther = { onTopUp(held.card, 0L) }, onPayNow = { payingQr = held.card },
-                    // Every metro card gets the map; one with no city of its own (Bharat Yatra) opens where you last rode.
-                    onMap = if (held.card.kind == CardKind.METRO) onMetroMap?.let { open -> { open(com.justtrack.app.domain.Metro.cityFor(MetroDesign.of(held.card))) } } else null,
-                )
+                if (held.card.kind == CardKind.METRO) MetroCardTile(held, transactions, metroOn(held.card), onOpen = { openCardId = held.card.id }, onTopUp = { onTopUp(held.card, 0L) })
+                else BalanceCard(held, transactions, onOpen = { openCardId = held.card.id }, onTopUp = { onTopUp(held.card, it) }, onOther = { onTopUp(held.card, 0L) }, onPayNow = { payingQr = held.card })
             }
             if (bank.isNotEmpty()) {
                 item { GroupTitle("Worth remembering") }
@@ -313,6 +368,23 @@ fun CardsScreen(
                     )
                 }
             }
+            val gifts = giftCards.filter { it.balanceMinor > 0L && (it.card.expiryEpochDay ?: Long.MAX_VALUE) >= now }
+            if (live.isNotEmpty() || gifts.isNotEmpty()) item(key = "gift-top") {
+                val worth = gifts.filter { it.card.currency == currency }.sumOf { it.balanceMinor } + live.filter { it.currency == currency }.sumOf { it.valueMinor ?: 0L }
+                val count = gifts.size + live.size
+                val first = (gifts.mapNotNull { g -> g.card.expiryEpochDay?.let { it to g.card.name } } + live.mapNotNull { c -> c.expiryEpochDay?.let { it to c.title } }).minByOrNull { it.first }
+                val things = "$count ${if (count == 1) "thing" else "things"} to use"
+                TopSum(
+                    if (worth > 0L) "Waiting to be used" else "Ready for you", if (worth > 0L) MoneyFormat.format(worth, currency, masked = masked) else things,
+                    if (worth > 0L) things else null,
+                    next = first?.let { (day, name) -> {
+                        Text(
+                            "$name ends " + when (day - now) { 0L -> "today"; 1L -> "tomorrow"; else -> dayText(day) }, style = MaterialTheme.typography.titleSmall,
+                            color = if (day - now <= 3L) LocalTrackerColors.current.expense else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    } },
+                )
+            }
             if (giftCards.isNotEmpty()) {
                 item { GroupTitle("Gift cards") }
                 items(giftCards, key = { "gift${it.card.id}" }) { held ->
@@ -321,8 +393,8 @@ fun CardsScreen(
             }
             if (live.isNotEmpty()) {
                 if (giftCards.isNotEmpty()) item { GroupTitle("Coupons & cashback") }
-                items(live, key = { "coupon${it.id}" }) { coupon ->
-                    CouponRow(coupon, masked, now, { editingCoupon = coupon }, { onUseCoupon(coupon, true) })
+                items(live.sortedBy { it.expiryEpochDay ?: Long.MAX_VALUE }, key = { "coupon${it.id}" }) { coupon ->
+                    CouponRow(coupon, masked, now, { if (coupon.code.isBlank()) editingCoupon = coupon else showingCoupon = coupon }, { onUseCoupon(coupon, true) })
                 }
             }
             if (over.isNotEmpty()) {
@@ -397,6 +469,15 @@ fun CardsScreen(
                 onDismiss = { openCardId = null },
                 onEdit = { editingCard = open.card },
                 onPay = { payingBill = open.card.id },
+            ) else if (open.card.kind == CardKind.METRO) MetroCardSheet(
+                open, moves.filter { it.cardId == open.card.id }, transactions.filter { it.cardId == open.card.id }, metroOn(open.card),
+                onDismiss = { openCardId = null },
+                onEdit = { editingCard = open.card },
+                onCorrect = { onCorrect(open.card, it) },
+                onRemoveMove = onRemoveMove,
+                onSetTopUpLink = { onUpdateCard(open.card.copy(topUpLink = it)) },
+                onTopUp = { onTopUp(open.card, it) },
+                onOpenEntry = credit.onOpenEntry,
             ) else CardSheet(
                 open, moves.filter { it.cardId == open.card.id }, transactions.filter { it.cardId == open.card.id },
                 onDismiss = { openCardId = null },
@@ -407,6 +488,18 @@ fun CardsScreen(
                 onTopUp = { onTopUp(open.card, it) },
             )
         }
+    }
+    showingCoupon?.let { shown ->
+        CouponAtCounter(
+            shown,
+            onCopy = {
+                (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Coupon", shown.code))
+                Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+            },
+            onUse = { onUseCoupon(shown, true); showingCoupon = null },
+            onEdit = { showingCoupon = null; editingCoupon = shown },
+            onClose = { showingCoupon = null },
+        )
     }
     if (showArchived) {
         ArchivedCardsSheet(
@@ -439,31 +532,58 @@ fun CardsScreen(
     payingQr?.let { card -> PayTopUpDialog(card, { payingQr = null }) { onTopUp(card, it); payingQr = null } }
 }
 
+/** The three kinds, sized to fit side by side, with a dot on one that needs a look; they scroll only when the phone's text is very large. */
+@Composable
+private fun CardTabs(selected: Tab, waiting: Set<Tab>, onPick: (Tab) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+        Tab.entries.forEach { tab ->
+            val on = tab == selected
+            Surface(
+                selected = on,
+                onClick = { onPick(tab) },
+                shape = RoundedCornerShape(12.dp),
+                color = if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                contentColor = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            ) {
+                Box {
+                    Text(tab.label, style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp))
+                    if (tab in waiting && !on) Box(
+                        Modifier.align(Alignment.TopEnd).padding(5.dp).size(6.dp).clip(CircleShape).background(LocalTrackerColors.current.expense)
+                            .semantics { contentDescription = "Needs a look" },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The tabs with something that can't wait: a bill due within 5 days, a gift card or coupon ending within 3, or a card running low. */
+private fun waitingTabs(cards: List<Cards.WithBalance>, coupons: List<CouponEntity>, transactions: List<TransactionDetailRow>, now: Long): Set<Tab> = buildSet {
+    cards.forEach { held ->
+        val card = held.card
+        when {
+            card.kind == CardKind.CREDIT -> {
+                val standing = CreditCards.standing(card, held.balanceMinor, transactions, todayLocal())
+                if (standing.billLeftMinor > 0L && (standing.dueEpochDay ?: Long.MAX_VALUE) - now in 0L..5L) add(Tab.CREDIT)
+            }
+            card.kind == CardKind.GIFT -> if (held.balanceMinor > 0L && (card.expiryEpochDay ?: Long.MAX_VALUE) - now in 0L..3L) add(Tab.COUPONS)
+            card.kind.hasBalance && held.isLow -> add(Tab.OTHER)
+        }
+    }
+    if (coupons.any { Cards.isUsable(it, now) && (it.expiryEpochDay ?: Long.MAX_VALUE) - now in 0L..3L }) add(Tab.COUPONS)
+}
+
 @Composable
 internal fun TopUpDialog(card: CardEntity, onDismiss: () -> Unit, onDone: (Long) -> Unit) =
     AmountDialog("Top up ${card.name}", "Amount (${MoneyFormat.symbolFor(card.currency).trim()})", "Add", onDismiss = onDismiss, onDone = onDone)
 
-/** "About 6 rides left", from what the last few cost. */
-private fun ridesLeft(held: Cards.WithBalance, transactions: List<TransactionDetailRow>): String? {
-    if (held.card.kind != CardKind.METRO) return null
-    val fares = transactions.filter { it.cardId == held.card.id }.map(Cards::takenBy).filter { it > 0L }.take(10)
-    if (fares.size < 3) return null
-    return when (val rides = (held.balanceMinor / (fares.sum() / fares.size)).coerceAtLeast(0)) {
-        0L -> "Not enough for a usual ride"
-        1L -> "About 1 ride left"
-        else -> "About $rides rides left"
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BalanceCard(held: Cards.WithBalance, transactions: List<TransactionDetailRow>, onOpen: () -> Unit, onTopUp: (Long) -> Unit, onOther: () -> Unit, onPayNow: () -> Unit = {}, onMap: (() -> Unit)? = null) {
+private fun BalanceCard(held: Cards.WithBalance, transactions: List<TransactionDetailRow>, onOpen: () -> Unit, onTopUp: (Long) -> Unit, onOther: () -> Unit, onPayNow: () -> Unit = {}) {
     val card = held.card
     val colors = LocalTrackerColors.current
-    val ink = if (held.isLow) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSecondaryContainer
+    val ink = MaterialTheme.colorScheme.onSurface
     val masked = LocalPrivacyBlur.current
-    val rides = remember(held, transactions) { ridesLeft(held, transactions) }
-    val design = MetroDesign.of(card)
     if (card.kind == CardKind.GIFT) {
         val details = remember(card.tip) { GiftCardDetails.parse(card.tip) }
         val logo = remember(card.name, card.words) { brandLogoFor(card.name, card.words) }
@@ -487,96 +607,63 @@ private fun BalanceCard(held: Cards.WithBalance, transactions: List<TransactionD
         return
     }
     Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = when {
-            held.isLow -> colors.expenseContainer.copy(alpha = 0.55f)
-            design != null -> MaterialTheme.colorScheme.surfaceContainerLow
-            else -> MaterialTheme.colorScheme.secondaryContainer
-        },
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         contentColor = ink,
         onClick = onOpen,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(if (design == null) 18.dp else 10.dp)) {
-            if (design != null) {
-                MetroFace(design, card.name, MoneyFormat.format(held.balanceMinor, card.currency, masked = masked), arrive = held.balanceMinor)
-            } else {
-                val brandLogo = remember(card.name, card.words) { brandLogoFor(card.name, card.words) }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    if (brandLogo != null) {
-                        BrandLogoImage(brandLogo, 38.dp)
-                    } else {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(ink.copy(alpha = 0.12f)),
-                        ) {
-                            Icon(card.kind.icon, contentDescription = card.kind.label, modifier = Modifier.size(20.dp))
-                        }
+        Column(modifier = Modifier.padding(14.dp)) {
+            val brandLogo = remember(card.name, card.words) { brandLogoFor(card.name, card.words) }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (brandLogo != null) {
+                    BrandLogoImage(brandLogo, 38.dp)
+                } else {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(ink.copy(alpha = 0.12f)),
+                    ) {
+                        Icon(card.kind.icon, contentDescription = card.kind.label, modifier = Modifier.size(20.dp))
                     }
-                    Column(Modifier.weight(1f)) {
-                        Text(card.name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(card.kind.label, style = MaterialTheme.typography.labelSmall, color = ink.copy(alpha = 0.72f))
-                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(card.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (!card.name.equals(card.kind.label, ignoreCase = true)) Text(card.kind.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(
                     MoneyFormat.format(held.balanceMinor, card.currency, masked = masked),
-                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                    modifier = Modifier.padding(top = 12.dp),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = if (held.isLow) colors.expense else ink,
+                    maxLines = 1,
                 )
-                if (card.kind == CardKind.GIFT) {
-                    val details = remember(card.tip) { GiftCardDetails.parse(card.tip) }
-                    val summary = listOfNotNull(
-                        details.codeOrNumber.takeIf { it.isNotBlank() }?.let { maskGiftCode(it) },
-                        if (details.pin.isNotBlank()) "PIN saved" else null,
-                        details.note.takeIf { it.isNotBlank() && details.codeOrNumber.isBlank() },
-                    ).joinToString(" · ")
-                    if (summary.isNotEmpty()) {
-                        Text(
-                            summary,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ink.copy(alpha = 0.78f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                    }
-                }
             }
-            val inset = if (design == null) Modifier else Modifier.padding(horizontal = 8.dp)
             val lines = listOfNotNull(
                 when {
                     card.kind == CardKind.GIFT && held.balanceMinor <= 0L -> "Used"
                     held.isLow && card.kind != CardKind.GIFT -> "Running low"
                     else -> null
                 },
-                rides,
                 card.expiryEpochDay?.let { if (it < today()) "Expired ${dayText(it)}" else "Use by ${dayText(it)}" },
             )
             if (lines.isNotEmpty()) {
                 val warn = held.isLow && card.kind != CardKind.GIFT
-                Text(lines.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = if (warn) colors.expense else if (design != null) MaterialTheme.colorScheme.onSurfaceVariant else ink, modifier = inset.padding(top = if (design == null) 0.dp else 10.dp))
+                Text(lines.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = if (warn) colors.expense else ink)
             }
             if (card.kind != CardKind.GIFT) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = inset.padding(top = 8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                     val padding = PaddingValues(horizontal = 12.dp)
                     // Running low, with the card's QR saved: recharge it straight from a UPI app.
                     if (held.isLow && card.topUpLink != null) {
                         Button(onClick = onPayNow, contentPadding = padding) { Text("Pay now (Beta)") }
                     }
                     TOP_UPS.forEach { amount ->
-                        OutlinedButton(onClick = { onTopUp(amount) }, contentPadding = padding) { Text("+${MoneyFormat.format(amount, card.currency)}", color = ink) }
+                        OutlinedButton(onClick = { onTopUp(amount) }, contentPadding = padding, modifier = Modifier.height(36.dp)) { Text("+${MoneyFormat.format(amount, card.currency)}", color = ink) }
                     }
-                    OutlinedButton(onClick = onOther, contentPadding = padding) { Text("Other", color = ink) }
-                    if (onMap != null) {
-                        androidx.compose.material3.TextButton(onClick = onMap, contentPadding = padding) {
-                            Icon(androidx.compose.material.icons.Icons.Rounded.DirectionsSubway, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Text("Map", modifier = Modifier.padding(start = 6.dp))
-                        }
-                    }
+                    OutlinedButton(onClick = onOther, contentPadding = padding, modifier = Modifier.height(36.dp)) { Text("Other", color = ink) }
                 }
             }
         }
@@ -585,9 +672,9 @@ private fun BalanceCard(held: Cards.WithBalance, transactions: List<TransactionD
 
 /** A metro card's face: the picture, with its name and balance up in the sky. */
 @Composable
-internal fun MetroFace(design: MetroDesign, name: String, balance: String, modifier: Modifier = Modifier, arrive: Any? = null) {
+internal fun MetroFace(design: MetroDesign, name: String, balance: String, modifier: Modifier = Modifier, arrive: Any? = null, near: Float? = null) {
     Box(modifier.fillMaxWidth().aspectRatio(1.586f).clip(RoundedCornerShape(16.dp))) {
-        MetroPicture(design, Modifier.fillMaxSize(), moving = true, arrive = arrive)
+        MetroPicture(design, Modifier.fillMaxSize(), moving = true, arrive = arrive, near = near)
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth(0.72f)) {
             Text(name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = design.look.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(balance, style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold), color = design.look.ink, maxLines = 1)
@@ -664,7 +751,7 @@ private class HistoryLine(
     val isSpend: Boolean get() = move == null
 }
 
-private fun formatHistoryTime(millis: Long): String? =
+internal fun formatHistoryTime(millis: Long): String? =
     if (millis <= 0L) null
     else runCatching {
         Instant.ofEpochMilli(millis)

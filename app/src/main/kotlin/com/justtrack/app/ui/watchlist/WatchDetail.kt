@@ -125,7 +125,7 @@ internal fun RecommendHost() {
                     contentAlignment = Alignment.Center,
                 ) {
                     if (poster != null) Image(poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-                    else Text(item.title.trim().take(1).uppercase(), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black), color = Color.White)
+                    else Text(item.title.trim().take(1).uppercase(), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = Color.White)
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
@@ -257,14 +257,7 @@ internal fun WatchDetail(
             modifier = Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 32.dp),
         ) {
             Row(verticalAlignment = Alignment.Top) {
-                val poster = rememberPoster(item)
-                Box(
-                    Modifier.width(120.dp).aspectRatio(0.7f).clip(RoundedCornerShape(16.dp)).background(posterBrush(item.title)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (poster != null) Image(poster, contentDescription = "Poster", contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-                    else Text(item.title.trim().take(1).uppercase(), style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.Black), color = Color.White.copy(alpha = 0.9f))
-                }
+                PosterArt(item, Modifier.width(128.dp).aspectRatio(0.7f).clip(RoundedCornerShape(18.dp)))
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.Top) {
@@ -377,6 +370,17 @@ internal fun WatchDetail(
                 }
                 if (item.status != WatchStatus.FINISHED) {
                     OutlinedButton(onClick = { recommend(context, item) }) { Icon(Icons.Rounded.Share, contentDescription = "Recommend", modifier = Modifier.size(18.dp)) }
+                }
+            }
+            // Only once there's something behind you to be reminded of.
+            if (item.status == WatchStatus.STARTED) com.justtrack.app.domain.WatchAi.upTo(item)?.let { at ->
+                var asking by remember(item.id) { mutableStateOf(false) }
+                androidx.compose.material3.Surface(onClick = { asking = !asking }, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.tertiaryContainer, contentColor = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(16.dp)) {
+                        Text("Where was I?", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                        Text("The story so far, up to $at and not a word further.", style = MaterialTheme.typography.bodyMedium)
+                        if (asking) com.justtrack.app.ui.sections.AskAi(prompt = { com.justtrack.app.domain.WatchAi.catchUpPrompt(item).orEmpty() }, toast = "Asked. Send it, and read the recap there")
+                    }
                 }
             }
             if (onWatchedWith != null && (item.kind == WatchKind.MOVIE || outings.isNotEmpty())) {

@@ -65,7 +65,9 @@ object BillDrafts {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
 
     fun encode(drafts: List<BillDraft>): String = json.encodeToString(drafts)
-    fun decode(text: String): List<BillDraft> = runCatching { json.decodeFromString<List<BillDraft>>(text) }.getOrDefault(emptyList())
+    /** Null when it can't be read, so an unreadable file is never taken for an empty one. */
+    fun decodeOrNull(text: String): List<BillDraft>? = runCatching { json.decodeFromString<List<BillDraft>>(text) }.getOrNull()
+    fun decode(text: String): List<BillDraft> = decodeOrNull(text).orEmpty()
 
     /**
      * A draft from what the AI read. [pick] gives each item a category on this phone from its name and the AI's

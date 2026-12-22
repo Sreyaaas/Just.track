@@ -31,7 +31,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object WatchlistPage : NavKey
 @Serializable data object TicketsPage : NavKey
 @Serializable data object OnMePage : NavKey
-/** A city's metro; with both stations, the route between them (stations as Metro.stopKey gives them). */
+/** A city's metro (empty: the one you ride in); with both stations, the route between them (stations as Metro.stopKey gives them). */
 @Serializable data class MetroPage(val city: String, val from: String? = null, val to: String? = null, val line: String? = null) : NavKey
 
 @Serializable

@@ -42,10 +42,14 @@ internal enum class WidgetCatalog(
     CHATS("Saved chats", "Open a chat in its own app", "4 × 2", ChatsWidget(), ChatsWidgetReceiver::class),
     LISTS("List", "Tick things off right on your home screen", "4 × 2", ListWidget(), ListWidgetReceiver::class),
     TRIP("Trip", "Countdown, your share and what friends owe", "4 × 2", TripWidget(), TripWidgetReceiver::class),
+    METRO("Next metro", "The next trains on your usual ride, and your card's balance", "4 × 2", MetroWidget(), MetroWidgetReceiver::class),
     TODAY("Today", "Today's spending next to the past week", "4 × 1", TodayPulseWidget(), TodayPulseWidgetReceiver::class),
     QUICK_ADD("Quick add", "One tap for each category", "4 × 1", QuickCategoriesWidget(), QuickCategoriesWidgetReceiver::class),
     PACE("Daily allowance", "What you can spend each day", "3 × 1", PaceWidget(), PaceWidgetReceiver::class),
     ;
+
+    /** Only on the personal build, like the sections they belong to. */
+    val isPersonal: Boolean get() = this == LISTS || this == METRO
 
     /**
      * Draws the widget exactly as a launcher would, with the data and look it would have there, or null
@@ -165,6 +169,11 @@ internal object WidgetSamples {
             style = style(context),
         )
     }
+
+    fun metro(context: Context) = MetroWidgetData(
+        ride = "Majestic → Indiranagar", trains = listOf("09:14", "09:19", "09:24", "09:29", "09:34", "09:39"), note = "", at = "09:12",
+        cardName = "Namma Metro", balanceMinor = 227_00, low = false, currency = "INR", hideAmounts = false, style = style(context),
+    )
 
     fun list(context: Context): ListWidgetData {
         fun item(id: Long, text: String, price: Long? = null) = com.justtrack.app.data.local.TodoItemEntity(id = id, listId = -1, text = text, priceMinor = price, sortOrder = id.toInt())

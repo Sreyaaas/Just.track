@@ -1,5 +1,8 @@
 package com.justtrack.app.ui.settings
 
+import androidx.compose.ui.semantics.heading
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.collectAsState
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Vibration
 import com.justtrack.app.onThisBuild
@@ -255,7 +258,8 @@ fun SettingsAndImportScreen(
     val scope = rememberCoroutineScope()
 
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(SettingsTarget.take()) }
-    BackHandler(enabled = page != null) { page = null }
+    fun closePage() { page = null; SettingsJump.to = null }
+    BackHandler(enabled = page != null) { closePage() }
 
     val reportBug = { ReportBug.openOnGitHub(context, scope, uiState.preferences) }
 
@@ -654,16 +658,22 @@ fun SettingsAndImportScreen(
         )
     }
 
+    val shownPage = page
+    val tint = shownPage?.let(::settingsPageTint)
+    // Appearance shows the theme itself, so it keeps the theme's own colours.
+    SettingsPageTheme(tint.takeIf { shownPage != SettingsPage.APPEARANCE }) {
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(page?.title ?: "Settings") },
-                navigationIcon = {
-                    IconButton(onClick = { if (page != null) page = null else onBack() }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                },
-            )
+            if (shownPage == null || tint == null) {
+                TopAppBar(
+                    title = { Text("Settings") },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                )
+            } else SettingsPageHeader(shownPage.title, shownPage.subtitle) { closePage() }
         },
     ) { innerPadding ->
         Box(
@@ -676,9 +686,7 @@ fun SettingsAndImportScreen(
                     uiState = uiState,
                     onOpen = { page = it },
                     onReportBug = reportBug,
-                    onToggleHaptics = onToggleHaptics,
-                    onToggleLock = onToggleBiometricLock,
-                    onToggleBackup = onToggleAutoBackup,
+                    onSelectAppearanceMode = onSelectAppearanceMode,
                 )
                 SettingsPage.CATEGORIES -> CategoriesDragGridTab(
                     allCategories = uiState.allCategories,
@@ -776,25 +784,36 @@ fun SettingsAndImportScreen(
             }
         }
     }
+    }
+}
+
+@Composable
+private fun SettingsPageTheme(tint: Color?, content: @Composable () -> Unit) {
+    if (tint == null) content() else SettingsTint(tint, content)
 }
 
 /** A page for Settings to open on, set just before going there. */
 object SettingsTarget {
     var features = false
-    internal fun take(): SettingsPage? = if (features) { features = false; SettingsPage.FEATURES } else null
+    var data = false
+    internal fun take(): SettingsPage? = when {
+        features -> { features = false; SettingsPage.FEATURES }
+        data -> { data = false; SettingsPage.DATA }
+        else -> null
+    }
 }
 
 internal enum class SettingsPage(val title: String, val subtitle: String) {
-    APPEARANCE("Appearance", "Colours, light or dark"),
-    HOME("Home screen", "What greets you: layout, background, chart"),
-    LOGGING("Logging & feel", "Keypad, suggestions, and how snappy it feels"),
-    MONEY("Budget & money", "Currency, budget, and what things cost in hours"),
-    REMINDERS("Reminders & lock", "Gentle nudges and keeping prying eyes out"),
-    FEATURES("Features", "Turn parts of the app on or off. Nothing is deleted"),
-    CATEGORIES("Categories", "Order, icons, colours, archive"),
-    WIDGET("Widgets", "Style, period and what they show"),
-    DATA("Backup & import", "Your data, your copies. Backups, restore, CSV"),
-    HELP("Help & about", "How to use the app, report a bug, updates"),
+    APPEARANCE("Appearance", "Theme, light or dark, app icon"),
+    HOME("Home screen", "Layout, background, chart, month summary"),
+    LOGGING("Keypad & vibration", "Keypad style, category suggestions, animations"),
+    MONEY("Budget & money", "Currency, monthly budget, cost in hours of work"),
+    REMINDERS("Reminders & lock", "Daily reminder, bill and trip alerts, app lock"),
+    FEATURES("Features", "Turn trips, cards, tickets and more on or off"),
+    CATEGORIES("Categories", "Add, rename, reorder, change icons"),
+    WIDGET("Widgets", "How your home screen widgets look"),
+    DATA("Backup & import", "Save or restore your data, move from another app, accounts"),
+    HELP("Help & about", "Learn how things work, check for updates"),
 }
 
 @Composable
@@ -802,47 +821,27 @@ private fun SettingsIndex(
     uiState: TrackerUiState,
     onOpen: (SettingsPage) -> Unit,
     onReportBug: () -> Unit,
-    onToggleHaptics: (Boolean) -> Unit = {},
-    onToggleLock: (Boolean) -> Unit = {},
-    onToggleBackup: (Boolean) -> Unit = {},
+    onSelectAppearanceMode: (ThemeAppearanceMode) -> Unit,
 ) {
     val prefs = uiState.preferences
     var query by rememberSaveable { mutableStateOf("") }
-    val groups = listOf(
-        "Look" to listOf(SettingsPage.APPEARANCE, SettingsPage.HOME),
-        "Everyday" to listOf(SettingsPage.LOGGING, SettingsPage.MONEY, SettingsPage.REMINDERS, SettingsPage.FEATURES),
-        "Organise" to listOf(SettingsPage.CATEGORIES, SettingsPage.WIDGET, SettingsPage.DATA),
-        "Support" to listOf(SettingsPage.HELP),
-    )
-    fun summary(page: SettingsPage): String = when (page) {
-        SettingsPage.APPEARANCE -> "${prefs.themeStyle.displayName} · ${prefs.appearanceMode.label}"
-        SettingsPage.HOME -> "${prefs.mainLayoutStyle.displayName} · ${prefs.homeBackdropStyle.displayName}"
-        SettingsPage.MONEY -> if (prefs.monthlyBudgetMinor > 0L) {
-            "Budget ${MoneyFormat.formatCompact(prefs.monthlyBudgetMinor, prefs.defaultCurrency, masked = prefs.privacyBlurEnabled)} · ${prefs.defaultCurrency}"
-        } else {
-            "No monthly budget · ${prefs.defaultCurrency}"
-        }
-        SettingsPage.REMINDERS -> listOf(
-            if (prefs.reminderEnabled) "Reminder on" else "Reminder off",
-            if (prefs.biometricLockEnabled) "Lock on" else "Lock off",
-        ).joinToString(" · ")
-        SettingsPage.CATEGORIES -> "${uiState.allCategories.count { !it.isArchived }} categories"
-        SettingsPage.WIDGET -> prefs.widgetStyle.displayName
-        SettingsPage.FEATURES -> {
-            val all = Feature.entries.filter { it.onThisBuild }
-            "${all.count { prefs.shows(it) }} of ${all.size} on · ${all.filter { prefs.shows(it) }.take(3).joinToString { it.title }}"
-        }
-        SettingsPage.DATA -> when {
-            !prefs.autoBackupEnabled -> "Weekly backup off"
-            prefs.lastAutoBackupEpochDay == 0L -> "No backup yet"
-            else -> when (val days = java.time.LocalDate.now().toEpochDay() - prefs.lastAutoBackupEpochDay) {
-                0L -> "Backed up today"
-                1L -> "Backed up yesterday"
-                else -> "Backed up $days days ago"
-            }
-        }
-        else -> page.subtitle
+    val features = Feature.entries.filter { it.onThisBuild }
+    val budget = if (prefs.monthlyBudgetMinor > 0L) MoneyFormat.formatCompact(prefs.monthlyBudgetMinor, prefs.defaultCurrency, masked = prefs.privacyBlurEnabled) else "Not set"
+    val backup = if (prefs.lastAutoBackupEpochDay == 0L) "None yet" else when (val days = java.time.LocalDate.now().toEpochDay() - prefs.lastAutoBackupEpochDay) {
+        0L -> "Today"
+        1L -> "Yesterday"
+        else -> "$days days ago"
     }
+
+    /** How a page is set now, when a word or two can say it. */
+    fun now(page: SettingsPage): String? = when (page) {
+        SettingsPage.APPEARANCE -> prefs.themeStyle.displayName
+        SettingsPage.MONEY -> prefs.defaultCurrency
+        SettingsPage.CATEGORIES -> "${uiState.allCategories.count { !it.isArchived }}"
+        SettingsPage.FEATURES -> "${features.count { prefs.shows(it) }} of ${features.size} on"
+        else -> null
+    }
+    fun jump(page: SettingsPage, target: String) { SettingsJump.to = target; onOpen(page) }
     Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier
@@ -851,53 +850,9 @@ private fun SettingsIndex(
             .padding(16.dp)
             .padding(bottom = 24.dp),
     ) {
-        Surface(
-            shape = RoundedCornerShape(23.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.fillMaxWidth().height(46.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 14.dp, end = 4.dp)) {
-                Icon(
-                    Icons.Rounded.Search,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-                Box(modifier = Modifier.weight(1f).padding(start = 10.dp), contentAlignment = Alignment.CenterStart) {
-                    if (query.isEmpty()) {
-                        Text(
-                            "Search settings",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                    }
-                    androidx.compose.foundation.text.BasicTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                        cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
-                        // The field covers its own hint, so screen readers would find no name for it.
-                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Search settings" },
-                    )
-                }
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Clear search", modifier = Modifier.size(18.dp))
-                    }
-                }
-            }
-        }
-        if (query.isBlank()) {
-            // The switches people flip most, without opening a page.
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                QuickToggle("Vibration", Icons.Rounded.Vibration, prefs.hapticsEnabled, Modifier.weight(1f)) { onToggleHaptics(!prefs.hapticsEnabled) }
-                QuickToggle("App lock", Icons.Rounded.Lock, prefs.biometricLockEnabled, Modifier.weight(1f)) { onToggleLock(!prefs.biometricLockEnabled) }
-            }
-        }
+        com.justtrack.app.ui.components.SlimSearch(query, { query = it }, "Search settings")
         if (query.isNotBlank()) {
-            val results = remember(query) { SettingsSearch.search(query) }
+            val results = remember(query) { SettingsSearch.search(query, settingsEntries(prefs, uiState)) }
             if (results.isEmpty()) {
                 Text(
                     text = "Nothing matches \"${query.trim()}\". Try another word, like theme, budget or backup.",
@@ -926,7 +881,13 @@ private fun SettingsIndex(
                                 icon = if (isBugReport) Icons.Rounded.BugReport else settingsPageIcon(page),
                                 title = result.entry.title,
                                 summary = result.entry.section,
-                                onClick = { if (isBugReport) onReportBug() else onOpen(page) },
+                                onClick = {
+                                    if (isBugReport) onReportBug() else {
+                                        SettingsJump.to = result.entry.target
+                                        onOpen(page)
+                                    }
+                                },
+                                tint = settingsPageTint(page),
                             )
                         }
                     }
@@ -934,48 +895,30 @@ private fun SettingsIndex(
             }
             return@Column
         }
-        groups.forEach { (title, pages) ->
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = 6.dp),
-            )
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column {
-                    pages.forEachIndexed { index, page ->
-                        if (index > 0) {
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                                modifier = Modifier.padding(start = 60.dp),
-                            )
-                        }
-                        SettingsIndexRow(
-                            icon = settingsPageIcon(page),
-                            title = page.title,
-                            summary = summary(page),
-                            onClick = { onOpen(page) },
-                            tint = settingsPageTint(page),
-                        )
-                    }
-                    if (title == "Support") {
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                            modifier = Modifier.padding(start = 60.dp),
-                        )
-                        SettingsIndexRow(
-                            icon = Icons.Rounded.BugReport,
-                            title = "Report a bug",
-                            summary = "Opens GitHub with the log filled in",
-                            onClick = onReportBug,
-                        )
-                    }
-                }
+        // The handful people come here for, each a tap from the setting itself.
+        IndexGroup("Changed most often") {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)) {
+                Text("Light or dark", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 4.dp))
+                ChoiceChips(ThemeAppearanceMode.entries, prefs.appearanceMode, { it.label }, onSelectAppearanceMode)
             }
+            QuickRow("Monthly budget", budget) { jump(SettingsPage.MONEY, "Monthly budget") }
+            QuickRow("Daily reminder", if (prefs.reminderEnabled) "On" else "Off") { jump(SettingsPage.REMINDERS, "Daily reminder") }
+            QuickRow("App lock", if (prefs.biometricLockEnabled) "On" else "Off") { jump(SettingsPage.REMINDERS, "App lock") }
+            QuickRow("Last auto-backup", if (prefs.autoBackupEnabled) backup else "Off") { jump(SettingsPage.DATA, "Weekly auto-backup") }
+        }
+        listOf(
+            "How it looks" to listOf(SettingsPage.APPEARANCE, SettingsPage.HOME, SettingsPage.WIDGET),
+            "Money and expenses" to listOf(SettingsPage.MONEY, SettingsPage.CATEGORIES, SettingsPage.LOGGING),
+            "Alerts and privacy" to listOf(SettingsPage.REMINDERS),
+            "The app and your data" to listOf(SettingsPage.FEATURES, SettingsPage.DATA),
+        ).forEach { (title, pages) ->
+            IndexGroup(title) {
+                pages.forEach { page -> SettingsIndexRow(settingsPageIcon(page), page.title, page.subtitle, { onOpen(page) }, settingsPageTint(page), now(page)) }
+            }
+        }
+        IndexGroup("Help") {
+            SettingsIndexRow(settingsPageIcon(SettingsPage.HELP), SettingsPage.HELP.title, SettingsPage.HELP.subtitle, { onOpen(SettingsPage.HELP) }, settingsPageTint(SettingsPage.HELP))
+            SettingsIndexRow(Icons.Rounded.BugReport, "Report a bug", "Opens GitHub with the log filled in", onReportBug, Color(0xFFB3261E))
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1010,25 +953,52 @@ private fun SettingsIndex(
     }
 }
 
-@Composable
-private fun QuickToggle(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = modifier.semantics { contentDescription = "$label ${if (on) "on" else "off"}" },
-    ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Icon(icon, contentDescription = null, tint = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.height(6.dp))
-            Text(label, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
-            Text(if (on) "On" else "Off", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+/** What search can find on this phone: the settings this build has, each feature by name, and your own words for things. */
+private fun settingsEntries(prefs: com.justtrack.app.data.local.UserPreferences, uiState: TrackerUiState): List<SettingsSearch.Entry> {
+    fun has(target: String) = when (target) {
+        "Tickets" -> prefs.shows(Feature.TICKETS)
+        "Metro" -> prefs.shows(Feature.METRO)
+        "Bills" -> prefs.subscriptionsAndRecurringEnabled
+        "Accounts" -> prefs.multiAccountAndTransferEnabled
+        "Show friends' shares on credit cards" -> prefs.shows(Feature.CARDS)
+        else -> true
+    }
+    val own = SettingsSearch.ENTRIES.filter { has(it.target) }.map { entry ->
+        val more = when (entry.title) {
+            "Colour theme" -> AppThemeStyle.entries.map { it.displayName }
+            "Background" -> HomeBackdropStyle.entries.map { it.displayName }
+            "Layout" -> MainLayoutStyle.entries.map { it.displayName }
+            "Widgets" -> WidgetCatalog.entries.map { it.title }
+            "Categories" -> uiState.allCategories.map { it.name }
+            "Accounts and balances" -> uiState.accounts.map { it.name }
+            else -> emptyList()
         }
+        if (more.isEmpty()) entry else entry.copy(keywords = entry.keywords + SettingsSearch.tokenize(more.joinToString(" ")))
+    }
+    return own + Feature.entries.filter { it.onThisBuild }.map { SettingsSearch.Entry(it.title, "FEATURES", if (prefs.shows(it)) "Features · on" else "Features · off", SettingsSearch.tokenize(it.about)) }
+}
+
+/** Settings that belong together, under a plain name. */
+@Composable
+private fun IndexGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column {
+        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp).semantics { heading() })
+        Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(vertical = 4.dp), content = content) }
+    }
+}
+
+/** One setting and what it's set to. */
+@Composable
+private fun QuickRow(title: String, value: String, onClick: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 16.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
     }
 }
 
 /** Each page gets its own colour so the list is quick to scan. */
-private fun settingsPageTint(page: SettingsPage): Color = when (page) {
+internal fun settingsPageTint(page: SettingsPage): Color = when (page) {
     SettingsPage.APPEARANCE -> Color(0xFF8E5BD6)
     SettingsPage.HOME -> Color(0xFF2E7DD7)
     SettingsPage.LOGGING -> Color(0xFF00897B)
@@ -1037,7 +1007,7 @@ private fun settingsPageTint(page: SettingsPage): Color = when (page) {
     SettingsPage.FEATURES -> Color(0xFFD6457A)
     SettingsPage.CATEGORIES -> Color(0xFFC9A227)
     SettingsPage.WIDGET -> Color(0xFF3F51B5)
-    SettingsPage.DATA -> Color(0xFF546E7A)
+    SettingsPage.DATA -> Color(0xFF0E7C99)
     SettingsPage.HELP -> Color(0xFF6D7B8A)
 }
 
@@ -1061,33 +1031,35 @@ private fun SettingsIndexRow(
     summary: String,
     onClick: () -> Unit,
     tint: Color? = null,
+    value: String? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(30.dp)
-                .clip(CircleShape)
-                .background(tint ?: MaterialTheme.colorScheme.primaryContainer),
+                .size(40.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(tint?.let { com.justtrack.app.ui.trips.forWhiteText(it) } ?: MaterialTheme.colorScheme.primaryContainer),
         ) {
-            Icon(icon, contentDescription = null, tint = if (tint != null) Color.White else MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(17.dp))
+            Icon(icon, contentDescription = null, tint = if (tint != null) Color.White else MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(22.dp))
         }
         Column(modifier = Modifier.weight(1f).padding(start = 14.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
+            Text(title, style = MaterialTheme.typography.titleMedium)
             Text(
                 summary,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        if (value != null) Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(start = 12.dp))
         Icon(
             Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
@@ -1098,18 +1070,17 @@ private fun SettingsIndexRow(
 
 @Composable
 private fun SettingsGroup(title: String?, content: @Composable ColumnScope.() -> Unit) {
-    // Same look as the Settings home: a coloured label, then the card under it.
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().then(if (title != null) Modifier.findable(title) else Modifier)) {
         if (title != null) {
             Text(
                 title,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                 color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = 6.dp, top = 4.dp),
+                modifier = Modifier.padding(start = 8.dp, top = 8.dp),
             )
         }
         Surface(
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(26.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -1128,7 +1099,7 @@ internal fun FieldLabel(text: String) {
         text = text,
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 4.dp),
+        modifier = Modifier.findable(text).padding(top = 4.dp),
     )
 }
 
@@ -1425,7 +1396,7 @@ private fun SettingsPageContent(
                             subtitle = if (prefs.animationsEnabled) {
                                 "Slow motion behind the chart"
                             } else {
-                                "Needs Animations turned on (Logging & feel)"
+                                "Needs Animations turned on (Keypad & vibration)"
                             },
                             checked = prefs.homeBackdropMotion,
                             onCheckedChange = onToggleBackdropMotion,
@@ -1482,6 +1453,20 @@ private fun SettingsPageContent(
                         subtitle = "Daily pace, likely month-end spend and anything unusual, under the top bar",
                         checked = prefs.showMonthStrip,
                         onCheckedChange = onToggleShowMonthStrip,
+                    )
+                }
+                SettingsGroup("Budget liquid") {
+                    val liquidContext = LocalContext.current
+                    val liquid by remember { com.justtrack.app.data.local.LiquidStore.flow(liquidContext) }.collectAsState()
+                    SettingSwitchRow(
+                        title = "Fill the chart with your budget",
+                        subtitle = when {
+                            prefs.monthlyBudgetMinor <= 0L -> "Shows once you set a monthly budget in Budget & money"
+                            prefs.mainLayoutStyle != MainLayoutStyle.DONUT_RING && prefs.mainLayoutStyle != MainLayoutStyle.PIE_PLUS_RECENT -> "Shows on the layouts with a round chart"
+                            else -> "Liquid in the middle drops as you spend and sloshes when you tilt the phone"
+                        },
+                        checked = liquid == true,
+                        onCheckedChange = { com.justtrack.app.data.local.LiquidStore.save(liquidContext, it) },
                     )
                 }
                 SettingsGroup("Periods") {
@@ -1597,6 +1582,8 @@ private fun SettingsPageContent(
                     Text("Budgets per category are in This month, from the menu or the month strip on Home.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
 
+                PaymentMethodGroup(currency = prefs.defaultCurrency)
+
                 SettingsGroup("Cost in hours of work") {
                     val income = parseAmountMinor(incomeDraft)
                     FieldLabel("Monthly income")
@@ -1705,7 +1692,7 @@ private fun SettingsPageContent(
                 if (prefs.shows(Feature.TICKETS)) SettingsGroup("Tickets") {
                     com.justtrack.app.notifications.TicketReminderSettings(::withNotificationPermission)
                 }
-                if (com.justtrack.app.Experiments.METRO_ROUTES && prefs.shows(Feature.CARDS)) SettingsGroup("Metro") {
+                if (prefs.shows(Feature.METRO)) SettingsGroup("Metro") {
                     com.justtrack.app.ui.metro.MetroSettings()
                 }
                 SettingsGroup("In the evening") {
@@ -1822,9 +1809,6 @@ private fun SettingsPageContent(
                             onCheckedChange = onSetCardShares,
                         )
                     }
-                }
-                if (paymentsOn) {
-                    PaymentMethodGroup(currency = prefs.defaultCurrency)
                 }
             }
 
@@ -2149,32 +2133,9 @@ private fun WidgetTabContent(
         ) {
             ChipRow(WidgetStyle.entries, uiState.preferences.widgetStyle, { it.displayName }, onSelectWidgetStyle)
             Spacer(Modifier.height(8.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onToggleWidgetHideAmounts(!uiState.preferences.widgetHideAmounts) }
-                    .padding(vertical = 4.dp),
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Hide amounts",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                    )
-                    Text(
-                        text = "Shows •••• on your home screen",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = uiState.preferences.widgetHideAmounts,
-                    onCheckedChange = onToggleWidgetHideAmounts,
-                )
-            }
+            SettingSwitchRow("Hide amounts", "Shows •••• on your home screen", uiState.preferences.widgetHideAmounts, onToggleWidgetHideAmounts)
         }
-        WidgetCatalog.entries.filter { it != WidgetCatalog.LISTS || com.justtrack.app.Experiments.PERSONAL }.forEach { entry ->
+        WidgetCatalog.entries.filter { !it.isPersonal || com.justtrack.app.Experiments.PERSONAL }.forEach { entry ->
             WidgetCard(
                 entry = entry,
                 redrawOn = uiState.preferences,
@@ -2241,13 +2202,13 @@ private fun DataAndAccountsTab(
     onResetAccountZero: (AccountBalanceRow) -> Unit,
     onOpenTransfer: () -> Unit,
 ) {
-    LazyColumn(
-        contentPadding = PaddingValues(16.dp),
+    // Not a lazy list: three cards, and search has to be able to reach the last one.
+    Column(
         verticalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
     ) {
         if (uiState.preferences.multiAccountAndTransferEnabled) {
-            item {
+            run {
                 SectionCard(
                     title = "Accounts",
                     subtitle = "Balances and transfers",
@@ -2334,10 +2295,10 @@ private fun DataAndAccountsTab(
                 }
             }
         }
-        item {
+        run {
             SectionCard(
-                title = "Migrate From Another App",
-                subtitle = "Bring your history from your previous budget app",
+                title = "Move from another app",
+                subtitle = "Bring your history with you",
                 icon = Icons.Rounded.FileUpload,
             ) {
                 var movingGuide by remember { mutableStateOf(false) }
@@ -2427,10 +2388,10 @@ private fun DataAndAccountsTab(
                 }
             }
         }
-        item {
+        run {
             SectionCard(
-                title = "Restore & Backups",
-                subtitle = "Export or restore JSON and CSV backups",
+                title = "Your backups",
+                subtitle = "Save a copy, or bring one back",
                 icon = Icons.Rounded.Restore,
             ) {
                 Row(
@@ -2444,7 +2405,7 @@ private fun DataAndAccountsTab(
                     ) {
                         Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("JSON Backup", maxLines = 1)
+                        Text("Save backup", maxLines = 1)
                     }
                     OutlinedButton(
                         onClick = onExportCsv,
@@ -2461,7 +2422,7 @@ private fun DataAndAccountsTab(
                     onClick = onRestoreJson,
                     modifier = Modifier.align(Alignment.End),
                 ) {
-                    Text("Restore from just.track JSON")
+                    Text("Restore a backup")
                 }
 
                 HorizontalDivider(
@@ -2469,13 +2430,13 @@ private fun DataAndAccountsTab(
                     modifier = Modifier.padding(vertical = 6.dp),
                 )
                 SettingSwitchRow(
-                    title = "Weekly Auto-Backup",
+                    title = "Weekly auto-backup",
                     subtitle = if (uiState.preferences.lastAutoBackupEpochDay > 0L) {
                         val d = LocalDate.ofEpochDay(uiState.preferences.lastAutoBackupEpochDay)
                             .format(DateTimeFormatter.ofPattern("dd MMM yyyy"))
                         "Saves to Downloads/JustTrack • Last: $d"
                     } else {
-                        "Silently saves JSON to Downloads/JustTrack every 7 days"
+                        "Saves a copy to Downloads/JustTrack every 7 days"
                     },
                     checked = uiState.preferences.autoBackupEnabled,
                     onCheckedChange = onToggleAutoBackup,
@@ -2497,7 +2458,7 @@ private fun DataAndAccountsTab(
                         .fillMaxWidth()
                         .padding(top = 6.dp),
                 ) {
-                    Text("Run Auto-Backup Now")
+                    Text("Back up now")
                 }
             }
         }
@@ -2516,23 +2477,34 @@ private fun FeatureRow(feature: Feature, shown: Boolean, kept: Int, onChange: (B
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .findable(feature.title)
             .clip(RoundedCornerShape(12.dp))
             .toggleable(value = shown, role = Role.Switch, onValueChange = onChange)
             .padding(vertical = 4.dp),
     ) {
         Surface(
-            shape = CircleShape,
-            color = if (shown) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-            contentColor = if (shown) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            shape = RoundedCornerShape(13.dp),
+            color = if (shown) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = if (shown) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
         ) {
             Icon(feature.icon, contentDescription = null, modifier = Modifier.padding(9.dp).size(20.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
-            Text(feature.title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+            Text(feature.title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
             Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = shown, onCheckedChange = null)
     }
+}
+
+/** A switch's picture, filled in while it's on. */
+@Composable
+private fun SettingBadge(icon: ImageVector, on: Boolean) {
+    val cs = MaterialTheme.colorScheme
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.padding(end = 12.dp).size(38.dp).clip(RoundedCornerShape(13.dp)).background(if (on) cs.primary else cs.surfaceContainerHighest),
+    ) { Icon(icon, contentDescription = null, tint = if (on) cs.onPrimary else cs.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
 }
 
 @Composable
@@ -2547,10 +2519,12 @@ internal fun SettingSwitchRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier
             .fillMaxWidth()
+            .findable(title)
             .clip(RoundedCornerShape(12.dp))
             .clickable { onCheckedChange(!checked) }
             .padding(vertical = 6.dp),
     ) {
+        settingIcon(title)?.let { SettingBadge(it, checked) }
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
             Text(
                 text = title,
@@ -2575,21 +2549,20 @@ private fun SectionCard(
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(26.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().findable(title),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(10.dp))
+                SettingBadge(icon, on = true)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                     )
                     Text(
                         text = subtitle,
@@ -2787,22 +2760,7 @@ private fun CategoryEditorDialog(
                 }
             }
 
-            OutlinedTextField(
-                value = iconSearch,
-                onValueChange = { iconSearch = it },
-                placeholder = { Text("Search ${CategoryIconCatalog.options.size} icons (e.g. pizza, gym, bike...)") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                trailingIcon = {
-                    if (iconSearch.isNotEmpty()) {
-                        IconButton(onClick = { iconSearch = "" }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(18.dp))
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            com.justtrack.app.ui.components.SlimSearch(iconSearch, { iconSearch = it }, "Search ${CategoryIconCatalog.options.size} icons, like pizza or gym")
 
             LazyVerticalGrid(
                 columns = GridCells.Fixed(5),
@@ -2914,6 +2872,12 @@ private fun AccountEditorDialog(
     }
     var iconKey by remember { mutableStateOf(initial?.iconKey ?: "bank") }
     var colorHex by remember { mutableStateOf(initial?.colorHex ?: 0xFF2979FFL) }
+    var deleting by remember { mutableStateOf(false) }
+    if (deleting && initial != null) com.justtrack.app.ui.sections.ConfirmDelete(
+        "Delete ${initial.name}?",
+        "Everything logged in it moves to another account, and they can't be told apart afterwards. This can't be undone.",
+        { deleting = false },
+    ) { onDelete(initial) }
     val accountIcons = listOf(
         "bank" to "Bank",
         "wallet" to "Cash",
@@ -2931,7 +2895,7 @@ private fun AccountEditorDialog(
             ) {
                 Text(if (initial == null) "New account" else "Edit ${initial.name}")
                 if (initial != null && canDelete) {
-                    IconButton(onClick = { onDelete(initial) }) {
+                    IconButton(onClick = { deleting = true }) {
                         Icon(
                             Icons.Rounded.DeleteOutline,
                             contentDescription = "Delete account",
@@ -3100,41 +3064,8 @@ private fun BackupPasswordDialog(
 
 @Composable
 private fun PaymentMethodGroup(currency: String) {
-    val context = LocalContext.current
-    var service by remember { mutableStateOf(PaymentStore.service(context)) }
-    var handle by remember { mutableStateOf(PaymentStore.handle(context)) }
-    var editing by remember { mutableStateOf(false) }
-    SettingsGroup("How friends pay you") {
-        val s = service
-        val h = handle
-        if (!editing && s != null && h != null) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(s.label, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
-                    Text(
-                        com.justtrack.app.domain.PayLink.cleanHandle(s, h),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                TextButton(onClick = { editing = true }) { Text("Change") }
-            }
-        } else {
-            com.justtrack.app.ui.insights.PayMethodEditor(
-                currency = currency,
-                initialService = s,
-                initialHandle = h.orEmpty(),
-                onSave = { newService, newHandle ->
-                    PaymentStore.setMethod(context, newService, newHandle)
-                    service = newService
-                    handle = newHandle
-                    editing = false
-                },
-            )
-        }
-    }
+    SettingsGroup("How friends pay you") { com.justtrack.app.ui.insights.PayWaysList(currency) }
 }
-
 
 @Composable
 private fun AppearancePage(
@@ -3210,7 +3141,7 @@ private fun AppIconPickerSection() {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     var selected by remember { mutableStateOf(AppIconOption.current(context)) }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.findable("App icon")) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("App icon", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
@@ -3282,9 +3213,9 @@ private fun AppIconPreview(option: AppIconOption) {
 
 @Composable
 private fun LookSection(title: String, subtitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.findable(title)) {
         Column {
-            Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+            Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold))
             subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         content()

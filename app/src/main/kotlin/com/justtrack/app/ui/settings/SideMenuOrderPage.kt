@@ -69,7 +69,7 @@ object MenuOrder {
 internal fun SideMenuOrderRow(onOpen: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth().findable("Side menu order").clickable(onClick = onOpen).padding(vertical = 6.dp),
     ) {
         Icon(Icons.AutoMirrored.Rounded.MenuOpen, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(12.dp))

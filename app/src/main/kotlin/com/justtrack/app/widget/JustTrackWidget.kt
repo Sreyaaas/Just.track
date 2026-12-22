@@ -1,5 +1,7 @@
 package com.justtrack.app.widget
 
+import com.justtrack.app.domain.moneyIn
+import com.justtrack.app.domain.mySpendIn
 import com.justtrack.app.data.local.getInstance
 import android.content.Context
 import android.content.Intent
@@ -110,6 +112,7 @@ object JustTrackWidgetUpdater {
                     ChatsWidget(),
                     TripWidget(),
                     ListWidget(),
+                    MetroWidget(),
                 )
                 widgets.forEach { widget ->
                     runCatching {
@@ -208,7 +211,7 @@ internal suspend fun monthPace(context: Context, prefs: UserPreferences, account
                 !it.excludeFromBudget &&
                 (!prefs.excludeOutliersFromDailyAvg || !SpendAnalysisHelper.isFixedCategoryName(it.categoryName))
         }
-        .sumOf { it.mySpendMinor }
+        .sumOf { it.mySpendIn(prefs.defaultCurrency) }
     val remaining = prefs.monthlyBudgetMinor - spent
     val daysRemaining = (month.lengthOfMonth() - today.dayOfMonth + 1).coerceAtLeast(1)
     return WidgetPaceInfo(
@@ -240,6 +243,18 @@ internal data class WidgetSnapshot(
     val moreCategories: List<CategoryEntity> = quickCategories,
 )
 
+private class WidgetTotals(val incomeMinor: Long, val expenseMinor: Long)
+
+/** What came in and what you spent, each entry turned into [currency] first. Money held for a friend isn't income. */
+private suspend fun totalsIn(db: JustTrackDatabase, startEpochDay: Long, endEpochDay: Long, accountId: Long?, currency: String): WidgetTotals {
+    val rows = db.transactionDao().observeInPeriod(startEpochDay, endEpochDay, accountId).first()
+        .filter { accountId == null || it.accountId == accountId }
+    return WidgetTotals(
+        incomeMinor = rows.filter { it.type == TransactionType.INCOME && it.via != "held" }.sumOf { moneyIn(it.amountMinor, it.currency, currency) },
+        expenseMinor = rows.filter { it.type == TransactionType.EXPENSE }.sumOf { it.mySpendIn(currency) },
+    )
+}
+
 private suspend fun loadWidgetSnapshot(context: Context): WidgetSnapshot = withContext(Dispatchers.IO) {
     val prefs = runCatching { AppPreferences(context).state.value }.getOrNull()
         ?: return@withContext fallbackSnapshot()
@@ -252,29 +267,36 @@ private suspend fun loadWidgetSnapshot(context: Context): WidgetSnapshot = withC
         val targetAcc = prefs.widgetAccountId?.let { idFilter ->
             balances.firstOrNull { it.accountId == idFilter }
         }
+        val shownCurrency = targetAcc?.currency ?: prefs.defaultCurrency
         val totalBalance = targetAcc?.currentBalanceMinor
-            ?: balances.sumOf { it.currentBalanceMinor }
+            ?: balances.sumOf { moneyIn(it.currentBalanceMinor, it.currency, shownCurrency) }
         val periodFilter = PeriodFilter.entries.firstOrNull { it.name == prefs.widgetPeriod }
             ?: PeriodFilter.MONTH
         val window = PeriodWindow(periodFilter, today.toKotlinLocalDate(), weekStart = prefs.weekStart.toKotlinDayOfWeek())
         val cappedPeriodEnd = minOf(window.endEpochDay, todayEpochDay)
-        val totals = db.transactionDao().getPeriodTotalsOnce(
+        val totals = totalsIn(
+            db = db,
             startEpochDay = window.startEpochDay,
             endEpochDay = cappedPeriodEnd,
             accountId = targetAcc?.accountId,
+            currency = shownCurrency,
         )
-        val todayTotals = db.transactionDao().getPeriodTotalsOnce(
+        val todayTotals = totalsIn(
+            db = db,
             startEpochDay = todayEpochDay,
             endEpochDay = todayEpochDay,
             accountId = targetAcc?.accountId,
+            currency = shownCurrency,
         )
         val ym = YearMonth.from(today)
         val monthStart = ym.atDay(1).toEpochDay()
         val monthEnd = minOf(ym.atEndOfMonth().toEpochDay(), todayEpochDay)
-        val monthTotals = db.transactionDao().getPeriodTotalsOnce(
+        val monthTotals = totalsIn(
+            db = db,
             startEpochDay = monthStart,
             endEpochDay = monthEnd,
             accountId = targetAcc?.accountId,
+            currency = shownCurrency,
         )
         val recentDays = db.transactionDao()
             .observeInPeriod(todayEpochDay - 6, todayEpochDay, targetAcc?.accountId)
@@ -287,9 +309,7 @@ private suspend fun loadWidgetSnapshot(context: Context): WidgetSnapshot = withC
                 .filter { !it.isArchived }
                 .take(5)
         }
-        val currency = targetAcc?.currency
-            ?: balances.firstOrNull()?.currency
-            ?: prefs.defaultCurrency
+        val currency = shownCurrency
 
         val pace = monthPace(context, prefs, targetAcc?.accountId)
 
@@ -307,7 +327,7 @@ private suspend fun loadWidgetSnapshot(context: Context): WidgetSnapshot = withC
             currency = currency,
             quickCategories = quickCategories,
             pace = pace,
-            recentDaysMinor = (todayEpochDay - 6..todayEpochDay).map { day -> recentDays[day].orEmpty().sumOf { it.mySpendMinor } },
+            recentDaysMinor = (todayEpochDay - 6..todayEpochDay).map { day -> recentDays[day].orEmpty().sumOf { it.mySpendIn(shownCurrency) } },
             moreCategories = db.categoryDao().getWidgetCategories(limit = 10).ifEmpty { quickCategories },
         )
     }.getOrElse {

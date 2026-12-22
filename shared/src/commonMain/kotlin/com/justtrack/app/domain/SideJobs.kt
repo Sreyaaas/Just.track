@@ -14,7 +14,7 @@ data class SideJob(
 ) {
     enum class Stage { WORKING, WAITING, PAID }
 
-    val leftMinor: Long get() = (job.amountMinor - paidMinor).coerceAtLeast(0L)
+    val leftMinor: Long get() = (job.amountMinor - paidMinor - job.about.tdsMinor).coerceAtLeast(0L)
     val profitMinor: Long get() = paidMinor - costMinor
 
     /** Being paid in full finishes a job, whatever else is ticked. */
@@ -23,6 +23,17 @@ data class SideJob(
         job.doneEpochDay != null -> Stage.WAITING
         else -> Stage.WORKING
     }
+
+    fun daysLate(today: Long): Long = if (isLate(today)) today - (job.dueEpochDay ?: today) else 0L
+
+    /** What an hour of it earned, once there's half an hour on the clock. Work in hand counts at the agreed amount. */
+    fun hourlyMinor(nowMillis: Long): Long? {
+        val minutes = job.about.minutesAt(nowMillis).takeIf { it >= 30L } ?: return null
+        return (maxOf(job.amountMinor, paidMinor) - costMinor) * 60L / minutes / 100L * 100L
+    }
+
+    /** Days from handing over to the last payment. */
+    val daysToPay: Long? get() = job.doneEpochDay?.takeIf { stage == Stage.PAID }?.let { done -> payments.maxOfOrNull { it.dateEpochDay }?.let { (it - done).coerceAtLeast(0L) } }
 
     fun isLate(today: Long): Boolean = leftMinor > 0L && job.dueEpochDay != null && job.dueEpochDay < today
 }
@@ -49,6 +60,23 @@ object SideJobs {
             .map { mine -> Earned(mine.first().job.client.trim(), mine.sumOf { it.paidMinor }, mine.sumOf { it.costMinor }) }
             .filter { it.paidMinor != 0L || it.costMinor != 0L }
             .sortedByDescending { it.profitMinor }
+
+    /** Over every job with time on the clock, or null when there's none. */
+    fun hourlyMinor(jobs: List<SideJob>, nowMillis: Long): Long? {
+        val timed = jobs.filter { it.hourlyMinor(nowMillis) != null }
+        val minutes = timed.sumOf { it.job.about.minutesAt(nowMillis) }.takeIf { it > 0L } ?: return null
+        return timed.sumOf { maxOf(it.job.amountMinor, it.paidMinor) - it.costMinor } * 60L / minutes / 100L * 100L
+    }
+
+    /** Earned after costs in each month of [year], January first. */
+    fun byMonth(jobs: List<SideJob>, year: Int): List<Long> {
+        val out = LongArray(12)
+        jobs.forEach { job ->
+            job.payments.forEach { r -> dateOfEpochDay(r.dateEpochDay).takeIf { it.year == year }?.let { out[it.month.ordinal] += r.amountMinor } }
+            job.costs.forEach { r -> dateOfEpochDay(r.dateEpochDay).takeIf { it.year == year }?.let { out[it.month.ordinal] -= r.mySpendMinor } }
+        }
+        return out.toList()
+    }
 
     /** Latest first, by the day the money moved. */
     fun byYear(jobs: List<SideJob>): List<Earned> {

@@ -321,30 +321,7 @@ fun SavedChatsScreen(
             if (all.size > 3) {
                 item(key = "search") {
                     val cs = MaterialTheme.colorScheme
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = { Text("Dig through your chats...") },
-                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                        trailingIcon = if (query.isNotEmpty()) {
-                            {
-                                IconButton(onClick = { query = "" }) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Clear search")
-                                }
-                            }
-                        } else {
-                            null
-                        },
-                        singleLine = true,
-                        shape = CircleShape,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = cs.surfaceContainerLow,
-                            unfocusedContainerColor = cs.surfaceContainerLow,
-                            focusedBorderColor = cs.primary,
-                            unfocusedBorderColor = cs.outlineVariant.copy(alpha = 0.4f),
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    com.justtrack.app.ui.components.SlimSearch(query, { query = it }, "Search your chats")
                 }
             }
 

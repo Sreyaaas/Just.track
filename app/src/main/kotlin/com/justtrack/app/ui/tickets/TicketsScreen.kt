@@ -1,5 +1,7 @@
 package com.justtrack.app.ui.tickets
 
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.ui.draw.drawBehind
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.window.Dialog
@@ -86,15 +88,13 @@ object TicketStore {
     private fun file(context: Context) = File(context.filesDir, "tickets.json")
 
     fun flow(context: Context): StateFlow<List<Ticket>?> {
-        if (state.value == null) state.value = runCatching { Tickets.decode(file(context).readText()) }.getOrDefault(emptyList())
+        if (state.value == null) state.value = com.justtrack.app.data.local.SafeFile.read(file(context), emptyList()) { Tickets.decodeOrNull(it) }
         return state
     }
 
     fun save(context: Context, list: List<Ticket>) {
         state.value = list
-        val f = file(context)
-        val tmp = File(f.parentFile, f.name + ".tmp")
-        runCatching { tmp.writeText(Tickets.encode(list)); if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) } }
+        com.justtrack.app.data.local.SafeFile.write(file(context), Tickets.encode(list))
         // Reminders follow what's in the wallet.
         runCatching { com.justtrack.app.notifications.TicketReminders.sync(context) }
     }
@@ -116,6 +116,8 @@ object TicketsTarget {
     var incomingFileText: String? = null
     /** A ticket to open, from a trip's page. */
     var openId by mutableStateOf<Long?>(null)
+    /** It was opened from a trip's page, so Back belongs there, not in the wallet. */
+    var fromTrip = false
 }
 
 /** A trip a ticket can belong to. Only what the tickets page needs. */
@@ -139,7 +141,7 @@ fun TicketStore.unlinkTrip(context: Context, tripId: Long) {
  * used ones folded. Tap a row for the pass; "All" opens the wallet.
  */
 @Composable
-fun TripTicketsCard(tripId: Long, tripName: String? = null, onOpen: (Long?) -> Unit) {
+fun TripTicketsCard(tripId: Long, tripName: String? = null, tripNotes: String = "", onOpen: (Long?) -> Unit) {
     val context = LocalContext.current
     val all by TicketStore.flow(context).collectAsState()
     val mine = all.orEmpty().filter { it.tripId == tripId }
@@ -150,21 +152,25 @@ fun TripTicketsCard(tripId: Long, tripName: String? = null, onOpen: (Long?) -> U
     var used by rememberSaveable { mutableStateOf(false) }
     var byDay by rememberSaveable { mutableStateOf(false) }
     val shown = if (more) up else up.take(3)
-    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 8.dp)) {
+    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Tickets", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
-                Spacer(Modifier.width(6.dp))
-                Text("${mine.size}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = { onOpen(null) }) { Text("All") }
+                Text("Tickets", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f))
+                if (byDay) SharePlan(mine, tripName, tripNotes)
+                TextButton(onClick = { onOpen(null) }) { Text("All ${mine.size}") }
             }
-            if (mine.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 4.dp)) {
-                FilterChip(selected = !byDay, onClick = { byDay = false }, label = { Text("Next up") })
-                FilterChip(selected = byDay, onClick = { byDay = true }, label = { Text("Day by day") })
+            if (mine.size > 1) Row(Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(4.dp)) {
+                listOf(false to "Next up", true to "Day by day").forEach { (day, label) ->
+                    val on = byDay == day
+                    Surface(
+                        selected = on, onClick = { byDay = day }, shape = CircleShape, modifier = Modifier.weight(1f),
+                        color = if (on) MaterialTheme.colorScheme.inverseSurface else Color.Transparent,
+                        contentColor = if (on) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    ) { Text(label, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 10.dp)) }
+                }
             }
             if (byDay) {
-                TripDayByDay(mine, today, tripName) { onOpen(it) }
+                TripDayByDay(mine, today) { onOpen(it) }
                 return@Column
             }
             if (up.isEmpty()) Text("All used. Nothing coming up.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
@@ -178,53 +184,92 @@ fun TripTicketsCard(tripId: Long, tripName: String? = null, onOpen: (Long?) -> U
     }
 }
 
-/** The trip's tickets as a plan: each day, what leaves, lands, checks in and starts, with the time on the left. */
 @Composable
-private fun TripDayByDay(tickets: List<Ticket>, today: Long, tripName: String?, onOpen: (Long) -> Unit) {
-    val days = remember(tickets) { com.justtrack.app.domain.TripTimeline.of(tickets) }
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+private fun KindTile(icon: ImageVector, color: Color, size: Int) =
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.28f).dp)).background(color)) {
+        Icon(icon, null, tint = Color.White, modifier = Modifier.size((size * 0.55f).dp))
+    }
+
+/** For friends without the app: no booking IDs or codes go out. */
+@Composable
+private fun SharePlan(tickets: List<Ticket>, tripName: String?, tripNotes: String) {
     val context = LocalContext.current
-    Column(Modifier.padding(end = 8.dp)) {
-        // For friends without the app: no booking IDs or codes go out.
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Share the plan", style = MaterialTheme.typography.labelLarge, color = muted, modifier = Modifier.weight(1f))
-            TextButton(onClick = { TripPlanShare.share(context, tripName, days, asImage = false) }) { Text("As text") }
-            TextButton(onClick = { TripPlanShare.share(context, tripName, days, asImage = true) }) { Text("As picture") }
+    val look = planLook(tripName.orEmpty(), tripNotes)
+    var open by remember { mutableStateOf(false) }
+    fun share(asImage: Boolean) {
+        open = false
+        TripPlanShare.share(context, tripName, com.justtrack.app.domain.TripTimeline.of(tickets), tickets, look, asImage)
+    }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Rounded.Share, contentDescription = "Share the plan") }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text("Share as a picture") }, onClick = { share(true) })
+            DropdownMenuItem(text = { Text("Share as text") }, onClick = { share(false) })
         }
-        days.forEach { d ->
-            val past = d.day < today
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)) {
-                Text(dayText(d.day, today), style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = if (past) muted else MaterialTheme.colorScheme.primary)
-                when (d.day - today) {
-                    0L -> Text("  · Today", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    1L -> Text("  · Tomorrow", style = MaterialTheme.typography.labelMedium, color = muted)
-                }
-            }
-            d.items.forEach { item ->
-                val (icon, a, _) = kindStyle(item.kind)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onOpen(item.ticketId) }.alpha(if (past) 0.55f else 1f).padding(vertical = 6.dp),
+    }
+}
+
+/** The trip's tickets as a plan: the date down the left, that day's stops on a line beside it. Days gone by are folded away. */
+@Composable
+private fun TripDayByDay(tickets: List<Ticket>, today: Long, onOpen: (Long) -> Unit) {
+    val days = remember(tickets) { com.justtrack.app.domain.TripTimeline.of(tickets) }
+    val byId = remember(tickets) { tickets.associateBy { it.id } }
+    val gone = days.count { it.day < today }
+    var earlier by rememberSaveable { mutableStateOf(false) }
+    val cs = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.padding(end = 8.dp, top = 6.dp)) {
+        // A trip that's over shows everything; on the road, only what's left.
+        val fold = gone > 0 && gone < days.size
+        if (fold) TextButton(onClick = { earlier = !earlier }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+            Text(if (earlier) "Hide earlier days" else if (gone == 1) "Show the earlier day" else "Show $gone earlier days")
+        }
+        days.filter { !fold || earlier || it.day >= today }.forEach { d ->
+            val date = LocalDate.ofEpochDay(d.day)
+            val now = d.day == today
+            Row(Modifier.fillMaxWidth()) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.width(56.dp).clip(RoundedCornerShape(18.dp)).background(if (now) cs.primary else cs.surfaceContainerHighest).padding(vertical = 8.dp),
                 ) {
-                    Text(item.minute?.let { Tickets.time(it) } ?: "", style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace), color = muted, modifier = Modifier.width(52.dp))
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(28.dp).clip(CircleShape).background(a.copy(alpha = 0.14f))) {
-                        val stepIcon = when (item.step) {
-                            com.justtrack.app.domain.TripTimeline.Step.ARRIVE -> Icons.Rounded.Place
-                            com.justtrack.app.domain.TripTimeline.Step.CHECK_OUT -> Icons.AutoMirrored.Rounded.Logout
-                            else -> icon
+                    val ink = if (now) cs.onPrimary else cs.onSurface
+                    Text(if (now) "Today" else date.format(weekday), style = MaterialTheme.typography.labelMedium, color = ink)
+                    Text("${date.dayOfMonth}", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = ink)
+                    Text(date.format(monthOnly), style = MaterialTheme.typography.labelMedium, color = ink)
+                }
+                Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                    d.items.forEachIndexed { i, item ->
+                        val (icon, a, _) = kindStyle(item.kind)
+                        val brand = byId[item.ticketId]?.let { t -> remember(t) { brandOf(t) } }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onOpen(item.ticketId) }.heightIn(min = 60.dp)
+                                .drawBehind {
+                                    val x = 26.dp.toPx(); val mid = size.height / 2
+                                    if (i > 0) drawLine(cs.outlineVariant, Offset(x, 0f), Offset(x, mid), 3.dp.toPx())
+                                    if (i < d.items.lastIndex) drawLine(cs.outlineVariant, Offset(x, mid), Offset(x, size.height), 3.dp.toPx())
+                                }.padding(horizontal = 8.dp, vertical = 8.dp),
+                        ) {
+                            when {
+                                item.step == com.justtrack.app.domain.TripTimeline.Step.ARRIVE -> KindTile(Icons.Rounded.Place, a, 36)
+                                item.step == com.justtrack.app.domain.TripTimeline.Step.CHECK_OUT -> KindTile(Icons.AutoMirrored.Rounded.Logout, a, 36)
+                                brand != null -> com.justtrack.app.ui.components.ViaMark(brand, 36.dp)
+                                else -> KindTile(icon, a, 36)
+                            }
+                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                Text(item.title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (item.detail.isNotBlank()) Text(item.detail, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            item.minute?.let { Text(Tickets.time(it), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"), maxLines = 1, softWrap = false) }
                         }
-                        Icon(stepIcon, null, tint = a, modifier = Modifier.size(16.dp))
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(item.title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (item.detail.isNotBlank()) Text(item.detail, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
         }
     }
 }
+
+private val weekday = DateTimeFormatter.ofPattern("EEE")
+private val monthOnly = DateTimeFormatter.ofPattern("MMM")
 
 /** One booking in a line: its logo or kind, where to, when, and how soon. */
 @Composable
@@ -246,10 +291,8 @@ private fun TripTicketRow(t: Ticket, today: Long, faded: Boolean, onClick: () ->
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)
             .alpha(if (faded) 0.55f else 1f).padding(vertical = 8.dp).padding(end = 8.dp),
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(if (brand != null) Color.White else a.copy(alpha = 0.14f))) {
-            if (brand != null) com.justtrack.app.ui.components.ViaMark(brand, 28.dp)
-            else Icon(icon, null, tint = a, modifier = Modifier.size(20.dp))
-        }
+        if (brand != null) com.justtrack.app.ui.components.ViaMark(brand, 40.dp)
+        else KindTile(icon, a, 40)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(what, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -380,7 +423,9 @@ fun TicketsScreen(trips: List<TicketTrip> = emptyList(), onOpenTrip: (String) ->
     val kinds = remember(list) { TicketKind.entries.mapNotNull { k -> list.count { it.kind == k }.takeIf { it > 0 }?.let { k to it } } }
     if (kindShown != null && kinds.none { it.first.name == kindShown }) kindShown = null
     val (upcoming, past) = remember(list, kindShown) { Tickets.sorted(list.filter { kindShown == null || it.kind.name == kindShown }, today) }
-    var openId by rememberSaveable { mutableStateOf<Long?>(null) }
+    // Read straight away, so the wallet never flashes by on the way to a ticket opened from a trip.
+    var openId by rememberSaveable { mutableStateOf(TicketsTarget.openId) }
+    var direct by rememberSaveable { mutableStateOf(TicketsTarget.openId != null && TicketsTarget.fromTrip) }
     var editing by remember { mutableStateOf<TicketRead?>(null) }
     // The file a ticket being checked was read from, kept with it once saved.
     var pendingFile by remember { mutableStateOf<Pair<Uri, Boolean>?>(null) }
@@ -457,7 +502,7 @@ fun TicketsScreen(trips: List<TicketTrip> = emptyList(), onOpenTrip: (String) ->
     }
 
     LaunchedEffect(TicketsTarget.openId) {
-        TicketsTarget.openId?.let { openId = it; TicketsTarget.openId = null }
+        TicketsTarget.openId?.let { openId = it; direct = TicketsTarget.fromTrip; TicketsTarget.openId = null; TicketsTarget.fromTrip = false }
     }
     val tripName = { t: Ticket -> t.tripId?.let { id -> trips.firstOrNull { it.id == id }?.name } }
     // A screenshot or PDF picked from the phone, read here without going online.
@@ -478,16 +523,19 @@ fun TicketsScreen(trips: List<TicketTrip> = emptyList(), onOpenTrip: (String) ->
 
     val open = list.firstOrNull { it.id == openId }
     if (open != null) {
-        BackHandler { openId = null }
-        TicketDetail(open, today, trip = tripName(open), onOpenTrip = onOpenTrip, onTap = { tapping = open }, onBack = { openId = null }, onEdit = { editing = TicketRead(open, TicketReader.filled(open), "") }, onDelete = {
+        val leave = { if (direct) onBack() else openId = null }
+        BackHandler { leave() }
+        TicketDetail(open, today, trip = tripName(open), onOpenTrip = onOpenTrip, onTap = { tapping = open }, onBack = leave, onEdit = { editing = TicketRead(open, TicketReader.filled(open), "") }, onDelete = {
             TicketStore.remove(context, open.id)
-            openId = null
+            // Stays in the wallet after this, where Undo is.
+            openId = null; direct = false
             scope.launch {
                 if (snackbar.showSnackbar("Ticket deleted", actionLabel = "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) TicketStore.put(context, open)
                 else TicketFiles.delete(context, open.original)
             }
         })
     } else {
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -496,11 +544,12 @@ fun TicketsScreen(trips: List<TicketTrip> = emptyList(), onOpenTrip: (String) ->
                 )
             },
             floatingActionButton = {
-                ExtendedFloatingActionButton(onClick = { adding = true }, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("Add a ticket") })
+                ExtendedFloatingActionButton(expanded = !listState.canScrollBackward, onClick = { adding = true }, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("Add a ticket") })
             },
             snackbarHost = { SnackbarHost(snackbar) },
         ) { pad ->
             LazyColumn(
+                state = listState,
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding() + 96.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -651,10 +700,7 @@ private fun TicketCard(t: Ticket, today: Long, big: Boolean, faded: Boolean = fa
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = if (big) 18.dp else 14.dp, bottom = if (big) 14.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(if (big) 10.dp else 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (brand != null) {
-                    // Its own logo on a white tile, like a wallet pass.
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(white)) {
-                        com.justtrack.app.ui.components.ViaMark(brand, 30.dp)
-                    }
+                    com.justtrack.app.ui.components.ViaMark(brand, 38.dp)
                 } else {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.size(32.dp).clip(CircleShape).background(white.copy(alpha = 0.18f))) {
                         Icon(icon, contentDescription = null, tint = white, modifier = Modifier.size(18.dp))
@@ -662,7 +708,7 @@ private fun TicketCard(t: Ticket, today: Long, big: Boolean, faded: Boolean = fa
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text((brand?.let { "${t.kind.label} · ${it.label}" } ?: t.kind.label).uppercase(), color = soft, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold))
+                    Text((brand?.let { "${t.kind.label} · ${it.label}" } ?: t.kind.label).uppercase(), color = soft, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp, fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(t.title.ifBlank { t.kind.label }, color = white, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 countdown(t, today)?.takeIf { !faded }?.let {
@@ -686,9 +732,10 @@ private fun TicketCard(t: Ticket, today: Long, big: Boolean, faded: Boolean = fa
                     Text("Starts ${Tickets.time(t.startMinute)}", color = soft, style = MaterialTheme.typography.bodySmall)
                 }
             } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // From the top, so both codes sit on one line even when only one side has a name under it.
+                Row(verticalAlignment = Alignment.Top) {
                     Place(t.fromCode, t.from, Tickets.time(t.startMinute), big, Alignment.Start, Modifier.weight(1f))
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 6.dp)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 6.dp).padding(top = if (big) 10.dp else 6.dp)) {
                         Icon(icon, contentDescription = null, tint = white, modifier = Modifier.size(20.dp))
                         Canvas(Modifier.width(if (big) 64.dp else 40.dp).height(2.dp)) {
                             drawLine(Color.White.copy(alpha = 0.6f), Offset(0f, 1f), Offset(size.width, 1f), strokeWidth = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
@@ -698,6 +745,8 @@ private fun TicketCard(t: Ticket, today: Long, big: Boolean, faded: Boolean = fa
                 }
             }
         }
+        val refLabel = t.refLabel.ifBlank { "Ref" }
+        val longRef = t.ref.length > 7 || (t.ref.isNotBlank() && refLabel.length > 7)
         // The tear line, with notches like a paper ticket.
         Box(Modifier.fillMaxWidth().height(16.dp)) {
             Canvas(Modifier.fillMaxSize()) {
@@ -715,8 +764,10 @@ private fun TicketCard(t: Ticket, today: Long, big: Boolean, faded: Boolean = fa
             val count = t.people.size
             if (t.seat.isNotBlank()) Stub(if (t.kind == TicketKind.STAY) "Room" else if (count > 1) "$count seats" else "Seat", t.seat, Modifier.weight(1f))
             else if (count > 1) Stub(if (t.kind == TicketKind.STAY) "Guests" else "People", count.toString(), Modifier.weight(0.8f))
-            if (t.ref.isNotBlank()) Stub(t.refLabel.ifBlank { "Ref" }, t.ref, Modifier.weight(1.1f), mono = true)
+            // A short reference fits beside the rest; a longer one gets the whole width below, never cut off.
+            if (t.ref.isNotBlank() && !longRef) Stub(refLabel, t.ref, Modifier.weight(1.1f), mono = true)
         }
+        if (longRef) Stub(refLabel, t.ref, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp), mono = true, whole = true)
         if (trip != null) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 20.dp, bottom = 14.dp).clip(RoundedCornerShape(20.dp)).background(white.copy(alpha = 0.18f)).padding(horizontal = 10.dp, vertical = 4.dp)) {
                 Icon(Icons.Rounded.Luggage, null, tint = white, modifier = Modifier.size(14.dp))
@@ -752,11 +803,11 @@ private fun Place(code: String, name: String, time: String, big: Boolean, align:
 }
 
 @Composable
-private fun Stub(label: String, value: String, modifier: Modifier, mono: Boolean = false) {
+private fun Stub(label: String, value: String, modifier: Modifier, mono: Boolean = false, whole: Boolean = false) {
     Column(modifier) {
         Text(label.uppercase(), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp))
         Text(
-            value, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            value, color = Color.White, maxLines = if (whole) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
             style = (if (value.length > 12) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium).copy(fontWeight = FontWeight.Bold, fontFamily = if (mono) FontFamily.Monospace else null),
         )
     }

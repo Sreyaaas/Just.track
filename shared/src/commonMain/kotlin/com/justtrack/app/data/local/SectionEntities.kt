@@ -125,6 +125,8 @@ data class PlaceEntity(
     val isFavourite: Boolean = false,
     val isDone: Boolean = false,
     val createdAtMillis: Long = nowMillis(),
+    /** What an AI or you filled in about it, as JSON: see PlaceFacts. */
+    @ColumnInfo(defaultValue = "''") val facts: String = "",
 )
 
 /** A day you were there. Days with an expense that names the place count without one of these. */
@@ -219,6 +221,8 @@ data class SideJobEntity(
     val doneEpochDay: Long? = null,
     val notes: String = "",
     val createdAtMillis: Long = nowMillis(),
+    /** The clock, tax held back and reminders sent, as JSON: see JobFacts. */
+    @ColumnInfo(defaultValue = "''") val facts: String = "",
 )
 
 /** A to-do list: "Goa trip", "Room & laptop". */

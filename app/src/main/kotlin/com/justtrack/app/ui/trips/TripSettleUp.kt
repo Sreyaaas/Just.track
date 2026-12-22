@@ -1,7 +1,10 @@
 package com.justtrack.app.ui.trips
 
 import android.content.Context
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -124,7 +127,7 @@ internal fun TripSettleUpCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(16.dp)) {
-            Text("Settle up", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+            Text("Settle up", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
             if (transfers.isEmpty()) {
                 Text(
                     "Everyone is settled up",
@@ -132,24 +135,7 @@ internal fun TripSettleUpCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            transfers.forEach { transfer ->
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(pays(transfer.from, transfer.to), style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            money(transfer.amountMinor),
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    OutlinedButton(
-                        onClick = { marking = transfer },
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                        modifier = Modifier.height(36.dp),
-                    ) { Text("Mark paid") }
-                }
-            }
+            transfers.forEach { transfer -> TransferRow(transfer, money(transfer.amountMinor)) { marking = transfer } }
             if (group.friends.size >= 2) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Text("Settle through you", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
@@ -178,6 +164,36 @@ internal fun TripSettleUpCard(
                         onRemove = { removing = "$who ${money(minor)}" to { actions.onRemoveSettled(name) } },
                     )
                 }
+            }
+        }
+    }
+}
+
+/** One payment that would settle things: a face, the money on its way, and the other face. */
+@Composable
+private fun TransferRow(transfer: SimplifiedTransfer, amount: String, onPaid: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(20.dp), color = cs.surface, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Face(transfer.from, 44.dp)
+                Box(Modifier.weight(1f).padding(horizontal = 8.dp).height(44.dp), contentAlignment = Alignment.Center) {
+                    androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                        val y = size.height / 2; val s = 2.5.dp.toPx(); val tip = 7.dp.toPx(); val end = size.width - s
+                        drawLine(cs.outline, androidx.compose.ui.geometry.Offset(s, y), androidx.compose.ui.geometry.Offset(end, y), s, androidx.compose.ui.graphics.StrokeCap.Round, androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(1f, 3.2f * s)))
+                        drawLine(cs.outline, androidx.compose.ui.geometry.Offset(end - tip, y - tip), androidx.compose.ui.geometry.Offset(end, y), s, androidx.compose.ui.graphics.StrokeCap.Round)
+                        drawLine(cs.outline, androidx.compose.ui.geometry.Offset(end - tip, y + tip), androidx.compose.ui.geometry.Offset(end, y), s, androidx.compose.ui.graphics.StrokeCap.Round)
+                    }
+                    Text(
+                        amount, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = cs.onPrimary, maxLines = 1,
+                        modifier = Modifier.clip(androidx.compose.foundation.shape.CircleShape).background(cs.primary).padding(horizontal = 14.dp, vertical = 5.dp),
+                    )
+                }
+                Face(transfer.to, 44.dp)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(pays(transfer.from, transfer.to), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                TextButton(onClick = onPaid) { Text("Mark paid") }
             }
         }
     }

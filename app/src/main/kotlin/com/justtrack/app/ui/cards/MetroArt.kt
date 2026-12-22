@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -311,17 +312,22 @@ private val LOOKS: Map<MetroDesign, MetroLook> = mapOf(
 
 internal val MetroDesign.look: MetroLook get() = LOOKS.getValue(this)
 
-/** The whole picture. The trains pull in once when it first shows, and again whenever [arrive] changes. */
+/** The whole picture. The trains pull in once when it first shows, and again whenever [arrive] changes. [near] keeps them as far off as the real one, 0 to 1. */
 @Composable
-internal fun MetroPicture(design: MetroDesign, modifier: Modifier = Modifier, moving: Boolean = false, arrive: Any? = null) {
+internal fun MetroPicture(design: MetroDesign, modifier: Modifier = Modifier, moving: Boolean = false, arrive: Any? = null, near: Float? = null) {
     val animate = moving && LocalAnimationsEnabled.current
-    val travelled = remember { Animatable(if (animate) 0f else 1f) }
-    LaunchedEffect(arrive, animate) {
+    // A real train's distance never leaves the picture without one.
+    val at = near?.let { 0.35f + 0.65f * it.coerceIn(0f, 1f) } ?: 1f
+    val travelled = remember { Animatable(if (animate) 0f else at) }
+    val drawnFor = remember { mutableStateOf<Any?>(Unit) }
+    LaunchedEffect(arrive, animate, at) {
         if (animate) {
-            travelled.snapTo(0f)
-            travelled.animateTo(1f, tween(1_500, easing = FastOutSlowInEasing))
+            // A new balance, or a train that has left, starts from the edge again.
+            if (drawnFor.value != arrive || travelled.value > at) travelled.snapTo(0f)
+            drawnFor.value = arrive
+            travelled.animateTo(at, tween(1_500, easing = FastOutSlowInEasing))
         } else {
-            travelled.snapTo(1f)
+            travelled.snapTo(at)
         }
     }
     Canvas(modifier) { clipRect { with(design.look) { paint(travelled.value) } } }

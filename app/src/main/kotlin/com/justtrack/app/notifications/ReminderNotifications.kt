@@ -1,5 +1,6 @@
 package com.justtrack.app.notifications
 
+import com.justtrack.app.domain.mySpendIn
 import com.justtrack.app.data.local.getInstance
 import android.app.AlarmManager
 import android.app.PendingIntent
@@ -134,7 +135,7 @@ object ReminderScheduler {
         val spent = JustTrackDatabase.getInstance(context).transactionDao().observeInPeriod(today, today, null).first()
             .filter { it.type == TransactionType.EXPENSE && !it.isBetweenOthers }
         val pace = monthPace(context, prefs, accountId = null)
-        val notice = NoticeText.daily(spent.sumOf { it.mySpendMinor }, spent.size, pace?.safePerDayMinor, prefs.defaultCurrency, prefs.privacyBlurEnabled)
+        val notice = NoticeText.daily(spent.sumOf { it.mySpendIn(prefs.defaultCurrency) }, spent.size, pace?.safePerDayMinor, prefs.defaultCurrency, prefs.privacyBlurEnabled)
         val builder = Notices.builder(context, Notices.Channel.DAILY, notice.title, notice.text, "Daily reminder")
             .setContentIntent(Notices.open(context, NoticeActions.ADD_LINK))
             // Already logging today, so no need to buzz.

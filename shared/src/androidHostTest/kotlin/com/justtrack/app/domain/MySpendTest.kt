@@ -46,6 +46,26 @@ class MySpendTest {
     }
 
     @Test
+    fun `a foreign bill counts in the budget's currency`() {
+        val usd = row(3, 5_000).copy(currency = "USD")
+        val withUsd = snapshot.copy(transactions = snapshot.transactions + usd)
+        val inr = CurrencyConverter.convertMinor(5_000, CurrencyConverter.defaultRate("USD", "INR"))
+        assertEquals(20_000 + inr, Screens.budgetPace(withUsd, 1_000_000, false, "INR")!!.spentMinor)
+        assertEquals(5_000, usd.mySpendIn("USD"))
+    }
+
+    @Test
+    fun `month recap counts your share and compares`() {
+        val before = row(9, 10_000).copy(dateEpochDay = today - 40)
+        val r = MonthRecap.build(snapshot.transactions + before, today - 5, today + 5, today - 45, today - 6, "INR")!!
+        assertEquals(20_000, r.spentMinor)
+        assertEquals(10_000, r.previousSpentMinor)
+        assertEquals(100, r.changePercent)
+        assertEquals(10, r.noSpendDays)
+        assertEquals("Food", r.top.single().name)
+    }
+
+    @Test
     fun `analysis and daily average`() {
         val report = Screens.analysis(snapshot, 1, 0, true)
         assertEquals(20_000, report.totalMinor)

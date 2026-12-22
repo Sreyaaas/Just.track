@@ -1,5 +1,6 @@
 package com.justtrack.app.notifications
 
+import com.justtrack.app.domain.mySpendIn
 import android.content.Context
 import com.justtrack.app.data.TrackerRepository
 import com.justtrack.app.data.local.AppPreferences
@@ -61,7 +62,8 @@ internal object EveningNotices {
         if (!prefs.shows(Feature.TRIPS)) return
         val repository = TrackerRepository(context)
         val day = today.toEpochDay()
-        val trips = TripSummaries.build(repository.observeTrips().first(), repository.observeAllTransactions(null).first(), repository.observeTripPayments().first())
+        val extras = repository.observeTripExtras().first()
+        val trips = TripSummaries.build(repository.observeTrips().first().filterNot { extras.isArchived(it.name) }, repository.observeAllTransactions(null).first(), repository.observeTripPayments().first())
         if (NudgeStore.enabled(context, Extra.TRIP_DAY)) {
             trips.firstOrNull { trip ->
                 val start = trip.tripEntity.startDateEpochDay
@@ -134,9 +136,9 @@ internal object EveningNotices {
         val rows = TrackerRepository(context).observeAllTransactions(null).first().filter { it.type == TransactionType.EXPENSE }
         fun inMonth(m: YearMonth) = rows.filter { it.dateEpochDay in m.atDay(1).toEpochDay()..m.atEndOfMonth().toEpochDay() }
         val spent = inMonth(month)
-        val top = spent.filter { it.categoryName != null }.groupBy { it.categoryName }.maxByOrNull { (_, list) -> list.sumOf { it.mySpendMinor } }?.key
+        val top = spent.filter { it.categoryName != null }.groupBy { it.categoryName }.maxByOrNull { (_, list) -> list.sumOf { it.mySpendIn(prefs.defaultCurrency) } }?.key
         val notice = NoticeText.month(
-            month, spent.sumOf { it.mySpendMinor }, inMonth(month.minusMonths(1)).sumOf { it.mySpendMinor }, top, prefs.defaultCurrency, prefs.privacyBlurEnabled,
+            month, spent.sumOf { it.mySpendIn(prefs.defaultCurrency) }, inMonth(month.minusMonths(1)).sumOf { it.mySpendIn(prefs.defaultCurrency) }, top, prefs.defaultCurrency, prefs.privacyBlurEnabled,
         ) ?: return
         val shown = Notices.post(
             context, Notices.Channel.MONEY, MONTH_ID,

@@ -54,7 +54,9 @@ object OnMe {
     private val listSerializer = ListSerializer(OnMeItem.serializer())
 
     fun encode(items: List<OnMeItem>): String = json.encodeToString(listSerializer, items)
-    fun decode(text: String): List<OnMeItem> = runCatching { json.decodeFromString(listSerializer, text) }.getOrDefault(emptyList())
+    /** Null when it can't be read, so an unreadable file is never taken for an empty one. */
+    fun decodeOrNull(text: String): List<OnMeItem>? = runCatching { json.decodeFromString(listSerializer, text) }.getOrNull()
+    fun decode(text: String): List<OnMeItem> = decodeOrNull(text).orEmpty()
 
     /** Days after one is overdue that it still gets a morning reminder. */
     private val OVERDUE_MORNINGS = listOf(1L, 3L)
@@ -115,6 +117,13 @@ object OnMe {
     fun doneMessage(item: OnMeItem): String {
         val what = item.what.trim().replaceFirstChar { it.lowercase() }.trimEnd('.', '!')
         return "Done ✅ $what"
+    }
+
+    /** What to send someone about something that's on them. */
+    fun askMessage(item: OnMeItem): String {
+        val hi = if (item.who.isBlank()) "Hi" else "Hi ${item.who.trim().substringBefore(' ')}"
+        val what = item.what.trim().replaceFirstChar { it.lowercase() }.trimEnd('.', '!')
+        return if (item.way == OnMeWay.ON_THEM) "$hi, did you get a chance to $what?" else "$hi, any news on this? \"${item.what.trim()}\""
     }
 
     /** "Did Ravi send the photos?" for something on them. */

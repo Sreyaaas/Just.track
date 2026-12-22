@@ -44,6 +44,8 @@ val LocalTrackerColors = staticCompositionLocalOf {
     )
 }
 
+private val ANDROIDS_OWN = listOf(androidx.compose.material3.lightColorScheme(), androidx.compose.material3.darkColorScheme()).map { it.surfaceContainerHighest }
+
 @Composable
 fun JustTrackTheme(
     themeStyle: AppThemeStyle = AppThemeStyle.JUST_TRACK_CORE,
@@ -118,7 +120,8 @@ fun JustTrackTheme(
         LocalPrivacyBlur provides privacyBlurEnabled,
     ) {
         MaterialTheme(
-            colorScheme = colorScheme,
+            // The app's own palettes stop one shade short, and Android's purple-grey filled the gap.
+            colorScheme = if (colorScheme.surfaceContainerHighest in ANDROIDS_OWN) colorScheme.copy(surfaceContainerHighest = androidx.compose.ui.graphics.lerp(colorScheme.surfaceContainerHigh, colorScheme.onSurface, 0.05f)) else colorScheme,
             typography = Typography,
             content = content,
         )

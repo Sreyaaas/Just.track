@@ -211,6 +211,8 @@ internal fun RefundEditorSheet(
     onDelete: (RefundEntity) -> Unit,
     onNotReceived: (RefundEntity) -> Unit,
 ) {
+    var deleting by remember { mutableStateOf(false) }
+    if (deleting && initial != null) com.justtrack.app.ui.sections.ConfirmDelete("Delete this refund?", "You won't be reminded about it any more. This can't be undone.", { deleting = false }) { onDelete(initial) }
     var title by remember { mutableStateOf(initial?.title.orEmpty()) }
     var amount by remember { mutableStateOf(initial?.let { MoneyFormat.formatPlainNumber(it.amountMinor) }.orEmpty()) }
     var expected by remember { mutableLongStateOf(initial?.expectedEpochDay ?: LocalDate.now().plusDays(7).toEpochDay()) }
@@ -304,7 +306,7 @@ internal fun RefundEditorSheet(
                     if (initial.receivedEpochDay != null) {
                         TextButton(onClick = { onNotReceived(initial) }) { Text("Still waiting for it") }
                     }
-                    TextButton(onClick = { onDelete(initial) }) {
+                    TextButton(onClick = { deleting = true }) {
                         Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("Delete")

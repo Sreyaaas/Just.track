@@ -52,31 +52,19 @@ object ShareTargets {
     fun publish(context: Context) {
         if (com.justtrack.app.DemoMode.isOn(context)) return
         val prefs = AppPreferences(context).state.value
-        // "Add to tickets" shows in the share sheet only while Tickets is on.
-        runCatching {
-            context.packageManager.setComponentEnabledSetting(
-                android.content.ComponentName(context, "com.justtrack.app.AddToTickets"),
-                if (prefs.shows(Feature.TICKETS)) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                android.content.pm.PackageManager.DONT_KILL_APP,
-            )
-        }
-        // "Add gift card" shows in the share sheet only while Cards & coupons is on.
-        runCatching {
-            context.packageManager.setComponentEnabledSetting(
-                android.content.ComponentName(context, "com.justtrack.app.AddToCards"),
-                if (prefs.shows(Feature.CARDS)) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                android.content.pm.PackageManager.DONT_KILL_APP,
-            )
-        }
-        runCatching {
-            context.packageManager.setComponentEnabledSetting(
-                android.content.ComponentName(context, "com.justtrack.app.AddToOnMe"),
-                if (prefs.shows(Feature.ON_ME)) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                android.content.pm.PackageManager.DONT_KILL_APP,
-            )
+        // Each of these shows in the share sheet only while its feature is on.
+        listOf(
+            "AddToTickets" to Feature.TICKETS, "AddToCards" to Feature.CARDS, "AddToOnMe" to Feature.ON_ME,
+            "AddToPlaces" to Feature.PLACES, "AddToWatchlist" to Feature.WATCHLIST,
+        ).forEach { (name, feature) ->
+            runCatching {
+                context.packageManager.setComponentEnabledSetting(
+                    android.content.ComponentName(context, "com.justtrack.app.$name"),
+                    if (prefs.shows(feature)) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                    else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    android.content.pm.PackageManager.DONT_KILL_APP,
+                )
+            }
         }
         ShortcutManagerCompat.setDynamicShortcuts(
             context,

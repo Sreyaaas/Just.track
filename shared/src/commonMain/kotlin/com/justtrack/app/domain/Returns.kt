@@ -106,7 +106,9 @@ data class ReturnItem(
 object Returns {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     fun encode(items: List<ReturnItem>): String = json.encodeToString(items)
-    fun decode(text: String): List<ReturnItem> = runCatching { json.decodeFromString<List<ReturnItem>>(text) }.getOrDefault(emptyList())
+    /** Null when it can't be read, so an unreadable file is never taken for an empty one. */
+    fun decodeOrNull(text: String): List<ReturnItem>? = runCatching { json.decodeFromString<List<ReturnItem>>(text) }.getOrNull()
+    fun decode(text: String): List<ReturnItem> = decodeOrNull(text).orEmpty()
 
     /**
      * Usual return windows and refund times for shops people buy from, as a start: shops change these, and the

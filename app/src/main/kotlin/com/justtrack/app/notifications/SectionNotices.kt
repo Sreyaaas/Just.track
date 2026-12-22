@@ -95,7 +95,7 @@ internal object SectionNotices {
         val repository = TrackerRepository(context)
         val told = NudgeStore.shownFor(context, Extra.JOB_LATE)
         val day = today.toEpochDay()
-        SideJobs.build(repository.db.sideJobDao().getAll(), repository.observeAllTransactions(null).first()).forEach { job ->
+        SideJobs.build(repository.db.sideJobDao().getAll().filterNot { with(com.justtrack.app.domain.JobAi) { it.isArchived } }, repository.observeAllTransactions(null).first()).forEach { job ->
             val due = job.job.dueEpochDay ?: return@forEach
             val key = "${job.job.id}:$due"
             if (!job.isLate(day) || day - due > 7L || key in told) return@forEach

@@ -36,6 +36,38 @@ class SettingsSearchTest {
     }
 
     @Test
+    fun findsWhatPeopleActuallyType() {
+        listOf(
+            "how do i make it dark" to "Light or dark",
+            "change the color" to "Colour theme",
+            "fingr print" to "App lock",
+            "lcok" to "App lock",
+            "liquid" to "Budget liquid",
+            "tilt" to "Budget liquid",
+            "reorder menu" to "Side menu order",
+            "demo" to "Show mode",
+            "show mode" to "Show mode",
+            "swiggy" to "Apps on expenses",
+            "automatic backup" to "Weekly auto-backup",
+            "bakcup" to "Backup & restore",
+            "move to a new phone" to "Backup & restore",
+            "monefy" to "Move from another app",
+            "notfications" to "Daily reminder",
+            "irctc" to "Ticket reminders",
+            "gpay" to "Payment requests",
+            "salary" to "Cost in hours of work",
+            "too slow" to "Animations",
+            "hide amounts" to "Hide amounts on widgets",
+            "percent" to "Show percentages",
+            "it crashed" to "Report a bug",
+            "turn off" to "Hide what you don't use",
+        ).forEach { (typed, wanted) ->
+            val got = SettingsSearch.search(typed).map { it.entry.title }
+            assertTrue("$typed: $wanted not in the first 3 of $got", wanted in got.take(3))
+        }
+    }
+
+    @Test
     fun emptyOrNonsenseReturnsNothing() {
         assertTrue(SettingsSearch.search("").isEmpty())
         assertTrue(SettingsSearch.search("   ").isEmpty())

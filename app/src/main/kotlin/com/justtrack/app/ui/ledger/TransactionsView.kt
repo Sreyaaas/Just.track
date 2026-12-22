@@ -1,5 +1,6 @@
 package com.justtrack.app.ui.ledger
 
+import com.justtrack.app.domain.mySpendIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -160,7 +161,7 @@ fun TransactionsLedgerList(
                     iconKey = first.categoryIconKey,
                     colorHex = first.categoryColorHex ?: 0xFF607D8BL,
                     type = first.type,
-                    totalMinor = list.sumOf { it.mySpendMinor },
+                    totalMinor = list.sumOf { it.mySpendIn(currency) },
                     transactions = list.sortedWith(sortedTxComparator),
                 )
             }
@@ -718,8 +719,8 @@ fun GlobalSearchSheet(
     val trackerColors = LocalTrackerColors.current
     val privacyBlur = LocalPrivacyBlur.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val matchedSpent = results.filter { it.type == TransactionType.EXPENSE }.sumOf { it.mySpendMinor }
-    val matchedIncome = results.filter { it.type == TransactionType.INCOME }.sumOf { it.amountMinor }
+    val matchedSpent = results.filter { it.type == TransactionType.EXPENSE }.sumOf { it.mySpendIn(currency) }
+    val matchedIncome = results.filter { it.type == TransactionType.INCOME }.sumOf { it.mySpendIn(currency) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -736,22 +737,7 @@ fun GlobalSearchSheet(
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 modifier = Modifier.padding(bottom = 8.dp),
             )
-            OutlinedTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                placeholder = { Text("Item, place, category, or amount...") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { onQueryChange("") }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Clear")
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            com.justtrack.app.ui.components.SlimSearch(query, onQueryChange, "Item, place, category or amount")
             val expenseMatches = remember(results) { results.filter { it.type == TransactionType.EXPENSE } }
             val topFrequentNotes = remember(results, query) {
                 if (query.isNotBlank()) emptyList()

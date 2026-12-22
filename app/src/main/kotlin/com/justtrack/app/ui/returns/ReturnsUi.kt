@@ -423,7 +423,7 @@ private fun NewReturnSheet(past: List<ReturnItem>, accounts: List<AccountEntity>
         Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
             Text("Return something", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
             Text("From what you bought", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedTextField(search, { search = it }, placeholder = { Text("Find it: Decathlon, shoes…") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            com.justtrack.app.ui.components.SlimSearch(search, { search = it }, "Find it: Decathlon, shoes…")
             val shown = recentBuys.filter { search.isBlank() || it.description.contains(search.trim(), true) || (it.categoryName ?: "").contains(search.trim(), true) }.take(6)
             shown.forEach { tx ->
                 val on = source?.id == tx.id

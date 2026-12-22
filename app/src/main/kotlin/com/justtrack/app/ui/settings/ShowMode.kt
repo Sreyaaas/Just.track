@@ -43,7 +43,7 @@ fun ShowModeRow() {
     var asking by remember { mutableStateOf(false) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().clickable { asking = true }.padding(vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().findable("Show mode").clickable { asking = true }.padding(vertical = 8.dp),
     ) {
         Column(Modifier.weight(1f)) {
             Text("Show mode", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))

@@ -116,7 +116,7 @@ class WidgetsTest {
     fun `every widget in the app is in the list, the manifest and the refresh`() {
         val declared = app.packageManager.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_RECEIVERS)
             .receivers!!.map { it.name }.filter { it.endsWith("WidgetReceiver") && it.startsWith("com.justtrack") }.toSet()
-        assertEquals(declared, WidgetCatalog.entries.filter { it != WidgetCatalog.LISTS || com.justtrack.app.Experiments.PERSONAL }.map { it.receiver.java.name }.toSet())
+        assertEquals(declared, WidgetCatalog.entries.filter { !it.isPersonal || com.justtrack.app.Experiments.PERSONAL }.map { it.receiver.java.name }.toSet())
     }
 
     @Test

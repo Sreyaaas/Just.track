@@ -8,20 +8,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -37,16 +26,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import com.justtrack.app.ui.components.BrandLogoImage
@@ -108,7 +99,7 @@ import com.justtrack.app.ui.sections.today
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
 
-private val WatchKind.icon: ImageVector
+internal val WatchKind.icon: ImageVector
     get() = when (this) {
         WatchKind.MOVIE -> Icons.Rounded.Movie
         WatchKind.SERIES -> Icons.Rounded.LiveTv
@@ -124,7 +115,7 @@ internal val WatchKind.doing: String
 internal val WatchKind.done: String
     get() = when (this) { WatchKind.BOOK -> "Read"; WatchKind.GAME -> "Played"; else -> "Watched" }
 
-private val WatchStatus.label: String
+internal val WatchStatus.label: String
     get() = when (this) {
         WatchStatus.WAITING -> "Up next"
         WatchStatus.STARTED -> "In progress"
@@ -132,9 +123,6 @@ private val WatchStatus.label: String
     }
 
 private enum class Order(val label: String) { NEWEST("Newest"), BY_FRIEND("By friend"), OLDEST("Oldest first") }
-
-/** Who to filter by: everything, one kind, or one service. */
-private data class Filter(val kind: WatchKind? = null, val service: String? = null)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -161,7 +149,9 @@ fun WatchlistScreen(
     var friendOpen by rememberSaveable { mutableStateOf<String?>(null) }
     var partyFor by rememberSaveable { mutableStateOf<Long?>(null) }
     var finishing by remember { mutableStateOf<WatchItemEntity?>(null) }
-    var pickSeed by rememberSaveable { mutableIntStateOf(0) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var sorting by rememberSaveable { mutableStateOf(false) }
+    var fromReel by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -196,92 +186,64 @@ fun WatchlistScreen(
             }
         }
     val watching = ofKind.filter { it.status == WatchStatus.STARTED }.sortedByDescending { it.touchedEpochDay ?: 0L }
-    val upNext = ofKind.filter { it.status == WatchStatus.WAITING }
-    // The same pick stays until you ask for another, and moves on once it's started.
-    val pick = upNext.takeIf { it.isNotEmpty() }?.let { list -> list.sortedBy { it.id }[((pickSeed % list.size) + list.size) % list.size] }
-
-    fun buttons(item: WatchItemEntity): (@Composable () -> Unit)? = when (item.status) {
-        WatchStatus.WAITING -> ({ SmallButton("Start") { onSave(Watchlist.start(item, today())) } })
-        WatchStatus.STARTED -> ({
-            if (item.kind == WatchKind.SERIES) SmallButton("+1 episode") { onSave(Watchlist.nextEpisode(item, today())) }
-            if (item.kind == WatchKind.BOOK || item.kind == WatchKind.GAME) SmallButton(Watchlist.stepLabel(item)) { onSave(Watchlist.step(item, today())) }
-            SmallButton("Finished", filled = item.kind != WatchKind.SERIES) { finishing = item }
-        })
-        WatchStatus.FINISHED -> ({ SmallButton("Recommend") { recommend(context, item) } })
-    }
-
-    SectionPage("Watchlist", onBack, "Add title", { adding = true }, snackbar = snackbar) {
-        if (kindsAll.size > 1) {
-            item(key = "kinds") {
-                KindSwitcher(
-                    kinds = kindsAll,
-                    counts = kindsAll.associateWith { k -> items.count { it.kind == k && it.status != WatchStatus.FINISHED } },
-                    selected = kindNow,
-                    onPick = { filterKind = it; filterService = null },
-                )
+    SectionPage(
+        "Watchlist", onBack, "Add title", { adding = true }, snackbar = snackbar,
+        actions = {
+            IconButton(onClick = { fromReel = true }) { Icon(Icons.Rounded.AutoAwesome, contentDescription = "Add from a reel") }
+            if (items.size > 5) IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
+                Icon(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, contentDescription = if (searching) "Close search" else "Search")
             }
-        }
-        item(key = "tabs") {
-            StatusTabs(
-                counts = WatchStatus.entries.associateWith { s -> ofKind.count { it.status == s } },
-                selected = tab,
-                onPick = { tab = it; filterService = null },
-            )
-        }
-        if (tab == WatchStatus.WAITING && pick != null && needle.isEmpty() && upNext.size > 1) {
-            item(key = "pick") {
-                PickCard(
-                    item = pick,
-                    onOpen = { openId = pick.id },
-                    onStart = { onSave(Watchlist.start(pick, today())) },
-                    onShuffle = { pickSeed += 1 + (0 until upNext.size - 1).random() },
-                )
+            // Everything that narrows the list is behind one button, with a dot while it's narrowed.
+            if (kindsAll.size > 1 || serviceNames.size > 1 || inTab.size > 1) IconButton(onClick = { sorting = !sorting }) {
+                val narrowed = kindNow != null || serviceNow != null || order != Order.NEWEST
+                BadgedBox(badge = { if (narrowed) Badge() }) { Icon(Icons.Rounded.Tune, contentDescription = "Sort and filter") }
             }
+        },
+    ) {
+        if (searching) item(key = "search") {
+            com.justtrack.app.ui.components.SlimSearch(query, { query = it.take(60) }, "Search titles, friends, services")
         }
-        if (tab == WatchStatus.WAITING && watching.isNotEmpty()) {
-            item(key = "watching") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val kinds = watching.map { it.kind }.toSet()
-                    GroupTitle(kinds.singleOrNull()?.let { "Continue ${it.doing}" } ?: "Pick up where you left off")
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(watching, key = { it.id }) { item ->
-                            ContinueCard(
-                                item = item,
-                                onOpen = { openId = item.id },
-                                onNext = { onSave(Watchlist.step(item, today())) },
-                                onFinish = { finishing = item },
+        if (sorting) item(key = "sort") {
+            Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    if (kindsAll.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                        kindsAll.forEach { k ->
+                            FilterChip(
+                                selected = kindNow == k, onClick = { filterKind = if (kindNow == k) null else k; filterService = null }, label = { Text(k.plural) },
+                                leadingIcon = { Icon(k.icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
                             )
                         }
                     }
+                    if (serviceNames.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                        serviceNames.forEach { name ->
+                            val on = serviceNow.equals(name, ignoreCase = true)
+                            FilterChip(selected = on, onClick = { filterService = if (on) null else name }, label = { Text(name) }, leadingIcon = brandLogoFor(name)?.let { logo -> { BrandLogoImage(logo, 18.dp) } })
+                        }
+                    }
+                    if (tab == WatchStatus.WAITING) Choices(Order.entries, order, { it.label }) { order = it }
                 }
             }
         }
-        if (inTab.size > 5) {
-            item(key = "search") {
-                Field(query, { query = it.take(60) }, "Search titles, friends, services", leading = { Icon(Icons.Rounded.Search, contentDescription = null) })
+        item(key = "tabs") {
+            ShelfTabs(WatchStatus.entries.associateWith { s -> ofKind.count { it.status == s } }, tab) { tab = it; filterService = null }
+        }
+        if (tab == WatchStatus.WAITING && needle.isEmpty() && inTab.isNotEmpty() && ofKind.count { it.status != WatchStatus.FINISHED } > 1) {
+            item(key = "tonight") {
+                TonightCard(ofKind, onOpen = { openId = it.id }) { picked ->
+                    if (picked.status == WatchStatus.WAITING) onSave(Watchlist.start(picked, today()))
+                    if (picked.url.isNotBlank() && Watchlist.isStreaming(picked.whereTo)) openLink(context, picked.url) else openId = picked.id
+                }
             }
         }
-        if (serviceNames.size > 1) {
-            item(key = "filters") {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                ) {
-                    FilterChip(selected = serviceNow == null, onClick = { filterService = null }, label = { Text("All services") })
-                    serviceNames.forEach { name ->
-                        val on = serviceNow.equals(name, ignoreCase = true)
-                        FilterChip(
-                            selected = on,
-                            onClick = { filterService = if (on) null else name },
-                            label = { Text(name) },
-                            leadingIcon = brandLogoFor(name)?.let { logo -> { BrandLogoImage(logo, 18.dp) } },
-                        )
+        if (tab == WatchStatus.WAITING && watching.isNotEmpty() && needle.isEmpty()) {
+            item(key = "watching") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ShelfTitle("Where you left off")
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(watching, key = { it.id }) { item -> ContinueTile(item, onOpen = { openId = item.id }, onNext = { onSave(Watchlist.step(item, today())) }) }
                     }
                 }
             }
-        }
-        if (tab == WatchStatus.WAITING && inTab.size > 1) {
-            item(key = "order") { Choices(Order.entries, order, { it.label }) { order = it } }
         }
         if (shown.isEmpty()) {
             item(key = "empty") {
@@ -294,45 +256,20 @@ fun WatchlistScreen(
             }
         }
 
-        // Movies as posters two to a row, series as wide cards with the episode up front, the rest as plain cards.
+        // A wall of posters, three to a row; what's on the go gets wide cards, with the next step on them.
         fun section(list: List<WatchItemEntity>, keyPrefix: String, showFriend: Boolean) {
-            val movies = list.filter { it.kind == WatchKind.MOVIE }
-            val series = list.filter { it.kind == WatchKind.SERIES }
-            val rest = list.filter { it.kind != WatchKind.MOVIE && it.kind != WatchKind.SERIES }
-            val headed = listOf(movies, series, rest).count { it.isNotEmpty() } > 1
-            if (movies.isNotEmpty()) {
-                if (headed) item(key = "$keyPrefix-h-movies") { KindHeader(WatchKind.MOVIE, movies.size) }
-                movies.chunked(2).forEachIndexed { row, pair ->
-                    item(key = "$keyPrefix-m-${pair.first().id}") {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            pair.forEach { item ->
-                                PosterCard(item, showFriend, Modifier.weight(1f), onOpen = { openId = item.id }, onStart = { onSave(Watchlist.start(item, today())) }, onFinish = { finishing = item })
-                            }
-                            if (pair.size == 1) Spacer(Modifier.weight(1f))
-                        }
+            if (tab == WatchStatus.STARTED) items(list, key = { "$keyPrefix-${it.id}" }) { item ->
+                NowCard(item, onOpen = { openId = item.id }, onLink = { openLink(context, item.url) }, onNext = { onSave(Watchlist.step(item, today())) }, onFinish = { finishing = item })
+            } else list.chunked(3).forEach { row ->
+                item(key = "$keyPrefix-${row.first().id}") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        row.forEach { item -> PosterTile(item, showFriend, Modifier.weight(1f)) { openId = item.id } }
+                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
-            if (series.isNotEmpty()) {
-                if (headed) item(key = "$keyPrefix-h-series") { KindHeader(WatchKind.SERIES, series.size) }
-                items(series, key = { "$keyPrefix-s-${it.id}" }) { item ->
-                    SeriesCard(
-                        item, showFriend,
-                        onOpen = { openId = item.id },
-                        onLink = { openLink(context, item.url) },
-                        onStart = { onSave(Watchlist.start(item, today())) },
-                        onNext = { onSave(Watchlist.nextEpisode(item, today())) },
-                        onFinish = { finishing = item },
-                    )
-                }
-            }
-            if (rest.isNotEmpty()) {
-                if (headed) item(key = "$keyPrefix-h-rest") { GroupTitle("Books and games") }
-                items(rest, key = { "$keyPrefix-r-${it.id}" }) { item ->
-                    WatchCard(item, showFriend, onOpen = { openId = item.id }, onLink = { openLink(context, item.url) }, buttons = buttons(item))
-                }
-            }
         }
+        if (tab == WatchStatus.WAITING && shown.isNotEmpty()) item(key = "shelf") { ShelfTitle("On the shelf") }
 
         if (tab == WatchStatus.WAITING && order == Order.BY_FRIEND) {
             shown.groupBy { it.recommendedBy.trim().lowercase() }
@@ -403,8 +340,14 @@ fun WatchlistScreen(
             onDismiss = { adding = false },
             onSave = { onSave(it); adding = false },
             onOpenOther = { adding = false; openId = it.id },
+            header = { SmallButton("Saw a list in a reel? Add them all", filled = false) { adding = false; fromReel = true } },
         )
     }
+    if (fromReel) WatchReelSheet(
+        link = "", known = items, onDismiss = { fromReel = false },
+        onSave = { found -> found.forEach(onSave); fromReel = false; tab = WatchStatus.WAITING },
+        onTypeIt = { fromReel = false; adding = true },
+    )
     friendOpen?.let { name ->
         FriendSheet(
             name = name,
@@ -448,247 +391,6 @@ private val posterPalettes = listOf(
 internal fun posterBrush(title: String): Brush {
     val (a, b) = posterPalettes[(title.trim().lowercase().hashCode() and 0x7FFFFFFF) % posterPalettes.size]
     return Brush.linearGradient(listOf(Color(a), Color(b)))
-}
-
-@Composable
-private fun KindSwitcher(kinds: List<WatchKind>, counts: Map<WatchKind, Int>, selected: WatchKind?, onPick: (WatchKind?) -> Unit) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-    ) {
-        FilterChip(selected = selected == null, onClick = { onPick(null) }, label = { Text("Everything") })
-        kinds.forEach { k ->
-            FilterChip(
-                selected = selected == k,
-                onClick = { onPick(if (selected == k) null else k) },
-                label = { Text(counts[k]?.takeIf { it > 0 }?.let { "${k.plural} · $it" } ?: k.plural) },
-                leadingIcon = { Icon(k.icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun KindHeader(kind: WatchKind, count: Int) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-        Icon(kind.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(kind.plural, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f))
-        Text("$count", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-/** Something from Up next, picked for you. */
-@Composable
-private fun PickCard(item: WatchItemEntity, onOpen: () -> Unit, onStart: () -> Unit, onShuffle: () -> Unit) {
-    Surface(onClick = onOpen, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
-        Box(Modifier.background(posterBrush(item.title))) {
-            rememberPoster(item)?.let { poster ->
-                Image(poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.8f), Color.Black.copy(alpha = 0.35f)))))
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(18.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(item.kind.icon, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("TONIGHT'S PICK", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp), color = Color.White.copy(alpha = 0.85f), modifier = Modifier.weight(1f))
-                    brandLogoFor(item.whereTo, item.url)?.let { BrandLogoImage(it, 28.dp) }
-                }
-                Text(item.title, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(
-                    listOfNotNull(
-                        item.kind.label,
-                        item.whereTo.trim().ifBlank { null },
-                        item.recommendedBy.trim().ifBlank { null }?.let { "from $it, ${agoText(item.createdAtMillis)}" },
-                    ).joinToString(" · "),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.9f),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onStart, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Start")
-                    }
-                    OutlinedButton(onClick = onShuffle, colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White), border = BorderStroke(1.dp, Color.White.copy(alpha = 0.6f))) {
-                        Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Another")
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** A film as a poster: the title on its colours, the service in the corner, who said it underneath. */
-@Composable
-private fun PosterCard(item: WatchItemEntity, showFriend: Boolean, modifier: Modifier, onOpen: () -> Unit, onStart: () -> Unit, onFinish: () -> Unit) {
-    Surface(onClick = onOpen, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = modifier) {
-        Column {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(0.78f)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(posterBrush(item.title)),
-            ) {
-                val poster = rememberPoster(item)
-                if (poster != null) {
-                    Image(poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-                } else {
-                    Icon(
-                        Icons.Rounded.Movie, contentDescription = null, tint = Color.White.copy(alpha = 0.12f),
-                        modifier = Modifier.size(96.dp).align(Alignment.Center),
-                    )
-                }
-                brandLogoFor(item.whereTo, item.url)?.let { BrandLogoImage(it, 28.dp, Modifier.align(Alignment.TopEnd).padding(10.dp)) }
-                if (item.status == WatchStatus.FINISHED && item.rating > 0) {
-                    Text(
-                        "${item.rating} ★",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = Color.Black,
-                        modifier = Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFFF5B400)).padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
-                Text(
-                    item.title,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, lineHeight = 20.sp),
-                    color = Color.White,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth()
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f))))
-                        .padding(12.dp),
-                )
-            }
-            Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                val who = item.recommendedBy.trim()
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (who.isNotEmpty() && showFriend) {
-                        FriendAvatar(who, 20.dp)
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    Text(
-                        when {
-                            item.status == WatchStatus.FINISHED -> item.finishedEpochDay?.let { "${item.kind.done} ${dayText(it)}" } ?: item.kind.done
-                            who.isNotEmpty() && showFriend -> "$who · ${agoText(item.createdAtMillis)}"
-                            else -> "Added ${agoText(item.createdAtMillis)}"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                when (item.status) {
-                    WatchStatus.WAITING -> FilledTonalButton(onClick = onStart, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 4.dp)) { Text("Start") }
-                    WatchStatus.STARTED -> FilledTonalButton(onClick = onFinish, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 4.dp)) { Text("Finished") }
-                    WatchStatus.FINISHED -> {
-                        val ctx = LocalContext.current
-                        FilledTonalButton(onClick = { recommend(ctx, item) }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 4.dp)) {
-                            Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Recommend")
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** A series: what episode you're on comes first. */
-@Composable
-private fun SeriesCard(
-    item: WatchItemEntity, showFriend: Boolean,
-    onOpen: () -> Unit, onLink: () -> Unit, onStart: () -> Unit, onNext: () -> Unit, onFinish: () -> Unit,
-) {
-    Surface(onClick = onOpen, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.height(IntrinsicSize.Min)) {
-            // A poster-shaped tile: the picked poster when there is one, the title's colours otherwise,
-            // with the episode you're on as a badge so it never hides the picture.
-            val poster = rememberPoster(item, maxSide = 500)
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.width(100.dp).heightIn(min = 143.dp).fillMaxHeight().background(posterBrush(item.title)),
-            ) {
-                if (poster != null) {
-                    Image(poster, contentDescription = "Poster", contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-                    Text(
-                        Watchlist.progress(item),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White,
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(6.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.65f)).padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
-                } else {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("S${item.season}", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = Color.White.copy(alpha = 0.85f))
-                        Text(
-                            if (item.episode > 0) "E${item.episode}" else "—",
-                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Black), color = Color.White,
-                        )
-                        if (Watchlist.lengthOf(item) > 0) Text("of ${Watchlist.lengthOf(item)}", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f))
-                    }
-                }
-                brandLogoFor(item.whereTo, item.url)?.let { BrandLogoImage(it, 22.dp, Modifier.align(Alignment.TopStart).padding(6.dp)) }
-            }
-            Column(Modifier.weight(1f).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.Top) {
-                    Text(item.title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    if (item.url.isNotBlank()) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open link",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp).clip(CircleShape).clickable(onClick = onLink),
-                        )
-                    }
-                }
-                Text(
-                    listOfNotNull(
-                        item.creator.trim().ifBlank { null }?.takeIf { item.kind == WatchKind.BOOK || item.kind == WatchKind.GAME },
-                        Watchlist.bookOrGameProgress(item)?.takeIf { item.status == WatchStatus.STARTED },
-                        item.whereTo.trim().ifBlank { null },
-                        when (item.status) {
-                            WatchStatus.STARTED -> item.touchedEpochDay?.let { "last ${if (item.kind == WatchKind.BOOK) "read" else if (item.kind == WatchKind.GAME) "played" else "watched"} ${dayText(it)}" }
-                            WatchStatus.FINISHED -> item.finishedEpochDay?.let { "finished ${dayText(it)}" }
-                            WatchStatus.WAITING -> null
-                        },
-                    ).joinToString(" · ").ifEmpty { item.kind.label },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                val who = item.recommendedBy.trim()
-                if (who.isNotEmpty() && showFriend) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        FriendAvatar(who, 20.dp)
-                        Spacer(Modifier.width(6.dp))
-                        Text("$who · ${agoText(item.createdAtMillis)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                } else if (item.status == WatchStatus.WAITING) {
-                    Text("Added ${agoText(item.createdAtMillis)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (item.status == WatchStatus.FINISHED && item.rating > 0) {
-                    Text("★".repeat(item.rating) + "☆".repeat(5 - item.rating), color = Color(0xFFF5B400), style = MaterialTheme.typography.bodyMedium)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    when (item.status) {
-                        WatchStatus.WAITING -> SmallButton("Start ${item.kind.doing}", onClick = onStart)
-                        WatchStatus.STARTED -> {
-                            if (item.kind == WatchKind.SERIES) SmallButton("+1 episode", onClick = onNext)
-                            SmallButton("Finished", filled = item.kind != WatchKind.SERIES, onClick = onFinish)
-                        }
-                        WatchStatus.FINISHED -> {
-                            val ctx = LocalContext.current
-                            SmallButton("Recommend") { recommend(ctx, item) }
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 /** Friends who recommend things, and how their picks went. */
@@ -739,7 +441,7 @@ private fun epochDayOf(millis: Long): Long =
 private val avatarColors = listOf(0xFF6750A4, 0xFF1F8A5B, 0xFFB3261E, 0xFF0B57D0, 0xFFE8710A, 0xFF8E24AA, 0xFF00897B, 0xFFC2185B)
 
 @Composable
-private fun FriendAvatar(name: String, size: androidx.compose.ui.unit.Dp) {
+internal fun FriendAvatar(name: String, size: androidx.compose.ui.unit.Dp) {
     val color = Color(avatarColors[(name.trim().lowercase().hashCode() and 0x7FFFFFFF) % avatarColors.size])
     Box(contentAlignment = Alignment.Center, modifier = Modifier.size(size).clip(CircleShape).background(color)) {
         Text(
@@ -750,81 +452,8 @@ private fun FriendAvatar(name: String, size: androidx.compose.ui.unit.Dp) {
     }
 }
 
-/** The service's logo, or the kind's icon when it isn't one we know. */
 @Composable
-private fun TitleBadge(item: WatchItemEntity, size: androidx.compose.ui.unit.Dp) {
-    val logo = brandLogoFor(item.whereTo, item.url)
-    if (logo != null) {
-        BrandLogoImage(logo, size)
-    } else {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(MaterialTheme.colorScheme.secondaryContainer),
-        ) {
-            Icon(item.kind.icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(size * 0.5f))
-        }
-    }
-}
-
-@Composable
-private fun StatusTabs(counts: Map<WatchStatus, Int>, selected: WatchStatus, onPick: (WatchStatus) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        WatchStatus.entries.forEach { status ->
-            val on = status == selected
-            Surface(
-                onClick = { onPick(status) },
-                shape = RoundedCornerShape(16.dp),
-                color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.weight(1f),
-            ) {
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                    Text(
-                        "${counts[status] ?: 0}",
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                        color = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        status.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ContinueCard(item: WatchItemEntity, onOpen: () -> Unit, onNext: () -> Unit, onFinish: () -> Unit) {
-    Surface(
-        onClick = onOpen,
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.width(220.dp),
-    ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TitleBadge(item, 36.dp)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(item.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(if (item.kind == WatchKind.SERIES) Watchlist.progress(item) else Watchlist.bookOrGameProgress(item) ?: item.kind.doing.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                }
-            }
-            Watchlist.fraction(item)?.let { f ->
-                androidx.compose.material3.LinearProgressIndicator(progress = { f }, drawStopIndicator = {}, modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                when (item.kind) {
-                    WatchKind.SERIES -> SmallButton("+1 ep", onClick = onNext)
-                    WatchKind.BOOK, WatchKind.GAME -> SmallButton(Watchlist.stepLabel(item).replace(" pages", " p").replace(" hour", " h").replace(" chapter", " ch"), onClick = onNext)
-                    else -> {}
-                }
-                SmallButton("Done", filled = item.kind == WatchKind.MOVIE, onClick = onFinish)
-            }
-        }
-    }
-}
+private fun ShelfTitle(text: String) = Text(text, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(top = 10.dp))
 
 @Composable
 private fun FriendHeader(name: String, count: Int) {
@@ -839,89 +468,6 @@ private fun FriendHeader(name: String, count: Int) {
             modifier = Modifier.weight(1f),
         )
         Text(if (count == 1) "1 pick" else "$count picks", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun WatchCard(item: WatchItemEntity, showFriend: Boolean, onOpen: () -> Unit, onLink: () -> Unit, buttons: (@Composable () -> Unit)?) {
-    Surface(
-        onClick = onOpen,
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TitleBadge(item, 48.dp)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(item.title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        listOfNotNull(
-                            if (item.status == WatchStatus.STARTED) Watchlist.progress(item) else item.kind.label,
-                            item.creator.trim().ifBlank { null },
-                            item.format.ifBlank { null } ?: item.whereTo.ifBlank { null },
-                            item.finishedEpochDay?.takeIf { item.status == WatchStatus.FINISHED }?.let { "finished ${dayText(it)}" },
-                        ).joinToString(" · "),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (item.status == WatchStatus.STARTED) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (item.status == WatchStatus.FINISHED && item.rating > 0) {
-                        Row {
-                            (1..5).forEach { star ->
-                                Icon(
-                                    if (star <= item.rating) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                                    contentDescription = null,
-                                    tint = if (star <= item.rating) Color(0xFFF5B400) else MaterialTheme.colorScheme.outlineVariant,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-                if (item.url.isNotBlank()) {
-                    IconButton(onClick = onLink) {
-                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open link", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-            // Who said it and when: the part you forget first.
-            val who = item.recommendedBy.trim()
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-            ) {
-                if (who.isNotEmpty() && showFriend) {
-                    FriendAvatar(who, 24.dp)
-                    Spacer(Modifier.width(8.dp))
-                } else {
-                    Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(
-                    buildString {
-                        if (who.isNotEmpty()) append(if (showFriend) "$who recommended " else "Recommended ") else append("Added ")
-                        append(agoText(item.createdAtMillis))
-                        append(" · ")
-                        append(dayText(epochDayOf(item.createdAtMillis)))
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (item.notes.isNotBlank()) {
-                Text("“${item.notes.trim()}”", style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic), maxLines = 3, overflow = TextOverflow.Ellipsis)
-            }
-            if (buttons != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), modifier = Modifier.fillMaxWidth()) { buttons() }
-            }
-        }
     }
 }
 

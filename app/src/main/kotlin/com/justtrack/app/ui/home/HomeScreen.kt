@@ -1,5 +1,6 @@
 package com.justtrack.app.ui.home
 
+import com.justtrack.app.domain.mySpendIn
 import com.justtrack.app.ui.components.pullDownToClose
 import com.justtrack.app.data.local.HomeBackdropStyle
 import com.justtrack.app.ui.components.LocalWindowLayout
@@ -227,6 +228,11 @@ fun HomeScreen(
     onMeDue: Int = 0,
     /** Refunds on their way and replacements coming. */
     ordersStrip: (@Composable () -> Unit)? = null,
+    /** Every entry, for last month's recap in the first week of a month. */
+    recapRows: List<TransactionDetailRow> = emptyList(),
+    /** The weekly backup is being saved without a password. */
+    backupUnlocked: Boolean = false,
+    onLockBackup: () -> Unit = {},
     /** IPOs whose result day has come and that haven't been marked yet. */
     dueIpos: List<com.justtrack.app.data.local.InvestmentEntity> = emptyList(),
     onIpoNotAllotted: (com.justtrack.app.data.local.InvestmentEntity) -> Unit = {},
@@ -269,12 +275,12 @@ fun HomeScreen(
     val listed = remember(uiState.transactions, uiState.selectedAccountId, received, listEverything) {
         if (listEverything) uiState.transactions else uiState.transactions.filter { it.cameIn(uiState.selectedAccountId) == received }
     }
-    val listedDays = remember(uiState.dayGroups, uiState.selectedAccountId, received, listEverything) {
+    val listedDays = remember(uiState.dayGroups, uiState.selectedAccountId, received, listEverything, activeCurrency) {
         if (listEverything) uiState.dayGroups else uiState.dayGroups.mapNotNull { day ->
             val kept = day.transactions.filter { it.cameIn(uiState.selectedAccountId) == received }
             if (kept.isEmpty()) return@mapNotNull null
             // Moving money between your own accounts (paying a card) is not spend or income.
-            val moved = kept.filter { it.type != TransactionType.TRANSFER }.sumOf { it.mySpendMinor }
+            val moved = kept.filter { it.type != TransactionType.TRANSFER }.sumOf { it.mySpendIn(activeCurrency) }
             day.copy(netMinor = if (received) moved else -moved, transactions = kept)
         }
     }
@@ -906,7 +912,7 @@ fun HomeScreen(
         val decorated = pageDecor.style != HomeBackdropStyle.PLAIN
         val pageAccents = remember(uiState.chartSlices) { uiState.chartSlices.take(3).map { Color(it.category.colorHex) } }
         val barColor = if (decorated) Color.Transparent else MaterialTheme.colorScheme.surface
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        WithBudgetLiquid(monthlyPace, Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val backdropAlpha by androidx.compose.animation.core.animateFloatAsState(if (showLedgerView) 0f else 1f, tween(260), label = "backdrop")
         if (decorated) HomeBackdrop(decor = pageDecor, accents = pageAccents, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = backdropAlpha })
         Scaffold(
@@ -1016,6 +1022,8 @@ fun HomeScreen(
                         onClick = { showMonthInsights = true },
                     )
                     com.justtrack.app.ui.todo.PinnedListsStrip(pinnedLists, onMeDue = onMeDue, onOpenOnMe = { onOpenSection(Feature.ON_ME) }) { onOpenSection(Feature.LISTS) }
+                    BackupLockCard(backupUnlocked, onLockBackup)
+                    MonthRecapCard(recapRows, uiState.preferences.defaultCurrency)
                     ordersStrip?.invoke()
                     com.justtrack.app.ui.investments.IpoResultCards(dueIpos, onGotIt = { onOpenSection(Feature.INVESTMENTS) }, onNotAllotted = onIpoNotAllotted)
                 }
@@ -1490,7 +1498,7 @@ private fun PieCategoryDroplistCard(
 ) {
     val trackerColors = LocalTrackerColors.current
     val catColor = Color(category.colorHex)
-    val totalMinor = remember(transactions) { transactions.sumOf { it.mySpendMinor } }
+    val totalMinor = remember(transactions, currency) { transactions.sumOf { it.mySpendIn(currency) } }
     val dayFmt = remember { DateTimeFormatter.ofPattern("dd MMM") }
     val amountColor = if (category.type == CategoryType.INCOME) trackerColors.income else trackerColors.expense
     // Like a real sheet: it follows the finger. Up grows it towards full height, down shrinks it back or,

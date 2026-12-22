@@ -126,7 +126,7 @@ internal fun FactsBlock(item: WatchItemEntity) {
                 val num = Regex("[\\d.]+%?(/\\d+)?$").find(score)?.value
                 Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                     Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                        Text(num ?: score, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black))
+                        Text(num ?: score, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
                         if (num != null) Text(score.removeSuffix(num).trim(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

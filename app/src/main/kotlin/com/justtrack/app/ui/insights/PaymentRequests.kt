@@ -16,7 +16,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Surface
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.horizontalScroll
@@ -36,7 +35,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Share
@@ -49,7 +47,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -81,6 +78,24 @@ import com.justtrack.app.domain.PayMessages
 import com.justtrack.app.domain.PayService
 import com.justtrack.app.domain.TripSettlementEngine
 import com.justtrack.app.domain.UpiLink
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
+import com.justtrack.app.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -209,16 +224,19 @@ private fun PaymentRequestSheet(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    var service by remember { mutableStateOf(PaymentStore.service(context)) }
-    var handle by remember { mutableStateOf(PaymentStore.handle(context)) }
-    var editingMethod by remember {
-        mutableStateOf(service == null || handle == null || !PayLink.supports(service!!, currency))
-    }
+    // Only the ways that work in this currency. The main one, unless you pick another for this time.
+    fun usable() = PaymentStore.ways(context).filter { PayLink.supports(it.service, currency) }
+    var ways by remember { mutableStateOf(usable()) }
+    var way by remember { mutableStateOf(ways.firstOrNull { it == PaymentStore.main(context) } ?: ways.firstOrNull()) }
+    var managing by remember { mutableStateOf(false) }
     var chosen by remember { mutableStateOf(if (only != null) setOf(only) else parts.map { it.id }.toSet()) }
     // Never more than they owe in all, as part of it may have been paid back another way.
     fun amountOf(ids: Set<Long>) = if (ids.size == parts.size) initialAmountMinor else parts.filter { it.id in ids }.sumOf { it.leftMinor }.coerceAtMost(initialAmountMinor)
     fun noteOf(ids: Set<Long>) = if (ids.size == parts.size) initialNote else parts.filter { it.id in ids }.said()
-    var amountText by remember { mutableStateOf(MoneyFormat.formatPlainNumber(amountOf(chosen))) }
+    // Rupees with their commas; the reader below takes them out again.
+    fun written(minor: Long) = if (currency.equals("INR", ignoreCase = true)) MoneyFormat.format(minor, currency, masked = false).removePrefix("₹").trim() else MoneyFormat.formatPlainNumber(minor)
+    var amountText by remember { mutableStateOf(written(amountOf(chosen))) }
+    var inPerson by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf(noteOf(chosen)) }
     var tone by remember { mutableStateOf(tones.first()) }
     var pick by remember { mutableIntStateOf(Random.nextInt(100)) }
@@ -227,209 +245,178 @@ private fun PaymentRequestSheet(
     val amountMinor = parseMinor(amountText)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .fillMaxWidth()
-                .sheetScroll()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 16.dp)
-                .navigationBarsPadding(),
-        ) {
-            Text(
-                "Ask $friend to pay",
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            val s = service
-            val h = handle
-            if (editingMethod || s == null || h == null) {
-                Text(
-                    "How should people pay you? This goes into the QR code and link.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                PayMethodEditor(
-                    currency = currency,
-                    initialService = s,
-                    initialHandle = h.orEmpty(),
-                    onSave = { newService, newHandle ->
-                        PaymentStore.setMethod(context, newService, newHandle)
-                        service = newService
-                        handle = PayLink.cleanHandle(newService, newHandle)
-                        editingMethod = false
-                    },
-                )
-                return@Column
-            }
-
-            val uri = if (amountMinor != null && amountMinor > 0L) {
-                PayLink.requestUri(s, h, amountMinor, currency, note, PaymentStore.selfName(context).orEmpty())
-            } else {
-                null
-            }
-            val qr = remember(uri) { uri?.let { qrBitmap(context, it, 720) } }
-
-            if (parts.size > 1) {
-                Parts(parts, chosen, currency) { ids ->
-                    chosen = ids
-                    amountText = MoneyFormat.formatPlainNumber(amountOf(ids))
-                    note = noteOf(ids)
+    if (managing) AlertDialog(
+        onDismissRequest = { managing = false },
+        title = { Text("How friends pay you") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                PayWaysList(currency) {
+                    val before = way
+                    ways = usable()
+                    way = ways.firstOrNull { w -> before != null && w.same(before) } ?: ways.firstOrNull { it == PaymentStore.main(context) } ?: ways.firstOrNull()
                     typed = null
                 }
             }
+        },
+        confirmButton = { TextButton(onClick = { managing = false }) { Text("Done") } },
+    )
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        val cs = MaterialTheme.colorScheme
+        val s = way?.service
+        val h = way?.handle
+        val setUp = s != null && h != null
+        val uri = if (setUp && amountMinor != null && amountMinor > 0L) PayLink.requestUri(s!!, h!!, amountMinor, currency, note, PaymentStore.selfName(context).orEmpty()) else null
+        val qr = remember(uri) { uri?.let { qrBitmap(context, it, 720) } }
+        val payTo = if (!setUp) "" else if (s == PayService.UPI) PayLink.cleanHandle(s, h!!) else s!!.label
+        val full = amountOf(chosen)
+        // Listed on the picture only while they add up to what's being asked.
+        val ticked = parts.filter { it.id in chosen }
+        val items = if (ticked.sumOf { it.leftMinor } == amountMinor) ticked.map { it.what.ifEmpty { "Payment" } to MoneyFormat.format(it.leftMinor, currency, masked = false) } else emptyList()
+        fun card() = if (qr == null || amountMinor == null) null else requestCard(context, qr, MoneyFormat.format(amountMinor, currency, masked = false), note, payTo, items)
+        fun copy() {
+            val copied = if (s == PayService.UPI) PayLink.cleanHandle(s, h.orEmpty()) else uri.orEmpty()
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("Payment", copied))
+            Toast.makeText(context, if (s == PayService.UPI) "UPI ID copied" else "Link copied", Toast.LENGTH_SHORT).show()
+        }
+        val payLine = if (s == PayService.UPI) "Scan the QR or pay to $payTo" else uri.orEmpty()
+        val message = typed ?: PayMessages.message(tone, pick, friend, MoneyFormat.format(amountMinor ?: 0L, currency, masked = false), note, payLine)
 
-            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.fillMaxWidth()) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(start = 16.dp, top = 18.dp, end = 16.dp, bottom = 6.dp)) {
-            Text(
-                MoneyFormat.format(amountMinor ?: 0L, currency, masked = false),
-                style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
-                maxLines = 1,
-            )
-            if (qr != null) {
-                Image(
-                    bitmap = qr.asImageBitmap(),
-                    contentDescription = "Payment QR code",
-                    filterQuality = FilterQuality.Medium,
-                    modifier = Modifier
-                        .size(168.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color.White)
-                        .padding(8.dp),
-                )
+        Column(
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxWidth().weight(1f, fill = false).sheetScroll().padding(horizontal = 20.dp).padding(bottom = 12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                com.justtrack.app.ui.trips.Face(friend.ifBlank { "?" }, 44.dp)
+                Text("Ask $friend", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
             }
-            Text(
-                if (s == PayService.UPI) "Scan with GPay, PhonePe, Paytm or any UPI app" else "Scan with a phone camera",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "${s.label} · ${PayLink.cleanHandle(s, h)}",
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                TextButton(onClick = { editingMethod = true }) { Text("Change") }
-            }
-            }
-            }
-            if (!s.takesAmount) {
-                Text(
-                    "${s.label} links can't carry an amount, so the message says how much.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedTextField(
-                value = amountText,
-                onValueChange = { amountText = it },
-                label = { Text("Amount (${MoneyFormat.symbolFor(currency)})") },
-                isError = amountMinor == null || amountMinor <= 0L,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-                modifier = Modifier.weight(0.8f),
-            )
-            OutlinedTextField(
-                value = note,
-                onValueChange = { if (it.length <= 50) note = it },
-                label = { Text("Note") },
-                singleLine = true,
-                modifier = Modifier.weight(1.2f),
-            )
+            if (!setUp) {
+                Text("Where should the money come? You only set this once.", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth())
+                PayWayForm(currency, null) { added ->
+                    PaymentStore.saveWay(context, null, added)
+                    ways = usable()
+                    way = ways.firstOrNull { it.same(added) }
+                }
+                return@Column
             }
 
-            val payLine = if (s == PayService.UPI) "Scan the QR or pay to ${PayLink.cleanHandle(s, h)}" else uri.orEmpty()
-            val generated = PayMessages.message(
-                tone, pick, friend, MoneyFormat.format(amountMinor ?: 0L, currency, masked = false), note, payLine,
-            )
-            val message = typed ?: generated
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
-                tones.forEach { option ->
-                    FilterChip(
-                        selected = typed == null && option == tone,
-                        onClick = { tone = option; pick = Random.nextInt(100); typed = null },
-                        label = { Text(option.label) },
+            // The amount is the field: tap it to ask for less.
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                val bad = amountMinor == null || amountMinor <= 0L
+                val big = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.SemiBold, color = if (bad) cs.error else cs.onSurface)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(MoneyFormat.symbolFor(currency), style = big)
+                    BasicTextField(
+                        value = amountText, onValueChange = { t -> if (t.length <= 12) amountText = t.filter { it.isDigit() || it == '.' || it == ',' } },
+                        textStyle = big, singleLine = true, cursorBrush = SolidColor(cs.primary),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.width(IntrinsicSize.Min).widthIn(min = 28.dp).semantics { contentDescription = "Amount" },
                     )
+                    Icon(Icons.Rounded.Edit, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.padding(start = 10.dp).size(18.dp))
                 }
+                if (amountMinor != null && amountMinor != full && full > 0L) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (amountMinor < full) "${MoneyFormat.format(full - amountMinor, currency, masked = false)} stays for later" else "That's more than the ${MoneyFormat.format(full, currency, masked = false)} owed",
+                        style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+                    )
+                    TextButton(onClick = { amountText = written(full) }) { Text("Ask for all") }
                 }
-                if (PayMessages.count(tone) > 1) {
-                    FilledTonalIconButton(onClick = { pick++; typed = null }) {
-                        Icon(Icons.Rounded.Shuffle, contentDescription = "Another message")
+            }
+            if (parts.size > 1) Parts(parts, chosen, currency) { ids ->
+                chosen = ids
+                amountText = written(amountOf(ids))
+                note = noteOf(ids)
+                typed = null
+            }
+
+            Row(Modifier.fillMaxWidth().clip(CircleShape).background(cs.surfaceContainerHighest).padding(4.dp)) {
+                listOf(false to "Send a message", true to "Show my QR").forEach { (way, label) ->
+                    val on = inPerson == way
+                    Surface(
+                        selected = on, onClick = { inPerson = way }, shape = CircleShape, modifier = Modifier.weight(1f),
+                        color = if (on) cs.inverseSurface else Color.Transparent, contentColor = if (on) cs.inverseOnSurface else cs.onSurfaceVariant,
+                    ) { Text(label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 8.dp)) }
+                }
+            }
+
+            if (inPerson) {
+                Surface(shape = RoundedCornerShape(28.dp), color = Color.White, contentColor = Color(0xFF12211C)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp)) {
+                        if (qr != null) Image(qr.asImageBitmap(), contentDescription = "Payment QR code", filterQuality = FilterQuality.Medium, modifier = Modifier.size(248.dp))
+                        Text(if (s == PayService.UPI) "Scan with any UPI app" else "Scan with a phone camera", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
+            } else {
+                // Exactly what lands in their chat: the picture and the words, which you can tap and change.
+                val picture by produceState<Bitmap?>(null, qr, note, amountMinor, items) { value = withContext(Dispatchers.Default) { card() } }
+                Surface(shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 24.dp, bottomEnd = 6.dp), color = cs.primaryContainer, contentColor = cs.onPrimaryContainer, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(12.dp)) {
+                        Box(Modifier.width(124.dp).heightIn(min = 150.dp)) {
+                            picture?.let { Image(it.asImageBitmap(), contentDescription = "The picture they get", filterQuality = FilterQuality.Medium, contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))) }
+                        }
+                        BasicTextField(
+                            value = message, onValueChange = { typed = it }, cursorBrush = SolidColor(cs.primary),
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onPrimaryContainer),
+                            modifier = Modifier.weight(1f).padding(start = 12.dp, top = 2.dp).semantics { contentDescription = "Message" },
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+                        tones.forEach { option ->
+                            FilterChip(selected = typed == null && option == tone, onClick = { tone = option; pick = Random.nextInt(100); typed = null }, label = { Text(option.label) })
+                        }
+                    }
+                    if (PayMessages.count(tone) > 1) FilledTonalIconButton(onClick = { pick++; typed = null }) { Icon(Icons.Rounded.Shuffle, contentDescription = "Another message") }
+                }
             }
-            OutlinedTextField(
-                value = message,
-                onValueChange = { typed = it },
-                label = { Text("Message") },
-                minLines = 3,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            PayWayChips(ways, way, { way = it; typed = null })
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    "Paid to $payTo" + way?.bank?.let { ", into $it" }.orEmpty() + if (s!!.takesAmount) "" else ". ${s.label} links can't carry an amount, so the message says how much.",
+                    style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { managing = true }) { Text("Change") }
+            }
+        }
 
-            fun send(whatsApp: Boolean) {
-                if (uri == null || qr == null || amountMinor == null) return
-                val card = requestCard(context, qr, MoneyFormat.format(amountMinor, currency, masked = false), note, if (s == PayService.UPI) PayLink.cleanHandle(s, h) else s.label)
-                shareRequest(context, friend, message, card, whatsApp)
+        // Always in reach, however long the rest gets.
+        if (setUp) Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).navigationBarsPadding(),
+        ) {
+            fun send(whatsApp: Boolean) { card()?.let { shareRequest(context, friend, message, it, whatsApp) } }
+            Button(enabled = qr != null, onClick = { send(whatsApp = true) }, shape = CircleShape, modifier = Modifier.weight(1f).height(48.dp)) {
+                Image(painterResource(R.drawable.logo_whatsapp), contentDescription = null, modifier = Modifier.size(24.dp))
+                Text("Send on WhatsApp", style = MaterialTheme.typography.titleMedium, maxLines = 1, modifier = Modifier.padding(start = 10.dp))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Button(enabled = uri != null && qr != null, onClick = { send(whatsApp = true) }, shape = RoundedCornerShape(50), modifier = Modifier.weight(1f).height(44.dp)) {
-                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Text("WhatsApp", modifier = Modifier.padding(start = 8.dp))
-                }
-                FilledTonalIconButton(
-                    enabled = uri != null,
-                    onClick = {
-                        val copied = if (s == PayService.UPI) PayLink.cleanHandle(s, h) else uri.orEmpty()
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("Payment", copied))
-                        Toast.makeText(context, if (s == PayService.UPI) "UPI ID copied" else "Link copied", Toast.LENGTH_SHORT).show()
-                    },
-                    modifier = Modifier.size(44.dp),
-                ) { Icon(Icons.Rounded.ContentCopy, contentDescription = if (s == PayService.UPI) "Copy ID" else "Copy link", modifier = Modifier.size(18.dp)) }
-                FilledTonalIconButton(enabled = uri != null && qr != null, onClick = { send(whatsApp = false) }, modifier = Modifier.size(44.dp)) {
-                    Icon(Icons.Rounded.Share, contentDescription = "Other apps", modifier = Modifier.size(18.dp))
-                }
-            }
+            FilledTonalIconButton(enabled = uri != null, onClick = { copy() }, modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.ContentCopy, contentDescription = if (s == PayService.UPI) "Copy ID" else "Copy link") }
+            FilledTonalIconButton(enabled = qr != null, onClick = { send(whatsApp = false) }, modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.Share, contentDescription = "Other apps") }
         }
     }
 }
 
-/** Which payments to ask for. At least one stays ticked. */
+/** Which payments to ask for, side by side. At least one stays ticked. */
 @Composable
 private fun Parts(parts: List<OwedPart>, chosen: Set<Long>, currency: String, onChange: (Set<Long>) -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("What for", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            if (chosen.size < parts.size) TextButton(onClick = { onChange(parts.map { it.id }.toSet()) }) { Text("All ${parts.size}") }
-        }
+    val cs = MaterialTheme.colorScheme
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
         parts.forEach { part ->
             val on = part.id in chosen
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(if (on) cs.secondaryContainer else cs.surfaceContainerHighest)
                     .toggleable(on, enabled = !on || chosen.size > 1, role = Role.Checkbox) { onChange(if (on) chosen - part.id else chosen + part.id) }
-                    .padding(vertical = 8.dp),
+                    .padding(start = 12.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
             ) {
-                Checkbox(checked = on, onCheckedChange = null, modifier = Modifier.padding(end = 12.dp))
-                Column(Modifier.weight(1f)) {
+                Icon(if (on) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, contentDescription = null, tint = if (on) cs.primary else cs.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                Column(Modifier.padding(start = 10.dp).widthIn(max = 180.dp)) {
                     Text(part.what.ifEmpty { "Payment" }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(dayText(part.epochDay), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${MoneyFormat.format(part.leftMinor, currency, masked = false)}, ${dayText(part.epochDay)}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1)
                 }
-                Text(MoneyFormat.format(part.leftMinor, currency, masked = false), style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
             }
         }
     }

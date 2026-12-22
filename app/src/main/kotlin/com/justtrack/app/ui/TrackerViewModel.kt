@@ -8,6 +8,9 @@ import com.justtrack.app.data.CsvImportSummary
 import com.justtrack.app.CHAT_SHARE_SHORTCUT
 import com.justtrack.app.ShareTargets
 import com.justtrack.app.domain.SharedLinks
+import com.justtrack.app.domain.inCurrency
+import com.justtrack.app.domain.moneyIn
+import com.justtrack.app.domain.mySpendIn
 import com.justtrack.app.ui.sections.SharedItem
 import com.justtrack.app.OpenChat
 import com.justtrack.app.data.TrackerRepository
@@ -386,7 +389,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                     (!userPrefs.excludeOutliersFromDailyAvg || !com.justtrack.app.domain.SpendAnalysisHelper.isFixedCategoryName(it.categoryName)) &&
                     it.dateEpochDay in monthStart..monthEnd
             }
-            .sumOf { it.mySpendMinor }
+            .sumOf { it.mySpendIn(userPrefs.defaultCurrency) }
         val remaining = budget - regularSpent
         val daysRemaining = (ym.lengthOfMonth() - today.dayOfMonth + 1).coerceAtLeast(1)
         val safePerDay = if (remaining > 0L) remaining / daysRemaining else 0L
@@ -540,9 +543,9 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     ) { allTxs, bills, categories, userPrefs, picked ->
         val now = LocalDate.now()
         if (picked == null || !picked.isBefore(java.time.YearMonth.from(now))) {
-            buildMonthInsights(allTxs, bills, categories, userPrefs, now)
+            buildMonthInsights(allTxs.map { it.inCurrency(userPrefs.defaultCurrency) }, bills, categories, userPrefs, now)
         } else {
-            buildMonthInsights(allTxs, emptyList(), categories, userPrefs, picked.atEndOfMonth(), isPastMonth = true)
+            buildMonthInsights(allTxs.map { it.inCurrency(userPrefs.defaultCurrency) }, emptyList(), categories, userPrefs, picked.atEndOfMonth(), isPastMonth = true)
         }
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(
         scope = viewModelScope,
@@ -556,7 +559,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         repository.observeAllCategories(),
         prefs.state,
     ) { allTxs, bills, categories, userPrefs ->
-        buildMonthInsights(allTxs, bills, categories, userPrefs, LocalDate.now())
+        buildMonthInsights(allTxs.map { it.inCurrency(userPrefs.defaultCurrency) }, bills, categories, userPrefs, LocalDate.now())
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -656,6 +659,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         val visiblePeriodTxs = data.transactions.filter {
             it.dateEpochDay <= todayEpochDay && it.isYours
         }
+        // What the totals are shown in: the picked account's currency, else yours.
+        val shownCurrency = data.accounts.firstOrNull { it.accountId == filters.accountId }?.currency ?: data.preferences.defaultCurrency
         val upcomingScheduled = data.allTransactions
             .filter { it.dateEpochDay > todayEpochDay }
             .sortedWith(compareBy<TransactionDetailRow> { it.dateEpochDay }.thenBy { it.createdAtMillis })
@@ -668,7 +673,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                     TransactionType.EXPENSE -> false
                 }
             }
-            .sumOf { it.amountMinor }
+            .sumOf { moneyIn(it.amountMinor, it.currency, shownCurrency) }
 
         val periodExpense = visiblePeriodTxs
             .filter { tx ->
@@ -678,7 +683,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                     TransactionType.INCOME -> false
                 }
             }
-            .sumOf { it.mySpendMinor }
+            .sumOf { it.mySpendIn(shownCurrency) }
 
         val targetTxType = if (filters.breakdownMode == CategoryType.EXPENSE) {
             TransactionType.EXPENSE
@@ -689,7 +694,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         val amountByCategoryId = visiblePeriodTxs
             .filter { it.type == targetTxType && it.categoryId != null }
             .groupBy { it.categoryId!! }
-            .mapValues { (_, list) -> list.sumOf { it.mySpendMinor } }
+            .mapValues { (_, list) -> list.sumOf { it.mySpendIn(shownCurrency) } }
 
         val categoryById = data.allCategories.associateBy { it.id }
         val totalSliceAmount = amountByCategoryId.values.sum()
@@ -719,8 +724,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             .map { (date, items) ->
                 val net = items.sumOf { tx ->
                     when (tx.type) {
-                        TransactionType.INCOME -> tx.amountMinor
-                        TransactionType.EXPENSE -> -tx.mySpendMinor
+                        TransactionType.INCOME -> moneyIn(tx.amountMinor, tx.currency, shownCurrency)
+                        TransactionType.EXPENSE -> -tx.mySpendIn(shownCurrency)
                         TransactionType.TRANSFER -> 0L
                     }
                 }
@@ -742,7 +747,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             chartSlices = slices,
             periodIncomeMinor = periodIncome,
             periodExpenseMinor = periodExpense,
-            totalAllAccountsBalanceMinor = data.accounts.sumOf { it.currentBalanceMinor },
+            totalAllAccountsBalanceMinor = data.accounts.sumOf { moneyIn(it.currentBalanceMinor, it.currency, data.preferences.defaultCurrency) },
             upcomingScheduled = upcomingScheduled,
             preferences = data.preferences,
         )
@@ -979,6 +984,22 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             intent.action = null
             return
         }
+        // "Places" or "Watchlist" picked by name in the share menu: straight there, whatever the link looks like.
+        val named = when {
+            intent.action != Intent.ACTION_SEND -> null
+            intent.component?.className?.endsWith(".AddToPlaces") == true -> Feature.PLACES
+            intent.component?.className?.endsWith(".AddToWatchlist") == true -> Feature.WATCHLIST
+            else -> null
+        }
+        if (named != null) {
+            val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: sharedClip.orEmpty()
+            if (text.isNotBlank() || extraTextJoined.isNotBlank()) {
+                sharedItem = SharedItem(text.ifBlank { extraTextJoined }, intent.getStringExtra(Intent.EXTRA_SUBJECT), named)
+                saveSharedTo(named)
+            } else _statusMessage.value = "Nothing came with that share"
+            intent.action = null
+            return
+        }
         if (intent.component?.className?.endsWith(".AddToTickets") == true && intent.action == Intent.ACTION_SEND) {
             val text = listOfNotNull(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getStringExtra(Intent.EXTRA_TEXT)).filter { it.isNotBlank() }.distinct().joinToString("\n")
             when {
@@ -1009,6 +1030,13 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
             val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
             val sharedSubject = intent.getStringExtra(Intent.EXTRA_SUBJECT)
+            // An AI's answer about places, shared back instead of copied.
+            if (prefs.state.value.shows(Feature.PLACES) && com.justtrack.app.domain.PlaceAi.looksLikeAnswer(sharedText)) {
+                sharedItem = SharedItem(sharedText, sharedSubject, Feature.PLACES)
+                saveSharedTo(Feature.PLACES)
+                intent.action = null
+                return
+            }
             val chat = ChatLinkParser.parse(sharedText, sharedSubject)
             val pickedChats = intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID) == CHAT_SHARE_SHORTCUT
             val fromAiApp = OpenChat.isAiApp(sharedFrom)
@@ -1512,6 +1540,30 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** A usual ride in one tap: saved like the last one, paid by [card], with an Undo. */
+    fun logMetroRide(card: com.justtrack.app.data.local.CardEntity, from: String, to: String, fareMinor: Long) {
+        AppLog.i("Do", "Logged a ride")
+        viewModelScope.launch {
+            val dao = repository.db.transactionDao()
+            val before = dao.metroRidesWithStops().maxByOrNull { it.createdAtMillis }
+            val accounts = uiState.value.accounts.filter { it.cardId == null }
+            val account = before?.accountId?.takeIf { id -> accounts.any { it.accountId == id } }
+                ?: uiState.value.selectedAccountId?.takeIf { id -> accounts.any { it.accountId == id } } ?: accounts.firstOrNull()?.accountId ?: 1L
+            val id = repository.saveTransaction(
+                accountId = account, categoryId = before?.categoryId ?: card.categoryId, type = TransactionType.EXPENSE, amountMinor = fareMinor, currency = card.currency,
+                dateEpochDay = LocalDate.now().toEpochDay(),
+                description = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.justtrack.app.ui.metro.metroRideNote(appContext, "Metro", from, to) },
+            )
+            repository.db.cardDao().payWith(id, card.id)
+            dao.setVia(id, "metro")
+            dao.setStops(id, from, to)
+            val said = afterPaying(card.id).removePrefix("Saved. ")
+            // The Undo message has the balance in it; a second one about running low would hide the Undo.
+            lowCardId = null
+            undo.add("ride", { repository.deleteTransaction(id) }) { n -> if (n == 1) "Ride logged. $said" else "$n rides logged. $said" }
+        }
+    }
+
     private suspend fun afterPaying(cardId: Long): String {
         val card = repository.db.cardDao().findById(cardId) ?: return "Saved"
         runCatching { com.justtrack.app.notifications.SectionNotices.cardsNow(getApplication()) }
@@ -1521,12 +1573,18 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         return if (held.isLow) "Saved. ${card.name} is running low: $left left" else "Saved. $left left on ${card.name}"
     }
 
+    val undo = UndoQueue()
+
+    fun runUndo(offer: UndoQueue.Offer) {
+        viewModelScope.launch { runCatching { undo.run(offer) }.onFailure { _statusMessage.value = "Couldn't undo that" } }
+    }
+
     fun deleteTransaction(id: Long) {
         AppLog.i("Do", "Deleted an entry")
         viewModelScope.launch {
-            repository.deleteTransaction(id)
+            val restore = repository.deleteTransactionUndoable(id)
             _entryRequest.value = null
-            _statusMessage.value = "Record deleted"
+            if (restore != null) undo.add("entry", restore) { n -> if (n == 1) "Entry deleted" else "$n entries deleted" }
         }
     }
 
@@ -1604,6 +1662,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         val anchorMonth = YearMonth.from(periodFlow.value.anchorDate.toJavaLocalDate())
         val sixMonthsAgo = anchorMonth.minusMonths(5).atDay(1)
         val txs = repository.getCategoryHistorySince(category.id, sixMonthsAgo.toEpochDay())
+            .map { it.inCurrency(uiState.value.accounts.firstOrNull { a -> a.accountId == uiState.value.selectedAccountId }?.currency ?: prefs.state.value.defaultCurrency) }
         val monthFormatter = DateTimeFormatter.ofPattern("MMM")
 
         val points = (0..5).map { offset ->
@@ -1688,8 +1747,9 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     fun deleteInvestment(id: Long) {
         viewModelScope.launch {
-            repository.deleteInvestment(id)
-            _statusMessage.value = "Investment deleted"
+            repository.deleteInvestmentUndoable(id)?.let { restore ->
+                undo.add("investment", restore) { n -> if (n == 1) "Investment deleted" else "$n investments deleted" }
+            }
         }
     }
 
@@ -1725,7 +1785,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     /** The backup file's contents, encrypted with [password] when one is given. */
     suspend fun buildJsonBackup(password: String?): String {
-        val json = repository.exportJsonBackup()
+        val json = repository.exportJsonBackup(com.justtrack.app.data.transfer.AppExtras.collect(appContext))
         if (password.isNullOrEmpty()) return json
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             com.justtrack.app.domain.BackupCrypto.encrypt(json, password)
@@ -1745,11 +1805,16 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     fun setAutoBackupPassword(password: String?) {
         if (password.isNullOrEmpty()) backupPasswordStore.clear() else backupPasswordStore.set(password)
         _autoBackupLocked.value = backupPasswordStore.hasPassword()
-        _statusMessage.value = if (password.isNullOrEmpty()) "Auto-backups are no longer locked" else "Auto-backups will be locked with your password"
+        if (password.isNullOrEmpty()) {
+            _statusMessage.value = "Auto-backups are no longer locked"
+        } else {
+            // A locked one straight away, so there's no week's wait for the first.
+            runAutoBackupNow("Backed up and locked. Older files in Downloads/JustTrack aren't; delete them if you like")
+        }
     }
 
     private suspend fun autoBackupContents(): String {
-        val json = repository.exportJsonBackup()
+        val json = repository.exportJsonBackup(com.justtrack.app.data.transfer.AppExtras.collect(appContext))
         if (!backupPasswordStore.hasPassword()) return json
         // If the saved password can't be read (e.g. keystore reset), don't write an unlocked file.
         val password = backupPasswordStore.get() ?: error("The auto-backup password needs to be set again")
@@ -1763,7 +1828,14 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     fun restoreJsonBackup(rawJson: String, onComplete: (Result<Int>) -> Unit) {
         AppLog.i("Do", "Restored a backup")
         viewModelScope.launch {
-            val result = runCatching { repository.restoreJsonBackup(rawJson) }
+            val result = runCatching {
+                repository.restoreJsonBackup(rawJson) { extras ->
+                    com.justtrack.app.data.transfer.AppExtras.restore(appContext, extras)
+                    prefs.reload()
+                    // The restored reminder times, not the ones set before.
+                    com.justtrack.app.notifications.ReminderScheduler.sync(appContext, prefs.state.value)
+                }
+            }
             result.onSuccess { count ->
                 _statusMessage.value = "Restored $count records from JSON"
             }.onFailure { err ->
@@ -2193,7 +2265,9 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             }
     }
 
-    fun runAutoBackupNow() {
+    fun runAutoBackupNow() = runAutoBackupNow(null)
+
+    private fun runAutoBackupNow(said: String?) {
         viewModelScope.launch {
             val json = runCatching { autoBackupContents() }.getOrElse { err ->
                 _statusMessage.value = "Auto-backup failed: ${err.localizedMessage ?: "Error"}"
@@ -2202,7 +2276,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             com.justtrack.app.data.transfer.AutoBackupManager.writeBackupToDownloads(appContext, json)
                 .onSuccess { path ->
                     prefs.setLastAutoBackupEpochDay(LocalDate.now().toEpochDay())
-                    _statusMessage.value = "Saved to $path"
+                    _statusMessage.value = said ?: "Saved to $path"
                 }
                 .onFailure { err ->
                     _statusMessage.value = "Auto-backup failed: ${err.localizedMessage ?: "Error"}"
@@ -2224,9 +2298,14 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         trip: TripEntity,
         previousName: String? = null,
         activateTripMode: Boolean = false,
+        cover: String? = null,
     ) {
         viewModelScope.launch {
             repository.upsertTrip(trip, previousName)
+            repository.updateTripExtras { extras ->
+                // A new trip with an archived one's name is that trip, wanted again.
+                extras.withCover(trip.name, cover).let { if (previousName == null) it.withArchived(trip.name, false) else it }
+            }
             if (activateTripMode) {
                 prefs.setActiveTripTag(trip.name.trim())
             } else if (previousName != null && prefs.state.value.activeTripTag.equals(previousName, ignoreCase = true)) {
@@ -2251,6 +2330,27 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** Puts a trip away with everything in it. */
+    fun archiveTrip(trip: TripEntity) {
+        viewModelScope.launch {
+            repository.updateTripExtras { it.withArchived(trip.name, true) }
+            val wasActive = prefs.state.value.activeTripTag.equals(trip.name, ignoreCase = true)
+            if (wasActive) prefs.setActiveTripTag(null)
+            undo.add("trip", {
+                repository.updateTripExtras { it.withArchived(trip.name, false) }
+                if (wasActive) prefs.setActiveTripTag(trip.name)
+            }) { n -> if (n == 1) "${trip.name} moved to the archive" else "$n trips moved to the archive" }
+        }
+    }
+
+    fun restoreTrip(trip: TripEntity) {
+        viewModelScope.launch {
+            repository.updateTripExtras { it.withArchived(trip.name, false) }
+            _statusMessage.value = "${trip.name} is back"
+        }
+    }
+
+    /** For good, from the archive only. */
     fun deleteTrip(trip: TripEntity) {
         viewModelScope.launch {
             repository.deleteTrip(trip)

@@ -102,6 +102,35 @@ object CreditCards {
     private fun onDay(day: Int, month: LocalDate): LocalDate = yearMonthOf(month).let { it.atDay(day.coerceIn(1, it.lengthOfMonth())) }
 }
 
+/** The days that matter on your credit cards from today on, and what each bill is made of. */
+object BillDates {
+    /** A bill being made, or having [toPay]. [soFar] when more can still go on it. */
+    data class Date(val card: CardEntity, val epochDay: Long, val toPay: Boolean, val amountMinor: Long, val soFar: Boolean)
+
+    /** Soonest first, up to the day the next bills have to be paid by. A card without a bill day has none. */
+    fun ahead(cards: List<Cards.WithBalance>, rows: List<TransactionDetailRow>, today: LocalDate): List<Date> = cards.flatMap { held ->
+        val card = held.card
+        val now = CreditCards.standing(card, held.balanceMinor, rows, today)
+        val made = now.nextBillEpochDay ?: return@flatMap emptyList()
+        listOfNotNull(
+            now.dueEpochDay?.takeIf { it >= today.toEpochDay() }?.let { Date(card, it, toPay = true, now.billLeftMinor, soFar = false) },
+            Date(card, made, toPay = false, now.sinceMinor, soFar = true),
+            card.dueDay?.takeIf { now.sinceMinor > 0L }?.let { Date(card, CreditCards.nextOn(it, LocalDate.fromEpochDays(made.toInt())).toEpochDay(), toPay = true, now.sinceMinor, soFar = true) },
+        )
+    }.sortedWith(compareBy<Date> { it.epochDay }.thenByDescending { it.toPay })
+
+    data class Part(val name: String, val colorHex: Long?, val amountMinor: Long)
+
+    /** What went on [card] since its last bill, or this month without a bill day, biggest category first. */
+    fun spentByCategory(card: CardEntity, rows: List<TransactionDetailRow>, today: LocalDate): List<Part> {
+        val after = card.billDay?.let { CreditCards.lastOn(it, today).toEpochDay() } ?: (yearMonthOf(today).atDay(1).toEpochDay() - 1)
+        return rows.filter { it.accountId == card.accountId && it.type == TransactionType.EXPENSE && it.dateEpochDay in (after + 1)..today.toEpochDay() }
+            .groupBy { it.categoryName ?: "No category" }
+            .map { (name, all) -> Part(name, all.first().categoryColorHex, all.sumOf(CreditCards::spentOn)) }
+            .filter { it.amountMinor > 0L }.sortedByDescending { it.amountMinor }
+    }
+}
+
 /**
  * How a credit card looks in the app. [names] spot it from what it's called: parts joined by "+" all have to be in
  * the name. [noteWords] are where it's worth using, for the cards tied to a shop.

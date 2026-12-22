@@ -1,5 +1,6 @@
 package com.justtrack.app.shared
 
+import com.justtrack.app.domain.mySpendIn
 import com.justtrack.app.data.local.CategoryEntity
 import com.justtrack.app.data.local.CategoryType
 import com.justtrack.app.data.local.RecurringBillEntity
@@ -236,7 +237,7 @@ object Screens {
     }
 
     /** Null when no monthly budget is set. */
-    fun budgetPace(snapshot: LedgerSnapshot, budgetMinor: Long, leaveOutFixed: Boolean): BudgetPace? {
+    fun budgetPace(snapshot: LedgerSnapshot, budgetMinor: Long, leaveOutFixed: Boolean, budgetCurrency: String = "INR"): BudgetPace? {
         if (budgetMinor <= 0L) return null
         val today = todayLocal()
         val month = yearMonthOf(today)
@@ -244,7 +245,7 @@ object Screens {
         val spent = snapshot.transactions.filter {
             it.type == TransactionType.EXPENSE && !it.excludeFromBudget && it.dateEpochDay in range &&
                 (!leaveOutFixed || !SpendAnalysisHelper.isFixedCategoryName(it.categoryName))
-        }.sumOf { it.mySpendMinor }
+        }.sumOf { it.mySpendIn(budgetCurrency) }
         val remaining = budgetMinor - spent
         val daysRemaining = (month.lengthOfMonth() - today.day + 1).coerceAtLeast(1)
         return BudgetPace(

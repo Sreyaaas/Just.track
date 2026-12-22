@@ -39,6 +39,8 @@ data class SharedTrip(
     val startEpochDay: Long? = null,
     val endEpochDay: Long? = null,
     val members: List<String> = emptyList(),
+    /** The cover picked for it, so it looks the same on every phone. */
+    val cover: String? = null,
 )
 
 /**
@@ -255,7 +257,7 @@ object TripShare {
         val paymentKeys = allPayments.map { it.key }.toSet()
         return TripShareFile(
             senderName = me,
-            trip = SharedTrip(trip.name, trip.startDateEpochDay, trip.endDateEpochDay, everyone),
+            trip = SharedTrip(trip.name, trip.startDateEpochDay, trip.endDateEpochDay, everyone, extras.coverOf(trip.name)),
             expenses = expenses,
             payments = allPayments,
             deletedExpenses = extras.deletedExpensesIn(trip.name).filterKeys { it !in expenseKeys }.map { SharedDeletion(it.key, it.value) },

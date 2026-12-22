@@ -1,5 +1,6 @@
 package com.justtrack.app.ui.components
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
@@ -340,6 +341,7 @@ fun RadialDonutDashboard(
             color = surfaceBg,
             modifier = Modifier.size(hubDiameterDp),
         ) {
+            com.justtrack.app.ui.home.LocalBudgetLiquid.current?.let { com.justtrack.app.ui.home.LiquidFill(it, Modifier.fillMaxSize()) }
             AnimatedContent(
                 targetState = selectedSlice,
                 transitionSpec = {

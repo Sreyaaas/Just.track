@@ -141,7 +141,7 @@ object TripTimeline {
                 }
                 TicketKind.EVENT -> items += day to Item(t.id, t.startMinute, Step.SHOW, t.kind, t.title.ifBlank { "Show" }, listOfNotNull(Tickets.short(t.place).ifBlank { null }, t.seat.ifBlank { null }?.let { "Seats $it" }).joinToString(" · "))
                 else -> {
-                    items += day to Item(t.id, t.startMinute, Step.LEAVE, t.kind, TicketAlerts.what(t), listOfNotNull(t.title.ifBlank { null }, t.seat.ifBlank { null }?.let { if (',' in it) "Seats $it" else "Seat $it" }).joinToString(" · "))
+                    items += day to Item(t.id, t.startMinute, Step.LEAVE, t.kind, TicketAlerts.what(t), listOfNotNull(t.title.takeIf { it.isNotBlank() && it != TicketAlerts.what(t) }, t.seat.ifBlank { null }?.let { if (',' in it) "Seats $it" else "Seat $it" }).joinToString(" · "))
                     val to = t.toCode.ifBlank { Tickets.short(t.to) }
                     // Arriving the same day shows under that day; landing past midnight with no date given, on the next.
                     val endDay = t.endDay ?: t.endMinute?.let { e -> if (t.startMinute != null && e < t.startMinute) day + 1 else day }

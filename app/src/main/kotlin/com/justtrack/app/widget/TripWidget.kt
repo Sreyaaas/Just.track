@@ -58,7 +58,8 @@ internal class TripWidget : LiveWidget<TripWidgetData>() {
             val tagged = db.transactionDao().observeAllDetails(null).first()
                 .filter { !it.tripTag.isNullOrBlank() }
                 .groupBy { it.tripTag!!.trim().lowercase() }
-            val trips = db.tripDao().getAll().map { trip ->
+            val extras = com.justtrack.app.data.TripExtras.decode(context.getSharedPreferences("just_track_trips", Context.MODE_PRIVATE).getString("extras", null))
+            val trips = db.tripDao().getAll().filterNot { extras.isArchived(it.name) }.map { trip ->
                 TripGlance.withEntryDays(trip, tagged[trip.name.lowercase()].orEmpty().map { it.dateEpochDay }, LocalDate.now())
             }
             TripGlance.pick(trips, prefs.activeTripTag, LocalDate.now())?.let {

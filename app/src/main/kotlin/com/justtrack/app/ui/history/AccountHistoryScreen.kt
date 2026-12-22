@@ -231,11 +231,7 @@ fun AccountHistoryScreen(
                 }
             }
             item {
-                OutlinedTextField(
-                    value = query, onValueChange = { query = it }, singleLine = true,
-                    leadingIcon = { Icon(Icons.Rounded.Search, null) }, placeholder = { Text("Search notes, amounts, apps") },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                )
+                com.justtrack.app.ui.components.SlimSearch(query, { query = it }, "Search notes, amounts, apps", Modifier.padding(horizontal = 16.dp))
                 LazyRow(contentPadding = PaddingValues(16.dp, 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(Kind.entries) { k -> FilterChip(selected = k == kind, onClick = { kind = k }, label = { Text(k.label) }) }
                     items(categories) { c -> FilterChip(selected = c == category, onClick = { category = if (category == c) null else c }, label = { Text(c) }) }

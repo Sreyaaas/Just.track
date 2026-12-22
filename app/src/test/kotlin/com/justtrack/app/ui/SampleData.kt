@@ -1,5 +1,6 @@
 package com.justtrack.app.ui
 
+import com.justtrack.app.domain.with
 import android.app.Application
 import com.justtrack.app.data.TrackerRepository
 import com.justtrack.app.data.local.JustTrackDatabase
@@ -45,7 +46,7 @@ internal object SampleData {
 
         suspend fun add(
             type: TransactionType, category: String, rupees: Int, day: LocalDate, note: String,
-            trip: String? = null, shares: Map<String, Int> = emptyMap(), paidBy: String? = null, mine: Int = 0,
+            trip: String? = null, shares: Map<String, Int> = emptyMap(), paidBy: String? = null, mine: Int = 0, via: String? = null,
         ) {
             if (day.isAfter(today)) return
             db.transactionDao().insert(
@@ -57,6 +58,7 @@ internal object SampleData {
                     dateEpochDay = day.toEpochDay(),
                     createdAtMillis = day.toEpochDay() * 86_400_000L + 36_000_000L + rupees,
                     description = note,
+                    via = via,
                     tripTag = trip,
                     tripPaidBy = paidBy,
                     tripSplitWith = shares.keys.joinToString(",").ifEmpty { paidBy },
@@ -83,10 +85,10 @@ internal object SampleData {
         db.tripDao().insert(TripEntity(name = "Goa", startDateEpochDay = today.plusDays(40).toEpochDay(), endDateEpochDay = today.plusDays(44).toEpochDay(), membersCsv = "Asha,Dev", savingsGoalMinor = 18_000_00, savedMinor = 7_500_00))
         add(expense, "Transport", 4_800, spiti, "Cab from Manali", "Spiti", mapOf("Asha" to 1_200, "Ravi" to 1_200, "Meera" to 1_200))
         add(expense, "House", 3_600, spiti.plusDays(1), "Homestay in Kaza", "Spiti", mapOf("Asha" to 900, "Ravi" to 900, "Meera" to 900))
-        add(expense, "Food", 1_240, spiti.plusDays(2), "Dinner at Kaza", "Spiti", mapOf("Asha" to 310, "Ravi" to 310, "Meera" to 310))
+        add(expense, "Food", 1_240, spiti.plusDays(2), "Dinner at Kaza", "Spiti", mapOf("Asha" to 310, "Ravi" to 310, "Meera" to 310), via = "swiggy")
         add(expense, "Transport", 6_000, spiti.plusDays(3), "Jeep to Chandratal", "Spiti", mapOf("Asha" to 1_500, "Ravi" to 1_500, "Meera" to 1_500), "Ravi", 1_500)
         add(expense, "Entertainment", 1_400, spiti.plusDays(4), "Pottery class", "Spiti", mapOf("Asha" to 700, "Meera" to 700), "Asha")
-        add(expense, "Food", 880, spiti.plusDays(4), "Lunch at Losar", "Spiti", paidBy = "Meera", mine = 220)
+        add(expense, "Food", 880, spiti.plusDays(4), "Lunch at Losar", "Spiti", paidBy = "Meera", mine = 220, via = "zomato")
         add(expense, "Food", 320, spiti.plusDays(5), "Chai and momos", "Spiti", paidBy = "Asha", mine = 80)
 
         add(expense, "Food", 1_860, today.minusDays(3), "Biryani night", shares = mapOf("Swedha" to 620, "Arjun" to 620))
@@ -105,7 +107,7 @@ internal object SampleData {
         val metro = db.cardDao().upsert(CardEntity(name = "Metro card", design = "BHARAT_YATRA", kind = CardKind.METRO, words = "metro", lowMinor = 100_00))
         db.cardDao().addMove(CardMoveEntity(cardId = metro, kind = CardMoveKind.TOP_UP, amountMinor = 500_00, dateEpochDay = today.minusDays(9).toEpochDay()))
         db.transactionDao().getAll().filter { it.description == "Metro" && it.dateEpochDay > today.minusDays(40).toEpochDay() }.take(3)
-            .forEach { db.cardDao().payWith(it.id, metro) }
+            .forEach { db.cardDao().payWith(it.id, metro); db.transactionDao().setStops(it.id, "bengaluru:majestic", "bengaluru:indiranagar") }
         val tag = db.cardDao().upsert(CardEntity(name = "FASTag", kind = CardKind.FASTAG, words = "toll", lowMinor = 200_00))
         db.cardDao().addMove(CardMoveEntity(cardId = tag, kind = CardMoveKind.TOP_UP, amountMinor = 85_00, dateEpochDay = today.minusDays(3).toEpochDay()))
         val swiggy = TrackerRepository(app).saveCreditCard(
@@ -120,8 +122,10 @@ internal object SampleData {
         Feature.entries.forEach { AppPreferences(app).setFeatureShown(it, true) }
         val cafe = db.placeDao().upsert(PlaceEntity(name = "Blue Tokai", kind = PlaceKind.CAFE, city = "Bengaluru", isDone = true, isFavourite = true, note = "Get the cold brew"))
         listOf(4L, 11L, 25L).forEach { db.placeDao().addVisit(PlaceVisitEntity(placeId = cafe, dateEpochDay = today.minusDays(it).toEpochDay())) }
-        db.placeDao().upsert(PlaceEntity(name = "Naru Noodle Bar", kind = PlaceKind.FOOD, city = "Bengaluru", recommendedBy = "Asha", note = "Book on Monday at 8 pm"))
-        db.placeDao().upsert(PlaceEntity(name = "Key Monastery", city = "Spiti", url = "https://www.instagram.com/reel/abc"))
+        db.placeDao().upsert(PlaceEntity(name = "Naru Noodle Bar", kind = PlaceKind.FOOD, city = "Bengaluru", recommendedBy = "Asha", note = "Book on Monday at 8 pm").with(com.justtrack.app.domain.PlaceFacts(area = "Shanthala Nagar", cost = "₹1,800 for two", mustTry = "Tonkotsu ramen, karaage", bestTime = "Weekday lunch", hours = "12:30 to 10:30 PM", vibe = "tiny, loud, warm", why = "An eight-seat ramen counter that sells out within minutes.", tip = "Bookings open on Monday night and go fast", planDay = today.plusDays(1).toEpochDay())))
+        db.placeDao().upsert(PlaceEntity(name = "Subko Coffee", kind = PlaceKind.CAFE, city = "Bengaluru").with(com.justtrack.app.domain.PlaceFacts(area = "Indiranagar", cost = "₹900 for two", mustTry = "Pour over, sourdough croissant")))
+        db.placeDao().upsert(PlaceEntity(name = "Champaca Bookstore", kind = PlaceKind.SHOP, city = "Bengaluru").with(com.justtrack.app.domain.PlaceFacts(area = "Vasanth Nagar", mustTry = "The café on the terrace")))
+        db.placeDao().upsert(PlaceEntity(name = "Key Monastery", city = "Spiti", url = "https://www.instagram.com/reel/abc").with(com.justtrack.app.domain.PlaceFacts(area = "Kaza", cost = "Free", bestTime = "Early morning")))
         db.placeDao().upsert(PlaceEntity(name = "Cafe Piti", kind = PlaceKind.CAFE, city = "Spiti", isDone = true))
         db.placeDao().upsert(PlaceEntity(name = "See the northern lights", kind = PlaceKind.THING, city = "Tromsø", isBucket = true))
         db.placeDao().upsert(PlaceEntity(name = "Scuba dive", kind = PlaceKind.THING, city = "Havelock", isBucket = true, isDone = true))
@@ -137,8 +141,8 @@ internal object SampleData {
             WatchItemEntity(title = "Dark", kind = WatchKind.SERIES, status = WatchStatus.FINISHED, rating = 4, whereTo = "Netflix", finishedEpochDay = ago(40), touchedEpochDay = ago(40), createdAtMillis = old),
         ).forEach { db.watchDao().upsert(it) }
 
-        val logo = db.sideJobDao().upsert(SideJobEntity(client = "Studio Kite", work = "Logo design", amountMinor = 18_000_00, dueEpochDay = ago(2), doneEpochDay = ago(9)))
-        db.sideJobDao().upsert(SideJobEntity(client = "Farah", work = "Wedding photos", amountMinor = 25_000_00, dueEpochDay = ago(-12)))
+        val logo = db.sideJobDao().upsert(SideJobEntity(client = "Studio Kite", work = "Logo design", amountMinor = 18_000_00, dueEpochDay = ago(2), doneEpochDay = ago(9)).with(com.justtrack.app.domain.JobFacts(workedMinutes = 900)))
+        db.sideJobDao().upsert(SideJobEntity(client = "Farah", work = "Wedding photos", amountMinor = 25_000_00, dueEpochDay = ago(-12)).with(com.justtrack.app.domain.JobFacts(workedMinutes = 740, clockSinceMillis = System.currentTimeMillis() - 25 * 60_000L)))
         val website = db.sideJobDao().upsert(SideJobEntity(client = "Studio Kite", work = "Website text", amountMinor = 6_000_00, doneEpochDay = ago(30)))
         suspend fun logged(type: TransactionType, amount: Long, note: String, day: Long, job: Long) = db.transactionDao().insert(
             TransactionEntity(accountId = account, type = type, amountMinor = amount, currency = "INR", dateEpochDay = day, description = note, jobId = job),

@@ -519,7 +519,7 @@ private fun Review(
             }
             if (draft.items.size > 8) {
                 item {
-                    OutlinedTextField(search, { search = it }, placeholder = { Text("Find an item") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    com.justtrack.app.ui.components.SlimSearch(search, { search = it }, "Find an item")
                 }
             }
 

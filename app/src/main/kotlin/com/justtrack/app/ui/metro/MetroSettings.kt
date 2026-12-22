@@ -39,7 +39,7 @@ fun MetroSettings(startCity: String = Metro.CITIES.first()) {
     var open by remember { mutableStateOf(false) }
     val turned = MetroPrefs.flipped?.size ?: MetroPrefs.load(LocalContext.current).size
     Column(
-        Modifier.fillMaxWidth().clickable { open = true }.padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().clickable { open = true }.padding(vertical = 6.dp),
     ) {
         Text("Which end is on top", style = MaterialTheme.typography.bodyLarge)
         Text(

@@ -39,6 +39,8 @@ class QrArtTest {
             listOf(720, 420, 300).forEach { assertEquals(link, scan(qr, it)) }
             val card = requestCard(app, qr, "₹1,250", "Dinner and 2 more", "someone.name@okaxis")
             listOf(1000, 600, 450).forEach { assertEquals(link, scan(card, it)) }
+            val listed = requestCard(app, qr, "₹1,250", "", "someone.name@okaxis", listOf("Movie tickets" to "₹450", "A very long name for one dinner in the hills" to "₹620", "Cab" to "₹180", "Chai" to "₹20", "Snacks" to "₹30"))
+            listOf(1000, 600, 450).forEach { assertEquals(link, scan(listed, it)) }
         }
     }
 

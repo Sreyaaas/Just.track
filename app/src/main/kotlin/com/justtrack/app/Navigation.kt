@@ -1,5 +1,6 @@
 package com.justtrack.app
 
+import com.justtrack.app.domain.inCurrency
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -84,6 +85,7 @@ private fun pageOf(feature: Feature): androidx.navigation3.runtime.NavKey = when
     Feature.WATCHLIST -> WatchlistPage
     Feature.TICKETS -> TicketsPage
     Feature.ON_ME -> OnMePage
+    Feature.METRO -> MetroPage("")
     Feature.TRENDS -> Main
 }
 
@@ -118,6 +120,8 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     }
     val trips by viewModel.trips.collectAsStateWithLifecycle()
     val tripExtras by viewModel.tripExtras.collectAsStateWithLifecycle()
+    // Archived trips keep counting in Settle up, but show nowhere else.
+    val liveTrips = remember(trips, tripExtras.archived) { trips.filterNot { tripExtras.isArchived(it.tripName) } }
     val monthlyPace by viewModel.monthlyPace.collectAsStateWithLifecycle()
     val monthInsights by viewModel.monthInsights.collectAsStateWithLifecycle()
     val sheetInsights by viewModel.sheetInsights.collectAsStateWithLifecycle()
@@ -200,6 +204,8 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val watchFriends by sections.friendNames.collectAsStateWithLifecycle()
     val sectionAccounts by sections.accounts.collectAsStateWithLifecycle()
     val sideJobs by sections.sideJobs.collectAsStateWithLifecycle()
+    val archivedJobs by sections.archivedJobs.collectAsStateWithLifecycle()
+    val archivedPlaces by sections.archivedPlaces.collectAsStateWithLifecycle()
     val pendingShare by viewModel.pendingShare.collectAsStateWithLifecycle()
     val sectionMessage by sections.message.collectAsStateWithLifecycle()
     val entryRequest by viewModel.entryRequest.collectAsStateWithLifecycle()
@@ -297,6 +303,8 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
         // Not from this effect, which ends as soon as the message is cleared.
         scope.launch { snackbarHostState.showSnackbar(said) }
     }
+    UndoSnackbar(viewModel.undo, snackbarHostState, viewModel::runUndo)
+    UndoSnackbar(sections.undo, snackbarHostState, sections::runUndo)
 
     val openSettleRequest by viewModel.openSettleRequest.collectAsStateWithLifecycle()
     val openBillsRequest by viewModel.openBillsRequest.collectAsStateWithLifecycle()
@@ -358,7 +366,9 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val windowLayout = remember(configuration.screenWidthDp, configuration.screenHeightDp) {
         WindowLayout(widthDp = configuration.screenWidthDp, heightDp = configuration.screenHeightDp)
     }
-    CompositionLocalProvider(LocalWindowLayout provides windowLayout, com.justtrack.app.ui.returns.LocalOrderTags provides orderTagMap) {
+    // Credit cards can't be paid into by friends.
+    val bankNames = remember(uiState.accounts) { uiState.accounts.filter { it.cardId == null }.map { it.name } }
+    CompositionLocalProvider(com.justtrack.app.ui.insights.LocalBankNames provides bankNames, LocalWindowLayout provides windowLayout, com.justtrack.app.ui.returns.LocalOrderTags provides orderTagMap, com.justtrack.app.ui.trips.LocalTripCovers provides tripExtras.covers) {
     Scaffold(
         // Above the add buttons, so the next spend can be added right away.
         snackbarHost = { SnackbarHost(hostState = snackbarHostState, modifier = Modifier.padding(bottom = 88.dp)) },
@@ -493,6 +503,9 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                     backStack.add(Settings)
                                 }
                             },
+                            recapRows = allTransactionsForAnalysis,
+                            backupUnlocked = uiState.preferences.autoBackupEnabled && uiState.preferences.lastAutoBackupEpochDay > 0L && !autoBackupLocked && !com.justtrack.app.DemoMode.isOn(androidx.compose.ui.platform.LocalContext.current),
+                            onLockBackup = { com.justtrack.app.ui.settings.SettingsTarget.data = true; backStack.add(Settings) },
                             ordersStrip = if (Experiments.ON) ({ com.justtrack.app.ui.returns.HomeOrdersStrip(returnItems) }) else null,
                             onMeDue = if (!uiState.preferences.shows(Feature.ON_ME)) 0 else com.justtrack.app.ui.onme.onMeDueCount(onMeItems),
                             pinnedLists = if (!uiState.preferences.shows(Feature.LISTS)) emptyList() else remember(todoLists, todoItems) { com.justtrack.app.ui.todo.PinnedList.of(todoLists, todoItems) },
@@ -523,7 +536,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             onRemoveReminderTime = viewModel::removeReminderTime,
                             onShowFeature = viewModel::setFeatureShown,
                             kept = mapOf(
-                                Feature.TRIPS to trips.size,
+                                Feature.TRIPS to liveTrips.size,
                                 Feature.SETTLE_UP to settleUpPeople.size,
                                 Feature.BILLS to recurringBills.size + refunds.size,
                                 Feature.CARDS to cards.count { !it.card.isArchived } + coupons.count { !it.isArchived },
@@ -701,7 +714,10 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 ),
                                 showCard = showCard,
                                 onShownCard = { showCard = null },
-                                onMetroMap = if (Experiments.METRO_ROUTES) ({ city -> backStack.add(MetroPage(city ?: metroCity ?: com.justtrack.app.domain.Metro.CITIES.first())) }) else null,
+                                onMetroMap = if (uiState.preferences.shows(Feature.METRO)) ({ city -> backStack.add(MetroPage(city ?: "")) }) else null,
+                                metroRides = metroRides,
+                                onLogRide = viewModel::logMetroRide,
+                                onMetroRide = { f, t -> backStack.add(MetroPage(com.justtrack.app.domain.Metro.splitStop(f)?.first ?: "", f, t)) },
                             )
                         }
                     }
@@ -717,7 +733,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                     entry<MetroPage> { key ->
                         ReadableWidthPage {
                             com.justtrack.app.ui.metro.MetroScreen(
-                                startCity = key.city,
+                                startCity = key.city.ifEmpty { metroCity ?: com.justtrack.app.domain.Metro.CITIES.first() },
                                 startFrom = key.from,
                                 startTo = key.to,
                                 startLine = key.line,
@@ -728,7 +744,10 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 currency = uiState.preferences.defaultCurrency,
                                 onBack = { backStack.goBack() },
                                 cardFor = { c ->
-                                    cards.firstOrNull { com.justtrack.app.domain.Metro.cityFor(com.justtrack.app.domain.MetroDesign.of(it.card)) == c }?.let { held ->
+                                    // The city's own card, else one that works in every city (Bharat Yatra).
+                                    val metroCards = cards.filter { it.card.kind == com.justtrack.app.data.local.CardKind.METRO && !it.card.isArchived }
+                                    fun cityOf(held: com.justtrack.app.domain.Cards.WithBalance) = com.justtrack.app.domain.Metro.cityFor(com.justtrack.app.domain.MetroDesign.of(held.card))
+                                    (metroCards.firstOrNull { cityOf(it) == c } ?: metroCards.firstOrNull { com.justtrack.app.domain.MetroDesign.of(it.card) == com.justtrack.app.domain.MetroDesign.BHARAT_YATRA })?.let { held ->
                                         com.justtrack.app.ui.metro.MetroCardInfo(held.card.name, held.balanceMinor, held.isLow) { topUpAsk = held.card to 0L }
                                     }
                                 },
@@ -738,7 +757,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                     entry<TicketsPage> {
                         ReadableWidthPage {
                             com.justtrack.app.ui.tickets.TicketsScreen(
-                                trips = remember(trips) { trips.map { com.justtrack.app.ui.tickets.TicketTrip(it.tripEntity.id, it.tripName, it.tripEntity.startDateEpochDay, it.tripEntity.endDateEpochDay) } },
+                                trips = remember(liveTrips) { liveTrips.map { com.justtrack.app.ui.tickets.TicketTrip(it.tripEntity.id, it.tripName, it.tripEntity.startDateEpochDay, it.tripEntity.endDateEpochDay) } },
                                 onOpenTrip = { name -> backStack.add(TripDetail(tripName = name)) },
                                 onBack = { backStack.goBack() },
                             )
@@ -777,7 +796,12 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 onBack = { backStack.goBack() },
                                 actions = SideIncomeActions(
                                     save = sections::saveJob,
-                                    delete = sections::deleteJob,
+                                    saveAll = sections::saveJobs,
+                                    note = sections::noteJob,
+                                    delete = { sections.archiveJob(it, true) },
+                                    archived = archivedJobs,
+                                    restore = { sections.archiveJob(it, false) },
+                                    deleteForGood = sections::deleteJob,
                                     logPayment = { job ->
                                         viewModel.openQuickEntry(
                                             type = TransactionType.INCOME,
@@ -811,7 +835,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                     restoreList = sections::restoreList,
                                     logExpense = { item, trip -> viewModel.openQuickEntry(initialDescription = item.text, initialAmountMinor = item.priceMinor, tripTag = trip) },
                                 ),
-                                trips = remember(trips) { trips.map { com.justtrack.app.ui.todo.TripChoice(it.tripName, it.tripEntity.startDateEpochDay, it.tripEntity.endDateEpochDay) } },
+                                trips = remember(liveTrips) { liveTrips.map { com.justtrack.app.ui.todo.TripChoice(it.tripName, it.tripEntity.startDateEpochDay, it.tripEntity.endDateEpochDay) } },
                                 openListId = openListRequest,
                                 onOpenedList = viewModel::consumeOpenListRequest,
                                 onOpenTrip = { name -> backStack.add(TripDetail(tripName = name)) },
@@ -830,10 +854,14 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 onBack = { backStack.goBack() },
                                 actions = PlaceActions(
                                     save = sections::savePlace,
-                                    delete = sections::deletePlace,
+                                    delete = { sections.archivePlace(it, true) },
+                                    archived = archivedPlaces,
+                                    restore = { sections.archivePlace(it, false) },
+                                    deleteForGood = sections::deletePlace,
                                     visit = sections::visitPlace,
                                     removeVisit = sections::removeVisit,
                                     logSpend = { viewModel.openQuickEntry(initialDescription = it.name) },
+                                    saveAll = sections::savePlaces,
                                 ),
                             )
                         }
@@ -874,7 +902,10 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                     entry<Analytics> {
                         ReadableWidthPage {
                         AnalyticsScreen(
-                            allTransactions = allTransactionsForAnalysis,
+                            // Added up in one currency; tapping one opens the entry as it was logged.
+                            allTransactions = remember(allTransactionsForAnalysis, uiState.preferences.defaultCurrency) {
+                                allTransactionsForAnalysis.map { it.inCurrency(uiState.preferences.defaultCurrency) }
+                            },
                             allCategories = uiState.allCategories,
                             currency = uiState.preferences.defaultCurrency,
                             monthlyIncomeMinor = uiState.preferences.monthlyIncomeMinor,
@@ -882,14 +913,17 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             weekStart = uiState.preferences.weekStart,
                             onBack = { backStack.goBack() },
                             onOpenCategoryInsights = openCategoryInsights,
-                            onEditTransaction = { tx -> viewModel.openQuickEntry(editing = tx) },
+                            onEditTransaction = { tx -> allTransactionsForAnalysis.firstOrNull { it.id == tx.id }?.let { viewModel.openQuickEntry(editing = it) } },
                         )
                         }
                     }
                     entry<Trips> {
                         ReadableWidthPage {
                         TripsScreen(
-                            trips = trips,
+                            trips = liveTrips,
+                            archived = remember(trips, tripExtras.archived) { trips.filter { tripExtras.isArchived(it.tripName) } },
+                            onRestoreTrip = viewModel::restoreTrip,
+                            onDeleteForGood = viewModel::deleteTrip,
                             allTransactions = allTransactionsForAnalysis,
                             activeTripTag = uiState.preferences.activeTripTag,
                             currency = uiState.preferences.defaultCurrency,
@@ -905,7 +939,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             },
                             onSetActiveTrip = viewModel::setActiveTripTag,
                             onSaveTrip = viewModel::saveTrip,
-                            onDeleteTrip = viewModel::deleteTrip,
+                            onArchiveTrip = viewModel::archiveTrip,
                             onAssignPastPayments = viewModel::assignTransactionsToTrip,
                             onAddTripExpense = { tripName ->
                                 viewModel.setActiveTripTag(tripName)
@@ -932,7 +966,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             onBack = { backStack.goBack() },
                             onSetActiveTrip = viewModel::setActiveTripTag,
                             onSaveTrip = viewModel::saveTrip,
-                            onDeleteTrip = viewModel::deleteTrip,
+                            onArchiveTrip = viewModel::archiveTrip,
                             onUpdateMembers = viewModel::updateTripMembers,
                             onSettleMember = viewModel::settleTripMember,
                             onUndoMemberExpense = viewModel::undoTripExpenseSettlement,
@@ -968,7 +1002,8 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                                 }
                             }),
                             ticketsCard = if (matchedTrip == null || !uiState.preferences.shows(Feature.TICKETS)) null else ({
-                                com.justtrack.app.ui.tickets.TripTicketsCard(matchedTrip.tripEntity.id, matchedTrip.tripName) { id ->
+                                com.justtrack.app.ui.tickets.TripTicketsCard(matchedTrip.tripEntity.id, matchedTrip.tripName, matchedTrip.tripEntity.notes) { id ->
+                                    com.justtrack.app.ui.tickets.TicketsTarget.fromTrip = id != null
                                     com.justtrack.app.ui.tickets.TicketsTarget.openId = id
                                     backStack.add(TicketsPage)
                                 }
@@ -1042,7 +1077,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
             activeTripTag = uiState.preferences.currentTrip,
             tripsShown = uiState.preferences.shows(Feature.TRIPS),
             settleUpShown = uiState.preferences.shows(Feature.SETTLE_UP),
-            existingTripNames = trips.map { it.tripName },
+            existingTripNames = liveTrips.map { it.tripName },
             tripMembersByTrip = trips.associate { it.tripName.trim().lowercase() to it.members },
             tripMembersLeft = tripExtras.left,
             monthlyIncomeMinor = uiState.preferences.monthlyIncomeMinor,
@@ -1127,6 +1162,10 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                 sections.savePlace(it)
                 viewModel.clearPendingShare()
             },
+            onSavePlaces = {
+                sections.savePlaces(it)
+                viewModel.clearPendingShare()
+            },
             onSaveTitle = {
                 sections.saveTitle(it)
                 viewModel.clearPendingShare()
@@ -1147,3 +1186,14 @@ private fun <T> MutableList<T>.goBack() {
 }
 
 private fun appContextForOnMe(viewModel: TrackerViewModel): android.content.Context = viewModel.getApplication<android.app.Application>()
+
+/** Undo for what was just deleted. A new delete while it shows brings up both together, instead of losing the first. */
+@Composable
+private fun UndoSnackbar(queue: com.justtrack.app.ui.UndoQueue, host: androidx.compose.material3.SnackbarHostState, onUndo: (com.justtrack.app.ui.UndoQueue.Offer) -> Unit) {
+    val offer by queue.offer.collectAsStateWithLifecycle()
+    LaunchedEffect(offer) {
+        val now = offer ?: return@LaunchedEffect
+        val res = host.showSnackbar(message = now.message, actionLabel = "Undo", withDismissAction = true, duration = androidx.compose.material3.SnackbarDuration.Long)
+        if (queue.take(now) && res == androidx.compose.material3.SnackbarResult.ActionPerformed) onUndo(now)
+    }
+}

@@ -75,11 +75,12 @@ internal fun drawIcon(context: Context, canvas: Canvas, x: Float, y: Float, size
     canvas.restore()
 }
 
-/** The QR with the amount and what it's for, so the picture makes sense on its own in a chat. */
-internal fun requestCard(context: Context, qr: Bitmap, amount: String, note: String, payTo: String): Bitmap {
+/** The QR with the amount and what it's for, so the picture makes sense on its own in a chat. Several [items] are listed with their amounts, so nobody has to ask "for what?". */
+internal fun requestCard(context: Context, qr: Bitmap, amount: String, note: String, payTo: String, items: List<Pair<String, String>> = emptyList()): Bitmap {
     val width = 1000
     val hasNote = note.isNotBlank()
-    val panelTop = if (hasNote) 290f else 230f
+    val listed = if (items.size < 2) emptyList() else if (items.size <= 4) items else items.take(3) + ("${items.size - 3} more" to "")
+    val panelTop = if (listed.isNotEmpty()) 250f + listed.size * 62f else if (hasNote) 290f else 230f
     val height = (panelTop + 960f).toInt()
     val card = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(card)
@@ -110,7 +111,17 @@ internal fun requestCard(context: Context, qr: Bitmap, amount: String, note: Str
         canvas.drawText(TextUtils.ellipsize(text, paint, room, TextUtils.TruncateAt.END).toString(), width / 2f, y, paint)
     }
     line(amount, 160f, 108f, INK, 560f, bold = true)
-    if (hasNote) line(note.trim(), 236f, 46f, SOFT, 640f)
+    if (listed.isEmpty()) { if (hasNote) line(note.trim(), 236f, 46f, SOFT, 640f) }
+    listed.forEachIndexed { i, (what, cost) ->
+        val y = 252f + i * 62f
+        paint.textSize = 42f; paint.typeface = face; paint.color = INK
+        paint.textAlign = Paint.Align.RIGHT
+        canvas.drawText(cost, 890f, y, paint)
+        val room = 760f - paint.measureText(cost)
+        paint.textAlign = Paint.Align.LEFT; paint.color = SOFT
+        canvas.drawText(TextUtils.ellipsize(what, paint, room, TextUtils.TruncateAt.END).toString(), 110f, y, paint)
+        paint.textAlign = Paint.Align.CENTER
+    }
 
     paint.color = WHITE
     canvas.drawRoundRect(RectF(90f, panelTop, 910f, panelTop + 840f), 56f, 56f, paint)

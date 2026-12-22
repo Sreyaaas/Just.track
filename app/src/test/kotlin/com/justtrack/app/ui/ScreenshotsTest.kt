@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
 import android.view.View
+import com.justtrack.app.data.saveCreditCard
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasClickAction
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -26,6 +28,7 @@ import com.justtrack.app.data.TrackerRepository
 import com.justtrack.app.data.local.AppPreferences
 import com.justtrack.app.data.local.PaymentStore
 import com.justtrack.app.data.local.ThemeAppearanceMode
+import com.justtrack.app.data.local.getInstance
 import com.justtrack.app.domain.SharedDeletion
 import com.justtrack.app.domain.SharedPayment
 import com.justtrack.app.domain.TripShare
@@ -95,6 +98,25 @@ class ScreenshotsTest {
         open("Trips")
         tap("Spiti")
     }
+
+    /** Further down the trip's first page. */
+    @Test
+    fun tripLower() = screen("trip-lower") { openTrip(); toText("Day by day") }
+
+    @Test
+    fun tripLast() = screen("trip-last") { openTrip(); toText("Trip awards") }
+
+    @Test
+    fun tripByCategory() = screen("trip-by-category") { openTrip(); tap("Expenses"); settle(); tap("By category") }
+
+    @Test
+    fun tripCategoryOpen() = screen("trip-category-open") { openTrip(); tap("Expenses"); settle(); tap("By category"); settle(); compose.onAllNodes(hasText("Food")).onFirst().performClick() }
+
+    @Test
+    fun tripPeople() = screen("trip-people") { openTrip(); tap("Members"); settle(); toText("Who spent what") }
+
+    @Test
+    fun tripNew() = screen("trip-new") { open("Trips"); tap("New trip"); settle(); compose.onNode(hasContentDescription("Trip name")).performTextInput("Himachal") }
 
     @Test
     fun tripWhoShared() = screen("trip-who-shared") {
@@ -218,7 +240,7 @@ class ScreenshotsTest {
     fun sideIncome() = screen("side-income") { open("Side income") }
 
     @Test
-    fun sideClients() = screen("side-clients") { open("Side income"); tap("By client") }
+    fun sideClients() = screen("side-clients") { open("Side income"); tap("Clients") }
 
     @Test
     fun sideJob() = screen("side-job") { open("Side income"); openJob() }
@@ -227,7 +249,8 @@ class ScreenshotsTest {
     fun sideAsk() = screen("side-ask") {
         com.justtrack.app.data.local.PaymentStore.setMethod(app, com.justtrack.app.domain.PayService.UPI, "name@okaxis")
         open("Side income")
-        compose.onAllNodes(hasText("Ask for it")).onFirst().performClick()
+        openJob(); settle()
+        compose.onAllNodes(hasText("Payment request")).onFirst().performScrollTo().performClick()
     }
 
     @Test
@@ -235,6 +258,86 @@ class ScreenshotsTest {
 
     @Test
     fun sideAdd() = screen("side-add") { open("Side income"); tapIcon("Add job") }
+
+    private fun copyText(text: String) = (app.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+        .setPrimaryClip(android.content.ClipData.newPlainText("answer", text))
+
+    private val reelAnswer = """
+        1. **Place:** Subko Coffee
+        Type: Cafe
+        City: Bengaluru
+        Area: Indiranagar
+        Cost: ₹900 for two
+
+        2. **Place:** Nandi Hills
+        Type: Sight
+        City: Chikkaballapur
+        Cost: ₹20 a person
+        Why: Sunrise above the clouds, an hour and a half from the city.
+    """.trimIndent()
+
+    /** A reel shared in, the AI's answer copied, and both places kept. */
+    @Test
+    fun reelFound() = screen("reel-found", share("https://www.instagram.com/reel/xyz/")) {
+        settle()
+        copyText(reelAnswer)
+        compose.onAllNodes(hasText("Paste its answer")).onFirst().performScrollTo().performClick()
+        settle()
+        compose.onAllNodes(hasText("Found 2 places")).onFirst().assertExists()
+        compose.onAllNodes(hasText("Already saved", substring = true)).onFirst().assertExists()
+    }
+
+    @Test
+    fun reelSaved() = screen("reel-saved", share(reelAnswer)) {
+        settle()
+        compose.onAllNodes(hasText("Save 2 places")).onFirst().performScrollTo().performClick()
+        settle(); Thread.sleep(500); settle()
+        val saved = runBlocking { com.justtrack.app.data.local.JustTrackDatabase.getInstance(app).placeDao().getAll() }
+        org.junit.Assert.assertEquals(1, saved.count { it.name == "Subko Coffee" })
+        org.junit.Assert.assertEquals(1, saved.count { it.name == "Nandi Hills" })
+    }
+
+    @Test
+    fun placeSheet() = screen("place-sheet") { open("Places"); compose.onAllNodes(hasText("Naru Noodle Bar")).onFirst().performClick() }
+
+    @Test
+    fun sidePrice() = screen("side-price") { open("Side income"); compose.onAllNodes(hasText("What should I charge?")).onFirst().performScrollTo().performClick() }
+
+    @Test
+    fun invoice() {
+        val job = runBlocking { com.justtrack.app.data.local.JustTrackDatabase.getInstance(app).sideJobDao().getAll().first() }
+        val file = com.justtrack.app.ui.sideincome.InvoicePdf.write(app, com.justtrack.app.domain.SideJobs.build(listOf(job), emptyList()).single())
+        org.junit.Assert.assertTrue(file.length() > 0)
+    }
+
+    private fun promises() {
+        val today = java.time.LocalDate.now().toEpochDay()
+        val now = System.currentTimeMillis()
+        fun p(i: Long, what: String, who: String, day: Long?, way: com.justtrack.app.domain.OnMeWay = com.justtrack.app.domain.OnMeWay.ON_ME) =
+            com.justtrack.app.domain.OnMeItem(id = i, what = what, who = who, way = way, dueDay = day?.let { today + it }, createdAtMillis = now)
+        com.justtrack.app.ui.onme.OnMeStore.save(app, listOf(
+            p(1, "Fill the form and send it on the portal", "Vishal", -1).copy(link = "https://example.com"), p(2, "Call the landlord", "", 0).copy(dueMinute = 17 * 60),
+            p(3, "Send the wedding photos", "Asha", 1), p(4, "Return the drill", "Ravi", 4), p(5, "Look at Meera's CV", "Meera", null),
+            p(6, "Send the trip photos", "Ravi", 0, com.justtrack.app.domain.OnMeWay.ON_THEM),
+        ))
+    }
+
+    @Test
+    fun onMe() { promises(); screen("on-me") { open("On me") } }
+
+    @Test
+    fun onMeDone() {
+        promises()
+        screen("on-me-done") {
+            open("On me")
+            compose.onAllNodes(hasContentDescription("Done")).onFirst().performClick(); settle()
+            org.junit.Assert.assertEquals(com.justtrack.app.domain.OnMeState.DONE, com.justtrack.app.ui.onme.OnMeStore.find(app, 1)?.state)
+            compose.onAllNodes(hasSetTextAction()).onLast().performTextInput("Asha asked me to book the cab tomorrow 6am")
+        }
+    }
+
+    @Test
+    fun onThem() { promises(); screen("on-them") { open("On me"); tap("They said they'd") } }
 
     /** The middle of the card is a button, so this uses the card's own click. */
     private fun openJob() {
@@ -245,10 +348,30 @@ class ScreenshotsTest {
     fun cards() = screen("cards") { open("Cards & coupons") }
 
     @Test
-    fun coupons() = screen("coupons") { open("Cards & coupons"); tap("Coupons") }
+    fun severalCards() {
+        kotlinx.coroutines.runBlocking {
+            val repository = com.justtrack.app.data.TrackerRepository(app)
+            listOf("HDFC Millennia" to 4_300_00L, "Amex Platinum Travel" to 21_900_00L).forEachIndexed { i, (name, owed) ->
+                repository.saveCreditCard(com.justtrack.app.data.local.CardEntity(name = name, kind = com.justtrack.app.data.local.CardKind.CREDIT, limitMinor = 200_000_00, billDay = 10 + i, dueDay = 24 + i), owedMinor = owed)
+            }
+        }
+        screen("several-cards") { open("Cards & coupons") }
+    }
 
     @Test
-    fun cardHistory() = screen("card-history") { open("Cards & coupons"); tap("Other cards"); settle(); tap("Metro card") }
+    fun coupons() = screen("coupons") { open("Cards & coupons"); tap("Gifts & coupons") }
+
+    @Test
+    fun cardHistory() = screen("card-history") { open("Cards & coupons"); tap("Other cards"); settle(); tap("Metro card"); settle() }
+
+    @Test
+    fun metroCardMore() = screen("metro-card-more") { open("Cards & coupons"); tap("Other cards"); settle(); tap("Metro card"); settle(); compose.onAllNodes(hasText("Edit card")).onFirst().performScrollTo(); settle() }
+
+    @Test
+    fun couponAtCounter() = screen("coupon-counter") { open("Cards & coupons"); tap("Gifts & coupons"); settle(); tap("Myntra, until"); settle() }
+
+    @Test
+    fun cardTurned() = screen("card-turned") { open("Cards & coupons"); tap("Swiggy Ornge"); settle() }
 
     @Test
     fun otherCards() = screen("other-cards") { open("Cards & coupons"); tap("Other cards") }
@@ -261,13 +384,25 @@ class ScreenshotsTest {
     }
 
     @Test
-    fun creditCard() = screen("credit-card") { open("Cards & coupons"); tap("Swiggy Ornge") }
+    fun creditCard() = screen("credit-card") { open("Cards & coupons"); compose.onAllNodes(hasText("Details")).onFirst().performScrollTo(); tap("Details") }
 
     @Test
     fun cardReminders() = screen("card-reminders") { open("Cards & coupons"); compose.onAllNodes(hasText("Reminders")).onFirst().performScrollTo(); tap("Reminders") }
 
     @Test
     fun swiggyOrder() = screen("swiggy-order") { spend("Swiggy dinner", "450") }
+
+    @Test
+    fun metroPage() = screen("metro-page") { open("Metro") }
+
+    @Test
+    fun metroRoute() = screen("metro-route") { open("Metro"); settle(); tap("Your usual ride") }
+
+    @Test
+    fun metroLine() = screen("metro-line") { open("Metro"); settle(); compose.onAllNodes(hasText("Green Line")).onFirst().performScrollTo(); tap("Green Line") }
+
+    @Test
+    fun metroPick() = screen("metro-pick") { open("Metro"); settle(); tap("Where to?") }
 
     @Test
     fun metroRide() = screen("metro-ride") { spend("Metro", "45") }
@@ -306,6 +441,15 @@ class ScreenshotsTest {
         open("Wishlist")
         compose.onAllNodes(hasText("Bought it")).onFirst().performClick()
     }
+
+    @Test
+    fun wishlistGame() = screen("wishlist-game") { open("Wishlist"); tap("This or that?"); settle() }
+
+    @Test
+    fun watchReel() = screen("watch-reel") { open("Watchlist"); tapIcon("Add from a reel"); settle() }
+
+    @Test
+    fun tripArchive() = screen("trip-archive") { open("Trips"); tapIcon("More"); settle() }
 
     @Test
     fun wishlistHints() = screen("wishlist-hints") {
@@ -351,10 +495,45 @@ class ScreenshotsTest {
     }
 
     @Test
+    fun askWithTwoIds() = screen("ask-two-ids") {
+        val upi = com.justtrack.app.domain.PayService.UPI
+        PaymentStore.saveWay(app, null, com.justtrack.app.data.local.PayWay(upi, "asha@okaxis", "Axis Bank"))
+        PaymentStore.saveWay(app, null, com.justtrack.app.data.local.PayWay(upi, "asha@ybl", "HDFC Bank"))
+        open("Settle up")
+        tapIcon("Ask Swedha to pay")
+        settle()
+        compose.onAllNodes(hasText("HDFC Bank")).onLast().performScrollTo().performClick()
+        settle()
+    }
+
+    @Test
+    fun payWays() = screen("pay-ways") {
+        val upi = com.justtrack.app.domain.PayService.UPI
+        PaymentStore.saveWay(app, null, com.justtrack.app.data.local.PayWay(upi, "asha@okaxis", "Axis Bank"))
+        PaymentStore.saveWay(app, null, com.justtrack.app.data.local.PayWay(upi, "asha@ybl", "HDFC Bank"))
+        open("Settings"); tap("Budget & money"); settle()
+        compose.onAllNodes(hasText("Add another")).onFirst().performScrollTo()
+        settle()
+    }
+
+    @Test
+    fun askQr() = screen("ask-qr") {
+        com.justtrack.app.data.local.PaymentStore.setMethod(app, com.justtrack.app.domain.PayService.UPI, "asha@okaxis")
+        open("Settle up")
+        tapIcon("Ask Swedha to pay")
+        settle()
+        tap("Show my QR")
+        settle()
+    }
+
+    @Test
     fun askForOne() = screen("ask-for-one") {
         com.justtrack.app.data.local.PaymentStore.setMethod(app, com.justtrack.app.domain.PayService.UPI, "asha@okaxis")
         open("Settle up")
         tap("Swedha")
+        settle()
+        compose.onAllNodes(hasText("Movie tickets", substring = true)).onLast().performClick()
+        settle()
         tapIcon("Ask for only Movie tickets")
         settle()
     }
@@ -376,6 +555,41 @@ class ScreenshotsTest {
 
     @Test
     fun settings() = screen("settings") { open("Settings") }
+
+    @Test
+    fun settingsMain() = screen("settings-main") { open("Settings"); settle() }
+
+    @Test
+    fun settingsMoney() = screen("settings-money") { open("Settings"); tap("Budget & money"); settle() }
+
+    @Test
+    fun settingsLogging() = screen("settings-logging") { open("Settings"); tap("Keypad & vibration"); settle() }
+
+    @Test
+    fun settingsData() = screen("settings-data") { open("Settings"); tap("Backup & import"); settle() }
+
+    @Test
+    fun settingsSearch() = screen("settings-search") {
+        open("Settings")
+        compose.onNode(androidx.compose.ui.test.hasContentDescription("Search settings")).performTextInput("autmatic bakup")
+        settle()
+    }
+
+    @Test
+    fun settingsJump() = screen("settings-jump") {
+        open("Settings")
+        compose.onNode(androidx.compose.ui.test.hasContentDescription("Search settings")).performTextInput("sunday")
+        settle()
+        tap("Weeks start on")
+        settle()
+    }
+
+    @Test
+    fun liquidOnHome() {
+        com.justtrack.app.data.local.LiquidStore.save(app, true)
+        AppPreferences(app).setMonthlyBudgetMinor(60_000_00L)
+        screen("liquid-home") { settle() }
+    }
 
     @Test
     fun entry() = screen("entry") {
@@ -427,6 +641,11 @@ class ScreenshotsTest {
         }
         // A dialog with a text field never counts as idle here, but it is drawn by now.
         runCatching { compose.waitForIdle() }
+    }
+
+    private fun toText(text: String) {
+        compose.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).onLast().performScrollToNode(hasText(text))
+        settle()
     }
 
     private fun openTrip() {

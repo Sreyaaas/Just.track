@@ -14,7 +14,7 @@ object Experiments {
     val PERSONAL: Boolean = true
     /** A metro ride's stations, and each city's metro map. Personal build only for now (see docs/metro.md). */
     val METRO_ROUTES: Boolean get() = PERSONAL
-    val PERSONAL_ONLY: Set<Feature> = setOf(Feature.LISTS, Feature.PLACES, Feature.SIDE_INCOME, Feature.TICKETS, Feature.ON_ME)
+    val PERSONAL_ONLY: Set<Feature> = setOf(Feature.LISTS, Feature.PLACES, Feature.SIDE_INCOME, Feature.TICKETS, Feature.ON_ME, Feature.METRO)
 }
 
 /** Whether this build has [this] section at all. */

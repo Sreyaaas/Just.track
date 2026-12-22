@@ -15,7 +15,20 @@ data class TripExtras(
     val deletedPayments: Map<String, Map<Long, Long>> = emptyMap(),
     /** When an expense was last changed, to tell which phone has the newer one. */
     val edited: Map<String, Map<Long, Long>> = emptyMap(),
+    /** The cover picked for a trip, by its [com.justtrack.app.domain.TripPlace] name. Without one the trip's name decides. */
+    val covers: Map<String, String> = emptyMap(),
+    /** Trips put away: kept whole, but out of the lists until they're brought back or deleted. */
+    val archived: Set<String> = emptySet(),
 ) {
+    fun isArchived(trip: String): Boolean = key(trip) in archived
+
+    fun withArchived(trip: String, on: Boolean): TripExtras = copy(archived = if (on) archived + key(trip) else archived - key(trip))
+
+    fun coverOf(trip: String): String? = covers[key(trip)]
+
+    fun withCover(trip: String, cover: String?): TripExtras =
+        copy(covers = if (cover == null) covers - key(trip) else covers + (key(trip) to cover))
+
     fun deletedExpensesIn(trip: String): Map<Long, Long> = deletedExpenses[key(trip)].orEmpty()
 
     fun deletedPaymentsIn(trip: String): Map<Long, Long> = deletedPayments[key(trip)].orEmpty()
@@ -64,6 +77,8 @@ data class TripExtras(
             deletedExpenses = deletedExpenses.moved(),
             deletedPayments = deletedPayments.moved(),
             edited = edited.moved(),
+            covers = covers.moved(),
+            archived = if (key(from) in archived) archived - key(from) + key(to) else archived,
             throughYou = if (key(from) in throughYou) throughYou - key(from) + key(to) else throughYou,
         )
     }
@@ -74,6 +89,8 @@ data class TripExtras(
         deletedExpenses = deletedExpenses - key(trip),
         deletedPayments = deletedPayments - key(trip),
         edited = edited - key(trip),
+        covers = covers - key(trip),
+        archived = archived - key(trip),
     )
 
     fun encode(): String = json.encodeToString(serializer(), this)

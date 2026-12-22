@@ -583,7 +583,9 @@ private fun Breakdown(label: String, value: String) = Row {
 @Composable
 private fun QrPager(draft: BillDraft, settled: Set<String>, owing: List<BillSplit.Share>, start: String, onSettle: (String, Boolean) -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
-    val handle = PaymentStore.handle(context)?.takeIf { PaymentStore.service(context) == PayService.UPI && UpiLink.isValidId(it) }
+    val upis = remember { PaymentStore.ways(context).filter { it.service == PayService.UPI && UpiLink.isValidId(it.handle) } }
+    var way by remember { mutableStateOf(upis.firstOrNull { it == PaymentStore.main(context) } ?: upis.firstOrNull()) }
+    val handle = way?.handle
     val pager = rememberPagerState(initialPage = owing.indexOfFirst { it.person == start }.coerceAtLeast(0)) { owing.size }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
@@ -596,14 +598,15 @@ private fun QrPager(draft: BillDraft, settled: Set<String>, owing: List<BillSpli
                 Icon(Icons.Rounded.QrCode2, contentDescription = null, modifier = Modifier.size(56.dp))
                 Spacer(Modifier.height(12.dp))
                 Text("Add your UPI ID first", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
-                Text("Settings → Money → How friends pay you. Then each person gets a QR for exactly their share.", textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Settings → Budget & money → How friends pay you. Then each person gets a QR for exactly their share.", textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             return
         }
+        com.justtrack.app.ui.insights.PayWayChips(upis, way, { way = it }, Modifier.padding(horizontal = 24.dp))
         HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { page ->
             val s = owing[page]
             val done = s.person in settled
-            val uri = remember(s.person, s.totalMinor) { UpiLink.payUri(handle, PaymentStore.selfName(context) ?: "just.track", s.totalMinor, "${draft.merchant.ifBlank { "Bill" }} split").takeIf { draft.currency == "INR" } }
+            val uri = remember(s.person, s.totalMinor, handle) { UpiLink.payUri(handle, PaymentStore.selfName(context) ?: "just.track", s.totalMinor, "${draft.merchant.ifBlank { "Bill" }} split").takeIf { draft.currency == "INR" } }
             val qr = remember(uri) { uri?.let { qrBitmap(context, it, 720) } }
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize().padding(24.dp)) {
                 Avatar(s.person, 64, done = done)

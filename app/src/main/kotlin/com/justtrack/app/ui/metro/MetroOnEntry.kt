@@ -272,14 +272,7 @@ private fun StationPicker(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 Metro.CITIES.forEach { c -> FilterChip(selected = c == city, onClick = { onCity(c) }, label = { Text(cityLabel(c)) }) }
             }
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                placeholder = { Text("Any station") },
-                modifier = Modifier.fillMaxWidth(),
-            )
+            com.justtrack.app.ui.components.SlimSearch(query, { query = it }, "Any station")
             if (query.isBlank()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     if (yours.isNotEmpty()) FilterChip(selected = tab == YOURS, onClick = { tab = YOURS }, label = { Text("Yours") })

@@ -129,6 +129,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.window.DialogProperties
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -889,6 +890,14 @@ fun QuickEntrySheet(
             decorFitsSystemWindows = false,
         ),
     ) {
+        // Its own window, so it doesn't get the app's dark status bar icons: they'd be white on a light page.
+        val entryView = androidx.compose.ui.platform.LocalView.current
+        val lightPage = MaterialTheme.colorScheme.background.luminance() > 0.5f
+        androidx.compose.runtime.SideEffect {
+            (entryView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { w ->
+                androidx.core.view.WindowCompat.getInsetsController(w, entryView).apply { isAppearanceLightStatusBars = lightPage; isAppearanceLightNavigationBars = lightPage }
+            }
+        }
         // The dialog is its own window: focus and the keyboard must be handled with its own instances.
         @Suppress("NAME_SHADOWING")
         val focusManager = LocalFocusManager.current

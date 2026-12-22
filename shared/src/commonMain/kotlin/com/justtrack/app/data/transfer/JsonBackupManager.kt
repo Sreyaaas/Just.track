@@ -235,6 +235,8 @@ data class JustTrackBackupPayload(
     val tripExtras: TripExtras? = null,
     val todoLists: List<TodoListEntity>? = null,
     val todoItems: List<TodoItemEntity>? = null,
+    /** Tickets, promises, returns, scanned bills and settings, which live outside the database. */
+    val extras: BackupExtras? = null,
 )
 
 object JsonBackupManager {
@@ -267,6 +269,7 @@ object JsonBackupManager {
         tripExtras: TripExtras? = null,
         todoLists: List<TodoListEntity> = emptyList(),
         todoItems: List<TodoItemEntity> = emptyList(),
+        extras: BackupExtras? = null,
     ): String {
         val payload = JustTrackBackupPayload(
             accounts = accounts.map {
@@ -447,6 +450,7 @@ object JsonBackupManager {
             tripExtras = tripExtras,
             todoLists = todoLists,
             todoItems = todoItems,
+            extras = extras,
         )
         return json.encodeToString(payload)
     }

@@ -36,6 +36,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.DropdownMenu
@@ -125,14 +126,19 @@ fun TripsScreen(
     onBack: () -> Unit,
     onOpenTrip: (tripName: String, initialCategory: String?, initialTab: Int) -> Unit,
     onSetActiveTrip: (String?) -> Unit,
-    onSaveTrip: (TripEntity, previousName: String?, activateTripMode: Boolean) -> Unit,
-    onDeleteTrip: (TripEntity) -> Unit,
+    onSaveTrip: (TripEntity, previousName: String?, activateTripMode: Boolean, cover: String?) -> Unit,
+    onArchiveTrip: (TripEntity) -> Unit,
     onAssignPastPayments: (List<Long>, String) -> Unit,
     onAddTripExpense: (String) -> Unit,
     onEditTransaction: (TransactionDetailRow) -> Unit,
     onImportTripFile: (android.net.Uri) -> Unit = {},
     onReceiveTripJson: (String) -> Boolean = { false },
+    archived: List<TripSummary> = emptyList(),
+    onRestoreTrip: (TripEntity) -> Unit = {},
+    onDeleteForGood: (TripEntity) -> Unit = {},
 ) {
+    var showArchive by remember { mutableStateOf(false) }
+    if (showArchive) TripArchive(archived, onRestoreTrip, onDeleteForGood) { showArchive = false }
     val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
     ) { uri -> uri?.let(onImportTripFile) }
@@ -154,13 +160,15 @@ fun TripsScreen(
     if (showTripEditor) {
         TripEditorDialog(
             initial = editingTrip,
+            currency = currency,
+            known = remember(allTransactions) { peopleFromTrips(allTransactions) },
             onDismiss = { showTripEditor = false },
-            onSave = { entity, prevName, activate ->
-                onSaveTrip(entity, prevName, activate)
+            onSave = { entity, prevName, activate, cover ->
+                onSaveTrip(entity, prevName, activate, cover)
                 showTripEditor = false
             },
-            onDelete = { entity ->
-                onDeleteTrip(entity)
+            onArchive = { entity ->
+                onArchiveTrip(entity)
                 showTripEditor = false
             },
         )
@@ -222,6 +230,11 @@ fun TripsScreen(
                                     showTripsMenu = false
                                     importLauncher.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))
                                 },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (archived.isEmpty()) "Archive" else "Archive (${archived.size})") },
+                                leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null) },
+                                onClick = { showTripsMenu = false; showArchive = true },
                             )
                             if (hasNfc) {
                                 DropdownMenuItem(
@@ -393,6 +406,7 @@ fun TripsScreen(
                 }
                 }
             }
+            if (archived.isNotEmpty()) item(key = "archive") { com.justtrack.app.ui.sections.ArchiveLink(archived.size) { showArchive = true } }
         }
     }
 }
@@ -513,32 +527,29 @@ private fun TripCard(
 
     // A postcard: a cover in the trip's own colours with its name and dates, and the money underneath.
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (isActive) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(24.dp)) else Modifier)
-            .clip(RoundedCornerShape(24.dp))
+            .then(if (isActive) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp)) else Modifier)
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onOpenOverview),
     ) {
         Column {
-            Box(Modifier.fillMaxWidth().height(112.dp).background(tripCover(trip.tripName))) {
-                // A faint compass of rings, so each cover has some texture without a photo.
-                androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
-                    val c = androidx.compose.ui.geometry.Offset(size.width * 0.86f, size.height * 0.1f)
-                    for (r in 1..4) drawCircle(Color.White.copy(alpha = 0.10f), radius = r * 34.dp.toPx(), center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
-                }
+            Box(Modifier.fillMaxWidth().height(124.dp)) {
+                TripScene(trip.tripName, trip.tripEntity.notes, Modifier.matchParentSize())
+                if (tripEnd != null && tripEnd.isBefore(today)) Stamp(Modifier.align(Alignment.TopStart).padding(12.dp))
                 if (statusLabel != null) {
                     Text(
                         statusLabel,
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = Color.White,
-                        modifier = Modifier.align(Alignment.TopStart).padding(12.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.28f)).padding(horizontal = 8.dp, vertical = 3.dp),
+                        modifier = Modifier.align(Alignment.TopStart).padding(12.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 8.dp, vertical = 3.dp),
                     )
                 }
                 Box(Modifier.align(Alignment.TopEnd).padding(12.dp)) { MemberStack(trip.members) }
                 Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
-                    Text(trip.tripName, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(trip.tripName, style = MaterialTheme.typography.titleLarge, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(dateLine, style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.88f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -665,201 +676,6 @@ private fun TripCard(
     }
 }
 
-/** Two colours from the trip's name: the same trip always gets the same cover. */
-internal fun tripCover(name: String): androidx.compose.ui.graphics.Brush {
-    val hue = (name.trim().lowercase().hashCode().mod(360)).toFloat()
-    return androidx.compose.ui.graphics.Brush.linearGradient(
-        listOf(Color.hsl(hue, 0.55f, 0.42f), Color.hsl((hue + 40f) % 360f, 0.6f, 0.30f)),
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun TripEditorDialog(
-    initial: TripEntity?,
-    onDismiss: () -> Unit,
-    onSave: (TripEntity, previousName: String?, activateTripMode: Boolean) -> Unit,
-    onDelete: (TripEntity) -> Unit,
-) {
-    var name by remember { mutableStateOf(initial?.name ?: "") }
-    var membersText by remember { mutableStateOf(initial?.membersCsv ?: "") }
-    var budgetText by remember {
-        mutableStateOf(initial?.budgetMinor?.let { MoneyFormat.formatPlainNumber(it) } ?: "")
-    }
-    var startEpoch by remember { mutableStateOf(initial?.startDateEpochDay) }
-    var endEpoch by remember { mutableStateOf(initial?.endDateEpochDay) }
-    var activateNow by remember { mutableStateOf(false) }
-    var pickingStart by remember { mutableStateOf(false) }
-    var pickingEnd by remember { mutableStateOf(false) }
-    val fmt = DateTimeFormatter.ofPattern("dd MMM yyyy")
-
-    if (pickingStart || pickingEnd) {
-        val initialMillis = (if (pickingStart) startEpoch else endEpoch)
-            ?.let { LocalDate.ofEpochDay(it).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }
-            ?: System.currentTimeMillis()
-        val state = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
-        DatePickerDialog(
-            onDismissRequest = {
-                pickingStart = false
-                pickingEnd = false
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.selectedDateMillis?.let { millis ->
-                        val day = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toEpochDay()
-                        if (pickingStart) startEpoch = day else endEpoch = day
-                    }
-                    pickingStart = false
-                    pickingEnd = false
-                }) { Text("OK") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    pickingStart = false
-                    pickingEnd = false
-                }) { Text("Cancel") }
-            },
-        ) {
-            DatePicker(state = state)
-        }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(if (initial == null) "Add Trip" else "Edit Trip")
-                if (initial != null && initial.id > 0L) {
-                    IconButton(onClick = { onDelete(initial) }) {
-                        Icon(
-                            Icons.Rounded.DeleteOutline,
-                            contentDescription = "Delete trip",
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Trip Name") },
-                    placeholder = { Text("e.g., Bangalore 2024, Goa Trip") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = membersText,
-                    onValueChange = { membersText = it },
-                    label = { Text("Trip Members (comma-separated)") },
-                    placeholder = { Text("e.g., Rahul, Priya, Ananya") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = budgetText,
-                    onValueChange = { budgetText = it },
-                    label = { Text("Trip Budget (optional)") },
-                    placeholder = { Text("e.g., 15000") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    OutlinedButton(
-                        onClick = { pickingStart = true },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(Icons.Rounded.CalendarToday, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = startEpoch?.let { LocalDate.ofEpochDay(it).format(fmt) } ?: "Start Date",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = { pickingEnd = true },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(Icons.Rounded.CalendarToday, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = endEpoch?.let { LocalDate.ofEpochDay(it).format(fmt) } ?: "End Date",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                if (initial == null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { activateNow = !activateNow },
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Activate Trip Mode now",
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                            )
-                            Text(
-                                text = "Leave off for past trips",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(checked = activateNow, onCheckedChange = { activateNow = it })
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = name.trim().isNotEmpty(),
-                onClick = {
-                    val cleanedMembers = membersText.split(",")
-                        .map { it.trim() }
-                        .filter { it.isNotEmpty() }
-                        .distinctBy { it.lowercase() }
-                        .joinToString(",")
-                    val parsedBudget = budgetText.trim().takeIf { it.isNotEmpty() }?.let { raw ->
-                        runCatching {
-                            BigDecimal(raw).multiply(BigDecimal(100))
-                                .setScale(0, RoundingMode.HALF_UP)
-                                .longValueExact()
-                        }.getOrNull()?.takeIf { it > 0L }
-                    }
-                    onSave(
-                        (initial ?: TripEntity(name = name.trim())).copy(
-                            name = name.trim(),
-                            startDateEpochDay = startEpoch,
-                            endDateEpochDay = endEpoch,
-                            membersCsv = cleanedMembers,
-                            budgetMinor = parsedBudget,
-                        ),
-                        initial?.name,
-                        activateNow,
-                    )
-                },
-            ) { Text("Save") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PastPaymentsPickerSheet(
@@ -917,15 +733,7 @@ internal fun PastPaymentsPickerSheet(
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 modifier = Modifier.padding(bottom = 8.dp),
             )
-            OutlinedTextField(
-                value = search,
-                onValueChange = { search = it },
-                placeholder = { Text("Search note, category, or amount...") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            com.justtrack.app.ui.components.SlimSearch(search, { search = it }, "Search note, category or amount")
             Spacer(Modifier.height(8.dp))
             LazyColumn(
                 contentPadding = PaddingValues(bottom = 12.dp),
@@ -1018,11 +826,13 @@ private fun ActiveTripHero(
     val fmt = remember { DateTimeFormatter.ofPattern("d MMM") }
     val onContainer = MaterialTheme.colorScheme.onPrimaryContainer
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
         onClick = onOpen,
         modifier = Modifier.fillMaxWidth(),
     ) {
+        Column {
+        TripScene(tripName, summary?.tripEntity?.notes.orEmpty(), Modifier.fillMaxWidth().height(120.dp), moving = true)
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(18.dp),
@@ -1114,6 +924,7 @@ private fun ActiveTripHero(
                 }
             }
         }
+    }
     }
 }
 

@@ -13,6 +13,7 @@ import androidx.compose.material.icons.rounded.FlightTakeoff
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Handshake
 import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.DirectionsSubway
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material.icons.rounded.BarChart
@@ -34,6 +35,7 @@ internal val Feature.icon: ImageVector
         Feature.WATCHLIST -> Icons.Rounded.LiveTv
         Feature.TICKETS -> Icons.Rounded.ConfirmationNumber
         Feature.ON_ME -> Icons.Rounded.TaskAlt
+        Feature.METRO -> Icons.Rounded.DirectionsSubway
         Feature.TRENDS -> Icons.Rounded.BarChart
     }
 

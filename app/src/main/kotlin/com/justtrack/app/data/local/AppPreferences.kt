@@ -187,6 +187,9 @@ class AppPreferences(context: Context) {
     private val _state = MutableStateFlow(load())
     val state: StateFlow<UserPreferences> = _state.asStateFlow()
 
+    /** Reads everything again, after a restore wrote the settings underneath. */
+    fun reload() { _state.value = load() }
+
     private fun load(): UserPreferences {
         if (!prefs.contains("core_defaults_v2")) {
             val existing = prefs.all.isNotEmpty()

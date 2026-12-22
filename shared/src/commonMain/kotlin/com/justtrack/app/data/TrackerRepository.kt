@@ -418,6 +418,11 @@ class TrackerRepository(
             }
         }
         updateTripExtras(extras)
+        // Their cover, unless this phone already picked its own.
+        file.trip.cover?.let { cover ->
+            val name = tripFor(file)?.name ?: file.trip.name
+            updateTripExtras { if (it.coverOf(name) == null) it.withCover(name, cover) else it }
+        }
         notifyChanged()
         return count
     }
@@ -952,6 +957,45 @@ class TrackerRepository(
         }
     }
 
+    /**
+     * Deletes an entry and hands back what puts it back exactly: the same entry, the bill it paid as it was,
+     * and the trip's record of it, so a shared trip sees it again. Null when there was nothing to delete.
+     */
+    suspend fun deleteTransactionUndoable(id: Long): (suspend () -> Unit)? {
+        val row = transactionDao.findById(id) ?: return null
+        val bill = row.billId?.let { recurringBillDao.findById(it) }
+        deleteTransaction(id)
+        return {
+            transactionDao.insert(row)
+            if (bill != null) recurringBillDao.upsert(bill)
+            val trip = row.tripTag
+            if (trip != null) {
+                updateTripExtras { extras ->
+                    if (row.type == TransactionType.EXPENSE) {
+                        extras.expenseSaved(trip, row.createdAtMillis, null)
+                    } else {
+                        TripShare.paybackKeys(row).fold(extras) { e, key -> e.paymentSaved(trip, key) }
+                    }
+                }
+            }
+            notifyChanged()
+        }
+    }
+
+    /** Deletes an investment with its history, and hands back what restores both. */
+    suspend fun deleteInvestmentUndoable(id: Long): (suspend () -> Unit)? {
+        val item = investmentDao.getAll().firstOrNull { it.id == id } ?: return null
+        val moves = investmentDao.getMoves().filter { it.investmentId == id }
+        deleteInvestment(id)
+        return {
+            db.inTransaction {
+                investmentDao.upsert(item)
+                moves.forEach { investmentDao.addMove(it) }
+            }
+            notifyChanged()
+        }
+    }
+
     suspend fun deleteTransaction(id: Long) {
         val row = transactionDao.findById(id)
         transactionDao.deleteById(id)
@@ -1387,7 +1431,8 @@ class TrackerRepository(
         }
     }
 
-    suspend fun exportJsonBackup(): String {
+    /** [extras] is what's kept outside the database, gathered by the app. */
+    suspend fun exportJsonBackup(extras: com.justtrack.app.data.transfer.BackupExtras? = null): String {
         ensureSeeded()
         return JsonBackupManager.encodeBackup(
             accounts = accountDao.getAll(),
@@ -1412,6 +1457,7 @@ class TrackerRepository(
             tripExtras = tripExtrasStorage.load(),
             todoLists = db.todoDao().getLists(),
             todoItems = db.todoDao().getItems(),
+            extras = extras,
         )
     }
 
@@ -1424,11 +1470,13 @@ class TrackerRepository(
         )
     }
 
-    suspend fun restoreJsonBackup(rawJson: String): Int {
+    /** [onExtras] gets what was kept outside the database, already pointing at the new numbers, once the rest is in. */
+    suspend fun restoreJsonBackup(rawJson: String, onExtras: suspend (com.justtrack.app.data.transfer.BackupExtras) -> Unit = {}): Int {
         val payload = JsonBackupManager.decodeBackup(rawJson)
         // A backup always has at least one account; an empty one would wipe the phone for nothing.
         require(payload.accounts.isNotEmpty()) { "This backup has no accounts in it" }
         var restoredTx = 0
+        var ids = com.justtrack.app.data.transfer.RestoredIds()
         db.inTransaction {
             if (payload.cards == null) {
                 keepCardBalances()
@@ -1477,7 +1525,7 @@ class TrackerRepository(
 
             val txEntities = payload.transactions.mapNotNull { dto ->
                 val mappedAcc = accIdMap[dto.accountId] ?: return@mapNotNull null
-                TransactionEntity(
+                dto.id to TransactionEntity(
                     accountId = mappedAcc,
                     categoryId = dto.categoryId?.let { catIdMap[it] },
                     type = JsonBackupManager.parseTransactionType(dto.type),
@@ -1506,7 +1554,10 @@ class TrackerRepository(
                     toStop = dto.toStop,
                 )
             }
-            transactionDao.insertAll(txEntities)
+            // One by one for their new numbers: returns and scanned bills point at the entries.
+            val txIdMap = txEntities.associate { (oldId, entry) -> oldId to transactionDao.insert(entry) }
+            val tripIdMap = mutableMapOf<Long, Long>()
+            ids = com.justtrack.app.data.transfer.RestoredIds(accIdMap, catIdMap, txIdMap, tripIdMap)
 
             investmentDao.deleteAll()
             investmentDao.deleteAllMoves()
@@ -1543,7 +1594,7 @@ class TrackerRepository(
 
             tripDao.deleteAll()
             payload.trips.forEach { dto ->
-                tripDao.insert(
+                tripIdMap[dto.id] = tripDao.insert(
                     TripEntity(
                         name = dto.name,
                         startDateEpochDay = dto.startDateEpochDay,
@@ -1700,6 +1751,7 @@ class TrackerRepository(
         }
         seeded = true
         updateTripExtras { payload.tripExtras ?: TripExtras() }
+        payload.extras?.let { onExtras(it.remapped(ids)) }
         onRestored()
         notifyChanged()
         return restoredTx

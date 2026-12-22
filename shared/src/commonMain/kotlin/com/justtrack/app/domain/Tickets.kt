@@ -86,7 +86,9 @@ data class Ticket(
 object Tickets {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true; encodeDefaults = false }
     fun encode(list: List<Ticket>): String = json.encodeToString(list)
-    fun decode(text: String): List<Ticket> = runCatching { json.decodeFromString<List<Ticket>>(text) }.getOrDefault(emptyList())
+    /** Null when it can't be read, so an unreadable file is never taken for an empty one. */
+    fun decodeOrNull(text: String): List<Ticket>? = runCatching { json.decodeFromString<List<Ticket>>(text) }.getOrNull()
+    fun decode(text: String): List<Ticket> = decodeOrNull(text).orEmpty()
 
     /** Upcoming first, soonest first; then past ones, latest first. */
     fun sorted(list: List<Ticket>, today: Long): Pair<List<Ticket>, List<Ticket>> {
