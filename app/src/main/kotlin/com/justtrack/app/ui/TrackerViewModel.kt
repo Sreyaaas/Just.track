@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.justtrack.app.ui.tickets.takeIn
 import com.justtrack.app.data.importTripShareUndoable
 import com.justtrack.app.data.undoTripSync
 import com.justtrack.app.data.CsvImportSummary
@@ -905,7 +906,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             val hint = if (me != null && me == near && exact(forTrip) == null && exact(saved) == null) {
                 "Picked $me, the closest to your name $saved. Change it if that's not you."
             } else null
-            _pendingTripImport.value = TripImportState(file, choices, me, me?.let { repository.planTripImport(file, it) }.orEmpty(), hint, repository.sameNameOtherTrip(file), repository.unknownSender(file))
+            _pendingTripImport.value = TripImportState(file, choices, me, me?.let { repository.planTripImport(file, it) }.orEmpty(), hint, repository.sameNameOtherTrip(file), repository.unknownSender(file), newTickets(file))
         }
         return true
     }
@@ -917,21 +918,56 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun confirmTripImport(keys: Set<Long>) {
+    private fun newTickets(file: com.justtrack.app.domain.TripShareFile): List<com.justtrack.app.domain.Ticket> {
+        val mine = com.justtrack.app.ui.tickets.TicketStore.flow(appContext).value.orEmpty()
+        return file.ticketList().filter { t -> com.justtrack.app.domain.Tickets.duplicateOf(t.copy(id = Long.MIN_VALUE), mine) == null }
+    }
+
+    /** Puts the chosen tickets in the wallet, on this trip, and turns Tickets on so they can be seen. */
+    private suspend fun takeTickets(file: com.justtrack.app.domain.TripShareFile, ids: Set<Long>): List<com.justtrack.app.domain.Ticket> {
+        val chosen = file.ticketList().filter { it.id in ids }
+        if (chosen.isEmpty()) return emptyList()
+        val trip = repository.tripIdFor(file)
+        val added = com.justtrack.app.ui.tickets.TicketStore.takeIn(appContext, chosen) { trip }
+        if (added.isNotEmpty() && !prefs.state.value.shows(Feature.TICKETS)) {
+            setFeatureShown(Feature.TICKETS, true)
+            // Saved while it was off, so their reminders are only set now.
+            runCatching { com.justtrack.app.notifications.TicketReminders.sync(appContext) }
+        }
+        return added
+    }
+
+    /** Takes out tickets a sync brought, leaving any changed since. Gives back how many were left. */
+    private fun giveBackTickets(came: List<com.justtrack.app.domain.Ticket>): Int {
+        if (came.isEmpty()) return 0
+        val store = com.justtrack.app.ui.tickets.TicketStore
+        val now = store.flow(appContext).value.orEmpty()
+        val same = came.toSet()
+        val ids = came.map { it.id }.toSet()
+        store.save(appContext, now.filterNot { it in same })
+        return now.count { it.id in ids && it !in same }
+    }
+
+    fun confirmTripImport(keys: Set<Long>, ticketIds: Set<Long> = emptySet()) {
         val state = _pendingTripImport.value ?: return
         val me = state.me ?: return
         viewModelScope.launch {
             com.justtrack.app.data.local.PaymentStore.setSelfName(appContext, me)
             com.justtrack.app.data.local.PaymentStore.setTripSelf(appContext, state.file.trip.name, me)
             val (count, back) = repository.importTripShareUndoable(state.file, me, keys)
+            val tickets = takeTickets(state.file, ticketIds)
             _pendingTripImport.value = null
+            val ticketsSaid = if (tickets.size == 1) "1 ticket added" else "${tickets.size} tickets added"
             if (back == null) {
-                _statusMessage.value = "Nothing new in ${state.file.trip.name}"
+                if (tickets.isEmpty()) _statusMessage.value = "Nothing new in ${state.file.trip.name}"
+                else undo.add("triptickets", { giveBackTickets(tickets) }) { ticketsSaid }
                 return@launch
             }
-            rememberTripSync(back)
-            val said = if (count == 1) "1 change made to ${back.tripName}" else "$count changes made to ${back.tripName}"
-            undo.add("tripsync", { takeBackTripSync(back) }) { said }
+            val whole = back.copy(tickets = tickets)
+            rememberTripSync(whole)
+            val said = (if (count == 1) "1 change made to ${back.tripName}" else "$count changes made to ${back.tripName}") +
+                if (tickets.isEmpty()) "" else ", $ticketsSaid"
+            undo.add("tripsync", { takeBackTripSync(whole) }) { said }
         }
     }
 
@@ -956,7 +992,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private suspend fun takeBackTripSync(back: com.justtrack.app.data.TripSyncUndo) {
-        val left = repository.undoTripSync(back)
+        val left = repository.undoTripSync(back) + giveBackTickets(back.tickets)
         if (_lastTripSync.value == back) rememberTripSync(null)
         _statusMessage.value = when (left) {
             0 -> "${back.tripName} is as it was before the sync"
@@ -2951,6 +2987,8 @@ data class TripImportState(
     val sameNameOnly: String? = null,
     /** You have this trip, but nobody in it by the sender's name. */
     val unknownSender: Boolean = false,
+    /** Tickets sent along that aren't in the wallet yet. */
+    val tickets: List<com.justtrack.app.domain.Ticket> = emptyList(),
 )
 
 /** A sync can be taken back for a week. */

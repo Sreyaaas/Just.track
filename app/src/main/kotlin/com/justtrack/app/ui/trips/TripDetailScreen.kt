@@ -49,6 +49,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.collectAsState
+import com.justtrack.app.ui.tickets.toSend
 import com.justtrack.app.data.TripExtras
 import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TripEntity
@@ -290,15 +292,25 @@ fun TripDetailScreen(
         )
     }
 
+    // The trip's tickets, to send along when asked. Only while Tickets is on.
+    val wallet by com.justtrack.app.ui.tickets.TicketStore.flow(context).collectAsState()
+    val tripTickets = if (ticketsCard == null) emptyList() else wallet.orEmpty().filter { it.tripId == trip.tripEntity.id }
+    var ticketsToo by remember(trip.tripEntity.id) { mutableStateOf(emptySet<Long>()) }
+    val sendWithTickets: (String, String, (String, String) -> Unit) -> Unit = { name, sender, ready ->
+        val going = tripTickets.filter { it.id in ticketsToo }.map { it.toSend() }
+        onSendTrip(name, sender) { fileName, contents -> ready(fileName, com.justtrack.app.domain.TripShare.withTickets(contents, going)) }
+    }
     if (showSendTripDialog) {
         SendTripDialog(
             tripName = trip.tripName,
             initialName = remember { com.justtrack.app.data.local.PaymentStore.selfName(context).orEmpty() },
-            onDismiss = { showSendTripDialog = false },
+            onDismiss = { showSendTripDialog = false; ticketsToo = emptySet() },
+            extra = { com.justtrack.app.ui.tickets.TripTicketsToo(tripTickets, ticketsToo) { ticketsToo = it } },
             onSend = { name ->
                 showSendTripDialog = false
                 com.justtrack.app.data.local.PaymentStore.setSelfName(context, name)
-                onSendTrip(trip.tripName, name) { fileName, contents ->
+                sendWithTickets(trip.tripName, name) { fileName, contents ->
+                    ticketsToo = emptySet()
                     if (contents.isBlank()) android.widget.Toast.makeText(context, "Couldn't get the trip ready to send", android.widget.Toast.LENGTH_SHORT).show()
                     else shareTripFile(context, fileName, contents, trip.tripName)
                 }
@@ -310,15 +322,17 @@ fun TripDetailScreen(
         TripTapSyncSheet(
             tripName = trip.tripName,
             initialSenderName = remember { com.justtrack.app.data.local.PaymentStore.selfName(context).orEmpty() },
-            onBuildShare = onSendTrip,
+            onBuildShare = sendWithTickets,
+            extraKey = ticketsToo,
+            extra = if (tripTickets.isEmpty()) null else ({ com.justtrack.app.ui.tickets.TripTicketsToo(tripTickets, ticketsToo) { ticketsToo = it } }),
             onReceivedJson = onReceiveTripJson,
-            onDismiss = { showTapSyncSheet = false },
+            onDismiss = { showTapSyncSheet = false; if (!showSendTripDialog) ticketsToo = emptySet() },
             // Same trip as a file, for a friend without NFC. No name yet: the usual Send dialog asks for it.
             onSendFile = { name ->
                 if (name.isBlank()) showSendTripDialog = true
                 else {
                     com.justtrack.app.data.local.PaymentStore.setSelfName(context, name)
-                    onSendTrip(trip.tripName, name) { fileName, contents ->
+                    sendWithTickets(trip.tripName, name) { fileName, contents ->
                         if (contents.isBlank()) android.widget.Toast.makeText(context, "Couldn't get the trip ready to send", android.widget.Toast.LENGTH_SHORT).show()
                         else shareTripFile(context, fileName, contents, trip.tripName)
                     }

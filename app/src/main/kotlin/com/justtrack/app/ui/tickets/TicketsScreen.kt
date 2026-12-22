@@ -434,7 +434,8 @@ fun TicketsScreen(trips: List<TicketTrip> = emptyList(), onOpenTrip: (String) ->
     var pendingFile by remember { mutableStateOf<Pair<Uri, Boolean>?>(null) }
     var adding by remember { mutableStateOf(false) }
     // Sending a ticket to a friend's phone by tapping, or waiting for one.
-    var tapping by remember { mutableStateOf<Ticket?>(null) }
+    var tapping by remember { mutableStateOf<List<Ticket>>(emptyList()) }
+    var picking by remember { mutableStateOf(false) }
     var receiving by remember { mutableStateOf(false) }
     var showPast by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
@@ -528,7 +529,7 @@ fun TicketsScreen(trips: List<TicketTrip> = emptyList(), onOpenTrip: (String) ->
     if (open != null) {
         val leave = { if (direct) onBack() else openId = null }
         BackHandler { leave() }
-        TicketDetail(open, today, trip = tripName(open), onOpenTrip = onOpenTrip, onTap = { tapping = open }, onBack = leave, onEdit = { editing = TicketRead(open, TicketReader.filled(open), "") }, onDelete = {
+        TicketDetail(open, today, trip = tripName(open), onOpenTrip = onOpenTrip, onTap = { tapping = listOf(open) }, onBack = leave, onEdit = { editing = TicketRead(open, TicketReader.filled(open), "") }, onDelete = {
             TicketStore.remove(context, open.id)
             // Stays in the wallet after this, where Undo is.
             openId = null; direct = false
@@ -544,6 +545,9 @@ fun TicketsScreen(trips: List<TicketTrip> = emptyList(), onOpenTrip: (String) ->
                 TopAppBar(
                     title = { Text("Tickets", fontWeight = FontWeight.Bold) },
                     navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") } },
+                    actions = {
+                        if (list.isNotEmpty()) IconButton(onClick = { if (list.size == 1) tapping = list else picking = true }) { Icon(Icons.Rounded.Contactless, contentDescription = "Send tickets by tap") }
+                    },
                 )
             },
             floatingActionButton = {
@@ -600,28 +604,26 @@ fun TicketsScreen(trips: List<TicketTrip> = emptyList(), onOpenTrip: (String) ->
     /** A ticket from a friend's phone: kept as it came, with its QR, its trip guessed here. */
     fun received(json: String): Boolean {
         val got = Tickets.decode(json).ifEmpty { return false }
-        val now = System.currentTimeMillis()
-        val current = all.orEmpty()
-        var show: Long? = null
-        var added = 0
-        got.forEachIndexed { i, came ->
-            val t = came.copy(id = now + i, createdAtMillis = now + i, tripId = null, original = "")
-            val dup = Tickets.duplicateOf(t, current)
-            if (dup != null) { show = show ?: dup.id; return@forEachIndexed }
-            TicketStore.put(context, t.copy(tripId = suggestTrip(t, trips)))
-            show = show ?: t.id
-            added++
-        }
-        Toast.makeText(context, if (added == 0) "Already in your tickets" else "Ticket received", Toast.LENGTH_SHORT).show()
-        openId = show
+        val before = all.orEmpty()
+        val added = TicketStore.takeIn(context, got) { suggestTrip(it, trips) }
+        val here = got.size - added.size
+        Toast.makeText(context, when {
+            added.isEmpty() -> "Already in your tickets"
+            got.size == 1 -> "Ticket received"
+            here == 0 -> "${added.size} tickets received"
+            else -> "${added.size} received, $here already here"
+        }, Toast.LENGTH_SHORT).show()
+        // One opens straight away; several are seen in the wallet.
+        openId = if (got.size > 1) null else added.firstOrNull()?.id ?: Tickets.duplicateOf(got.first().copy(id = Long.MIN_VALUE), before)?.id
         return true
     }
-    tapping?.let { t ->
+    if (picking) PickTicketsSheet(list, today, onSend = { picking = false; tapping = it }, onDismiss = { picking = false })
+    if (tapping.isNotEmpty()) {
         com.justtrack.app.ui.trips.TripTapSyncSheet(
-            tripName = t.title.ifBlank { t.kind.label }, initialSenderName = "",
+            tripName = tapping.singleOrNull()?.let { t -> t.title.ifBlank { t.kind.label } } ?: "${tapping.size} tickets", initialSenderName = "",
             // Without the screenshot it came from (that stays here) or this phone's trip; the QR goes with it.
-            onBuildShare = { _, _, ready -> ready("", Tickets.encode(listOf(t.copy(original = "", tripId = null, raw = t.raw.take(4000))))) },
-            onReceivedJson = ::received, onDismiss = { tapping = null }, thing = "ticket", askName = false,
+            onBuildShare = { _, _, ready -> ready("", Tickets.encode(tapping.map { it.toSend() })) },
+            onReceivedJson = ::received, onDismiss = { tapping = emptyList() }, thing = "ticket", askName = false,
         )
     }
     if (receiving) com.justtrack.app.ui.trips.TripTapSyncSheet(

@@ -59,13 +59,15 @@ fun SendTripDialog(
     initialName: String,
     onDismiss: () -> Unit,
     onSend: (String) -> Unit,
+    /** More that can go along: the trip's tickets. */
+    extra: @Composable () -> Unit = {},
 ) {
     var name by remember { mutableStateOf(initialName) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Send $tripName") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     "Friends open the file in just.track and pick what to add. It isn't live, so send it again after changes.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -80,6 +82,7 @@ fun SendTripDialog(
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                extra()
             }
         },
         confirmButton = {
@@ -109,7 +112,7 @@ fun shareTripFile(context: Context, fileName: String, contents: String, tripName
 fun TripImportSheet(
     state: TripImportState,
     onChooseMe: (String) -> Unit,
-    onImport: (Set<Long>) -> Unit,
+    onImport: (Set<Long>, Set<Long>) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val privacyBlur = LocalPrivacyBlur.current
@@ -119,6 +122,8 @@ fun TripImportSheet(
     var picked by remember(state.me, state.items) {
         mutableStateOf(state.items.filter { it.suggested }.map { it.expense.key }.toSet())
     }
+    // They picked these to send you, so they come in unless you say no.
+    var ticketsPicked by remember(state.tickets) { mutableStateOf(state.tickets.map { it.id }.toSet()) }
     val alreadyHere = state.items.count { it.status == ImportStatus.ALREADY_HERE }
     val dayFmt = remember { DateTimeFormatter.ofPattern("d MMM") }
 
@@ -166,7 +171,7 @@ fun TripImportSheet(
                 HorizontalDivider()
                 if (shown.isEmpty()) {
                     Text(
-                        "You already have everything in this file.",
+                        if (state.tickets.isEmpty()) "You already have everything in this file." else "You already have all the bills in this file.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 } else {
@@ -240,6 +245,10 @@ fun TripImportSheet(
                         }
                     }
                 }
+                if (state.tickets.isNotEmpty()) {
+                    Text(if (state.tickets.size == 1) "1 ticket for your wallet" else "${state.tickets.size} tickets for your wallet", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+                    com.justtrack.app.ui.tickets.TicketTicks(state.tickets, ticketsPicked) { ticketsPicked = it }
+                }
                 val footnote = buildList {
                     if (alreadyHere > 0) add("$alreadyHere already on this phone")
                     if (shown.isNotEmpty()) add("You can undo this for a week from the trip's menu")
@@ -256,13 +265,14 @@ fun TripImportSheet(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancel") }
                 Button(
-                    enabled = state.me != null && picked.isNotEmpty(),
-                    onClick = { onImport(picked) },
+                    enabled = state.me != null && (picked.isNotEmpty() || ticketsPicked.isNotEmpty()),
+                    onClick = { onImport(picked, ticketsPicked) },
                     modifier = Modifier.weight(1f),
                 ) {
                     val onlyNew = shown.none { it.expense.key in picked && it.status != ImportStatus.NEW }
                     val word = if (onlyNew) "Add" else "Update"
-                    Text(if (picked.isEmpty()) word else if (picked.size == shown.size) "$word all ${picked.size}" else "$word ${picked.size}")
+                    val total = picked.size + ticketsPicked.size
+                    Text(if (total == 0) word else if (total == shown.size + state.tickets.size) "$word all $total" else "$word $total")
                 }
             }
         }

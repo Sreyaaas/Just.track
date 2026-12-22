@@ -315,6 +315,20 @@ class TripSyncTest {
     }
 
     @Test
+    fun `tickets go along with a trip, and ones that can't be read don't stop it`() = runBlocking {
+        val sam = samsTrip()
+        val contents = TripShare.encode(sam.send())
+        val ticket = com.justtrack.app.domain.Ticket(5, com.justtrack.app.domain.TicketKind.TRAIN, title = "12627 Karnataka Express", ref = "4512345678", code = "QR")
+        assertEquals(contents, TripShare.withTickets(contents, emptyList()))
+        val got = TripShare.decodeOrNull(TripShare.withTickets(contents, listOf(ticket, ticket.copy(id = 6, title = "Hotel"))))!!
+        assertEquals(listOf(ticket, ticket.copy(id = 6, title = "Hotel")), got.ticketList())
+        assertEquals(sam.send().expenses, got.expenses)
+        val bad = TripShare.decodeOrNull(TripShare.encode(got.copy(tickets = "[{\"kind\":\"ROCKET\"}]")))!!
+        assertTrue(bad.ticketList().isEmpty())
+        assertEquals(3, Phone("Asha").merge(bad))
+    }
+
+    @Test
     fun `a phone with its clock ahead doesn't win`() = runBlocking {
         val sam = samsTrip()
         val asha = Phone("Asha")

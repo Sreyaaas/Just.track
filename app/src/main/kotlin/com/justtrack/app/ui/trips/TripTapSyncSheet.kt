@@ -81,6 +81,9 @@ fun TripTapSyncSheet(
     thing: String = "trip",
     /** A trip is sent from your side, so it asks your name; a ticket needs none. */
     askName: Boolean = true,
+    /** What else goes along, chosen here while sending. [extraKey] changes with it, so what's sent is made again. */
+    extraKey: Any? = null,
+    extra: (@Composable () -> Unit)? = null,
 ) {
     val activity = LocalActivity.current ?: return
     val latestOnSendFile by rememberUpdatedState(onSendFile)
@@ -223,7 +226,7 @@ fun TripTapSyncSheet(
         }
     }
 
-    LaunchedEffect(mode, nfcOn, canHost, senderName, tripName, bleUsable) {
+    LaunchedEffect(mode, nfcOn, canHost, senderName, tripName, bleUsable, extraKey) {
         val gen = ++armGeneration
         val nfcSends = nfcOn && canHost
         if (tripName == null || mode != TapSyncMode.SEND || !(nfcSends || bleUsable) || (askName && senderName.isBlank())) {
@@ -460,13 +463,14 @@ fun TripTapSyncSheet(
                 val message = when {
                     askName && senderName.isBlank() -> "Enter your name above to get ready."
                     buildFailed -> "Couldn't get this $thing ready. Close and try again, or send it as a file."
-                    tooLarge -> "This $thing is too big to send this way. Send it as a file instead."
+                    tooLarge -> if (onSendFile == null) "That's too much for one go. Send fewer at a time." else "This $thing is too big to send this way. Send it as a file instead."
                     bleError != null -> bleError!!
                     hostState == TripNfcHostService.HostState.Interrupted -> "Phone moved too soon. Hold them together a second longer."
                     sentOnce -> "Sent $tripName. Bring another phone or close."
                     preparing -> "Getting the $thing ready…"
                     else -> "Ready. Your friend opens Receive. $how"
                 }
+                extra?.invoke()
                 TapStatusBox(iconDone = sentOnce, message = message)
             } else {
                 val message = when (val st = receiveState) {

@@ -19,6 +19,10 @@ Fixes for 2.0.0, and everything that came with it, in case you're updating from 
   - You're told when the trip only shares its name with yours, or when the sender isn't in your trip.
   - **Undo last sync** in the trip's menu puts the trip back as it was, for a week. Anything you changed since is left alone.
 
+### More to send by tap
+- **Several tickets in one tap.** Pick them from the top of Tickets. Your friend gets them all, and ones they already have are skipped.
+- **Send a trip with its tickets.** Turn on "Send tickets too" when you tap or send a file, and choose which. They land in your friend's wallet, on that trip. Off unless you turn it on, as tickets have names, seats and booking numbers.
+
 ### Everything in 2.0
 
 The biggest update so far. Most pages are redrawn, trips sync between phones more easily, and there's a new Metro section. Your data comes across as it is. New sections start switched off, and a What's new page after the update lets you turn them on.

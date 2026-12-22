@@ -24,6 +24,8 @@ data class TripSyncUndo(
     val paymentsBefore: List<TripPaymentEntity>,
     val paymentsAfter: List<TripPaymentEntity>,
     val extrasBefore: TripExtras,
+    /** Tickets that came with it. They live outside the database, so whoever undoes this takes them out. */
+    val tickets: List<com.justtrack.app.domain.Ticket> = emptyList(),
 ) {
     fun encode(): String = json.encodeToString(serializer(), this)
 

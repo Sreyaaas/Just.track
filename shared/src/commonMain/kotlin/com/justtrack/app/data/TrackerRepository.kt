@@ -297,6 +297,8 @@ class TrackerRepository(
         )
     }
 
+    suspend fun tripIdFor(file: TripShareFile): Long? = tripFor(file)?.id
+
     internal suspend fun tripOnThisPhone(file: TripShareFile): TripEntity? = tripFor(file)
 
     internal fun tripExtrasNow(): TripExtras = tripExtrasStorage.load()

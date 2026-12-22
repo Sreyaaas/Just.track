@@ -26,7 +26,11 @@ data class TripShareFile(
     val payments: List<SharedPayment> = emptyList(),
     val deletedExpenses: List<SharedDeletion> = emptyList(),
     val deletedPayments: List<SharedDeletion> = emptyList(),
+    /** Tickets sent along, as [Tickets] writes them. Text, so one that can't be read never stops the trip; older apps skip it. */
+    val tickets: String? = null,
 ) {
+    fun ticketList(): List<Ticket> = tickets?.let { Tickets.decode(it) }.orEmpty().distinctBy { it.id }
+
     companion object {
         const val FORMAT = "just.track trip"
         const val VERSION = 2
@@ -139,6 +143,11 @@ object TripShare {
     }
 
     fun encode(file: TripShareFile): String = json.encodeToString(TripShareFile.serializer(), file)
+
+    /** A trip ready to send, with [tickets] added to it. */
+    fun withTickets(contents: String, tickets: List<Ticket>): String =
+        if (tickets.isEmpty() || contents.isBlank()) contents
+        else encode(json.decodeFromString(TripShareFile.serializer(), contents).copy(tickets = Tickets.encode(tickets)))
 
     /** Null when the text is not a trip file, or is from a newer app. */
     fun decodeOrNull(raw: String): TripShareFile? = runCatching {
