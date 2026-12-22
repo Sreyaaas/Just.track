@@ -52,15 +52,15 @@
     d10: [18000, 1900, 2300, 0, 0, 1400, 350, 0, 400],
     d14: [18000, 3100, 2700, 0, 0, 1400, 900, 0, 600],
     d18: [18000, 5600, 4300, 0, 0, 1400, 1700, 0, 1300],
-    d22: [18000, 6600, 5000, 5000, 2500, 2000, 2000, 1300, 1700],
-    d25: [18000, 7100, 5300, 5000, 2500, 2300, 2300, 1300, 1700],
-    d31: [18000, 8400, 6100, 5000, 2500, 2600, 3200, 1300, 1700],
+    d22: [18000, 7500, 5000, 5000, 2500, 2000, 2000, 1300, 4150],
+    d25: [18000, 8000, 5300, 5000, 2500, 2300, 2300, 1300, 4150],
+    d31: [18000, 9300, 6100, 5000, 2500, 2600, 3200, 1300, 4150],
   };
   const parts = document.querySelectorAll('#bar i');
   const when = document.getElementById('when'), sum = document.getElementById('sum');
   const show = (day) => {
     const now = by[day.id];
-    now.forEach((v, i) => { parts[i].style.flexBasis = v / 488 + '%'; });
+    now.forEach((v, i) => { parts[i].style.flexBasis = v / 521.5 + '%'; });
     when.textContent = 'By the ' + day.dataset.d;
     sum.textContent = '₹' + now.reduce((a, b) => a + b).toLocaleString('en-IN');
   };
