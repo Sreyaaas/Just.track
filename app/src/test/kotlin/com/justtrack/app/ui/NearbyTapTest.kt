@@ -3,7 +3,10 @@ package com.justtrack.app.ui
 import com.justtrack.app.ui.trips.NearbyTap
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 class NearbyTapTest {
     /** Android 14 and up always agree on 517, but refuse to send a piece over 512. */
     @Test
