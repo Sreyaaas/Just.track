@@ -174,6 +174,7 @@ fun WishlistScreen(
             ideas = if (item.status == WishlistStatus.WAITING) remember(habits, item.priceMinor, item.currency, masked) { habits.hints(item.priceMinor, item.currency, masked).map { it.title } } else emptyList(),
             hours = LifeHoursHelper.formatWorkHours(item.priceMinor, monthlyIncomeMinor, monthlyWorkHours),
             onMove = { openId = null; move(item, it) },
+            onSave = onSaveItem,
             onDismiss = { openId = null },
         )
     }
@@ -317,7 +318,7 @@ private fun openLink(item: WishlistItemEntity): () -> Unit {
 
 /** Something on the list, to look at. Changing it is in the three dots on the list. */
 @Composable
-private fun WishSheet(item: WishlistItemEntity, ideas: List<String>, hours: String?, onMove: (WishlistStatus) -> Unit, onDismiss: () -> Unit) {
+private fun WishSheet(item: WishlistItemEntity, ideas: List<String>, hours: String?, onMove: (WishlistStatus) -> Unit, onSave: (WishlistItemEntity) -> Unit, onDismiss: () -> Unit) {
     val waiting = item.status == WishlistStatus.WAITING
     val days = today() - item.createdAtEpochDay
     EditorSheet(item.title, onDismiss) {
@@ -368,6 +369,20 @@ private fun WishSheet(item: WishlistItemEntity, ideas: List<String>, hours: Stri
                         Text("${i + 1}", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
                         Text(way, style = MaterialTheme.typography.bodyLarge)
                     }
+                }
+            }
+        }
+        if (waiting && com.justtrack.app.Experiments.ON) {
+            var asking by androidx.compose.runtime.saveable.rememberSaveable(item.id) { mutableStateOf(false) }
+            var note by remember { mutableStateOf<String?>(null) }
+            if (!asking) SmallButton("Is it worth it?") { asking = true }
+            else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FieldLabel("Is it worth it?")
+                Text("An AI app looks up today's price, the next sale and what owners say. Its answer is kept in the note.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                com.justtrack.app.ui.sections.AskAi(prompt = { com.justtrack.app.domain.HelpAi.worthPrompt(item) }, note = note) { answer ->
+                    val said = com.justtrack.app.domain.HelpAi.readWorth(answer)
+                    if (said == null) note = "Couldn't find a verdict in what you copied. Copy the AI's whole answer and try again."
+                    else { onSave(item.copy(notes = said.into(item.notes))); asking = false }
                 }
             }
         }

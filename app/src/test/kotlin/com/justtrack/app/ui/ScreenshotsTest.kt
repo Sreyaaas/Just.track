@@ -122,6 +122,12 @@ class ScreenshotsTest {
         tap("Paste its answer"); settle()
     }
 
+    @org.junit.After
+    fun shutScan() { com.justtrack.app.ui.bills.SnapTarget.close(); com.justtrack.app.ui.bills.BillScanTarget.open = false }
+
+    @Test
+    fun wishWorth() = screen("wish-worth") { open("Wishlist"); compose.onAllNodes(hasClickAction() and hasText("₹", substring = true)).onFirst().performClick(); settle(); compose.onAllNodes(hasText("Is it worth it?")).onFirst().performScrollTo().performClick(); settle() }
+
     private fun openScan() { com.justtrack.app.ui.bills.BillScanTarget.open = true; settle() }
 
     @Test

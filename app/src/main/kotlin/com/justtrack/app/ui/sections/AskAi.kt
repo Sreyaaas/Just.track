@@ -1,5 +1,6 @@
 package com.justtrack.app.ui.sections
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -37,16 +42,22 @@ internal fun AskAi(
     enabled: Boolean = true,
     toast: String = "Prompt's in. Send it, copy the whole answer, then come back and tap Paste",
     note: String? = null,
+    /** Lets photos be picked here and go along with the question. */
+    photos: Boolean = false,
+    /** Photos that came with a share. */
+    given: List<Uri> = emptyList(),
     onAnswer: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    var picked by remember(given) { mutableStateOf(given) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (photos) PhotosRow(picked) { picked = it }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Assistant.entries.forEach { ai ->
                 Surface(
                     onClick = {
                         onAsked()
-                        openAssistant(context, ai, prompt(), toast = toast)
+                        openAssistant(context, ai, prompt(), toast = if (picked.isEmpty()) toast else null, photos = picked)
                     },
                     enabled = enabled,
                     shape = RoundedCornerShape(14.dp),

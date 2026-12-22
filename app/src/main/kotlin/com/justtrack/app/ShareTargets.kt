@@ -66,6 +66,14 @@ object ShareTargets {
                 )
             }
         }
+        // Sorting out anything shared: part of the builds that have the pages it fills.
+        runCatching {
+            context.packageManager.setComponentEnabledSetting(
+                android.content.ComponentName(context, "com.justtrack.app.SortItOut"),
+                if (Experiments.ON) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                android.content.pm.PackageManager.DONT_KILL_APP,
+            )
+        }
         ShortcutManagerCompat.setDynamicShortcuts(
             context,
             listOfNotNull(

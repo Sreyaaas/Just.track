@@ -311,7 +311,7 @@ internal fun HoldingsSheet(mine: List<InvestmentEntity>, currency: String, onDis
         if (changes.isEmpty()) {
             Text("Take a screenshot of the holdings page in Kite, Coin, Groww or wherever you invest. Pick an AI, attach it to the question, send, copy the answer and paste it here.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("The AI app will see what's in the picture, so crop out your name or client ID.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            AskAi(prompt = { InvestAi.readPrompt }, note = note) { answer ->
+            AskAi(prompt = { InvestAi.readPrompt }, note = note, photos = true) { answer ->
                 changes = InvestAi.compare(InvestAi.read(answer), mine)
                 if (changes.isEmpty()) note = "No holdings in what you copied. Copy the AI's whole answer and try again."
             }

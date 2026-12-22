@@ -134,7 +134,7 @@ fun SavedChatsScreen(
     var appFilter by rememberSaveable { mutableStateOf<AiApp?>(null) }
     var deleted by remember { mutableStateOf(DeletedChatsStore.load(context)) }
     var showDeleted by remember { mutableStateOf(false) }
-    var summing by remember { mutableStateOf<SavedChatEntity?>(null) }
+    var summing by rememberSaveable { mutableStateOf<Long?>(null) }
     var topicFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var topMenu by remember { mutableStateOf(false) }
 
@@ -185,7 +185,7 @@ fun SavedChatsScreen(
         )
     }
 
-    summing?.let { chat ->
+    chats?.firstOrNull { it.id == summing }?.let { chat ->
         SumUpSheet(chat, onOpen = { open(chat) }, onDismiss = { summing = null }) { changed, todos ->
             // Opening the chat may have settled its reminder meanwhile, so only the note is changed.
             val now = chats.orEmpty().firstOrNull { it.id == chat.id } ?: chat
@@ -314,7 +314,7 @@ fun SavedChatsScreen(
                         chat = chat,
                         onOpen = { open(chat) },
                         onEdit = { draft = Draft(editing = chat) },
-                        onSumUp = { summing = chat },
+                        onSumUp = { summing = chat.id },
                         onTogglePin = { onSave(chat.copy(isPinned = !chat.isPinned)) },
                         onShare = { shareLink(context, chat) },
                         onDelete = { delete(chat) },

@@ -246,7 +246,7 @@ internal fun FindBillsSheet(bills: List<RecurringBillEntity>, currency: String, 
         if (found.isEmpty()) {
             Text("Good places to screenshot: Google Play, then Payments & subscriptions. Google Pay or PhonePe, then Autopay. Or a page of your bank statement.", style = MaterialTheme.typography.bodyMedium, color = quiet)
             Text("Pick an AI, attach it to the question and send. Crop out account numbers first.", style = MaterialTheme.typography.bodySmall, color = quiet)
-            AskAi(prompt = { BillAi.findPrompt }, note = note) { answer ->
+            AskAi(prompt = { BillAi.findPrompt }, note = note, photos = true) { answer ->
                 found = BillAi.read(answer, LocalDate.now().toEpochDay())
                 off = found.indices.filter { have(found[it]) }.toSet()
                 if (found.isEmpty()) note = "No bills in what you copied. Copy the AI's whole answer and try again."

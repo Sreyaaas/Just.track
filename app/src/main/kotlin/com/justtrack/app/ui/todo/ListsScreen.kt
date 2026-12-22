@@ -366,7 +366,7 @@ private fun ListPage(
     var showDone by rememberSaveable { mutableStateOf(true) }
     var order by rememberSaveable { mutableStateOf(0) }
     var shopping by rememberSaveable { mutableStateOf(false) }
-    var helping by remember { mutableStateOf(false) }
+    var helping by rememberSaveable { mutableStateOf(false) }
     if (helping) ListHelpSheet(list, items, { helping = false }, onAdd = { things -> actions.addThings(list, things) {} }, onShop = { ready -> ready.filter { r -> items.firstOrNull { it.id == r.id } != r }.forEach(actions.saveItem); order = 0 })
     // The screen stays on while you're in the shop.
     val view = androidx.compose.ui.platform.LocalView.current

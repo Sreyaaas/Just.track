@@ -230,8 +230,8 @@ fun SubscriptionsScreen(
     var showReceived by remember { mutableStateOf(false) }
     var newTrial by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
-    var finding by remember { mutableStateOf(false) }
-    var payLess by remember { mutableStateOf(false) }
+    var finding by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var payLess by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var starting by remember { mutableStateOf<Service?>(null) }
     var newRecharge by remember { mutableStateOf(false) }
     var pickedDay by remember { mutableStateOf<Long?>(null) }

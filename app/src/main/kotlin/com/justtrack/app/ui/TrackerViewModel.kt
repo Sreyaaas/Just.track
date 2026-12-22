@@ -952,6 +952,20 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             intent.getStringExtra(Intent.EXTRA_TEXT),
             sharedClip?.takeIf { it.isNotBlank() && !it.startsWith("content://") },
         ).filter { it.isNotBlank() }.distinct().joinToString("\n")
+        // Shared with "Sort it out": the words and pictures wait on the Scan page for an AI app to be picked.
+        if (com.justtrack.app.Experiments.ON && intent.component?.className?.endsWith(".SortItOut") == true && intent.action in setOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE)) {
+            @Suppress("DEPRECATION")
+            val many = if (intent.action == Intent.ACTION_SEND_MULTIPLE) intent.getParcelableArrayListExtra<android.net.Uri>(Intent.EXTRA_STREAM).orEmpty() else listOfNotNull(stream)
+            val words = if (intent.action == Intent.ACTION_SEND) extraTextJoined else intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+            intent.action = null
+            viewModelScope.launch {
+                // Copied now: the right to read a shared picture ends with this visit.
+                val kept = com.justtrack.app.ui.sections.AiPhotos.keep(appContext, many)
+                if (kept.isEmpty() && words.isBlank()) _statusMessage.value = "Nothing came with that share"
+                else com.justtrack.app.ui.bills.SnapTarget.take(words, kept)
+            }
+            return
+        }
         // Shared with "Add gift card": always opens Cards & coupons pre-filled as a gift card.
         if (intent.action == Intent.ACTION_SEND && (intent.component?.className?.endsWith(".AddToCards") == true || intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID) == com.justtrack.app.CARDS_SHARE_SHORTCUT)) {
             when {

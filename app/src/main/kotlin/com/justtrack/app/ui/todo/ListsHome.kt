@@ -161,7 +161,7 @@ internal fun MakeListSheet(onDismiss: () -> Unit, onMake: (ListAi.Made) -> Unit)
         if (got == null) {
             Field(about, { about = it }, "What's it for?", placeholder = "Biryani for six, a week in Ladakh, a pooja at home…", singleLine = false)
             Text("Have a recipe, a screenshot or a photo of a note? Attach it over there with the question.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            AskAi(prompt = { ListAi.makePrompt(about.ifBlank { "what's in the picture or message I attach" }) }, note = note) { answer ->
+            AskAi(prompt = { ListAi.makePrompt(about.ifBlank { "what's in the picture or message I attach" }) }, note = note, photos = true) { answer ->
                 val read = ListAi.read(answer)
                 if (read.things.isEmpty()) note = "No list in what you copied. Copy the AI's whole answer and try again." else made = read
             }

@@ -131,8 +131,9 @@ internal fun clipboard(context: Context): String =
         ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
 
 /** Opens [ai] with [prompt] already typed (copied too, for an AI that drops it); its web page when the app isn't here. */
-internal fun openAssistant(context: Context, ai: Assistant, prompt: String = BillScan.prompt, what: String = "the bill photo", toast: String? = null) {
+internal fun openAssistant(context: Context, ai: Assistant, prompt: String = BillScan.prompt, what: String = "the bill photo", toast: String? = null, photos: List<Uri> = emptyList()) {
     copy(context, prompt)
+    if (photos.isNotEmpty() && sendWithPhotos(context, ai, prompt, photos)) return
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, prompt).setPackage(ai.pkg)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     val opened = runCatching { context.startActivity(send) }.isSuccess ||
@@ -178,8 +179,8 @@ fun BillScanPage(
     splitPaid: Map<Long, Set<String>> = emptyMap(),
 ) {
     if (!BillScanTarget.open) return
-    var openId by remember { mutableStateOf<Long?>(null) }
-    var splitId by remember { mutableStateOf<Long?>(null) }
+    var openId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
+    var splitId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
     Dialog(
         onDismissRequest = { BillScanTarget.open = false },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -220,6 +221,7 @@ private fun DraftList(drafts: List<BillDraft>, accounts: List<AccountEntity>, ca
     val context = LocalContext.current
     val masked = LocalPrivacyBlur.current
     var pasted by remember { mutableStateOf("") }
+    var photos by remember { mutableStateOf(emptyList<Uri>()) }
     var problem by remember { mutableStateOf<String?>(null) }
     val waiting = drafts.filter { !it.isLogged }
     val logged = drafts.filter { it.isLogged }.sortedByDescending { it.loggedAtMillis ?: 0L }
@@ -231,11 +233,10 @@ private fun DraftList(drafts: List<BillDraft>, accounts: List<AccountEntity>, ca
             .onFailure { problem = it.message }
     }
 
-    var snapping by remember { mutableStateOf<Boolean?>(null) }
-    snapping?.let { anything ->
-        SnapSheet(anything, accounts, categories, actions.logged, onDismiss = { snapping = null }) { found, account ->
+    SnapTarget.anything?.let { anything ->
+        SnapSheet(anything, accounts, categories, actions.logged, onDismiss = SnapTarget::close) { found, account ->
             actions.file?.invoke(found, account) { matchCategory(it, categories)?.id }
-            snapping = null
+            SnapTarget.close()
         }
     }
     Column(Modifier.fillMaxSize()) {
@@ -247,7 +248,8 @@ private fun DraftList(drafts: List<BillDraft>, accounts: List<AccountEntity>, ca
                 ScanHero(
                     split = splitTab,
                     onSplit = { splitTab = it; problem = null },
-                    onAi = { openAssistant(context, it) },
+                    photos = photos, onPhotos = { photos = it },
+                    onAi = { openAssistant(context, it, photos = photos) },
                     onCopy = { copy(context, BillScan.prompt); Toast.makeText(context, "Prompt copied", Toast.LENGTH_SHORT).show() },
                     onPaste = { take(clipboard(context)) },
                     pasted = pasted, onPasted = { pasted = it }, onRead = { take(pasted) },
@@ -262,8 +264,8 @@ private fun DraftList(drafts: List<BillDraft>, accounts: List<AccountEntity>, ca
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Header("Not just bills")
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Max)) {
-                        SnapCard(Icons.Rounded.History, "Catch up", "Log days of payments from screenshots", Modifier.weight(1f).fillMaxHeight()) { snapping = false }
-                        SnapCard(Icons.Rounded.AutoAwesome, "Anything", "An invite, a notice, a message, an offer", Modifier.weight(1f).fillMaxHeight()) { snapping = true }
+                        SnapCard(Icons.Rounded.History, "Catch up", "Log days of payments from screenshots", Modifier.weight(1f).fillMaxHeight()) { SnapTarget.anything = false }
+                        SnapCard(Icons.Rounded.AutoAwesome, "Anything", "An invite, a notice, a message, an offer", Modifier.weight(1f).fillMaxHeight()) { SnapTarget.anything = true }
                     }
                 }
             }
@@ -795,6 +797,8 @@ private fun CategoryPicker(title: String, categories: List<CategoryEntity>, onDi
 private fun ScanHero(
     split: Boolean,
     onSplit: (Boolean) -> Unit,
+    photos: List<Uri>,
+    onPhotos: (List<Uri>) -> Unit,
     onAi: (Assistant) -> Unit,
     onCopy: () -> Unit,
     onPaste: () -> Unit,
@@ -812,6 +816,7 @@ private fun ScanHero(
             if (split) "Tick who had what. Tax and tip are shared fairly, and each friend gets a QR for their part." else "Every item lands in its category. Nothing is logged until you say so.",
             style = MaterialTheme.typography.bodyLarge,
         )
+        com.justtrack.app.ui.sections.PhotosRow(photos, "Add the bill's photo", onPhotos)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             Assistant.entries.forEach { ai ->
                 Surface(onClick = { onAi(ai) }, shape = RoundedCornerShape(18.dp), color = cs.surfaceContainer, modifier = Modifier.weight(1f)) {
@@ -823,7 +828,7 @@ private fun ScanHero(
                 }
             }
         }
-        Text("Tap one, attach the bill's photo and send. Copy its answer, come back and paste.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+        Text(if (photos.isEmpty()) "Add a photo, or attach it over there. Then send, copy the answer, come back and paste." else "Tap one and send. Copy its answer, come back and paste.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
         Button(onClick = onPaste, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(52.dp)) {
             Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))

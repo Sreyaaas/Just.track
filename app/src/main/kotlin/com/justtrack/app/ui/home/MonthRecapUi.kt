@@ -179,6 +179,12 @@ private fun MonthRecapSheet(recap: MonthRecap, monthName: String, masked: Boolea
             }
             recap.busiestDay?.let { Fact("Busiest day", "${day(it)} · ${money(recap.busiestDayMinor)}") }
 
+            if (com.justtrack.app.Experiments.ON) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("What could I change?", style = MaterialTheme.typography.titleSmall)
+                Text("Ask an AI app. Only the totals above go with the question: no names, shops or accounts.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                com.justtrack.app.ui.sections.AskAi(prompt = { com.justtrack.app.domain.HelpAi.monthPrompt(recap, monthName) }, toast = "Your totals are in. Send it, and read the answer there")
+            }
+
             FilledTonalButton(onClick = { share(context, recap, monthName) }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
                 Icon(Icons.Rounded.Share, null, modifier = Modifier.size(18.dp))
                 Text("Share as text", modifier = Modifier.padding(start = 8.dp))

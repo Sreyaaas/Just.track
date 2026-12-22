@@ -240,6 +240,22 @@
                 <data android:mimeType="application/pdf" />
             </intent-filter>
         </activity-alias>
+        <!-- "Sort it out" in the share sheet: an AI app says what's in it and each thing goes where it belongs. -->
+        <activity-alias
+            android:name=".SortItOut"
+            android:targetActivity=".MainActivity"
+            android:label="Sort it out"
+            android:icon="@mipmap/ic_launcher"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity-alias>
         <!-- "Add gift card" in the share sheet: whatever is shared opens Cards & coupons pre-filled.
              Turned on and off with the Cards & coupons feature. -->
         <activity-alias

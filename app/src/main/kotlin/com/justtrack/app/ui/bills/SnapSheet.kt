@@ -61,6 +61,27 @@ import com.justtrack.app.ui.theme.LocalTrackerColors
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
+/** What's being sorted: anything, or payments only. Kept outside the page, so it's still there after a trip to the AI app. */
+object SnapTarget {
+    var anything by mutableStateOf<Boolean?>(null)
+    var text by mutableStateOf("")
+    var photos by mutableStateOf(emptyList<android.net.Uri>())
+
+    /** Something shared to the app. */
+    fun take(text: String, photos: List<android.net.Uri>) {
+        this.text = text
+        this.photos = photos
+        anything = true
+        BillScanTarget.open = true
+    }
+
+    fun close() {
+        anything = null
+        text = ""
+        photos = emptyList()
+    }
+}
+
 /**
  * Payments from a screenshot of a payment app, or anything at all from any picture. What comes back is looked
  * over here; payments that are in the app already start unticked.
@@ -94,13 +115,16 @@ internal fun SnapSheet(
                 else "Forgot to log for a few days? Screenshot your history in Google Pay, PhonePe, Paytm or your bank app, as many as you need. Every payment comes back, and the ones you've logged already are spotted.",
                 style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
             )
-            Text("Pick an AI, attach ${if (anything) "it" else "them"} to the question and send. Crop out account numbers first.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            if (SnapTarget.text.isNotBlank()) Surface(shape = RoundedCornerShape(14.dp), color = cs.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                Text(SnapTarget.text, style = MaterialTheme.typography.bodyMedium, maxLines = 5, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(14.dp))
+            }
+            Text("Crop out account numbers first: the AI app sees whatever you send it.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             AskAi(
                 prompt = {
                     val now = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, yyyy-MM-dd", java.util.Locale.ENGLISH))
-                    if (anything) Snap.anythingPrompt(now, categories.map { it.name }) else Snap.paymentsPrompt(now, categories.map { it.name })
+                    if (anything) Snap.anythingPrompt(now, categories.map { it.name }, SnapTarget.text) else Snap.paymentsPrompt(now, categories.map { it.name })
                 },
-                note = note,
+                note = note, photos = true, given = SnapTarget.photos,
             ) { answer ->
                 found = Snap.read(answer, today())
                 if (found.isEmpty()) note = "Nothing to use in what you copied. Copy the AI's whole answer and try again."
@@ -204,4 +228,19 @@ internal fun ScanningBill(split: Boolean) {
             }
         }
     }
+}
+
+/** Opens [ai] with the photos and the question together. False when the app isn't here or doesn't take pictures. */
+internal fun sendWithPhotos(context: android.content.Context, ai: Assistant, prompt: String, photos: List<android.net.Uri>): Boolean {
+    val send = android.content.Intent(if (photos.size == 1) android.content.Intent.ACTION_SEND else android.content.Intent.ACTION_SEND_MULTIPLE).apply {
+        type = "image/*"
+        setPackage(ai.pkg)
+        putExtra(android.content.Intent.EXTRA_TEXT, prompt)
+        if (photos.size == 1) putExtra(android.content.Intent.EXTRA_STREAM, photos.single()) else putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, ArrayList(photos))
+        clipData = android.content.ClipData.newRawUri(null, photos.first()).apply { photos.drop(1).forEach { addItem(android.content.ClipData.Item(it)) } }
+        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    if (runCatching { context.startActivity(send) }.isFailure) return false
+    android.widget.Toast.makeText(context, "Send it. If the question isn't there, paste it: it's copied", android.widget.Toast.LENGTH_LONG).show()
+    return true
 }

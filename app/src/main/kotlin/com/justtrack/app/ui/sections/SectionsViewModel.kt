@@ -219,6 +219,7 @@ class SectionsViewModel(application: Application) : AndroidViewModel(application
     /** What was read from a picture or message, each put where it belongs. Undo takes all of it back out. */
     fun fileSnap(found: List<com.justtrack.app.domain.Snap.Found>, accountId: Long?, category: (String) -> Long?) = act {
         val app = getApplication<Application>()
+        repository.ensureSeeded()
         val account = db.accountDao().getAll().let { all -> all.firstOrNull { it.id == accountId } ?: all.first() }
         val cur = account.currency
         val income = db.categoryDao().getAll().filter { it.type == com.justtrack.app.data.local.CategoryType.INCOME && !it.isArchived }

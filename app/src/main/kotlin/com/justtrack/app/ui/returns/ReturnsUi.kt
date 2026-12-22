@@ -608,6 +608,14 @@ private fun ReturnDetail(item: ReturnItem, accounts: List<AccountEntity>, action
             }
             }
 
+            if (com.justtrack.app.Experiments.ON && (item.stage == ReturnStage.REJECTED || item.refundLate(today) > 0)) {
+                var asking by remember(item.id) { mutableStateOf(false) }
+                if (!asking) TextButton(onClick = { asking = true }) { Text("Help me complain") }
+                else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("An AI app checks the shop's rules and writes the message, then the email if they don't answer.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    com.justtrack.app.ui.sections.AskAi(prompt = { com.justtrack.app.domain.HelpAi.complaintPrompt(item, today, ::dayText) }, toast = "The facts are in. Send it, and read the messages there")
+                }
+            }
             HorizontalDivider()
             Text("Why", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
