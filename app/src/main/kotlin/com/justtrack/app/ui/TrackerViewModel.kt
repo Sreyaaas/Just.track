@@ -2412,6 +2412,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         iOweThem: Boolean = false,
         note: String = "",
         accountId: Long? = null,
+        /** The day it happened, when that isn't today. */
+        day: Long? = null,
     ) {
         val cleanName = personName.trim()
         if (cleanName.isEmpty() || amountMinor <= 0L) return
@@ -2436,7 +2438,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 currency = currency,
                 theyOweMe = !iOweThem,
                 note = note,
-                dateEpochDay = LocalDate.now().toEpochDay(),
+                dateEpochDay = LocalDate.now().toEpochDay().let { today -> day?.coerceAtMost(today) ?: today },
                 accountId = accId,
             )
             _statusMessage.value = when {

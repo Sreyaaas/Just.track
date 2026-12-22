@@ -112,6 +112,12 @@ class ScreenshotsTest {
     fun chats() = screen("chats") { open("Saved chats") }
 
     @Test
+    fun chatMore() = screen("chat-more") { open("Saved chats"); tapIcon("More for Explain my salary slip"); settle(); tap("Carry on with another AI"); settle() }
+
+    @Test
+    fun chatAskAll() = screen("chat-ask-all") { open("Saved chats"); tapIcon("More options"); tap("Ask your chats"); settle() }
+
+    @Test
     fun chatEditor() = screen("chat-editor") {
         open("Saved chats")
         tapIcon("Save a chat")
@@ -708,11 +714,17 @@ class ScreenshotsTest {
     fun settleUpOpen() = screen("settle-up-open") { open("Settle up"); tap("Swedha") }
 
     @Test
-    fun settleTrips() = screen("settle-trips") { open("Settle up"); compose.onAllNodes(hasText("Trips", substring = true)).onFirst().performClick(); settle() }
+    fun settleTrips() = screen("settle-trips") { open("Settle up"); tap("By trip"); settle() }
+
+    @Test
+    fun settleAdd() = screen("settle-add") { open("Settle up"); tapIcon("Add Friend Entry"); settle(); compose.onAllNodes(hasText("Swedha")).onLast().performClick(); settle(); compose.onNode(hasContentDescription("Amount")).performTextInput("450"); settle() }
+
+    @Test
+    fun settlePaid() = screen("settle-paid") { open("Settle up"); tapIcon("Add Friend Entry"); settle(); tap("Paid back"); settle() }
 
     @Test
     fun reminder() = screen("reminder") {
-        open("Settle up")
+        open("Settle up"); tap("Swedha"); settle()
         tapIcon("Remind me")
     }
 

@@ -70,15 +70,14 @@ internal fun groupOf(chat: SavedChatEntity, today: LocalDate = LocalDate.now()):
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ChatRow(
-    chat: SavedChatEntity, onOpen: () -> Unit, onEdit: () -> Unit, onSumUp: () -> Unit, onTogglePin: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit,
+    chat: SavedChatEntity, onOpen: () -> Unit, onMore: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    var menu by remember { mutableStateOf(false) }
     val due = groupOf(chat) == ChatGroup.DUE
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-            .combinedClickable(onClick = onOpen, onLongClick = { menu = true }, onClickLabel = "Open in ${sourceName(chat)}", onLongClickLabel = "More")
+            .combinedClickable(onClick = onOpen, onLongClick = onMore, onClickLabel = "Open in ${sourceName(chat)}", onLongClickLabel = "More")
             .padding(vertical = 10.dp),
     ) {
         AiAppLogo(AiApp.fromUrl(chat.url), 40.dp)
@@ -96,17 +95,7 @@ internal fun ChatRow(
                 }
             }
         }
-        Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = "More for ${chat.title}", tint = cs.onSurfaceVariant) }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                MenuAction("Open", Icons.AutoMirrored.Rounded.OpenInNew) { menu = false; onOpen() }
-                MenuAction("Sum it up", Icons.Rounded.Summarize) { menu = false; onSumUp() }
-                MenuAction("Edit", Icons.Rounded.Edit) { menu = false; onEdit() }
-                MenuAction(if (chat.isPinned) "Unpin" else "Pin to top", Icons.Rounded.PushPin) { menu = false; onTogglePin() }
-                MenuAction("Share link", Icons.Rounded.Share) { menu = false; onShare() }
-                MenuAction("Delete", Icons.Rounded.DeleteOutline) { menu = false; onDelete() }
-            }
-        }
+        IconButton(onClick = onMore) { Icon(Icons.Rounded.MoreVert, contentDescription = "More for ${chat.title}", tint = cs.onSurfaceVariant) }
     }
 }
 

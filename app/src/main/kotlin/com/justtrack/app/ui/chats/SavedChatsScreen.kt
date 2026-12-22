@@ -1,5 +1,6 @@
 package com.justtrack.app.ui.chats
 
+import androidx.compose.material.icons.rounded.Forum
 import com.justtrack.app.ui.components.ModalBottomSheet
 import android.Manifest
 import android.content.ClipboardManager
@@ -137,6 +138,9 @@ fun SavedChatsScreen(
     var summing by rememberSaveable { mutableStateOf<Long?>(null) }
     var topicFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var topMenu by remember { mutableStateOf(false) }
+    var showing by rememberSaveable { mutableStateOf<Long?>(null) }
+    var asking by rememberSaveable { mutableStateOf(false) }
+    var unopened by rememberSaveable { mutableStateOf(false) }
 
     // Wait for the list, so a chat that's already saved opens for editing instead of doubling up.
     LaunchedEffect(pendingShared, chats) {
@@ -196,6 +200,21 @@ fun SavedChatsScreen(
         }
     }
 
+    chats?.firstOrNull { it.id == showing }?.let { chat ->
+        ChatSheet(
+            chat = chat,
+            onOpen = { open(chat) },
+            onSumUp = { summing = chat.id },
+            onEdit = { draft = Draft(editing = chat) },
+            onTogglePin = { onSave(chat.copy(isPinned = !chat.isPinned)) },
+            onShare = { shareLink(context, chat) },
+            onDelete = { delete(chat) },
+            onRemind = { onSave(chat.copy(remindAtMillis = it, remindedAtMillis = null)) },
+            onDismiss = { showing = null },
+        )
+    }
+    if (asking) AskAllSheet(chats.orEmpty()) { asking = false }
+
     if (showDeleted) {
         DeletedHistorySheet(
             items = deleted,
@@ -211,9 +230,10 @@ fun SavedChatsScreen(
     val topics = remember(all) { all.flatMap { ChatGist.topicsIn(it.notes) }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }.take(12) }
     val activeTopic = topicFilter?.takeIf { it in topics }
     val activeFilter = appFilter?.takeIf { wanted -> apps.any { it.key == wanted } }
-    val shown = remember(all, activeFilter, activeTopic, query) {
+    val onlyNew = unopened && all.any { it.lastOpenedAtMillis == null }
+    val shown = remember(all, activeFilter, activeTopic, query, onlyNew) {
         val words = query.trim()
-        all.filter { (activeFilter == null || AiApp.fromUrl(it.url) == activeFilter) && (activeTopic == null || activeTopic in ChatGist.topicsIn(it.notes)) }
+        all.filter { (!onlyNew || it.lastOpenedAtMillis == null) && (activeFilter == null || AiApp.fromUrl(it.url) == activeFilter) && (activeTopic == null || activeTopic in ChatGist.topicsIn(it.notes)) }
             .filter {
                 words.isEmpty() || it.title.contains(words, ignoreCase = true) || it.notes.contains(words, ignoreCase = true) ||
                     AiApp.fromUrl(it.url).label.contains(words, ignoreCase = true)
@@ -240,6 +260,11 @@ fun SavedChatsScreen(
                             Icon(Icons.Rounded.MoreVert, contentDescription = "More options")
                         }
                         DropdownMenu(expanded = topMenu, onDismissRequest = { topMenu = false }) {
+                            if (all.size > 3) DropdownMenuItem(
+                                text = { Text("Ask your chats") },
+                                leadingIcon = { Icon(Icons.Rounded.Forum, contentDescription = null) },
+                                onClick = { topMenu = false; asking = true },
+                            )
                             DropdownMenuItem(
                                 text = { Text("Paste a link") },
                                 leadingIcon = { Icon(Icons.Rounded.ContentPaste, contentDescription = null) },
@@ -284,40 +309,35 @@ fun SavedChatsScreen(
                 }
             }
 
-            if (apps.size > 1 || topics.isNotEmpty()) item(key = "apps") {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 4.dp).horizontalScroll(rememberScrollState()),
-                ) {
+            if (apps.size > 1) item(key = "apps") { Box(Modifier.padding(top = 10.dp)) { AppBubbles(apps.map { it.key to it.value }, activeFilter) { appFilter = it } } }
+
+            val fresh = all.count { it.lastOpenedAtMillis == null }
+            if (topics.isNotEmpty() || (fresh > 0 && fresh < all.size)) item(key = "topics") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp).horizontalScroll(rememberScrollState())) {
+                    if (fresh > 0 && fresh < all.size) FilterChip(selected = onlyNew, onClick = { unopened = !unopened }, label = { Text("Not opened yet") })
                     topics.forEach { topic ->
                         FilterChip(selected = activeTopic == topic, onClick = { topicFilter = if (activeTopic == topic) null else topic }, label = { Text("#$topic") })
                     }
-                    if (apps.size > 1) apps.forEach { (app, _) ->
-                        FilterChip(
-                            selected = activeFilter == app, onClick = { appFilter = if (activeFilter == app) null else app },
-                            label = { Text(if (app == AiApp.OTHER) "Other" else app.label) }, leadingIcon = { AiAppLogo(app, 18.dp) },
-                        )
-                    }
                 }
             }
+
+            // The one to go back to, when you're not looking for something else.
+            val next = if (query.isBlank() && activeFilter == null && activeTopic == null && !onlyNew && all.size > 3) all.toCarryOn() else null
+            if (next != null) item(key = "next") { CarryOnCard(next) { open(next) } }
 
             if (shown.isEmpty()) item(key = "none") {
                 EmptyNote(Icons.Rounded.Search, "Nothing found", "Try a shorter word, or turn off the filter.")
             }
 
             ChatGroup.entries.forEach { group ->
-                val rows = shown.filter { groupOf(it) == group }
+                val rows = shown.filter { groupOf(it) == group && it.id != next?.id }
                 if (rows.isEmpty()) return@forEach
                 item(key = group.name) { Box(Modifier.padding(top = 10.dp, bottom = 2.dp)) { GroupTitle(group.title) } }
                 items(rows, key = { it.id }) { chat ->
                     ChatRow(
                         chat = chat,
                         onOpen = { open(chat) },
-                        onEdit = { draft = Draft(editing = chat) },
-                        onSumUp = { summing = chat.id },
-                        onTogglePin = { onSave(chat.copy(isPinned = !chat.isPinned)) },
-                        onShare = { shareLink(context, chat) },
-                        onDelete = { delete(chat) },
+                        onMore = { showing = chat.id },
                     )
                 }
             }
@@ -405,11 +425,6 @@ private fun DeletedHistorySheet(
 }
 
 @Composable
-internal fun MenuAction(label: String, icon: ImageVector, onClick: () -> Unit) {
-    DropdownMenuItem(text = { Text(label) }, leadingIcon = { Icon(icon, contentDescription = null) }, onClick = onClick)
-}
-
-@Composable
 private fun EmptyChats(onPaste: () -> Unit, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
     Column(
@@ -467,8 +482,6 @@ private fun ChatEditorSheet(
     var notes by remember { mutableStateOf(editing?.notes.orEmpty()) }
     // A reminder that has already come up counts as done once the chat is edited.
     var remindAt by remember { mutableStateOf(editing?.remindAtMillis?.takeIf { editing.remindedAtMillis == null }) }
-    var pickingDate by remember { mutableStateOf(false) }
-    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     val parsed = remember(linkText) { ChatLinkParser.parse(linkText) }
     val app = parsed?.app
@@ -477,28 +490,6 @@ private fun ChatEditorSheet(
     }
     val fallbackTitle = "${if (app == null || app == AiApp.OTHER) "Chat" else "${app.label} chat"}, " +
         LocalDate.now().format(DateTimeFormatter.ofPattern("d MMM", Locale.US))
-
-    fun remind(at: LocalDateTime) {
-        remindAt = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
-
-    if (pickingDate) {
-        ReminderPicker(
-            title = "Remind me about this chat",
-            current = remindAt?.let(::localTime),
-            onPick = {
-                remind(it)
-                pickingDate = false
-            },
-            onRemove = null,
-            onDismiss = { pickingDate = false },
-        )
-    }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
@@ -597,34 +588,7 @@ private fun ChatEditorSheet(
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Remind me", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                val now = remember { LocalDateTime.now() }
-                val chosen = remindAt?.let(::localTime)
-                val choices = remember { SettleReminderTimes.choices(now.toKotlinLocalDateTime()).map { it.label to it.at.toJavaLocalDateTime() } }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    choices.forEach { (label, at) ->
-                        val selected = chosen == at
-                        FilterChip(
-                            selected = selected,
-                            onClick = { if (selected) remindAt = null else remind(at) },
-                            label = { Text(label) },
-                        )
-                    }
-                    val custom = chosen?.takeIf { at -> choices.none { it.second == at } }
-                    FilterChip(
-                        selected = custom != null,
-                        onClick = { pickingDate = true },
-                        label = { Text(custom?.let { describeReminder(it, now) } ?: "Pick a time") },
-                        trailingIcon = if (custom == null) null else {
-                            {
-                                Icon(
-                                    Icons.Rounded.Close,
-                                    contentDescription = "Remove reminder",
-                                    modifier = Modifier.size(18.dp).clickable { remindAt = null },
-                                )
-                            }
-                        },
-                    )
-                }
+                RemindChips(remindAt) { remindAt = it }
             }
 
             Button(
