@@ -236,6 +236,18 @@ class ScreenshotsTest {
     fun bills() = screen("bills") { open("Bills & subscriptions") }
 
     @Test
+    fun billAdd() = screen("bill-add") { open("Bills & subscriptions"); tapIcon("Add") }
+
+    @Test
+    fun billNew() = screen("bill-new") { open("Bills & subscriptions"); tapIcon("Add"); tap("Rent") }
+
+    @Test
+    fun billOpen() = screen("bill-open") { open("Bills & subscriptions"); tap("In 6 days") }
+
+    @Test
+    fun billLess() = screen("bill-less") { open("Bills & subscriptions"); tapIcon("Could I pay less?") }
+
+    @Test
     fun refunds() = screen("refunds") { open("Bills & subscriptions"); tap("Refunds") }
 
     @Test

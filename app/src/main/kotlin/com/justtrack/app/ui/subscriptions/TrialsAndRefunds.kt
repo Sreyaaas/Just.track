@@ -90,6 +90,7 @@ internal fun TrialRow(
     val soon = daysLeft <= bill.reminderDaysBefore
     val price = MoneyFormat.format(bill.amountMinor, bill.currency, masked = LocalPrivacyBlur.current)
     ActionCard(
+        logo = billLogo(bill),
         icon = Icons.Rounded.HourglassTop,
         title = bill.name,
         subtitle = when {
@@ -129,6 +130,7 @@ internal fun RefundRow(
     val received = refund.receivedEpochDay
     val overdue = received == null && late > 0L
     ActionCard(
+        logo = com.justtrack.app.ui.components.brandLogoFor(refund.title, refund.notes),
         icon = Icons.Rounded.SettingsBackupRestore,
         title = refund.title,
         subtitle = when {
@@ -163,6 +165,7 @@ private fun SmallButton(label: String, onClick: () -> Unit, filled: Boolean = tr
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ActionCard(
+    logo: com.justtrack.app.ui.components.BrandLogo?,
     icon: ImageVector,
     title: String,
     subtitle: String,
@@ -175,7 +178,7 @@ private fun ActionCard(
     Surface(shape = RoundedCornerShape(18.dp), color = color, onClick = onOpen, modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
+                if (logo != null) com.justtrack.app.ui.components.BrandLogoImage(logo, 40.dp) else Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
                 ) {
@@ -185,13 +188,13 @@ private fun ActionCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         title,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        style = MaterialTheme.typography.bodyLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         subtitle,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = if (urgent) LocalTrackerColors.current.expense else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -248,7 +251,7 @@ internal fun RefundEditorSheet(
         ) {
             Text(
                 if (initial == null) "Waiting for a refund" else "Edit refund",
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.titleLarge,
             )
             OutlinedTextField(
                 value = title,
