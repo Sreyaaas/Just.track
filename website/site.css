@@ -196,7 +196,7 @@ details p{color:var(--soft);padding:0 40px 22px 0;max-width:40em}
 .toc{position:sticky;top:88px;align-self:start;max-height:calc(100svh - 104px);overflow:auto}
 .toc a{display:block;padding:7px 0;text-decoration:none;font-size:16px}
 .guide section{padding-block:0 clamp(56px,6vw,96px);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px clamp(28px,5vw,80px);align-items:start}
-.guide section>div{border-top:2px solid var(--ink);padding-top:20px}
+.guide section>div:not(.phone){border-top:2px solid var(--ink);padding-top:20px}
 .guide h2{font-size:clamp(30px,3.3vw,48px)}
 .guide section>div>p{font-size:19px;margin-top:14px;max-width:34em}
 .guide dl{margin-top:24px}
