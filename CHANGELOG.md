@@ -4,38 +4,61 @@ All notable changes to just.track. Each version is on the [Releases page](https:
 
 ## v2.0.0
 
+The biggest update so far. Most pages are redrawn, trips sync between phones more easily, and there's a new Metro section. Your data comes across as it is. New sections start switched off, and a What's new page after the update lets you turn them on.
+
 ### New
-- **Metro.** Maps, fares, exits, routes and next trains for Bengaluru, Mumbai and Delhi, all offline. Plan by when you leave or when you have to arrive. A metro ride on an expense fills in From and To from your note. Train times are estimates from first and last trains, not live. Turn it on in Settings → Features.
-- **New widgets:** Next ticket and Next metro, and every other widget redrawn.
-- **Send a trip over Bluetooth** to a phone next to you, or by tapping phones.
-- **Monthly recap** of your spending, to share.
-- **More backgrounds**, app icons, menu order and vibration to choose from.
-- **UPI IDs per bank** when asking for money.
-- **Undo** on deletes everywhere.
-- **What's new** opens once after an update, with a switch for each new section. **Restore a backup** is on the first screen for a new phone.
-- **Settle up** takes the app something was ordered on for a friend, and shows its logo.
+- **Metro.** Maps, fares, exits and routes for Bengaluru, Mumbai and Delhi, with no internet.
+  - Plan a ride by when you leave or when you need to arrive, with where to change and the walk.
+  - Next trains are estimates from first and last trains and how often they run, not live times.
+  - A metro ride on an expense fills in From and To from your note, with the usual fare.
+  - Off until you turn it on in Settings → Features.
+- **Send a trip over Bluetooth.** Bring two phones together, even if they have no NFC. Both show a code, and nothing is sent until the sender checks it and taps Send. Both phones need this version; tapping with NFC and sending a file still work as before.
+- **Bills between friends on a trip.** Log what someone else paid, for anyone on the trip, with several payers or more parts for one person. Bills you weren't part of never count as your spending. You can also log money one friend gave another.
+- **A trip's group chat into bills.** Paste the chat into an AI app you already use, paste its answer back, and check each bill before it's added.
+- **Monthly recap.** Your month on one page, to keep or share.
+- **Recharges** in Bills & subscriptions: operator, number, validity and data. It opens the operator's app or a payment app, and offers to log it when you're back.
+- **Fixed and recurring deposits** that grow by their rate until they mature, and PPF, EPF, NPS, gold, bonds and crypto in Investments.
+- **Next ticket and Next metro widgets.**
+- **Add a gift card by sharing it.** Share the message or a screenshot to just.track, and the amount, number, PIN and last day are filled in for you to check.
+- **Restore a backup from the first screen** when you change phones.
+- **App icons** to choose from, the order of the side menu, and a budget that fills the chart and drops as you spend.
 
 ### Better
-- **Settle up, Trips, Bills, Recharges, Credit cards, Gift cards and coupons, Investments, Wishlist, Saved chats and Settings** are redesigned: slimmer, with the next thing to do first.
-- **Investments** work out FD and RD interest, show what's coming up, and read holdings off a screenshot with an AI app's help.
-- **Swiping on a category's panel** shows the same category in the month or day before.
+- **Trips.** A new trip page, with everyone's balance at a glance and each expense showing who paid and who it was for. Rename a person, or join two spellings of the same one. Trips in more than one currency add up properly.
+- **Settle up.** One balance for each friend across trips and everyday spending, and slimmer rows. Pick the app something was ordered on for a friend, and its logo shows on the entry.
+- **Bills & subscriptions.** Logos on the days they're due, adding by logo, finding them from a screenshot with an AI app's help, and price changes pointed out.
+- **Credit cards.** One total, what to pay and by when, and the bill day by day.
+- **Investments.** By month or all together, with a goal, what's coming up, and holdings read from a screenshot with an AI app's help.
+- **Wishlist.** Link a payment you already logged when you buy something. Wishes pop when they're bought.
+- **Saved chats.** A page for each chat, apps by their logo, carrying on with another AI app, and chats you delete are kept for a while.
+- **Watchlist.** A page for each title, how far you've got in pages, chapters or hours, and details filled in with an AI app's help.
+- **Tickets.** Adding one fits on a single screen.
+- **Scan a bill** can also log several days of payments from screenshots.
+- **UPI IDs per bank** when you ask for money or pay.
+- **Metro card top-up** hands the card's QR to your UPI app as a picture, which merchant QRs accept.
+- **Widgets** are redrawn, and changing how one looks is quicker.
+- **Settings** is slimmer, with Appearance inside Home screen, and search finds the new options.
+- **Home.** Pull the Spent list up and down with your finger. With a category open, swipe to see the same one in another month or day. Backgrounds are redrawn; Soft Waves is gone, and Aurora takes its place.
+- **Undo** after deleting, everywhere.
 - **Weekly backups** keep the last 8 weeks instead of piling up. On Android 8 and 9 they can stay when the app is removed.
-- **Sending a trip over Bluetooth** asks first: both phones show a code, and nothing goes until the sender says it matches.
-- **New installs** start with plainer categories: Groceries, Books, Education. Yours stay as they are.
-- **The save button** on an expense stays put at the bottom.
+- **The save button** on an expense stays at the bottom instead of scrolling away.
+- **New installs** start with plainer categories: Groceries, Books and Education. Yours stay as they are.
 
 ### Fixed
-- **Metro after midnight** says the last trains are still coming, or that they've stopped, instead of "First train".
-- **A recharge's next date** follows the plan's validity. Undoing a payment put it back a calendar month, and recharging late counted from the old expiry.
-- **Trip totals** follow a changed default currency straight away.
 - **A file that couldn't be opened or saved** (import, restore, backup, CSV) closed the app. It now says what went wrong, and says when it worked.
-- **Weekly backups that fail** now tell you instead of stopping quietly.
+- **Weekly backups that failed** stopped quietly. Now you're told.
 - **Sharing into a section that's off** saved it out of sight. The section now comes on with it.
-- **Bluetooth being switched off** while sending a trip could close the app.
+- **Editing a split you paid for** shared the amounts out again. It keeps what you saved.
+- **A damaged trip file** can't stop a trip from opening.
+- **Trip totals** follow a changed default currency straight away.
 - **A trip that's on now** comes first in Trips, and the page no longer says "No trips yet" while it loads.
 - **Category suggestions** match whole words, so "steam" isn't taken for tea.
 - **Large text** no longer cuts off IPO buttons or breaks city names on tickets.
-- **Typing an expense** does less work for each letter, and trip and friend totals no longer hold up the screen.
+- **Typing an expense** is lighter, and trip and friend totals no longer hold up the screen.
+
+### Good to know
+- just.track still has no internet permission. Where an AI app helps, you send the question yourself and paste the answer back.
+- Bluetooth is only used while you're sending or receiving. Android 11 and older also need Location switched on for it.
 
 ## v1.6.1
 
