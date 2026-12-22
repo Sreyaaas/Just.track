@@ -2030,9 +2030,19 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     /** Hiding only takes a part of the app out of sight; its reminders wait until it's back. */
     fun needsFeaturePick(): Boolean = prefs.needsFeaturePick()
 
+    /** What's new is shown once, to people who had the app before this version. */
+    fun needsWhatsNew(): Boolean = !prefs.needsFeaturePick() && prefs.whatsNewSeen < com.justtrack.app.ui.start.WHATS_NEW && runCatching {
+        appContext.packageManager.getPackageInfo(appContext.packageName, 0).let { it.lastUpdateTime > it.firstInstallTime }
+    }.getOrDefault(false)
+
+    fun sawWhatsNew() { prefs.whatsNewSeen = com.justtrack.app.ui.start.WHATS_NEW }
+
+    /** A backup restored on the first screen brought its own choice of sections with it. */
+    fun keepRestoredFeatures() { prefs.featuresPicked(); sawWhatsNew() }
+
     fun coreFeatures(): Set<Feature> = Feature.entries.toSet() - com.justtrack.app.data.local.startingOff
 
-    fun pickFeatures(on: Set<Feature>) = prefs.pickFeatures(on)
+    fun pickFeatures(on: Set<Feature>) { prefs.pickFeatures(on); sawWhatsNew() }
 
     fun setFeatureShown(feature: Feature, shown: Boolean) {
         prefs.setFeatureShown(feature, shown)
@@ -2440,6 +2450,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         accountId: Long? = null,
         /** The day it happened, when that isn't today. */
         day: Long? = null,
+        /** The app it was ordered on, like "amazon". */
+        via: String? = null,
     ) {
         val cleanName = personName.trim()
         if (cleanName.isEmpty() || amountMinor <= 0L) return
@@ -2458,7 +2470,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 return@launch
             }
             val accId = accountId ?: selectedAccountIdFlow.value ?: uiState.value.accounts.firstOrNull()?.accountId ?: 1L
-            repository.addFriendEntry(
+            val id = repository.addFriendEntry(
                 personName = cleanName,
                 amountMinor = amountMinor,
                 currency = currency,
@@ -2467,6 +2479,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 dateEpochDay = LocalDate.now().toEpochDay().let { today -> day?.coerceAtMost(today) ?: today },
                 accountId = accId,
             )
+            if (via != null) repository.db.transactionDao().setVia(id, via)
             _statusMessage.value = when {
                 iOweThem -> "Recorded you owe $cleanName"
                 else -> "Recorded $cleanName owes you ${MoneyFormat.formatCompact(amountMinor, currency)}"

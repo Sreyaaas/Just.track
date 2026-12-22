@@ -36,6 +36,9 @@ import java.util.UUID
  *
  * The sender keeps a tiny Bluetooth service with two parts: one the receiver writes to (start, done) and one the sender
  * streams the trip through, a piece at a time, each with its number.
+ *
+ * Nothing leaves the sender until they say yes. The receiver makes up a code, both phones show it, and the sender
+ * checks it's the same one, so a stranger's phone in the same room can't quietly take the trip.
  */
 @SuppressLint("MissingPermission") // every entry point checks [hasPermissions] first
 object NearbyTap {
@@ -53,7 +56,13 @@ object NearbyTap {
     sealed interface Event {
         /** The receiver sees a sender; [closeness] goes from 0 (just found) to 1 (touching). */
         data class Near(val closeness: Float) : Event
-        /** The phones are together and joined: time for the moment. */
+        /** The receiver has joined and is waiting for the sender to say yes to [code]. */
+        data class Waiting(val code: String) : Event
+        /** On the sender: a phone showing [code] wants it. [Session.answer] says yes or no. */
+        data class Asking(val code: String) : Event
+        /** On the sender: the phone that asked has gone, so there's nothing left to answer. */
+        data object Gone : Event
+        /** The sender said yes: time for the moment. */
         data object Joined : Event
         data class Progress(val done: Int, val total: Int) : Event
         data class Received(val bytes: ByteArray, val gzipped: Boolean) : Event
@@ -78,7 +87,21 @@ object NearbyTap {
     private val main = Handler(Looper.getMainLooper())
 
     /** One send or receive at a time; [stop] ends it and frees the radio. */
-    interface Session { fun stop() }
+    interface Session {
+        fun stop()
+
+        /** The sender's answer to [Event.Asking]. */
+        fun answer(yes: Boolean) {}
+    }
+
+    /** Four digits both phones show, from the two bytes the receiver made up. */
+    internal fun codeOf(start: ByteArray): String? {
+        if (start.size < 3 || start[0] != START) return null
+        val n = ((start[1].toInt() and 0xFF) shl 8) or (start[2].toInt() and 0xFF)
+        return (n % 10_000).toString().padStart(4, '0')
+    }
+
+    private fun newStart(): ByteArray = ByteArray(3).also { java.security.SecureRandom().nextBytes(it); it[0] = START }
 
     // ---------- sending ----------
 
@@ -102,8 +125,12 @@ object NearbyTap {
         // The packets for whoever joined: a header (gzipped, total size) then the pieces, each led by its number.
         var packets: List<ByteArray> = emptyList()
         var next = 0
+        // Every phone, watch or headset connected to this one shows up here, so sizes are kept for each,
+        // and nobody is the peer until they ask for the trip.
+        val mtus = java.util.concurrent.ConcurrentHashMap<String, Int>()
         var mtu = 23
         var peer: BluetoothDevice? = null
+        var allowed = false
 
         fun build(): List<ByteArray> {
             val room = (mtu - 3 - 2).coerceAtLeast(18)
@@ -129,16 +156,15 @@ object NearbyTap {
 
         val callback = object : BluetoothGattServerCallback() {
             override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) {
-                if (newState == BluetoothProfile.STATE_CONNECTED && peer == null) {
-                    peer = device
-                    emit(Event.Joined)
-                } else if (newState == BluetoothProfile.STATE_DISCONNECTED && device == peer) {
-                    if (packets.isNotEmpty() && next < packets.size) emit(Event.Failed("The phones came apart too soon. Hold them together a second longer."))
-                    peer = null; packets = emptyList(); next = 0
-                }
+                if (newState != BluetoothProfile.STATE_DISCONNECTED) return
+                mtus.remove(device.address)
+                if (device != peer) return
+                if (!allowed) emit(Event.Gone)
+                else if (next < packets.size) emit(Event.Failed("The phones came apart too soon. Hold them together a second longer."))
+                peer = null; allowed = false; packets = emptyList(); next = 0
             }
 
-            override fun onMtuChanged(device: BluetoothDevice, newMtu: Int) { mtu = newMtu }
+            override fun onMtuChanged(device: BluetoothDevice, newMtu: Int) { mtus[device.address] = newMtu }
 
             override fun onDescriptorWriteRequest(device: BluetoothDevice, requestId: Int, descriptor: BluetoothGattDescriptor, preparedWrite: Boolean, responseNeeded: Boolean, offset: Int, value: ByteArray?) {
                 if (responseNeeded) server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, null)
@@ -147,12 +173,21 @@ object NearbyTap {
             override fun onCharacteristicWriteRequest(device: BluetoothDevice, requestId: Int, characteristic: BluetoothGattCharacteristic, preparedWrite: Boolean, responseNeeded: Boolean, offset: Int, value: ByteArray?) {
                 if (responseNeeded) server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, null)
                 when (value?.firstOrNull()) {
-                    START -> { packets = build(); next = 0; pump(device) }
-                    DONE -> emit(Event.Sent)
+                    START -> {
+                        val code = codeOf(value)
+                        // One phone at a time; a second one is turned away, not queued.
+                        if (code == null || (peer != null && peer != device)) { runCatching { server?.cancelConnection(device) }; return }
+                        if (peer == device) return
+                        peer = device
+                        allowed = false
+                        emit(Event.Asking(code))
+                    }
+                    DONE -> if (device == peer && allowed) emit(Event.Sent)
                 }
             }
 
             override fun onNotificationSent(device: BluetoothDevice, status: Int) {
+                if (device != peer || !allowed) return
                 if (status != BluetoothGatt.GATT_SUCCESS) { emit(Event.Failed("The send stopped halfway. Try again.")); return }
                 next++
                 emit(Event.Progress((next - 1).coerceAtLeast(0) * ((mtu - 5).coerceAtLeast(18)), payload.size))
@@ -181,6 +216,22 @@ object NearbyTap {
                 runCatching { peer?.let { server?.cancelConnection(it) } }
                 runCatching { server?.close() }
             }
+
+            override fun answer(yes: Boolean) {
+                val device = peer ?: return
+                if (stopped || allowed) return
+                if (!yes) {
+                    peer = null
+                    runCatching { server?.cancelConnection(device) }
+                    return
+                }
+                mtu = mtus[device.address] ?: 23
+                packets = build()
+                next = 0
+                allowed = true
+                emit(Event.Joined)
+                runCatching { pump(device) }.onFailure { emit(Event.Failed("The other phone moved away. Hold them together and try again.")) }
+            }
         }
     }
 
@@ -201,18 +252,22 @@ object NearbyTap {
         var total = -1
         var gzipped = false
         var expect = 0
+        val start = newStart()
 
         val gattCallback = object : BluetoothGattCallback() {
             override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
                 if (newState == BluetoothProfile.STATE_CONNECTED) {
-                    emit(Event.Joined)
                     g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
                     if (!g.requestMtu(517)) g.discoverServices()
                 } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                    if (total < 0 || buffer.size() < total) emit(Event.Failed("The phones came apart too soon. Hold them together a second longer."))
+                    if (total < 0) emit(Event.Failed("It wasn't sent. They said no, or the phones moved apart. Bring them together to try again."))
+                    else if (buffer.size() < total) emit(Event.Failed("The phones came apart too soon. Hold them together a second longer."))
                     g.close()
                     if (gatt == g) gatt = null
-                    joining = false
+                    // Fresh for another go, but not straight away: a no shouldn't be asked again a second later.
+                    buffer.reset(); total = -1; expect = 0
+                    synchronized(recent) { recent.clear() }
+                    main.postDelayed({ joining = false }, 3_000)
                 }
             }
 
@@ -234,7 +289,8 @@ object NearbyTap {
             }
 
             override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
-                write(g, START)
+                write(g, start)
+                codeOf(start)?.let { emit(Event.Waiting(it)) }
             }
 
             override fun onCharacteristicChanged(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray) { take(g, value) }
@@ -252,6 +308,7 @@ object NearbyTap {
                 expect++
                 val body = packet.copyOfRange(2, packet.size)
                 if (seq == 0) {
+                    emit(Event.Joined)
                     gzipped = body.firstOrNull() == 1.toByte()
                     total = readInt(body, 1)
                 } else {
@@ -259,7 +316,7 @@ object NearbyTap {
                 }
                 emit(Event.Progress(buffer.size(), total.coerceAtLeast(1)))
                 if (total >= 0 && buffer.size() >= total) {
-                    write(g, DONE)
+                    write(g, byteArrayOf(DONE))
                     emit(Event.Received(buffer.toByteArray().copyOf(total), gzipped))
                     main.postDelayed({ runCatching { g.disconnect() } }, 400)
                 }
@@ -269,9 +326,11 @@ object NearbyTap {
         val scan = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
                 if (joining || stopped) return
-                recent.addLast(result.rssi)
-                while (recent.size > 3) recent.removeFirst()
-                val rssi = recent.average().toInt()
+                val rssi = synchronized(recent) {
+                    recent.addLast(result.rssi)
+                    while (recent.size > 3) recent.removeFirst()
+                    recent.average().toInt()
+                }
                 emit(Event.Near(((rssi - FAR_RSSI).toFloat() / (TOUCHING_RSSI - FAR_RSSI)).coerceIn(0f, 1f)))
                 if (recent.size == 3 && rssi >= TOUCHING_RSSI) {
                     joining = true
@@ -297,13 +356,13 @@ object NearbyTap {
         }
     }
 
-    private fun write(g: BluetoothGatt, what: Byte) {
+    private fun write(g: BluetoothGatt, what: ByteArray) {
         val c = g.getService(SERVICE)?.getCharacteristic(CONTROL) ?: return
         if (Build.VERSION.SDK_INT >= 33) {
-            g.writeCharacteristic(c, byteArrayOf(what), BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+            g.writeCharacteristic(c, what, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
         } else {
             @Suppress("DEPRECATION")
-            c.value = byteArrayOf(what)
+            c.value = what
             @Suppress("DEPRECATION")
             g.writeCharacteristic(c)
         }

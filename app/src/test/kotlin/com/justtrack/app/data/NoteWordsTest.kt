@@ -47,8 +47,9 @@ class NoteWordsTest {
     @Test
     fun `whole words and plurals still do`() {
         assertEquals("Food", categoryOf("evening tea"))
-        assertEquals("Eggs", categoryOf("6 eggs"))
+        assertEquals("Groceries", categoryOf("6 eggs"))
         assertEquals("Health", categoryOf("medicines"))
-        assertEquals("College works", categoryOf("printouts"))
+        assertEquals("Education", categoryOf("printouts"))
+        assertEquals("Books", categoryOf("two books"))
     }
 }

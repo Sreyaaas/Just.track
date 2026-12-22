@@ -44,9 +44,14 @@ import com.justtrack.app.ui.icon
  * everything here can be changed later in Settings → Features.
  */
 @Composable
-fun FeaturePicker(startingOn: Set<Feature>, onDone: (Set<Feature>) -> Unit) {
+fun FeaturePicker(
+    startingOn: Set<Feature>,
+    /** Changing phones: brings everything over instead. Null once it has. */
+    onRestore: (() -> Unit)? = null,
+    onDone: (Set<Feature>) -> Unit,
+) {
     val choices = remember { Feature.entries.filter { it.onThisBuild && it != Feature.TRENDS } }
-    val picked = remember { mutableStateListOf<Feature>().apply { addAll(startingOn.filter { it in choices }) } }
+    val picked = remember(startingOn) { mutableStateListOf<Feature>().apply { addAll(startingOn.filter { it in choices }) } }
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 32.dp, bottom = 8.dp)) {
@@ -57,6 +62,7 @@ fun FeaturePicker(startingOn: Set<Feature>, onDone: (Set<Feature>) -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (onRestore != null) TextButton(onClick = onRestore, contentPadding = PaddingValues(vertical = 8.dp)) { Text("Changing phones? Restore a backup") }
             }
             LazyColumn(
                 modifier = Modifier.weight(1f),

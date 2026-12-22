@@ -485,6 +485,13 @@ class AppPreferences(context: Context) {
     /** True until a new install has answered "What do you want to track?". */
     fun needsFeaturePick(): Boolean = !prefs.getBoolean(KEY_FEATURES_PICKED, false)
 
+    fun featuresPicked() { prefs.edit().putBoolean(KEY_FEATURES_PICKED, true).commit() }
+
+    /** The last "What's new" shown on this phone. */
+    var whatsNewSeen: Int
+        get() = prefs.getInt("whats_new_seen", 0)
+        set(value) = prefs.edit().putInt("whats_new_seen", value).apply()
+
     /** Saves the first-launch choice: [on] is shown, every other part is hidden. */
     fun pickFeatures(on: Set<Feature>) {
         Feature.entries.filter { it != Feature.TRENDS }.forEach { setFeatureShown(it, it in on) }

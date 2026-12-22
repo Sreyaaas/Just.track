@@ -589,7 +589,7 @@ private fun RideBoard(net: MetroNetwork, route: MetroRoute, now: java.time.Local
         if (plan == null) BoardSays(
             if (mode == PlanMode.LEAVE) "No trains after ${clock(at)}${if (tomorrow) " tomorrow" else ""}" else "No train gets you in by ${clock(at)}", "None", "", "Try another time", urgent = true,
         ) else BoardSays(
-            if (tomorrow) "Tomorrow, take the train at" else "Take the train at", clock(plan.board), "",
+            if (tomorrow) "Tomorrow, the train at about" else "Take the train at about", clock(plan.board), "",
             listOfNotNull(
                 "be there by ${clock(plan.board - BUFFER_MIN)}",
                 "in by ~${clock(plan.arrive)}",

@@ -14,11 +14,21 @@ All notable changes to just.track. Each version is on the [Releases page](https:
 - **UPI IDs per bank** when asking for money.
 - **Undo** on deletes everywhere.
 
+- **What's new** opens once after an update, with a switch for each new section. **Restore a backup** is on the first screen for a new phone.
+- **Settle up** takes the app something was ordered on for a friend, and shows its logo.
+
 ### Better
 - **Settle up, Trips, Bills, Recharges, Credit cards, Gift cards and coupons, Investments, Wishlist, Saved chats and Settings** are redesigned: slimmer, with the next thing to do first.
 - **Investments** work out FD and RD interest, show what's coming up, and read holdings off a screenshot with an AI app's help.
 
+- **Swiping on a category's panel** shows the same category in the month or day before.
+- **Weekly backups** keep the last 8 weeks instead of piling up. On Android 8 and 9 they can stay when the app is removed.
+- **Sending a trip over Bluetooth** asks first: both phones show a code, and nothing goes until the sender says it matches.
+- **New installs** start with plainer categories: Groceries, Books, Education. Yours stay as they are.
+- **The save button** on an expense stays put at the bottom.
+
 ### Fixed
+- **Metro after midnight** says the last trains are still coming, or that they've stopped, instead of "First train".
 - **A recharge's next date** follows the plan's validity. Undoing a payment put it back a calendar month, and recharging late counted from the old expiry.
 - **Trip totals** follow a changed default currency straight away.
 - **A file that couldn't be opened or saved** (import, restore, backup, CSV) closed the app. It now says what went wrong, and says when it worked.

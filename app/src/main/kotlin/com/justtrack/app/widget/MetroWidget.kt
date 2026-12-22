@@ -91,7 +91,11 @@ internal class MetroWidget : LiveWidget<MetroWidgetData>() {
             val leg = net.route(from, to)?.legs?.firstOrNull() ?: return@runCatching
             ride = "${net.station(from)?.name} → ${net.station(to)?.name}"
             trains = MetroTimes.departures(net, leg, minute, minute + 120, now.dayOfWeek.value).take(8).map(MetroTimes::clock)
-            if (trains.isEmpty()) note = boardNow(net, leg, minute, now.dayOfWeek.value)?.let { "${it.label}: ${it.big}" } ?: "Times aren't known for this line"
+            if (trains.isEmpty()) note = when (val then = MetroTimes.nextTrain(net, leg, minute, now.dayOfWeek.value)) {
+                is MetroTimes.NextTrain.Done -> "No more trains tonight" + (then.at?.let { ", first ~${MetroTimes.clock(it)}" } ?: "")
+                is MetroTimes.NextTrain.First -> "First train ~${MetroTimes.clock(then.at)}"
+                else -> null
+            } ?: "Times aren't known for this line"
         }
         MetroWidgetData(
             ride, trains, note, MetroTimes.clock(minute), held?.card?.name, held?.balanceMinor ?: 0L, held?.isLow == true,

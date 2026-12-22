@@ -294,25 +294,7 @@ fun SettingsAndImportScreen(
     var showExportDialog by remember { mutableStateOf(false) }
     var exportPassword by remember { mutableStateOf<String?>(null) }
     var showAutoLockDialog by remember { mutableStateOf(false) }
-    var lockedRestoreContent by remember { mutableStateOf<String?>(null) }
-    var pendingRestoreContent by remember { mutableStateOf<String?>(null) }
-    var restoreError by remember { mutableStateOf<String?>(null) }
-
-    val jsonRestoreLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-    ) { uri: Uri? ->
-        if (uri != null) scope.launch {
-            val content = readTextFrom(context, uri)
-            when {
-                content == null -> tell(context, "Couldn't open that file. Copy it to this phone and try again")
-                BackupCrypto.isEncrypted(content) -> {
-                    restoreError = null
-                    lockedRestoreContent = content
-                }
-                else -> pendingRestoreContent = content
-            }
-        }
-    }
+    val restoreBackup = rememberBackupRestore(onDecryptBackup) { content, _ -> onRestoreJsonBackup(content) {} }
 
     val jsonExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -357,107 +339,6 @@ fun SettingsAndImportScreen(
         )
     }
 
-    lockedRestoreContent?.let { content ->
-        var password by remember(content) { mutableStateOf("") }
-        var busy by remember(content) { mutableStateOf(false) }
-        AlertDialog(
-            onDismissRequest = { if (!busy) lockedRestoreContent = null },
-            title = { Text("This backup is locked") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "Enter the password it was saved with.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = {
-                            password = it
-                            restoreError = null
-                        },
-                        label = { Text("Password") },
-                        singleLine = true,
-                        isError = restoreError != null,
-                        supportingText = restoreError?.let { msg -> { Text(msg) } },
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    enabled = password.isNotEmpty() && !busy,
-                    onClick = {
-                        busy = true
-                        onDecryptBackup(content, password) { result ->
-                            busy = false
-                            result.onSuccess { plain ->
-                                lockedRestoreContent = null
-                                pendingRestoreContent = plain
-                            }.onFailure { err ->
-                                restoreError = if (err is BackupCrypto.WrongPasswordException) {
-                                    "Wrong password"
-                                } else {
-                                    err.localizedMessage ?: "Couldn't open this backup"
-                                }
-                            }
-                        }
-                    },
-                ) { Text(if (busy) "Unlocking…" else "Unlock") }
-            },
-            dismissButton = {
-                TextButton(enabled = !busy, onClick = { lockedRestoreContent = null }) { Text("Cancel") }
-            },
-        )
-    }
-
-    pendingRestoreContent?.let { content ->
-        // Read away from the screen: a backup with ticket files in it can be 20 MB.
-        val read by androidx.compose.runtime.produceState<Result<com.justtrack.app.data.transfer.JustTrackBackupPayload>?>(null, content) {
-            value = withContext(Dispatchers.Default) { runCatching { com.justtrack.app.data.transfer.JsonBackupManager.decodeBackup(content) } }
-        }
-        val summary = read?.getOrNull()
-        if (read != null) AlertDialog(
-            onDismissRequest = { pendingRestoreContent = null },
-            title = { Text(if (summary != null) "Replace everything with this backup?" else "Can't restore this file") },
-            text = {
-                if (summary == null || summary.accounts.isEmpty()) {
-                    Text("This file isn't a just.track backup, or it's damaged. Nothing was changed.")
-                } else {
-                    val saved = java.time.Instant.ofEpochMilli(summary.exportedAtMillis)
-                        .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-                        .format(DateTimeFormatter.ofPattern("d MMM yyyy"))
-                    val extras = buildList {
-                        summary.recurringBills?.let { add("${it.size} bills") }
-                        summary.wishlist?.let { add("${it.size} wishlist items") }
-                        summary.savedChats?.let { add("${it.size} saved chats") }
-                        add("${summary.trips.size} trips")
-                    }.joinToString(", ")
-                    Text(
-                        "Saved on $saved, with ${summary.transactions.size} records, $extras.\n\n" +
-                            "Everything currently on this phone is replaced. This can't be undone, so save a backup of the current data first if you might need it.",
-                    )
-                }
-            },
-            confirmButton = {
-                if (summary != null && summary.accounts.isNotEmpty()) {
-                    Button(onClick = {
-                        pendingRestoreContent = null
-                        onRestoreJsonBackup(content) {}
-                    }) { Text("Replace") }
-                } else {
-                    TextButton(onClick = { pendingRestoreContent = null }) { Text("OK") }
-                }
-            },
-            dismissButton = if (summary != null && summary.accounts.isNotEmpty()) {
-                { TextButton(onClick = { pendingRestoreContent = null }) { Text("Cancel") } }
-            } else {
-                null
-            },
-        )
-    }
 
     val csvExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv"),
@@ -676,7 +557,6 @@ fun SettingsAndImportScreen(
                     uiState = uiState,
                     onOpen = { page = it },
                     onReportBug = reportBug,
-                    onSelectAppearanceMode = onSelectAppearanceMode,
                 )
                 SettingsPage.CATEGORIES -> CategoriesDragGridTab(
                     allCategories = uiState.allCategories,
@@ -717,7 +597,7 @@ fun SettingsAndImportScreen(
                     onToggleAutoBackupLock = { lock ->
                         if (lock) showAutoLockDialog = true else onSetAutoBackupPassword(null)
                     },
-                    onRestoreJson = { jsonRestoreLauncher.launch(arrayOf("application/json", "*/*")) },
+                    onRestoreJson = restoreBackup,
                     onAddAccount = {
                         editingAccount = null
                         showAccountEditor = true
@@ -810,18 +690,10 @@ private fun SettingsIndex(
     uiState: TrackerUiState,
     onOpen: (SettingsPage) -> Unit,
     onReportBug: () -> Unit,
-    onSelectAppearanceMode: (ThemeAppearanceMode) -> Unit,
 ) {
     val prefs = uiState.preferences
     var query by rememberSaveable { mutableStateOf("") }
     val features = Feature.entries.filter { it.onThisBuild }
-    val budget = if (prefs.monthlyBudgetMinor > 0L) MoneyFormat.formatCompact(prefs.monthlyBudgetMinor, prefs.defaultCurrency, masked = prefs.privacyBlurEnabled) else "Not set"
-    val backup = if (prefs.lastAutoBackupEpochDay == 0L) "None yet" else when (val days = java.time.LocalDate.now().toEpochDay() - prefs.lastAutoBackupEpochDay) {
-        0L -> "Today"
-        1L -> "Yesterday"
-        else -> "$days days ago"
-    }
-
     /** How a page is set now, when a word or two can say it. */
     fun now(page: SettingsPage): String? = when (page) {
         SettingsPage.HOME -> prefs.themeStyle.displayName
@@ -830,7 +702,6 @@ private fun SettingsIndex(
         SettingsPage.FEATURES -> "${features.count { prefs.shows(it) }} of ${features.size} on"
         else -> null
     }
-    fun jump(page: SettingsPage, target: String) { SettingsJump.to = target; onOpen(page) }
     Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier
@@ -883,17 +754,6 @@ private fun SettingsIndex(
                 }
             }
             return@Column
-        }
-        // The handful people come here for, each a tap from the setting itself.
-        IndexGroup("Changed most often") {
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)) {
-                Text("Light or dark", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 4.dp))
-                ChoiceChips(ThemeAppearanceMode.entries, prefs.appearanceMode, { it.label }, onSelectAppearanceMode)
-            }
-            QuickRow("Monthly budget", budget) { jump(SettingsPage.MONEY, "Monthly budget") }
-            QuickRow("Daily reminder", if (prefs.reminderEnabled) "On" else "Off") { jump(SettingsPage.REMINDERS, "Daily reminder") }
-            QuickRow("App lock", if (prefs.biometricLockEnabled) "On" else "Off") { jump(SettingsPage.REMINDERS, "App lock") }
-            QuickRow("Last auto-backup", if (prefs.autoBackupEnabled) backup else "Off") { jump(SettingsPage.DATA, "Weekly auto-backup") }
         }
         listOf(
             "How it looks" to listOf(SettingsPage.HOME, SettingsPage.WIDGET),
@@ -973,16 +833,6 @@ private fun IndexGroup(title: String, content: @Composable ColumnScope.() -> Uni
     Column {
         Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp).semantics { heading() })
         Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(vertical = 4.dp), content = content) }
-    }
-}
-
-/** One setting and what it's set to. */
-@Composable
-private fun QuickRow(title: String, value: String, onClick: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 16.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
     }
 }
 
@@ -1631,6 +1481,9 @@ private fun SettingsPageContent(
                         }
                     }
                     if (guideOpen) GuidePage { guideOpen = false }
+                    var newOpen by remember { mutableStateOf(false) }
+                    TextButton(onClick = { newOpen = true }) { Text("What's new in this version") }
+                    if (newOpen) com.justtrack.app.ui.start.WhatsNewDialog { newOpen = false }
                 }
                 SettingsGroup("Something not working?") {
                     Text(
@@ -2189,9 +2042,9 @@ private fun DataAndAccountsTab(
                     subtitle = if (uiState.preferences.lastAutoBackupEpochDay > 0L) {
                         val d = LocalDate.ofEpochDay(uiState.preferences.lastAutoBackupEpochDay)
                             .format(DateTimeFormatter.ofPattern("dd MMM yyyy"))
-                        "Saves to Downloads/JustTrack • Last: $d"
+                        "Saves to Downloads/JustTrack, keeping the last 8 weeks • Last: $d"
                     } else {
-                        "Saves a copy to Downloads/JustTrack every 7 days"
+                        "Saves a copy to Downloads/JustTrack every 7 days, keeping the last 8 weeks"
                     },
                     checked = uiState.preferences.autoBackupEnabled,
                     onCheckedChange = onToggleAutoBackup,
@@ -2206,6 +2059,7 @@ private fun DataAndAccountsTab(
                     checked = autoBackupLocked,
                     onCheckedChange = onToggleAutoBackupLock,
                 )
+                BackupFolderAccess()
                 OutlinedButton(
                     onClick = onRunAutoBackupNow,
                     shape = RoundedCornerShape(14.dp),
@@ -2817,13 +2671,29 @@ private fun BackupPasswordDialog(
     )
 }
 
+/** Android 8 and 9: without this, weekly backups are deleted along with the app. */
+@Composable
+private fun BackupFolderAccess() {
+    val context = LocalContext.current
+    var needed by remember { mutableStateOf(com.justtrack.app.data.transfer.AutoBackupManager.needsFolderPermission(context)) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { needed = com.justtrack.app.data.transfer.AutoBackupManager.needsFolderPermission(context) }
+    if (!needed) return
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Text(
+            "On this Android version, weekly backups are deleted if you remove the app, unless it may save to Downloads.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = { ask.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) }) { Text("Allow") }
+    }
+}
+
 @Composable
 private fun PaymentMethodGroup(currency: String) {
     SettingsGroup("How friends pay you") { com.justtrack.app.ui.insights.PayWaysList(currency) }
 }
 
 /** What's in a picked file; null when it can't be opened, like one that's gone or only in the cloud. */
-private suspend fun readTextFrom(context: android.content.Context, uri: Uri): String? = withContext(Dispatchers.IO) {
+internal suspend fun readTextFrom(context: android.content.Context, uri: Uri): String? = withContext(Dispatchers.IO) {
     runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } }.getOrNull()
 }
 
@@ -2835,5 +2705,5 @@ private suspend fun saveTextTo(context: android.content.Context, uri: Uri, text:
     }.isSuccess
 }
 
-private fun tell(context: android.content.Context, message: String) =
+internal fun tell(context: android.content.Context, message: String) =
     android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()

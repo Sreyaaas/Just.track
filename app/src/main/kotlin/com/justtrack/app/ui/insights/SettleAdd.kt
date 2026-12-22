@@ -57,6 +57,8 @@ import com.justtrack.app.ui.sections.EditorSheet
 import com.justtrack.app.ui.sections.Field
 import com.justtrack.app.ui.sections.FieldLabel
 import com.justtrack.app.ui.sections.OnOff
+import com.justtrack.app.ui.components.SpendVia
+import com.justtrack.app.ui.components.ViaChip
 import com.justtrack.app.ui.sections.bleed
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
@@ -71,6 +73,8 @@ internal enum class AddKind(val label: String) { I_PAID("I paid"), THEY_PAID("Th
 internal data class FriendEntry(
     val kind: AddKind, val friend: String, val amountMinor: Long, val note: String,
     val accountId: Long?, val monthly: Boolean, val day: Long?, val trip: String?, val theyPay: Boolean,
+    /** The app it was ordered on, like "amazon". */
+    val via: String? = null,
 )
 
 /** One thing that can be settled with a friend: everyday money, or one trip. */
@@ -105,6 +109,9 @@ internal fun FriendEntrySheet(
     var amount by rememberSaveable { mutableStateOf(if (startKind == AddKind.PAID_BACK) biggest(first)?.let { MoneyFormat.formatPlainNumber(kotlin.math.abs(it.netMinor)) }.orEmpty() else "") }
     var note by rememberSaveable { mutableStateOf("") }
     var monthly by rememberSaveable { mutableStateOf(false) }
+    // The note picks the app ("amazon charger") until one is tapped.
+    var viaTapped by rememberSaveable { mutableStateOf(false) }
+    var viaChosen by rememberSaveable { mutableStateOf<String?>(null) }
     var day by rememberSaveable { mutableStateOf<Long?>(null) }
     var payFrom by rememberSaveable { mutableStateOf(defaultAccountId?.takeIf { id -> accounts.any { it.accountId == id } } ?: accounts.firstOrNull()?.accountId) }
 
@@ -200,6 +207,13 @@ internal fun FriendEntrySheet(
                 before.forEach { said -> SuggestionChip(onClick = { note = said }, label = { Text(said) }) }
             }
         }
+        val via = if (back || monthly) null else if (viaTapped) viaChosen else SpendVia.guessForFriend(note)?.key
+        if (!back && !monthly) Column {
+            FieldLabel("Ordered on (optional)")
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.bleed(20.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+                SpendVia.forFriends.forEach { v -> ViaChip(v, selected = via == v.key) { viaChosen = if (via == v.key) null else v.key; viaTapped = true } }
+            }
+        }
         if (kind == AddKind.I_PAID && accounts.isNotEmpty()) Column {
             FieldLabel("Paid from, not counted as your spend")
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.bleed(20.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
@@ -212,7 +226,7 @@ internal fun FriendEntrySheet(
         }
         Button(
             enabled = minor > 0L && !tooMuch && name.isNotEmpty() && (!back || due != null), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(50.dp),
-            onClick = { onSave(FriendEntry(kind, name, minor, note.trim(), payFrom, monthly && day == null, day, due?.trip, (due?.netMinor ?: 0L) > 0L)) },
+            onClick = { onSave(FriendEntry(kind, name, minor, note.trim().ifEmpty { SpendVia.of(via)?.label.orEmpty() }, payFrom, monthly && day == null, day, due?.trip, (due?.netMinor ?: 0L) > 0L, via)) },
         ) {
             Text(
                 when {

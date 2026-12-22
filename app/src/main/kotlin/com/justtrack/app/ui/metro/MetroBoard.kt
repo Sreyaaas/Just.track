@@ -93,7 +93,7 @@ internal fun boardNow(net: MetroNetwork, leg: MetroLeg, minute: Int, day: Int): 
     }
     is MetroTimes.NextTrain.First -> BoardSays("First train, estimated", MetroTimes.clock(next.at), "", "Not running yet")
     is MetroTimes.NextTrain.Done -> BoardSays(
-        "No more trains tonight", next.at?.let { MetroTimes.clock(it) } ?: "Closed", "", if (next.at != null) "First train tomorrow, estimated" else "", urgent = true,
+        "No more trains tonight", next.at?.let { MetroTimes.clock(it) } ?: "Closed", "", when { next.at == null -> ""; next.today -> "First train in the morning, estimated"; else -> "First train tomorrow, estimated" }, urgent = true,
     )
     MetroTimes.NextTrain.Unknown -> null
 }

@@ -299,6 +299,19 @@ object SpendVia {
         return list.filterNot { it.key == "store" } + generic
     }
 
+    /** Apps things get ordered on for a friend, most common first. */
+    val forFriends: List<Via> = listOf(
+        "amazon", "flipkart", "swiggy", "zomato", "blinkit", "zepto", "instamart", "myntra", "meesho", "ajio", "nykaa", "bigbasket",
+        "uber", "rapido", "ola", "bookmyshow", "district", "irctc", "redbus", "makemytrip",
+    ).mapNotNull { all[it] }
+
+    /** The one of [forFriends] a note names. */
+    fun guessForFriend(note: String): Via? {
+        val text = note.lowercase()
+        if (text.isBlank()) return null
+        return forFriends.firstOrNull { via -> via.words.any { word -> Regex("\\b${Regex.escape(word)}\\b").containsMatchIn(text) } }
+    }
+
     /** The option a note names, like "rapido to office". */
     fun guess(group: ViaGroup, note: String): Via? {
         val text = note.lowercase()

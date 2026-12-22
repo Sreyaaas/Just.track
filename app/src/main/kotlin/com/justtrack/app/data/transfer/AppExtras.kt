@@ -32,7 +32,7 @@ object AppExtras {
     )
 
     /** About this phone rather than you: the app lock, and when this phone last backed up. */
-    private val STAYS = setOf("biometric_lock", "last_auto_backup_epoch_day", "auto_backup_enabled", "core_defaults_v2")
+    private val STAYS = setOf("biometric_lock", "last_auto_backup_epoch_day", "auto_backup_enabled", "core_defaults_v2", "whats_new_seen")
 
     fun draftsFile(context: Context) = File(File(context.filesDir, "bills").apply { mkdirs() }, "drafts.json")
     private fun ticketDir(context: Context) = File(context.filesDir, "tickets").apply { mkdirs() }

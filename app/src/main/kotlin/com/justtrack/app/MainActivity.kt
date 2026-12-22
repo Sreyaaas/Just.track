@@ -109,13 +109,34 @@ class MainActivity : FragmentActivity() {
                 color = MaterialTheme.colorScheme.background,
             ) {
                 var picking by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(viewModel.needsFeaturePick()) }
+                // Not in the way of a share, a widget or a reminder: those go where they were going.
+                var whatsNew by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(intent?.action == Intent.ACTION_MAIN && viewModel.needsWhatsNew()) }
                 if (picking) {
-                    com.justtrack.app.ui.start.FeaturePicker(startingOn = viewModel.coreFeatures()) { on ->
+                    var startWith by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(viewModel.coreFeatures()) }
+                    var restored by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                    val restore = com.justtrack.app.ui.settings.rememberBackupRestore(viewModel::decryptBackup, fresh = true) { content, backup ->
+                        viewModel.restoreJsonBackup(content) { result ->
+                            if (result.isFailure) {
+                                com.justtrack.app.ui.settings.tell(this@MainActivity, "That backup couldn't be restored. Nothing was changed")
+                            } else if (backup.extras?.settings?.containsKey("just_track_prefs") == true) {
+                                viewModel.keepRestoredFeatures()
+                                picking = false
+                            } else {
+                                // An older backup doesn't say which sections were on: tick the ones it has things in.
+                                startWith = viewModel.coreFeatures() + com.justtrack.app.ui.settings.sectionsIn(backup)
+                                restored = true
+                                com.justtrack.app.ui.settings.tell(this@MainActivity, "Everything's back. Check the sections you want")
+                            }
+                        }
+                    }
+                    com.justtrack.app.ui.start.FeaturePicker(startWith, onRestore = restore.takeIf { !restored }) { on ->
                         viewModel.pickFeatures(on)
                         picking = false
                     }
                 } else if (locked) {
                     LockScreen()
+                } else if (whatsNew) {
+                    com.justtrack.app.ui.start.WhatsNew(prefs, viewModel::setFeatureShown) { viewModel.sawWhatsNew(); whatsNew = false }
                 } else {
                     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
                         screens.SaveableStateProvider("app") { MainNavigation(viewModel = viewModel, sections = sections) }

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -843,10 +844,11 @@ fun GlobalSearchSheet(
                         .fillMaxWidth()
                         .height(420.dp),
                 ) {
-                    items(results, key = { it.id }) { tx ->
+                    itemsIndexed(results, key = { _, tx -> tx.id }) { i, tx ->
                         val d = LocalDate.ofEpochDay(tx.dateEpochDay)
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
+                            // The date once for each day, not on every row.
+                            if (i == 0 || results[i - 1].dateEpochDay != tx.dateEpochDay) Text(
                                 text = d.format(DateTimeFormatter.ofPattern("dd MMM yyyy")),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,

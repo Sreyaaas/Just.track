@@ -45,6 +45,24 @@ class MetroTimesTest {
     }
 
     @Test
+    fun `just after midnight it is still last night`() {
+        val late = red.copy(lastTrain = "23:59")
+        val city = net.copy(lines = listOf(late, blue))
+        val leg = city.route("c", "d")!!.legs.single()
+        // The 23:59 gets to c at 00:03.
+        assertTrue(MetroTimes.nextTrain(city, leg, minute = 1, day = 3) is MetroTimes.NextTrain.Running)
+        assertEquals(MetroTimes.NextTrain.Done(6 * 60 + 4, today = true), MetroTimes.nextTrain(city, leg, minute = 30, day = 3))
+        assertEquals(MetroTimes.NextTrain.First(6 * 60 + 4), MetroTimes.nextTrain(city, leg, minute = 4 * 60, day = 3))
+        // A last train after midnight, too.
+        val later = net.copy(lines = listOf(red.copy(lastTrain = "00:30"), blue))
+        val l = later.route("c", "d")!!.legs.single()
+        assertTrue(MetroTimes.nextTrain(later, l, minute = 20, day = 1) is MetroTimes.NextTrain.Running)
+        // Planning an early arrival still finds the first trains.
+        assertTrue(MetroTimes.arriveBy(net, net.route("a", "d")!!, 6 * 60 + 40, 3)!!.board >= 6 * 60)
+        assertTrue(MetroTimes.departures(city, leg, 150, 380, 3).first() >= 6 * 60 + 4)
+    }
+
+    @Test
     fun `going the other way, trains come from the other end`() {
         val back = net.route("c", "a")!!.legs.single()
         // From d, 3.3 km back to c: 6 minutes.

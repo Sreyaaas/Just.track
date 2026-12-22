@@ -360,7 +360,7 @@ fun SettleUpScreen(
     people: List<SettleUpPerson>,
     currency: String,
     onBack: () -> Unit,
-    onRecordFriendEntry: (personName: String, amountMinor: Long, currency: String, iPaidForThem: Boolean, iOweThem: Boolean, note: String, day: Long?) -> Unit = { _, _, _, _, _, _, _ -> },
+    onRecordFriendEntry: (personName: String, amountMinor: Long, currency: String, iPaidForThem: Boolean, iOweThem: Boolean, note: String, day: Long?, via: String?) -> Unit = { _, _, _, _, _, _, _, _ -> },
     /** You pay back a friend you owe: clears the debt, adds no spend. */
     onPayFriendBack: (personName: String, amountMinor: Long, currency: String, note: String) -> Unit = { _, _, _, _ -> },
     onSettlePersonExpense: (personName: String, amountMinor: Long, currency: String, transactionId: Long?) -> Unit = { _, _, _, _ -> },
@@ -382,7 +382,7 @@ fun SettleUpScreen(
     /** Accounts to pay from when you cover a friend; the first is picked unless [defaultAccountId] says otherwise. */
     accounts: List<com.justtrack.app.data.local.AccountBalanceRow> = emptyList(),
     defaultAccountId: Long? = null,
-    onPaidForFriend: (personName: String, amountMinor: Long, currency: String, note: String, accountId: Long, day: Long?) -> Unit = { _, _, _, _, _, _ -> },
+    onPaidForFriend: (personName: String, amountMinor: Long, currency: String, note: String, accountId: Long, day: Long?, via: String?) -> Unit = { _, _, _, _, _, _, _ -> },
     /** Money that changed hands for a trip; an empty name is you. */
     onTripPayment: (tripName: String, from: String, to: String, amountMinor: Long, currency: String) -> Unit = { _, _, _, _, _ -> },
     /** Friends put away from Settle up; their entries stay in the records. */
@@ -511,10 +511,10 @@ fun SettleUpScreen(
                 e.kind == AddKind.PAID_BACK && e.trip != null -> onTripPayment(e.trip, if (e.theyPay) e.friend else "", if (e.theyPay) "" else e.friend, e.amountMinor, currency)
                 e.kind == AddKind.PAID_BACK && e.theyPay -> onSettlePersonExpense(e.friend, e.amountMinor, currency, null)
                 e.kind == AddKind.PAID_BACK && com.justtrack.app.Experiments.ON -> onPayFriendBack(e.friend, e.amountMinor, currency, e.note)
-                e.kind == AddKind.PAID_BACK -> onRecordFriendEntry(e.friend, e.amountMinor, currency, true, false, e.note, null)
+                e.kind == AddKind.PAID_BACK -> onRecordFriendEntry(e.friend, e.amountMinor, currency, true, false, e.note, null, null)
                 e.monthly -> onAddRecurringIou(e.friend, e.amountMinor, currency, e.kind == AddKind.I_PAID, e.note)
-                e.kind == AddKind.I_PAID && e.accountId != null -> onPaidForFriend(e.friend, e.amountMinor, currency, e.note, e.accountId, e.day)
-                else -> onRecordFriendEntry(e.friend, e.amountMinor, currency, e.kind == AddKind.I_PAID, e.kind == AddKind.THEY_PAID, e.note, e.day)
+                e.kind == AddKind.I_PAID && e.accountId != null -> onPaidForFriend(e.friend, e.amountMinor, currency, e.note, e.accountId, e.day, e.via)
+                else -> onRecordFriendEntry(e.friend, e.amountMinor, currency, e.kind == AddKind.I_PAID, e.kind == AddKind.THEY_PAID, e.note, e.day, e.via)
             }
             adding = null
         }
@@ -986,6 +986,10 @@ fun SettleUpScreen(
                                                 .heightIn(min = 56.dp)
                                                 .padding(vertical = 6.dp, horizontal = if (hit) 8.dp else 0.dp),
                                         ) {
+                                            com.justtrack.app.ui.components.SpendVia.of(tx.via)?.let {
+                                                com.justtrack.app.ui.components.ViaMark(it, 32.dp)
+                                                Spacer(Modifier.width(12.dp))
+                                            }
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
                                                     text = litUp(tx.description.ifBlank { tx.categoryName ?: person.personName }, if (hit) search else "", MaterialTheme.colorScheme.primary),
@@ -1125,7 +1129,7 @@ private fun EntryPeek(
             Text(
                 listOfNotNull(
                     LocalDate.ofEpochDay(tx.dateEpochDay).format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy")),
-                    tx.categoryName, tx.accountName, tx.tripTag?.let { "Trip: $it" },
+                    com.justtrack.app.ui.components.SpendVia.of(tx.via)?.label, tx.categoryName, tx.accountName, tx.tripTag?.let { "Trip: $it" },
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -255,7 +255,8 @@ fun HomeScreen(
     var showCustomDatePicker by remember { mutableStateOf(false) }
     var showScheduledDialog by remember { mutableStateOf(false) }
     var showMonthInsights by remember { mutableStateOf(false) }
-    var expandedPieCategory by remember(uiState.period, uiState.breakdownMode) { mutableStateOf<CategoryEntity?>(null) }
+    // Kept while the month or day changes, so swiping shows the same category in the one before.
+    var expandedPieCategory by remember(uiState.breakdownMode) { mutableStateOf<CategoryEntity?>(null) }
     var isDroplistFullScreen by remember(expandedPieCategory) { mutableStateOf(false) }
     var droplistRoomPx by remember { mutableFloatStateOf(0f) }
     var swipeSettleJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -1736,6 +1737,11 @@ private fun PieCategoryDroplistCard(
                     TextButton(onClick = { onlyApp = null }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Show all") }
                 }
             }
+            if (transactions.isEmpty()) Text(
+                "Nothing in ${category.name} here. Swipe for another month or day.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 14.dp),
+            )
             if (shown.isNotEmpty()) {
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),

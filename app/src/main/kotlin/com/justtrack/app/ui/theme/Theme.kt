@@ -44,6 +44,7 @@ val LocalTrackerColors = staticCompositionLocalOf {
     )
 }
 
+private val ANDROIDS_OWN_INVERSE = listOf(androidx.compose.material3.lightColorScheme(), androidx.compose.material3.darkColorScheme()).map { it.inversePrimary }
 private val ANDROIDS_OWN = listOf(androidx.compose.material3.lightColorScheme(), androidx.compose.material3.darkColorScheme()).map { it.surfaceContainerHighest }
 
 @Composable
@@ -64,7 +65,7 @@ fun JustTrackTheme(
     }
 
     val context = LocalContext.current
-    val colorScheme: ColorScheme = when (themeStyle) {
+    fun schemeFor(useDark: Boolean): ColorScheme = when (themeStyle) {
         AppThemeStyle.MATERIAL_YOU -> {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 if (useDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -88,6 +89,11 @@ fun JustTrackTheme(
         AppThemeStyle.TROPICAL_LIME -> if (useDark) LimeDarkScheme else LimeLightScheme
         AppThemeStyle.ROYAL_PLUM -> if (useDark) PlumDarkScheme else PlumLightScheme
     }
+    val base = schemeFor(useDark)
+    // The palettes don't name colours for messages at the bottom, and Android's purple filled the gap in "Undo".
+    val colorScheme = if (base.inversePrimary !in ANDROIDS_OWN_INVERSE) base else base.copy(
+        inverseSurface = base.onSurface, inverseOnSurface = base.surface, inversePrimary = schemeFor(!useDark).primary,
+    )
 
     val semanticColors = if (useDark) {
         TrackerSemanticColors(

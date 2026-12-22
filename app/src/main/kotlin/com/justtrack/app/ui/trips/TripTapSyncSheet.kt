@@ -121,6 +121,9 @@ fun TripTapSyncSheet(
     var armed by remember { mutableStateOf<Pair<ByteArray, Boolean>?>(null) }
     var closeness by remember { mutableStateOf(0f) }
     var bleError by remember { mutableStateOf<String?>(null) }
+    /** Sending: the code on the phone that's asking. Receiving: the code this phone is showing. */
+    var bleCode by remember { mutableStateOf<String?>(null) }
+    var bleSession by remember { mutableStateOf<NearbyTap.Session?>(null) }
 
     // The moment both phones play when they meet; what came through lands only once it has played.
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -241,19 +244,23 @@ fun TripTapSyncSheet(
     // Bluetooth runs beside NFC: the sender shows up nearby, the receiver joins when the phones are held together.
     DisposableEffect(mode, armed, bleUsable) {
         bleError = null
+        bleCode = null
         closeness = 0f
         var lastStep = 0
         val session = if (!bleUsable) null else when (mode) {
             TapSyncMode.SEND -> armed?.let { (bytes, gz) ->
                 NearbyTap.send(activity, bytes, gz) { e ->
                     when (e) {
+                        is NearbyTap.Event.Asking -> { bleError = null; bleCode = e.code; haptics.confirm() }
+                        NearbyTap.Event.Gone -> { bleCode = null; bleError = "The other phone moved away before you answered." }
                         NearbyTap.Event.Joined -> {
+                            bleCode = null
                             startMoment()
                             if (askName && senderName.isNotBlank()) com.justtrack.app.data.local.PaymentStore.setSelfName(activity, senderName.trim())
                         }
                         is NearbyTap.Event.Progress -> momentProgress = e.done.toFloat() / e.total.coerceAtLeast(1)
                         NearbyTap.Event.Sent -> finishSend()
-                        is NearbyTap.Event.Failed -> { endMoment(); bleError = e.message }
+                        is NearbyTap.Event.Failed -> { endMoment(); bleCode = null; bleError = e.message }
                         else -> {}
                     }
                 }
@@ -266,15 +273,21 @@ fun TripTapSyncSheet(
                         if (step > lastStep) TapFeel.closer(activity, e.closeness)
                         lastStep = step
                     }
-                    NearbyTap.Event.Joined -> startMoment()
+                    is NearbyTap.Event.Waiting -> { receiveState = ReceiveUiState.Waiting; bleCode = e.code; haptics.confirm() }
+                    NearbyTap.Event.Joined -> { bleCode = null; startMoment() }
                     is NearbyTap.Event.Progress -> momentProgress = e.done.toFloat() / e.total.coerceAtLeast(1)
                     is NearbyTap.Event.Received -> deliver(TripNfcPayload.decode(e.bytes, e.gzipped))
-                    is NearbyTap.Event.Failed -> { endMoment(); receiveState = ReceiveUiState.Error(e.message) }
+                    is NearbyTap.Event.Failed -> { endMoment(); bleCode = null; closeness = 0f; receiveState = ReceiveUiState.Error(e.message) }
                     else -> {}
                 }
             }
         }
-        onDispose { session?.stop() }
+        bleSession = session
+        onDispose { session?.stop(); bleSession = null }
+    }
+
+    if (mode == TapSyncMode.SEND) bleCode?.let { code ->
+        SendToThisPhone(tripName ?: "this $thing", code) { yes -> bleCode = null; bleSession?.answer(yes) }
     }
 
     momentAt?.let {
@@ -439,6 +452,7 @@ fun TripTapSyncSheet(
             } else {
                 val message = when (val st = receiveState) {
                     ReceiveUiState.Waiting -> when {
+                        bleCode != null -> "Your code is $bleCode. They check it matches on their phone, then tap Send."
                         bleUsable && closeness > 0f -> if (closeness > 0.7f) "Almost… hold the tops together." else "Found their phone. Bring it closer."
                         nfcReady && bleUsable -> "Bring your phone's top to theirs, or hold the backs together, while they have Tap to sync open."
                         nfcReady -> "Hold your phone's back to your friend's phone while they have Tap to sync open."
@@ -496,6 +510,23 @@ fun TripTapSyncSheet(
             }
         }
     }
+}
+
+/** Asked on the sending phone before anything goes: the code has to be the one on the friend's phone. */
+@Composable
+internal fun SendToThisPhone(what: String, code: String, onAnswer: (Boolean) -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { onAnswer(false) },
+        title = { Text("Send $what?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Send only if your friend's phone shows this code.")
+                Text(code, style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
+            }
+        },
+        confirmButton = { androidx.compose.material3.Button(onClick = { onAnswer(true) }) { Text("Send") } },
+        dismissButton = { TextButton(onClick = { onAnswer(false) }) { Text("Don't send") } },
+    )
 }
 
 @Composable

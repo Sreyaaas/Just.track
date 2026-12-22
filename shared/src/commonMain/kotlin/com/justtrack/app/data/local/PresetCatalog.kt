@@ -22,7 +22,6 @@ object PresetCatalog {
     )
 
     val defaultCategories: List<CategoryEntity> = listOf(
-        // Core Monefy expense categories + user custom expense categories (deduplicated)
         CategoryEntity(name = "Food", type = CategoryType.EXPENSE, iconKey = "food", colorHex = 0xFF4CAF50L, pinnedForWidget = true, sortOrder = 0),
         CategoryEntity(name = "Transport", type = CategoryType.EXPENSE, iconKey = "transport", colorHex = 0xFF2196F3L, pinnedForWidget = true, sortOrder = 1),
         CategoryEntity(name = "Petrol", type = CategoryType.EXPENSE, iconKey = "petrol", colorHex = 0xFFFF9800L, isCustom = true, pinnedForWidget = true, sortOrder = 2),
@@ -32,9 +31,9 @@ object PresetCatalog {
         CategoryEntity(name = "Health", type = CategoryType.EXPENSE, iconKey = "health", colorHex = 0xFFF44336L, sortOrder = 7),
         CategoryEntity(name = "Sports", type = CategoryType.EXPENSE, iconKey = "sports", colorHex = 0xFF009688L, sortOrder = 8),
         CategoryEntity(name = "Entertainment", type = CategoryType.EXPENSE, iconKey = "entertainment", colorHex = 0xFFE91E63L, sortOrder = 9),
-        CategoryEntity(name = "Eggs", type = CategoryType.EXPENSE, iconKey = "eggs", colorHex = 0xFFFFB300L, isCustom = true, sortOrder = 10),
-        CategoryEntity(name = "Ts.Books", type = CategoryType.EXPENSE, iconKey = "books", colorHex = 0xFF5C6BC0L, isCustom = true, sortOrder = 11),
-        CategoryEntity(name = "College works", type = CategoryType.EXPENSE, iconKey = "school", colorHex = 0xFF26A69AL, isCustom = true, sortOrder = 12),
+        CategoryEntity(name = "Groceries", type = CategoryType.EXPENSE, iconKey = "grocery", colorHex = 0xFFFFB300L, isCustom = true, sortOrder = 10),
+        CategoryEntity(name = "Books", type = CategoryType.EXPENSE, iconKey = "books", colorHex = 0xFF5C6BC0L, isCustom = true, sortOrder = 11),
+        CategoryEntity(name = "Education", type = CategoryType.EXPENSE, iconKey = "school", colorHex = 0xFF26A69AL, isCustom = true, sortOrder = 12),
         CategoryEntity(name = "Tech related", type = CategoryType.EXPENSE, iconKey = "tech", colorHex = 0xFF607D8BL, isCustom = true, sortOrder = 13),
         CategoryEntity(name = "Trip", type = CategoryType.EXPENSE, iconKey = "trip", colorHex = 0xFF03A9F4L, isCustom = true, sortOrder = 14),
         CategoryEntity(name = "Gifts", type = CategoryType.EXPENSE, iconKey = "gifts", colorHex = 0xFFEC407AL, sortOrder = 15),
@@ -45,11 +44,10 @@ object PresetCatalog {
         CategoryEntity(name = "Taxi", type = CategoryType.EXPENSE, iconKey = "taxi", colorHex = 0xFFFBC02DL, sortOrder = 20),
         CategoryEntity(name = "Communications", type = CategoryType.EXPENSE, iconKey = "phone", colorHex = 0xFF29B6F6L, sortOrder = 21),
         CategoryEntity(name = "Pets", type = CategoryType.EXPENSE, iconKey = "pets", colorHex = 0xFF8D6E63L, sortOrder = 22),
-        // Income categories (Monefy defaults + exact custom spellings)
         CategoryEntity(name = "Salary", type = CategoryType.INCOME, iconKey = "work", colorHex = 0xFF2E9E5BL, sortOrder = 0),
         CategoryEntity(name = "Deposits", type = CategoryType.INCOME, iconKey = "bank", colorHex = 0xFF00897BL, sortOrder = 1),
         CategoryEntity(name = "Savings", type = CategoryType.INCOME, iconKey = "savings", colorHex = 0xFF43A047L, sortOrder = 2),
-        CategoryEntity(name = "Friends(recieve)", type = CategoryType.INCOME, iconKey = "receive", colorHex = 0xFF7CB342L, isCustom = true, sortOrder = 3),
+        CategoryEntity(name = "Friends", type = CategoryType.INCOME, iconKey = "receive", colorHex = 0xFF7CB342L, isCustom = true, sortOrder = 3),
     )
 
     private val dynamicPalette = listOf(
@@ -75,6 +73,7 @@ object PresetCatalog {
         return when {
             "food" in lower || "meal" in lower || "eat" in lower -> "food"
             "egg" in lower -> "eggs"
+            "grocer" in lower -> "grocery"
             "petrol" in lower || "fuel" in lower || "gas" in lower -> "petrol"
             "car" in lower -> "car"
             "taxi" in lower || "cab" in lower || "auto" in lower -> "taxi"
@@ -82,7 +81,7 @@ object PresetCatalog {
             "friend" in lower && "rec" in lower -> "receive"
             "friend" in lower -> "friends"
             "book" in lower -> "books"
-            "college" in lower || "school" in lower || "study" in lower -> "school"
+            "college" in lower || "school" in lower || "educat" in lower || "study" in lower -> "school"
             "tech" in lower || "laptop" in lower -> "tech"
             "trip" in lower || "travel" in lower -> "trip"
             "gift" in lower -> "gifts"

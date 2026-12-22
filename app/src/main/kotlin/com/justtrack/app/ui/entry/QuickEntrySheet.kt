@@ -742,7 +742,8 @@ fun QuickEntrySheet(
     }
     var onlineTapped by remember(request.requestNonce) { mutableStateOf<Boolean?>(null) }
     val online = onlineTapped ?: (via != null && SpendVia.of(via)?.let { !SpendVia.isOffline(it) } ?: (via !in SpendVia.OFFLINE))
-    fun viaToSave(): String? = via?.takeIf { key -> viaGroup != null && SpendVia.options(viaGroup).any { it.key == key } }
+    // A category with no apps of its own (Friends) keeps what the entry was saved with.
+    fun viaToSave(): String? = if (viaGroup == null) editing?.via?.takeIf { txType == TransactionType.EXPENSE } else via?.takeIf { key -> viaGroup != null && SpendVia.options(viaGroup).any { it.key == key } }
 
     // The card it was paid with stays on offer while editing, even if the note no longer matches.
     val cardOnOffer = if (txType != TransactionType.EXPENSE) null else {
@@ -2054,10 +2055,9 @@ fun QuickEntrySheet(
                     keyHeight = if (fillHeight) null else 54.dp,
                     modifier = if (fillHeight) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth(),
                 )
-
-                Spacer(Modifier.height(4.dp))
-
-                // Bottom Action: TRANSFER / CHOOSE CATEGORY / ADD TO <CATEGORY>
+            }
+            // TRANSFER / CHOOSE CATEGORY / ADD TO <CATEGORY>. Outside what scrolls, so nothing above can push it away.
+            val saveContent: @Composable () -> Unit = {
                 val hasValidAmount = evaluatedMinor != null && evaluatedMinor > 0L
                 if (txType == TransactionType.TRANSFER) {
                     val fromId = selectedAccount?.accountId ?: 1L
@@ -2235,6 +2235,7 @@ fun QuickEntrySheet(
                             .padding(top = 4.dp),
                     ) {
                         keypadContent(true)
+                        saveContent()
                     }
                 }
             } else {
@@ -2245,13 +2246,17 @@ fun QuickEntrySheet(
                         .navigationBarsPadding()
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                         .imePadding()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                        .padding(horizontal = 16.dp),
                 ) {
-                    formContent()
-                    Spacer(Modifier.weight(1f))
-                    keypadContent(false)
+                    Column(
+                        modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        formContent()
+                        Spacer(Modifier.weight(1f))
+                        keypadContent(false)
+                    }
+                    Box(Modifier.padding(top = 4.dp, bottom = 8.dp)) { saveContent() }
                 }
             }
                 val overlayBounds = noteFieldBounds

@@ -13,6 +13,8 @@ object MetroTimes {
     private const val KM_PER_MIN = 0.55
     /** Rough distance between stations when a line has no distances. */
     private const val KM_PER_STOP = 1.2
+    /** Until 3 at night it still counts as the evening before. */
+    private const val NIGHT_ENDS = 3 * 60
 
     /** Minutes since midnight of "HH:mm"; null when it isn't one. */
     fun minutesOf(time: String?): Int? {
@@ -130,8 +132,8 @@ object MetroTimes {
         data class Running(val inMin: Int, val everyMin: Int, val lastAt: Int?) : NextTrain
         /** Before the first train: it comes about [at]. */
         data class First(val at: Int) : NextTrain
-        /** After the last train: the first tomorrow is about [at]. */
-        data class Done(val at: Int?) : NextTrain
+        /** After the last train: the next first one is about [at], [today] when it's already past midnight. */
+        data class Done(val at: Int?, val today: Boolean = false) : NextTrain
         data object Unknown : NextTrain
     }
 
@@ -141,6 +143,18 @@ object MetroTimes {
      * [day] is 1 (Monday) to 7 (Sunday).
      */
     fun nextTrain(network: MetroNetwork, leg: MetroLeg, minute: Int, day: Int): NextTrain {
+        // Just after midnight it's still last night's service: its last trains may be on their way, or it has shut.
+        if (minute in 0 until NIGHT_ENDS) {
+            val night = service(network, leg, minute + 1440, if (day == 1) 7 else day - 1)
+            if (night is NextTrain.Running) return night
+            val first = service(network, leg, minute, day)
+            return if (night is NextTrain.Done && first is NextTrain.First) NextTrain.Done(first.at, today = true) else first
+        }
+        return service(network, leg, minute, day)
+    }
+
+    /** [nextTrain] on [day]'s own trains, with [minute] going on past 1440 for the small hours after it. */
+    private fun service(network: MetroNetwork, leg: MetroLeg, minute: Int, day: Int): NextTrain {
         val line = leg.line
         val sunday = day == 7
         val first = minutesOf(
@@ -154,17 +168,16 @@ object MetroTimes {
         val offset = if (start == leg.from) 0 else (legKm(line, start, leg.from, abs(seg.indexOf(leg.from) - seg.indexOf(start))) / KM_PER_MIN).roundToInt()
         val firstHere = first + offset
         val lastHere = last?.plus(offset)
-        val now = if (last != null && last > 1440 && minute < 4 * 60) minute + 1440 else minute
         val tomorrowFirst = minutesOf(
             when (day) { 6 -> line.sundayFirstTrain ?: network.sundayFirstTrain; 7 -> line.mondayFirstTrain ?: network.mondayFirstTrain; else -> null } ?: line.firstTrain,
         )?.plus(offset)
         return when {
-            now < firstHere -> NextTrain.First(firstHere)
-            lastHere != null && now > lastHere -> NextTrain.Done(tomorrowFirst)
+            minute < firstHere -> NextTrain.First(firstHere)
+            lastHere != null && minute > lastHere -> NextTrain.Done(tomorrowFirst)
             else -> {
-                val every = everyMin(network, line, minute, sunday)
-                val next = firstHere + ceil((now - firstHere).toDouble() / every).toInt() * every
-                NextTrain.Running((next - now).coerceAtLeast(0), every, lastHere)
+                val every = everyMin(network, line, minute % 1440, sunday)
+                val next = firstHere + ceil((minute - firstHere).toDouble() / every).toInt() * every
+                NextTrain.Running((next - minute).coerceAtLeast(0), every, lastHere)
             }
         }
     }
@@ -175,7 +188,7 @@ object MetroTimes {
      */
     fun departures(network: MetroNetwork, leg: MetroLeg, from: Int, until: Int, day: Int): List<Int> {
         val out = mutableListOf<Int>()
-        var m = from
+        var m = maxOf(0, from)
         repeat(60) {
             if (m > until) return out
             when (val n = nextTrain(network, leg, m, day)) {
@@ -186,7 +199,8 @@ object MetroTimes {
                     m = t + 1
                 }
                 is NextTrain.First -> if (n.at > until || n.at <= m) return out else m = n.at
-                else -> return out
+                is NextTrain.Done -> if (!n.today || n.at == null || n.at > until || n.at <= m) return out else m = n.at
+                NextTrain.Unknown -> return out
             }
         }
         return out

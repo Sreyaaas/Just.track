@@ -906,6 +906,7 @@ class TrackerRepository(
         if (snackWords.any { saysWord(cleaned, it) }) {
             categories.firstOrNull { it.name.equals("Snacks", ignoreCase = true) }?.let { return it.id }
         }
+        // "A|B" is B when there's no A: older installs started with other names.
         val keywordToCategoryName = mapOf(
             "biriyani" to "Food",
             "dinner" to "Food",
@@ -918,7 +919,7 @@ class TrackerRepository(
             "tea" to "Food",
             "coffee" to "Food",
             "lime" to "Food",
-            "egg" to "Eggs",
+            "egg" to "Eggs|Groceries|Food",
             "petrol" to "Petrol",
             "fuel" to "Petrol",
             "diesel" to "Petrol",
@@ -929,10 +930,10 @@ class TrackerRepository(
             "uber" to "Transport",
             "ola" to "Transport",
             "train" to "Transport",
-            "friend" to if (type == TransactionType.INCOME) "Friends(recieve)" else "Friends",
-            "book" to "Ts.Books",
-            "college" to "College works",
-            "print" to "College works",
+            "friend" to "Friends|Friends(recieve)",
+            "book" to "Books|Ts.Books|Education",
+            "college" to "College works|Education",
+            "print" to "College works|Education",
             "football" to "Sports",
             "cricket" to "Sports",
             "gym" to "Sports",
@@ -955,7 +956,7 @@ class TrackerRepository(
             .firstOrNull { (kw, _) -> saysWord(cleaned, kw) }
             ?.value
         if (matchedName != null) {
-            categories.firstOrNull { it.name.equals(matchedName, ignoreCase = true) }?.let { return it.id }
+            matchedName.split('|').firstNotNullOfOrNull { name -> categories.firstOrNull { it.name.equals(name, ignoreCase = true) } }?.let { return it.id }
         }
         return categories.firstOrNull { cleaned.contains(it.name.lowercase()) }?.id
     }
