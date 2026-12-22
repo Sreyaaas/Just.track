@@ -117,7 +117,7 @@ object NearbyTap {
             if (next >= packets.size) return
             val p = packets[next]
             val ok = if (Build.VERSION.SDK_INT >= 33) {
-                s.notifyCharacteristicChanged(device, stream, false, p) == BluetoothGatt.GATT_SUCCESS
+                s.notifyCharacteristicChanged(device, stream, false, p) == android.bluetooth.BluetoothStatusCodes.SUCCESS
             } else {
                 @Suppress("DEPRECATION")
                 stream.value = p

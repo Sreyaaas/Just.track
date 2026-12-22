@@ -166,6 +166,7 @@ private fun read(tag: Tag): Read {
 }
 
 /** Cards lose power for a moment when they move even a little, so this starts again a few times before giving up. */
+@android.annotation.SuppressLint("LogTagMismatch") // The tags do match; lint reads them wrong.
 private fun numberOf(chip: IsoDep, id: String): CardSecrets? {
     repeat(4) {
         try {

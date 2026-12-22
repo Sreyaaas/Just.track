@@ -89,6 +89,7 @@ private fun pageOf(feature: Feature): androidx.navigation3.runtime.NavKey = when
     Feature.TRENDS -> Main
 }
 
+@android.annotation.SuppressLint("UnusedMaterial3ScaffoldPaddingParameter") // Each page keeps its own insets.
 @Composable
 fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
     val backStack = rememberNavBackStack(Main)
@@ -386,7 +387,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                 .clipToBounds(),
         ) {
             val animationsEnabled = LocalAnimationsEnabled.current
-            val hostActivity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+            val hostActivity = androidx.activity.compose.LocalActivity.current
             NavDisplay(
                 backStack = backStack,
                 // On the first screen Back leaves the app; emptying the stack would crash it.
