@@ -62,7 +62,7 @@ enum class HomeBackdropStyle(val displayName: String, val subtitle: String) {
     SPEND_GLOW("Spend Glow", "Your top categories' colours glow behind the chart"),
     ORBIT_RINGS("Orbit", "Night sky with lights circling the chart"),
     DOT_GRID("Dots", "Colour-shifting dots, brightest round the chart"),
-    SOFT_WAVES("Silk", "Ribbons of colour drifting along the bottom"),
+    FUNKY("Funky", "Seventies stripes and slow-turning daisies"),
 }
 
 enum class BackdropIntensity(val label: String, val factor: Float) {
@@ -244,7 +244,7 @@ class AppPreferences(context: Context) {
                 it.name == prefs.getString(KEY_MAIN_LAYOUT_STYLE, MainLayoutStyle.DONUT_RING.name)
             } ?: MainLayoutStyle.DONUT_RING,
             homeBackdropStyle = HomeBackdropStyle.entries.firstOrNull {
-                it.name == prefs.getString(KEY_HOME_BACKDROP_STYLE, null)
+                it.name == prefs.getString(KEY_HOME_BACKDROP_STYLE, null) || (it == HomeBackdropStyle.FUNKY && prefs.getString(KEY_HOME_BACKDROP_STYLE, null) == "SOFT_WAVES")
             } ?: HomeBackdropStyle.AURORA,
             homeBackdropIntensity = BackdropIntensity.entries.firstOrNull {
                 it.name == prefs.getString(KEY_HOME_BACKDROP_INTENSITY, null)

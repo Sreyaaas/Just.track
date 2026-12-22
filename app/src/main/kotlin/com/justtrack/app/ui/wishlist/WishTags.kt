@@ -29,9 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -41,7 +39,6 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -91,7 +88,7 @@ internal fun WishHero(status: WishlistStatus, count: Int, total: String, onPlay:
     }
     Column(
         verticalArrangement = Arrangement.spacedBy(2.dp),
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Brush.linearGradient(listOf(from, to))).drawBehind { sprinkles() }.padding(22.dp),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Brush.linearGradient(listOf(from, to))).padding(22.dp),
     ) {
         Text(
             when (status) {
@@ -114,30 +111,6 @@ internal fun WishHero(status: WishlistStatus, count: Int, total: String, onPlay:
             Text("This or that?", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
         }
     }
-}
-
-/** Paper scraps, thrown at the right-hand side where there's no writing. */
-private fun DrawScope.sprinkles() {
-    val scraps = listOf(0.70f to 0.16f, 0.82f to 0.30f, 0.94f to 0.14f, 0.76f to 0.52f, 0.91f to 0.50f, 0.68f to 0.80f, 0.84f to 0.74f, 0.96f to 0.84f, 0.59f to 0.93f)
-    scraps.forEachIndexed { i, (x, y) ->
-        val at = Offset(size.width * x, size.height * y)
-        val color = papers[i % papers.size]
-        val s = (7 + i % 3 * 4).dp.toPx()
-        rotate(i * 37f, at) {
-            when (i % 3) {
-                0 -> drawRoundRect(color, at - Offset(s / 2, s), Size(s, s * 2), CornerRadius(s / 3))
-                1 -> drawCircle(color, s * 0.6f, at)
-                else -> drawPath(heart(at, s * 1.5f), color)
-            }
-        }
-    }
-}
-
-private fun heart(at: Offset, s: Float) = Path().apply {
-    moveTo(at.x, at.y + s * 0.6f)
-    cubicTo(at.x - s * 1.2f, at.y - s * 0.2f, at.x - s * 0.5f, at.y - s, at.x, at.y - s * 0.35f)
-    cubicTo(at.x + s * 0.5f, at.y - s, at.x + s * 1.2f, at.y - s * 0.2f, at.x, at.y + s * 0.6f)
-    close()
 }
 
 /** A rubber stamp across a tag. */

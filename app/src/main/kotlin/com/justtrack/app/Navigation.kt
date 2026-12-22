@@ -649,6 +649,7 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                             onMoveItem = viewModel::moveWishlistItem,
                             onLogItem = viewModel::logWishlistItem,
                             onDeleteItem = viewModel::deleteWishlistItem,
+                            onOpenPayment = { tx -> viewModel.openQuickEntry(editing = tx) },
                             transactions = allTransactionsForAnalysis,
                         )
                         }

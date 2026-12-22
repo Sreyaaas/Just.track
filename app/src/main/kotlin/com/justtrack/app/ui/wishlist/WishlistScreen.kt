@@ -1,12 +1,14 @@
 package com.justtrack.app.ui.wishlist
 
+import com.justtrack.app.data.local.WishLinks
+import com.justtrack.app.domain.WishPayments
 import android.content.Intent
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import android.widget.Toast
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -44,9 +46,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.draw.clip
@@ -86,9 +87,6 @@ import com.justtrack.app.ui.sections.today
 import com.justtrack.app.ui.theme.LocalAnimationsEnabled
 import com.justtrack.app.ui.theme.LocalPrivacyBlur
 import com.justtrack.app.ui.theme.LocalTrackerColors
-import kotlin.math.PI
-import kotlin.math.sin
-import kotlin.random.Random
 import kotlinx.coroutines.launch
 
 @Composable
@@ -108,7 +106,10 @@ fun WishlistScreen(
     /** Where something shared can go, the wishlist included. */
     shareTo: List<Feature> = emptyList(),
     onMoveShared: (Feature) -> Unit = {},
+    /** Opens a payment that bought something here. */
+    onOpenPayment: (TransactionDetailRow) -> Unit = {},
 ) {
+    val context = LocalContext.current
     val habits = remember(transactions, currency, monthlyIncomeMinor) {
         WishlistHints.learn(transactions, todayLocal(), currency, monthlyIncomeMinor)
     }
@@ -123,6 +124,25 @@ fun WishlistScreen(
     var playing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<WishlistItemEntity?>(null) }
     var celebrating by remember { mutableStateOf<WishlistItemEntity?>(null) }
+    var linking by remember { mutableStateOf<WishlistItemEntity?>(null) }
+    var linksChanged by remember { mutableStateOf(0) }
+    val paidBy = remember(items, transactions, linksChanged) {
+        val byMade = transactions.associateBy { it.createdAtMillis }
+        items.filter { it.status == WishlistStatus.BOUGHT }.mapNotNull { i -> WishLinks.of(context, i)?.let { l -> byMade[l.paidMillis]?.let { i.id to (it to l.tagMinor) } } }.toMap()
+    }
+    fun link(item: WishlistItemEntity, tx: TransactionDetailRow) {
+        val before = WishLinks.of(context, item)
+        onSaveItem(WishPayments.bought(item, tx))
+        // What the list said first, however often the payment is changed.
+        WishLinks.set(context, item, WishLinks.Link(tx.createdAtMillis, before?.tagMinor ?: if (tx.currency.equals(item.currency, ignoreCase = true)) item.priceMinor else 0L))
+        linksChanged++
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            if (snackbar.showSnackbar("${item.title.take(30)} linked to your payment", actionLabel = "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
+                onMoveItem(item, item.status); WishLinks.set(context, item, before); linksChanged++
+            }
+        }
+    }
     LaunchedEffect(pendingShared) {
         if (pendingShared != null) {
             editing = null
@@ -133,13 +153,15 @@ fun WishlistScreen(
     }
 
     fun move(item: WishlistItemEntity, to: WishlistStatus) {
+        val linked = WishLinks.of(context, item)
+        WishLinks.set(context, item, null)
         onMoveItem(item, to)
         if (to == WishlistStatus.BOUGHT) celebrating = item
         else scope.launch {
             snackbar.currentSnackbarData?.dismiss()
             val said = if (to == WishlistStatus.SKIPPED) "Skipped ${item.title.take(30)}" else "${item.title.take(30)} is back on your list"
             // Put back exactly as it was, whichever list it came from.
-            if (snackbar.showSnackbar(said, actionLabel = "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) onMoveItem(item, item.status)
+            if (snackbar.showSnackbar(said, actionLabel = "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) { onMoveItem(item, item.status); WishLinks.set(context, item, linked); linksChanged++ }
         }
     }
 
@@ -166,8 +188,13 @@ fun WishlistScreen(
             onAdd = { celebrating = null; onLogItem(item) },
             onUndo = { celebrating = null; onMoveItem(item, item.status) },
             onDismiss = { celebrating = null },
+            // Ticked off late: the payment may already be in the records.
+            already = remember(item, transactions) { WishPayments.likely(item, transactions, today()) },
+            onLink = { tx -> celebrating = null; link(item, tx) },
+            onPick = { celebrating = null; linking = item },
         )
     }
+    linking?.let { item -> PickPayment(item, transactions, onDismiss = { linking = null }) { tx -> linking = null; link(item, tx) } }
     items.firstOrNull { it.id == openId }?.let { item ->
         WishSheet(
             item,
@@ -176,6 +203,10 @@ fun WishlistScreen(
             onMove = { openId = null; move(item, it) },
             onSave = onSaveItem,
             onDismiss = { openId = null },
+            paid = paidBy[item.id],
+            onOpenPayment = { openId = null; onOpenPayment(it) },
+            onLink = { openId = null; linking = item },
+            onUnlink = { WishLinks.set(context, item, null); linksChanged++ },
         )
     }
     if (showEditor) {
@@ -185,7 +216,7 @@ fun WishlistScreen(
             shareTo = shareTo,
             onMoveShared = { showEditor = false; prefill = null; onMoveShared(it) },
             onDismiss = { showEditor = false; prefill = null },
-            onSave = { onSaveItem(it); showEditor = false; prefill = null },
+            onSave = { now -> editing?.let { WishLinks.renamed(context, it, now) }; onSaveItem(now); showEditor = false; prefill = null },
             onDelete = { id -> deleting = items.firstOrNull { it.id == id } },
         )
     }
@@ -221,7 +252,8 @@ fun WishlistScreen(
                     onOpen = { openId = item.id },
                     onEdit = { editing = item; prefill = null; showEditor = true },
                     onMove = { move(item, it) },
-                    onLog = { onLogItem(item) },
+                    onLog = { onLogItem(item) }.takeIf { item.id !in paidBy },
+                    onLink = { linking = item },
                     onDelete = { deleting = item },
                 )
             }
@@ -242,7 +274,9 @@ private fun WishCard(
     onOpen: () -> Unit,
     onEdit: () -> Unit,
     onMove: (WishlistStatus) -> Unit,
-    onLog: () -> Unit,
+    /** Not there once a payment is linked, so it can't be counted twice. */
+    onLog: (() -> Unit)?,
+    onLink: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val masked = LocalPrivacyBlur.current
@@ -272,8 +306,9 @@ private fun WishCard(
                         if (item.status != WishlistStatus.BOUGHT && !waiting) choice("I bought it") { onMove(WishlistStatus.BOUGHT) }
                         if (item.status == WishlistStatus.BOUGHT) {
                             choice("I skipped it") { onMove(WishlistStatus.SKIPPED) }
-                            choice("Add to expenses") { onLog() }
+                            if (onLog != null) choice("Add to expenses") { onLog() }
                         }
+                        choice(if (waiting) "Already paid for it" else if (item.status == WishlistStatus.BOUGHT && onLog == null) "Change the payment" else "Link a payment") { onLink() }
                         choice("Edit") { onEdit() }
                         choice("Delete") { onDelete() }
                     }
@@ -318,7 +353,8 @@ private fun openLink(item: WishlistItemEntity): () -> Unit {
 
 /** Something on the list, to look at. Changing it is in the three dots on the list. */
 @Composable
-private fun WishSheet(item: WishlistItemEntity, ideas: List<String>, hours: String?, onMove: (WishlistStatus) -> Unit, onSave: (WishlistItemEntity) -> Unit, onDismiss: () -> Unit) {
+private fun WishSheet(item: WishlistItemEntity, ideas: List<String>, hours: String?, onMove: (WishlistStatus) -> Unit, onSave: (WishlistItemEntity) -> Unit, onDismiss: () -> Unit,
+    paid: Pair<TransactionDetailRow, Long>? = null, onOpenPayment: (TransactionDetailRow) -> Unit = {}, onLink: () -> Unit = {}, onUnlink: () -> Unit = {}) {
     val waiting = item.status == WishlistStatus.WAITING
     val days = today() - item.createdAtEpochDay
     EditorSheet(item.title, onDismiss) {
@@ -344,6 +380,15 @@ private fun WishSheet(item: WishlistItemEntity, ideas: List<String>, hours: Stri
                     } + if (waiting && item.coolDownDays != 2) ", " + priorityLabel(item.coolDownDays).lowercase() else "",
                     style = MaterialTheme.typography.bodyMedium,
                 )
+            }
+        }
+        if (paid != null) Column {
+            FieldLabel("Paid with")
+            val (tx, tag) = paid
+            PaymentRow(tx, priceMoved(tag, tx.amountMinor, tx.currency), cheaper = tx.amountMinor < tag) { onOpenPayment(tx) }
+            Row {
+                SmallButton("Change", filled = false, onClick = onLink)
+                SmallButton("Unlink", filled = false, onClick = onUnlink)
             }
         }
         if (item.url.isNotBlank()) {
@@ -389,64 +434,74 @@ private fun WishSheet(item: WishlistItemEntity, ideas: List<String>, hours: Stri
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (waiting) {
                 SmallButton("Bought it") { onMove(WishlistStatus.BOUGHT) }
+                SmallButton("Already paid", filled = false, onClick = onLink)
                 SmallButton("Skip", filled = false) { onMove(WishlistStatus.SKIPPED) }
             } else {
+                if (paid == null) SmallButton("Link a payment", onClick = onLink)
                 SmallButton("Put back on the list", filled = false) { onMove(WishlistStatus.WAITING) }
             }
         }
     }
 }
 
-/** Confetti for getting what was wanted. A slip of the finger is undone here too, before anything is logged. */
+/** Getting what was wanted: a tick that draws itself. A slip of the finger is undone here too, before anything is logged. */
 @Composable
-private fun Bought(item: WishlistItemEntity, onAdd: () -> Unit, onUndo: () -> Unit, onDismiss: () -> Unit) {
+private fun Bought(
+    item: WishlistItemEntity, onAdd: () -> Unit, onUndo: () -> Unit, onDismiss: () -> Unit,
+    already: TransactionDetailRow?, onLink: (TransactionDetailRow) -> Unit, onPick: () -> Unit,
+) {
     val waited = today() - item.createdAtEpochDay
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
             Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.padding(horizontal = 32.dp).fillMaxWidth()) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(24.dp)) {
-                    Icon(Icons.Rounded.Celebration, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(52.dp))
-                    Text("Hurray, it's yours!", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), textAlign = TextAlign.Center)
+                    GotIt()
+                    Text("It's yours", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
                     Text(
                         item.title + if (waited >= 2) ", after $waited days of wanting it" else "",
                         style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
                     )
-                    Button(onClick = onAdd, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                    if (already != null) {
+                        Text("Was it this payment?", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+                        PaymentRow(already, if (already.currency.equals(item.currency, ignoreCase = true)) priceMoved(item.priceMinor, already.amountMinor, already.currency) else null, cheaper = already.amountMinor < item.priceMinor) { onLink(already) }
+                        Button(onClick = { onLink(already) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) { Text("Yes, link it") }
+                        androidx.compose.material3.OutlinedButton(onClick = onAdd, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) { Text("No, add a new expense") }
+                    } else Button(onClick = onAdd, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
                         Text("Add ${MoneyFormat.format(item.priceMinor, item.currency, masked = LocalPrivacyBlur.current)} to expenses")
                     }
+                    TextButton(onClick = onPick, modifier = Modifier.fillMaxWidth()) { Text(if (already == null) "I already logged it" else "It was another payment") }
                     Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                         TextButton(onClick = onUndo) { Text("Undo") }
                         TextButton(onClick = onDismiss) { Text("Not now") }
                     }
                 }
             }
-            Confetti(Modifier.fillMaxSize())
         }
     }
 }
 
-private class Scrap(val x: Float, val delay: Float, val speed: Float, val sway: Float, val turns: Float, val size: Float, val color: Color)
-
+/** A circle that settles in, then its tick is drawn in one stroke. */
 @Composable
-private fun Confetti(modifier: Modifier) {
-    if (!LocalAnimationsEnabled.current) return
-    val scraps = remember {
-        val colors = listOf(0xFFFFC233, 0xFFEF5B5B, 0xFF3FB68B, 0xFF4D8DF7, 0xFFB56BF2, 0xFFFF8A3D).map(::Color)
-        val random = Random(7)
-        List(90) { Scrap(random.nextFloat(), random.nextFloat() * 0.35f, 0.8f + random.nextFloat() * 0.7f, random.nextFloat() * 2f - 1f, 1f + random.nextFloat() * 4f, 0.7f + random.nextFloat() * 0.7f, colors.random(random)) }
+private fun GotIt() {
+    val moving = LocalAnimationsEnabled.current
+    val cs = MaterialTheme.colorScheme
+    val grow = remember { Animatable(if (moving) 0.6f else 1f) }
+    val draw = remember { Animatable(if (moving) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        grow.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 380f))
     }
-    val time = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { time.animateTo(1f, tween(3_200, easing = LinearEasing)) }
-    Canvas(modifier) {
-        scraps.forEach { scrap ->
-            val t = (time.value - scrap.delay) * 1.6f * scrap.speed
-            if (t <= 0f || time.value >= 1f) return@forEach
-            val at = Offset(size.width * scrap.x + scrap.sway * 40.dp.toPx() * sin(t * 2 * PI.toFloat()), -20.dp.toPx() + t * (size.height + 40.dp.toPx()))
-            val paper = Size(7.dp.toPx() * scrap.size, 12.dp.toPx() * scrap.size)
-            rotate(scrap.turns * 360f * t, at) {
-                drawRoundRect(scrap.color, at - Offset(paper.width / 2, paper.height / 2), paper, CornerRadius(2.dp.toPx()))
-            }
-        }
+    LaunchedEffect(Unit) { draw.animateTo(1f, tween(380, delayMillis = 160)) }
+    Canvas(Modifier.size(72.dp)) {
+        drawCircle(cs.primary, radius = size.minDimension / 2 * grow.value)
+        val a = Offset(size.width * 0.30f, size.height * 0.52f)
+        val b = Offset(size.width * 0.44f, size.height * 0.66f)
+        val c = Offset(size.width * 0.71f, size.height * 0.37f)
+        val pen = 5.dp.toPx()
+        // The short side is a third of the stroke.
+        val first = (draw.value * 3f).coerceAtMost(1f)
+        val second = ((draw.value - 1f / 3f) * 1.5f).coerceAtLeast(0f)
+        if (first > 0f) drawLine(cs.onPrimary, a, a + (b - a) * first, pen, StrokeCap.Round)
+        if (second > 0f) drawLine(cs.onPrimary, b, b + (c - b) * second, pen, StrokeCap.Round)
     }
 }
 

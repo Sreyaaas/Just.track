@@ -600,6 +600,23 @@ class ScreenshotsTest {
     }
 
     @Test
+    fun wishlistPaid() = screen("wishlist-paid") { open("Wishlist"); compose.onAllNodes(hasText("Bought it")).onFirst().performClick(); settle(); tap("I already logged it"); settle() }
+
+    @Test
+    fun wishlistLinked() = screen("wishlist-linked") {
+        open("Wishlist"); compose.onAllNodes(hasText("Bought it")).onFirst().performClick(); settle(); tap("I already logged it"); settle()
+        compose.onAllNodes(hasText("Movie tickets")).onLast().performClick(); settle()
+        tap("Bought"); settle()
+        compose.onAllNodes(hasText("Trekking shoes")).onFirst().performClick(); settle()
+    }
+
+    @Test
+    fun homeFunky() {
+        AppPreferences(app).setHomeBackdropStyle(com.justtrack.app.data.local.HomeBackdropStyle.FUNKY)
+        screen("home-funky") { settle() }
+    }
+
+    @Test
     fun wishlistGame() = screen("wishlist-game") { open("Wishlist"); tap("This or that?"); settle() }
 
     @Test

@@ -51,7 +51,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * Decoration settings for the Home screen. Page-level effects (Aurora, Dot Grid, Soft Waves) are drawn
+ * Decoration settings for the Home screen. Page-level effects (Aurora, Dot Grid, Funky) are drawn
  * by [HomeBackdrop]; chart-centred effects (Spend Glow, Orbit Rings) are drawn by the donut itself so
  * they line up exactly with the chart, read through [LocalHomeDecor].
  */
@@ -227,41 +227,48 @@ private fun DrawScope.drawPageBackdrop(
             }
         }
 
-        // Silk: soft ribbons of colour sweeping across the lower page, each fading out at its edges.
-        HomeBackdropStyle.SOFT_WAVES -> {
-            softBlob(palette.primary, Offset(w * 0.5f, 0f), w * 0.9f, (0.09f * k * boost).coerceAtMost(0.28f))
-            val colors = listOf(palette.primary, palette.tertiary, palette.secondary)
-            colors.forEachIndexed { i, color ->
-                val mid = h * (0.66f + i * 0.09f)
-                val amp = h * (0.05f - i * 0.008f)
-                val thick = h * (0.06f + i * 0.015f)
-                val wavelength = w * (1.6f - i * 0.25f)
-                val shift = t * (if (i % 2 == 0) 1f else -0.8f) + i * 1.9f
-                val step = max(6f, w / 80f)
-                val top = Path()
-                val xs = generateSequence(0f) { it + step }.takeWhile { it <= w + step }.toList()
-                xs.forEachIndexed { n, x ->
-                    val y = mid + amp * sin(TWO_PI * x / wavelength + shift)
-                    if (n == 0) top.moveTo(x, y) else top.lineTo(x, y)
-                }
-                xs.asReversed().forEach { x ->
-                    val y = mid + amp * sin(TWO_PI * x / wavelength + shift + 0.6f) + thick * (0.7f + 0.3f * sin(TWO_PI * x / (wavelength * 0.7f) + shift))
-                    top.lineTo(x, y)
-                }
-                top.close()
-                val a = ((0.20f - i * 0.03f) * k * boost).coerceAtMost(0.5f)
-                drawPath(
-                    path = top,
-                    brush = Brush.horizontalGradient(
-                        0f to color.copy(alpha = 0f),
-                        0.3f to color.copy(alpha = a),
-                        0.7f to lerpColor(color, palette.tertiary, 0.5f).copy(alpha = a),
-                        1f to color.copy(alpha = 0f),
-                    ),
-                )
+        // Seventies stripes: a sunburst of bands round the top corner, a groovy wave along the bottom, daisies turning slowly.
+        // Its own colours whatever the theme, kept to the edges so the chart and the numbers stay clear.
+        HomeBackdropStyle.FUNKY -> {
+            val a = ((if (palette.isDark) 0.34f else 0.42f) * k).coerceAtMost(0.8f)
+            val band = w * 0.062f
+            val corner = Offset(w * 1.04f, -h * 0.01f)
+            funky.forEachIndexed { i, color ->
+                val bob = 1f + 0.03f * sin(t + i * 0.7f)
+                drawCircle(color.copy(alpha = a), radius = (w * 0.16f + band * i) * bob, center = corner, style = Stroke(width = band))
             }
+            val step = max(4f, w / 90f)
+            val xs = generateSequence(-step) { it + step }.takeWhile { it <= w + step * 2 }.toList()
+            val stripe = h * 0.021f
+            fun edge(n: Int, x: Float) = h * 0.875f + n * stripe + h * 0.028f * sin(TWO_PI * x / (w * 0.95f) + t) + h * 0.008f * sin(TWO_PI * x / (w * 0.5f) - t * 2f)
+            funky.forEachIndexed { i, color ->
+                val path = Path()
+                xs.forEachIndexed { n, x -> if (n == 0) path.moveTo(x, edge(i, x)) else path.lineTo(x, edge(i, x)) }
+                xs.asReversed().forEach { x -> path.lineTo(x, edge(i + 1, x)) }
+                path.close()
+                drawPath(path, color.copy(alpha = a))
+            }
+            daisy(Offset(w * 0.09f, h * 0.20f), w * 0.105f, t, funky[3], funky[0], a)
+            daisy(Offset(w * 0.95f, h * 0.785f), w * 0.075f, -t, funky[1], funky[4], a)
+            daisy(Offset(w * 0.06f, h * 0.77f), w * 0.060f, t, funky[2], funky[0], a)
         }
     }
+}
+
+private val funky = listOf(Color(0xFFFFC233), Color(0xFFFF8A3D), Color(0xFFEF4E7B), Color(0xFF8B5CF6), Color(0xFF1FB6A6))
+
+/** Eight round petals and a middle, turned by [turn]. One shape, so see-through petals don't show where they meet. */
+private fun DrawScope.daisy(at: Offset, r: Float, turn: Float, petal: Color, middle: Color, alpha: Float) {
+    var shape = Path()
+    repeat(8) { n ->
+        val angle = turn + n * TWO_PI / 8f
+        val c = Offset(at.x + cos(angle) * r * 0.62f, at.y + sin(angle) * r * 0.62f)
+        val one = Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r * 0.36f)) }
+        shape = Path.combine(androidx.compose.ui.graphics.PathOperation.Union, shape, one)
+    }
+    val core = Path().apply { addOval(androidx.compose.ui.geometry.Rect(at, r * 0.34f)) }
+    drawPath(Path.combine(androidx.compose.ui.graphics.PathOperation.Difference, shape, core), petal.copy(alpha = alpha))
+    drawPath(core, middle.copy(alpha = (alpha * 1.4f).coerceAtMost(0.95f)))
 }
 
 private fun lerpColor(a: Color, b: Color, f: Float): Color {
