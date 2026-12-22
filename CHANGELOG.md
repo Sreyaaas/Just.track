@@ -2,6 +2,14 @@
 
 All notable changes to just.track. Each version is on the [Releases page](https://github.com/Sreyaaas/Just.track/releases), with the APK attached.
 
+## v2.0.1
+
+### Fixed
+- **Account history** now ends on the same balance the account shows everywhere else. It took metro card rides, bills a friend paid and money friends had already paid back off the bank a second time, and left out investments.
+- **Paying with a metro card, wallet or gift card** takes the money off that card only. If the card had never been topped up from a bank, the ride came off the bank too. The expense page now names the card it's paid from.
+- **Deleting a card** no longer puts its old rides on your bank balance.
+- **A card top-up** opened from the list could be saved as a transfer to another account. It's now changed on the card, and deleting it puts both the card and the bank right.
+
 ## v2.0.0
 
 The biggest update so far. Most pages are redrawn, trips sync between phones more easily, and there's a new Metro section. Your data comes across as it is. New sections start switched off, and a What's new page after the update lets you turn them on.

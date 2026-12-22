@@ -1105,9 +1105,11 @@ class TrackerRepository(
     suspend fun deleteTransactionUndoable(id: Long): (suspend () -> Unit)? {
         val row = transactionDao.findById(id) ?: return null
         val bill = row.billId?.let { recurringBillDao.findById(it) }
+        val topUp = topUpBehind(row)
         deleteTransaction(id)
         return {
             transactionDao.insert(row)
+            if (topUp != null) cardDao.addMove(topUp)
             if (bill != null) recurringBillDao.upsert(bill)
             val trip = row.tripTag
             if (trip != null) {
@@ -1137,8 +1139,18 @@ class TrackerRepository(
         }
     }
 
+    /** The money a card got when [row] is the bank paying for its top-up. */
+    private suspend fun topUpBehind(row: TransactionEntity): CardMoveEntity? {
+        if (row.type != TransactionType.TRANSFER || row.cardId == null || row.transferAccountId != null) return null
+        return cardDao.getMoves().filter {
+            it.cardId == row.cardId && it.kind == CardMoveKind.TOP_UP && it.amountMinor == row.amountMinor && it.dateEpochDay == row.dateEpochDay
+        }.minByOrNull { kotlin.math.abs(it.createdAtMillis - row.createdAtMillis) }
+    }
+
     suspend fun deleteTransaction(id: Long) {
         val row = transactionDao.findById(id)
+        // A top-up taken back comes off the card as well.
+        row?.let { topUpBehind(it) }?.let { cardDao.deleteMove(it.id) }
         transactionDao.deleteById(id)
         if (row != null) unpayBill(row)
         val trip = row?.tripTag

@@ -62,8 +62,9 @@ interface CardDao {
     @Query("UPDATE transactions SET cardId = :cardId WHERE id = :transactionId")
     suspend fun payWith(transactionId: Long, cardId: Long?)
 
-    @Query("UPDATE transactions SET cardId = NULL WHERE cardId = :cardId")
-    suspend fun forgetCard(cardId: Long)
+    /** The entries paid with a card that came off a bank account too. */
+    @Query("SELECT t.id FROM transactions t WHERE t.cardId = :cardId AND NOT $CARD_FUNDED")
+    suspend fun alsoFromBank(cardId: Long): List<Long>
 
     @Query("SELECT * FROM coupons ORDER BY usedEpochDay IS NOT NULL, expiryEpochDay IS NULL, expiryEpochDay ASC, id ASC")
     fun observeCoupons(): Flow<List<CouponEntity>>

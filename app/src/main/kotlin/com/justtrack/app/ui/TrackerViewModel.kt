@@ -842,6 +842,11 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         /** From Home: on a day other than today, the entry starts on that day. */
         onShownDay: Boolean = false,
     ) {
+        if (editing != null && com.justtrack.app.domain.AccountLedger.isCardTopUp(editing)) {
+            // It's half of a card's top-up. Saved from here it would turn into a transfer to another account.
+            _statusMessage.value = "Card top-ups are changed on the card, in Cards & coupons"
+            return
+        }
         AppLog.i("Do", "Opened an entry")
         val shownDay = periodFlow.value.takeIf { onShownDay && editing == null && it.filter == PeriodFilter.DAY }
             ?.anchorDate?.toJavaLocalDate()?.toEpochDay()

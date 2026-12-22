@@ -50,13 +50,12 @@ suspend fun TrackerRepository.topUpCard(cardId: Long, amountMinor: Long, fromAcc
 /** Takes back a top-up, and the bank payment that went with it if there was one. */
 suspend fun TrackerRepository.removeCardMove(move: CardMoveEntity) {
     db.inTransaction {
-        db.cardDao().deleteMove(move.id)
-        if (move.kind == CardMoveKind.TOP_UP) {
-            db.transactionDao().getAll().firstOrNull {
-                it.type == TransactionType.TRANSFER && it.cardId == move.cardId && it.transferAccountId == null &&
-                    it.amountMinor == move.amountMinor && it.dateEpochDay == move.dateEpochDay
-            }?.let { deleteTransaction(it.id) }
-        }
+        val paid = if (move.kind != CardMoveKind.TOP_UP) null else db.transactionDao().getAll().filter {
+            it.type == TransactionType.TRANSFER && it.cardId == move.cardId && it.transferAccountId == null &&
+                it.amountMinor == move.amountMinor && it.dateEpochDay == move.dateEpochDay
+        }.minByOrNull { kotlin.math.abs(it.createdAtMillis - move.createdAtMillis) }
+        // Deleting the bank's side takes the card's side with it.
+        if (paid != null) deleteTransaction(paid.id) else db.cardDao().deleteMove(move.id)
     }
 }
 
@@ -143,7 +142,8 @@ suspend fun TrackerRepository.deleteCreditCard(card: CardEntity) {
 /** The expenses paid with it stay. */
 suspend fun TrackerRepository.deleteCard(cardId: Long) {
     db.inTransaction {
-        db.cardDao().forgetCard(cardId)
+        // Entries only the card paid for keep its number: without it they'd come off the bank, which never paid them.
+        db.cardDao().alsoFromBank(cardId).forEach { db.cardDao().payWith(it, null) }
         db.cardDao().deleteMovesOf(cardId)
         db.cardDao().deleteById(cardId)
     }

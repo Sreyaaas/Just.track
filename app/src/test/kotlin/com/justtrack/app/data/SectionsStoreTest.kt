@@ -55,7 +55,7 @@ class SectionsStoreTest {
         val other = ride(1_000).also { db.cardDao().payWith(it, card) }
         repository.deleteCard(card)
         assertNull(repository.cardBalance(card))
-        assertNull(db.transactionDao().findById(other)!!.cardId)
+        assertEquals("the bank never paid for it, so it doesn't become the bank's", card, db.transactionDao().findById(other)!!.cardId)
         assertEquals(0, db.cardDao().getMoves().size)
     }
 
@@ -81,9 +81,9 @@ class SectionsStoreTest {
         repository.deleteTransaction(plain)
         val move = db.cardDao().getMoves().first { it.kind == com.justtrack.app.data.local.CardMoveKind.TOP_UP }
         repository.removeCardMove(move)
-        assertEquals("taking the top-up back gives the bank its money and charges the ride again", start - 3_000, bankNow())
+        assertEquals("taking the top-up back gives the bank its money, and the ride stays the card's", start, bankNow())
         repository.topUpCard(card, 10_000)
-        assertEquals("a cash top-up leaves the bank alone", start - 3_000, bankNow())
+        assertEquals("a cash top-up leaves the bank alone", start, bankNow())
     }
 
     @Test

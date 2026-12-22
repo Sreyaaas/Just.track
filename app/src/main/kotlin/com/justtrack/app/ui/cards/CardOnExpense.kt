@@ -151,7 +151,7 @@ internal fun DeductFromCard(
 
 /** A little card with its picture on it. */
 @Composable
-private fun TinyCard(card: CardEntity) {
+internal fun TinyCard(card: CardEntity) {
     val design = MetroDesign.of(card)
     if (design != null) {
         MetroPicture(design, Modifier.size(width = 33.dp, height = 21.dp).clip(RoundedCornerShape(4.dp)))

@@ -1053,18 +1053,22 @@ fun QuickEntrySheet(
                     )
 
                     if (multiAccountEnabled && accounts.isNotEmpty() && txType != TransactionType.TRANSFER) {
+                        // Paid with the metro card, the money comes off the card, so that's what it says and not a bank.
+                        val fromCard = cardOnOffer?.card?.takeIf { paysWithCard && tripPaidBy == null && splitPaidBy == null }
                         Box {
                             FilterChip(
                                 selected = false,
                                 onClick = { showAccountMenu = true },
                                 leadingIcon = {
-                                    if (selectedAccount?.cardId != null) {
+                                    if (fromCard != null) {
+                                        com.justtrack.app.ui.cards.TinyCard(fromCard)
+                                    } else if (selectedAccount?.cardId != null) {
                                         CreditThumb(selectedAccount.name)
                                     } else {
                                         Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null, modifier = Modifier.size(16.dp))
                                     }
                                 },
-                                label = { Text(selectedAccount?.name ?: "Account", maxLines = 1) },
+                                label = { Text(fromCard?.name ?: selectedAccount?.name ?: "Account", maxLines = 1) },
                             )
                             DropdownMenu(
                                 expanded = showAccountMenu,
@@ -1075,6 +1079,7 @@ fun QuickEntrySheet(
                                         text = { AccountChoice(acc) },
                                         onClick = {
                                             selectedAccountId = acc.accountId
+                                            if (fromCard != null) cardTicked = false
                                             showAccountMenu = false
                                         },
                                     )

@@ -745,6 +745,8 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
                         com.justtrack.app.ui.history.AccountHistoryScreen(
                             accounts = uiState.accounts,
                             transactions = allTransactionsForAnalysis,
+                            moves = investmentMoves,
+                            investmentNames = investments.associate { it.id to it.name },
                             startAccountId = key.accountId ?: uiState.selectedAccountId,
                             onBack = { backStack.goBack() },
                             onOpen = { tx -> viewModel.openQuickEntry(editing = tx) },

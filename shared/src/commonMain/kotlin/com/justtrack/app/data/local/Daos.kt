@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import com.justtrack.app.domain.CARD_ONLY_SINCE_MILLIS
 import kotlinx.coroutines.flow.Flow
 
 /** The same rule as mySpendMinor in the domain package: only your share of a bill a friend paid. */
@@ -76,12 +77,14 @@ private const val PAYBACK_TO = """COALESCE(t.paybackAccountId, CASE WHEN t.accou
     ELSE t.accountId END)"""
 
 /**
- * A ride paid with a prepaid card the bank already paid into: the bank gave the money when the card was topped up,
- * so the ride doesn't come off it again. Only from the first such top-up on, so older rides stay as they were.
- * Those top-ups are transfers out of the bank tagged with the card and going to no account.
+ * A ride paid with a prepaid card: the money left the bank when it went on the card, so the ride doesn't come off the
+ * bank again. Rides from before [CARD_ONLY_SINCE_MILLIS] only count from the first top-up the bank paid for, as they
+ * did when they were logged. Those top-ups are transfers out of the bank tagged with the card and going to no account.
+ * AccountLedger follows the same rules for the lines in Account history.
  */
-private const val CARD_FUNDED = """(t.cardId IS NOT NULL AND t.dateEpochDay >= COALESCE((SELECT MIN(f.dateEpochDay) FROM transactions f
-    WHERE f.type = 'TRANSFER' AND f.cardId = t.cardId AND f.transferAccountId IS NULL), 9999999))"""
+internal const val CARD_FUNDED = """(t.cardId IS NOT NULL AND (t.createdAtMillis >= $CARD_ONLY_SINCE_MILLIS OR
+    t.dateEpochDay >= COALESCE((SELECT MIN(f.dateEpochDay) FROM transactions f
+    WHERE f.type = 'TRANSFER' AND f.cardId = t.cardId AND f.transferAccountId IS NULL), 9999999)))"""
 
 private const val ACCOUNT_BALANCES = """
     SELECT 
