@@ -397,23 +397,29 @@ class ScreenshotsTest {
 
     /** A reel shared in, the AI's answer copied, and both places kept. */
     @Test
-    fun reelFound() = screen("reel-found", share("https://www.instagram.com/reel/xyz/")) {
-        settle()
-        copyText(reelAnswer)
-        compose.onAllNodes(hasText("Paste its answer")).onFirst().performScrollTo().performClick()
-        settle()
-        compose.onAllNodes(hasText("Found 2 places")).onFirst().assertExists()
-        compose.onAllNodes(hasText("Already saved", substring = true)).onFirst().assertExists()
+    fun reelFound() {
+        assumeTrue(com.justtrack.app.Experiments.PERSONAL) // Places isn't in the others.
+        screen("reel-found", share("https://www.instagram.com/reel/xyz/")) {
+            settle()
+            copyText(reelAnswer)
+            compose.onAllNodes(hasText("Paste its answer")).onFirst().performScrollTo().performClick()
+            settle()
+            compose.onAllNodes(hasText("Found 2 places")).onFirst().assertExists()
+            compose.onAllNodes(hasText("Already saved", substring = true)).onFirst().assertExists()
+        }
     }
 
     @Test
-    fun reelSaved() = screen("reel-saved", share(reelAnswer)) {
-        settle()
-        compose.onAllNodes(hasText("Save 2 places")).onFirst().performScrollTo().performClick()
-        settle(); Thread.sleep(500); settle()
-        val saved = runBlocking { com.justtrack.app.data.local.JustTrackDatabase.getInstance(app).placeDao().getAll() }
-        org.junit.Assert.assertEquals(1, saved.count { it.name == "Subko Coffee" })
-        org.junit.Assert.assertEquals(1, saved.count { it.name == "Nandi Hills" })
+    fun reelSaved() {
+        assumeTrue(com.justtrack.app.Experiments.PERSONAL) // Places isn't in the others.
+        screen("reel-saved", share(reelAnswer)) {
+            settle()
+            compose.onAllNodes(hasText("Save 2 places")).onFirst().performScrollTo().performClick()
+            settle(); Thread.sleep(500); settle()
+            val saved = runBlocking { com.justtrack.app.data.local.JustTrackDatabase.getInstance(app).placeDao().getAll() }
+            org.junit.Assert.assertEquals(1, saved.count { it.name == "Subko Coffee" })
+            org.junit.Assert.assertEquals(1, saved.count { it.name == "Nandi Hills" })
+        }
     }
 
     @Test
@@ -658,17 +664,17 @@ class ScreenshotsTest {
     @Test
     fun hiddenFeatures() = screen("hidden-features") {
         open("Settings")
-        tap("Features")
+        compose.onAllNodes(hasText("Features", substring = true)).onFirst().performScrollTo().performClick()
         settle()
-        tap("Investments")
-        tap("Saved chats")
+        compose.onAllNodes(hasText("Investments", substring = true)).onFirst().performScrollTo().performClick()
+        compose.onAllNodes(hasText("Saved chats", substring = true)).onFirst().performScrollTo().performClick()
         settle()
     }
 
     @Test
     fun eveningNotifications() = screen("evening-notifications") {
         open("Settings")
-        tap("Reminders & lock")
+        compose.onAllNodes(hasText("Reminders & lock", substring = true)).onFirst().performScrollTo().performClick()
         settle()
         compose.onAllNodes(hasText("Last month")).onFirst().performScrollTo()
     }

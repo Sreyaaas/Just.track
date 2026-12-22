@@ -24,8 +24,16 @@ class NoteWordsTest {
     private val app get() = ApplicationProvider.getApplicationContext<Application>()
 
     private fun categoryOf(note: String): String? = runBlocking {
-        val repository = TrackerRepository(app)
-        repository.ensureSeeded()
+        TrackerRepository(app).ensureSeeded()
+        // Without the built-in guesser, which answers first: this is about the keywords.
+        val repository = TrackerRepository(
+            JustTrackDatabase.getInstance(app),
+            object : RecurringIouStorage {
+                override fun load() = emptyList<com.justtrack.app.domain.RecurringIou>()
+
+                override fun save(rules: List<com.justtrack.app.domain.RecurringIou>) = Unit
+            },
+        )
         repository.suggestCategoryIdForNote(TransactionType.EXPENSE, note)?.let { id -> JustTrackDatabase.getInstance(app).categoryDao().getAll().first { it.id == id }.name }
     }
 

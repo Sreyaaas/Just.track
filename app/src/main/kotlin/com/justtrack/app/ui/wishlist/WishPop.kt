@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +73,7 @@ import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.random.Random
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -104,10 +106,18 @@ internal fun Bought(
 
     if (moving) {
         LaunchedEffect(Unit) {
-            val start = withFrameNanos { it }
-            while (true) withFrameNanos { now ->
-                clock = (now - start) / 1e9f
-                pops.removeAll { clock - it.at > Pop.LASTS }
+            var last = withFrameNanos { it }
+            while (true) {
+                // Nothing in the air: draw nothing until the next tap.
+                if (flood.value >= 1f && pops.isEmpty()) {
+                    snapshotFlow { pops.size }.first { it > 0 }
+                    last = withFrameNanos { it }
+                }
+                withFrameNanos { now ->
+                    clock += (now - last) / 1e9f
+                    last = now
+                    pops.removeAll { clock - it.at > Pop.LASTS }
+                }
             }
         }
         LaunchedEffect(Unit) {

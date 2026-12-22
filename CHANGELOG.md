@@ -25,6 +25,10 @@ All notable changes to just.track. Each version is on the [Releases page](https:
 - **Weekly backups that fail** now tell you instead of stopping quietly.
 - **Sharing into a section that's off** saved it out of sight. The section now comes on with it.
 - **Bluetooth being switched off** while sending a trip could close the app.
+- **A trip that's on now** comes first in Trips, and the page no longer says "No trips yet" while it loads.
+- **Category suggestions** match whole words, so "steam" isn't taken for tea.
+- **Large text** no longer cuts off IPO buttons or breaks city names on tickets.
+- **Typing an expense** does less work for each letter, and trip and friend totals no longer hold up the screen.
 
 ## v1.6.1
 
