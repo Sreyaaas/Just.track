@@ -171,6 +171,8 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -264,27 +266,27 @@ fun SettingsAndImportScreen(
     val csvPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? ->
-        if (uri != null && selectedMigrationSource == MigrationSource.MONEY_MANAGER) {
-            val parsed = runCatching {
-                val tmp = java.io.File(context.cacheDir, "mm_import.sqlite")
-                context.contentResolver.openInputStream(uri)!!.use { input -> tmp.outputStream().use { input.copyTo(it) } }
-                try { com.justtrack.app.data.transfer.MoneyManagerBackupReader.read(tmp) } finally { tmp.delete() }
-            }.getOrNull()
+        val source = selectedMigrationSource
+        if (uri != null) scope.launch {
+            val parsed = if (source == MigrationSource.MONEY_MANAGER) withContext(Dispatchers.IO) {
+                runCatching {
+                    val tmp = java.io.File(context.cacheDir, "mm_import.sqlite")
+                    context.contentResolver.openInputStream(uri)!!.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+                    try { com.justtrack.app.data.transfer.MoneyManagerBackupReader.read(tmp) } finally { tmp.delete() }
+                }.getOrNull()
+            } else {
+                val content = readTextFrom(context, uri)
+                if (content == null) {
+                    tell(context, "Couldn't open that file. Copy it to this phone and try again")
+                    return@launch
+                }
+                withContext(Dispatchers.Default) { runCatching { onParseImportCsv(source, content) }.getOrNull() }
+            }
             if (parsed != null) {
                 enableMultiAccountOnImport = parsed.accountsFound.size > 1 || parsed.transfersCount > 0
                 pendingCsvPreview = parsed
             } else {
-                android.widget.Toast.makeText(context, "That isn't a Money Manager backup file", android.widget.Toast.LENGTH_LONG).show()
-            }
-        } else if (uri != null) {
-            val content = context.contentResolver.openInputStream(uri)
-                ?.bufferedReader(Charsets.UTF_8)
-                ?.use { it.readText() }
-                .orEmpty()
-            if (content.isNotBlank()) {
-                val parsed = onParseImportCsv(selectedMigrationSource, content)
-                enableMultiAccountOnImport = parsed.accountsFound.size > 1 || parsed.transfersCount > 0
-                pendingCsvPreview = parsed
+                tell(context, if (source == MigrationSource.MONEY_MANAGER) "That isn't a Money Manager backup file" else "Couldn't read that file")
             }
         }
     }
@@ -299,18 +301,15 @@ fun SettingsAndImportScreen(
     val jsonRestoreLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? ->
-        if (uri != null) {
-            val content = context.contentResolver.openInputStream(uri)
-                ?.bufferedReader(Charsets.UTF_8)
-                ?.use { it.readText() }
-                .orEmpty()
-            if (content.isNotBlank()) {
-                if (BackupCrypto.isEncrypted(content)) {
+        if (uri != null) scope.launch {
+            val content = readTextFrom(context, uri)
+            when {
+                content == null -> tell(context, "Couldn't open that file. Copy it to this phone and try again")
+                BackupCrypto.isEncrypted(content) -> {
                     restoreError = null
                     lockedRestoreContent = content
-                } else {
-                    pendingRestoreContent = content
                 }
+                else -> pendingRestoreContent = content
             }
         }
     }
@@ -322,10 +321,8 @@ fun SettingsAndImportScreen(
         exportPassword = null
         if (uri != null) {
             scope.launch {
-                val payload = onBuildJsonBackup(password)
-                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
-                    it.write(payload)
-                }
+                val saved = runCatching { onBuildJsonBackup(password) }.getOrNull()?.let { saveTextTo(context, uri, it) } == true
+                tell(context, if (saved) (if (password.isNullOrEmpty()) "Backup saved" else "Backup saved and locked") else "The backup couldn't be saved. Try another folder")
             }
         }
     }
@@ -417,10 +414,12 @@ fun SettingsAndImportScreen(
     }
 
     pendingRestoreContent?.let { content ->
-        val summary = remember(content) {
-            runCatching { com.justtrack.app.data.transfer.JsonBackupManager.decodeBackup(content) }.getOrNull()
+        // Read away from the screen: a backup with ticket files in it can be 20 MB.
+        val read by androidx.compose.runtime.produceState<Result<com.justtrack.app.data.transfer.JustTrackBackupPayload>?>(null, content) {
+            value = withContext(Dispatchers.Default) { runCatching { com.justtrack.app.data.transfer.JsonBackupManager.decodeBackup(content) } }
         }
-        AlertDialog(
+        val summary = read?.getOrNull()
+        if (read != null) AlertDialog(
             onDismissRequest = { pendingRestoreContent = null },
             title = { Text(if (summary != null) "Replace everything with this backup?" else "Can't restore this file") },
             text = {
@@ -465,10 +464,8 @@ fun SettingsAndImportScreen(
     ) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
-                val payload = onBuildCsvExport()
-                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
-                    it.write(payload)
-                }
+                val saved = runCatching { onBuildCsvExport() }.getOrNull()?.let { saveTextTo(context, uri, it) } == true
+                tell(context, if (saved) "CSV saved" else "The file couldn't be saved. Try another folder")
             }
         }
     }
@@ -2824,3 +2821,19 @@ private fun BackupPasswordDialog(
 private fun PaymentMethodGroup(currency: String) {
     SettingsGroup("How friends pay you") { com.justtrack.app.ui.insights.PayWaysList(currency) }
 }
+
+/** What's in a picked file; null when it can't be opened, like one that's gone or only in the cloud. */
+private suspend fun readTextFrom(context: android.content.Context, uri: Uri): String? = withContext(Dispatchers.IO) {
+    runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } }.getOrNull()
+}
+
+/** Whether [text] was saved whole. "wt" empties a file being replaced first, so nothing of the old one is left at its end. */
+private suspend fun saveTextTo(context: android.content.Context, uri: Uri, text: String): Boolean = withContext(Dispatchers.IO) {
+    runCatching {
+        val out = runCatching { context.contentResolver.openOutputStream(uri, "wt") }.getOrNull() ?: context.contentResolver.openOutputStream(uri)
+        checkNotNull(out).bufferedWriter(Charsets.UTF_8).use { it.write(text) }
+    }.isSuccess
+}
+
+private fun tell(context: android.content.Context, message: String) =
+    android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()

@@ -294,7 +294,10 @@ fun MainNavigation(viewModel: TrackerViewModel, sections: SectionsViewModel) {
 
     val openPageRequest by viewModel.openPageRequest.collectAsStateWithLifecycle()
     LaunchedEffect(openPageRequest) {
-        val page = pageOf(openPageRequest ?: return@LaunchedEffect)
+        val wanted = openPageRequest ?: return@LaunchedEffect
+        // A link from outside can name a section this build doesn't have.
+        if (!wanted.onThisBuild) return@LaunchedEffect viewModel.clearOpenPageRequest()
+        val page = pageOf(wanted)
         if (backStack.lastOrNull() != page) backStack.add(page)
         viewModel.clearOpenPageRequest()
     }

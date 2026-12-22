@@ -1,6 +1,6 @@
 # Metro rides and maps
 
-Status: **personal build only** (`Experiments.METRO_ROUTES`, which follows `Experiments.PERSONAL`). Built on the `metro` branch, made from `personal`.
+Status: in every build from v2.0, switched on in Settings → Features → Metro.
 
 ## What it does
 

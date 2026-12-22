@@ -85,16 +85,17 @@ Kotlin Multiplatform · Jetpack Compose · Material 3 · Room · Jetpack Glance 
 - A warning when a card runs low, and a way to correct the balance.
 - Coupon codes, vouchers and promised cashback, with reminders before they end.
 
-### Side income
-- Jobs go from working on to waiting for payment to paid, with part payments and costs.
-- Payments are logged as income, and you can ask for one with a UPI QR code and a message.
-- What you made after costs, by client and by year.
+### Metro
+Off until you turn it on in Settings → Features.
+- Maps, fares, exits and routes for Bengaluru, Mumbai and Delhi, all offline, with the fare, the time and where to change.
+- Next trains are estimates from first and last trains and how often they run, not live times.
+- A metro ride on an expense fills in From and To from your note.
 
-### Places and Watchlist
+### Tickets and Watchlist
 Both are off until you turn them on in Settings → Features.
-- **Places:** where you want to go, where you've been, favourites and a bucket list, saved from Google Maps, Instagram or by name. Shows visits and the usual cost, and turns up on trips to that city.
+- **Tickets:** flights, trains, buses, stays and shows in one wallet, added from a screenshot, PDF or email that's read on your phone.
 - **Watchlist:** films, series, books and games, with the episode you're on. Shows what each subscription costs per title and points out ones you don't use.
-- Nothing is looked up online: they use only what comes with the link.
+- Nothing is looked up online: they use only what comes with the link or file.
 
 ### Also included
 - **Spend analysis:** how this period compares with the last, what changed, where it went, small spends that add up, a calendar and the biggest expenses.
@@ -104,7 +105,7 @@ Both are off until you turn them on in Settings → Features.
 - **Saved chats:** share a ChatGPT, Claude, Gemini or other AI chat to keep its link with a title, a note and a reminder, and open it in its own app again.
 - **Investments:** mutual funds and stocks, with amount invested, current value and gain or loss. Money put in comes off the account you pick without being an expense.
 - **Accounts:** optional separate wallets with transfers between them; the sidebar list can be collapsed.
-- **Home-screen widgets** (7 kinds):
+- **Home-screen widgets** (9 kinds):
   - Spent and quick add
   - Monthly budget, with a mark for today on the bar
   - Saved chats, each a tap away from its own app
@@ -112,6 +113,8 @@ Both are off until you turn them on in Settings → Features.
   - Today, next to the past week
   - Quick add, one tap for each category
   - Daily allowance
+  - Next ticket: the next journey, stay or show
+  - Next metro: the next trains on your usual ride
 
   They rearrange themselves when you resize them and refresh after every change. Settings → Widgets shows each one exactly as it will look.
 - **Privacy mode:** one tap on the eye icon hides every amount in the app as `₹••••`.
@@ -125,7 +128,7 @@ Both are off until you turn them on in Settings → Features.
 
 | What | Where |
 |---|---|
-| Expenses, categories, trips, bills, cards, side income, places, watchlist, wishlist, investments | Room (SQLite) database on the phone, `just_track.db` |
+| Expenses, categories, trips, bills, cards, watchlist, wishlist, investments | Room (SQLite) database on the phone, `just_track.db` |
 | Settings and theme | SharedPreferences, `just_track_prefs` |
 | 24-hour undo history | SharedPreferences, `just_track_undo` |
 | Monthly settle-up entries | SharedPreferences, `just_track_recurring_ious` |
@@ -209,7 +212,7 @@ app/src/main/kotlin/com/justtrack/app/
 │   ├── local/                 Preferences, undo journal, presets (the database itself is in shared/)
 │   └── transfer/              CSV import, JSON/CSV backup, automatic backup
 ├── notifications/             Daily and bill reminders, boot and update re-scheduling
-├── widget/                    The seven Glance home-screen widgets
+├── widget/                    The Glance home-screen widgets
 └── ui/
     ├── TrackerViewModel.kt    Screen state built from the database and settings
     ├── home/  entry/  ledger/  insights/  trips/

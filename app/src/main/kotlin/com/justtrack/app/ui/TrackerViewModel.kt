@@ -1394,6 +1394,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         AppLog.i("Do", "Saved a chat link")
         viewModelScope.launch {
             repository.saveChat(chat) { ChatReminders.sync(appContext, it) }
+            showIfHidden(Feature.CHATS)
         }
     }
 
@@ -1411,8 +1412,15 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     fun saveWishlistItem(item: WishlistItemEntity) {
         viewModelScope.launch {
             repository.upsertWishlistItem(item)
-            _statusMessage.value = "Saved to Wishlist"
+            _statusMessage.value = if (showIfHidden(Feature.WISHLIST)) "Saved. Wishlist is in your menu now" else "Saved to Wishlist"
         }
+    }
+
+    /** Something shared into a section that's off would be saved where nobody looks, so the section comes on with it. */
+    private fun showIfHidden(feature: Feature): Boolean {
+        if (prefs.state.value.shows(feature)) return false
+        setFeatureShown(feature, true)
+        return true
     }
 
     /** Puts it on another list. Also what Undo calls, with how it was before. */
@@ -1810,7 +1818,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     /** The backup file's contents, encrypted with [password] when one is given. */
     suspend fun buildJsonBackup(password: String?): String {
-        val json = repository.exportJsonBackup(com.justtrack.app.data.transfer.AppExtras.collect(appContext))
+        val json = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { repository.exportJsonBackup(com.justtrack.app.data.transfer.AppExtras.collect(appContext)) }
         if (password.isNullOrEmpty()) return json
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             com.justtrack.app.domain.BackupCrypto.encrypt(json, password)
@@ -1839,7 +1847,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private suspend fun autoBackupContents(): String {
-        val json = repository.exportJsonBackup(com.justtrack.app.data.transfer.AppExtras.collect(appContext))
+        val json = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { repository.exportJsonBackup(com.justtrack.app.data.transfer.AppExtras.collect(appContext)) }
         if (!backupPasswordStore.hasPassword()) return json
         // If the saved password can't be read (e.g. keystore reset), don't write an unlocked file.
         val password = backupPasswordStore.get() ?: error("The auto-backup password needs to be set again")
@@ -1854,11 +1862,13 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         AppLog.i("Do", "Restored a backup")
         viewModelScope.launch {
             val result = runCatching {
-                repository.restoreJsonBackup(rawJson) { extras ->
-                    com.justtrack.app.data.transfer.AppExtras.restore(appContext, extras)
-                    prefs.reload()
-                    // The restored reminder times, not the ones set before.
-                    com.justtrack.app.notifications.ReminderScheduler.sync(appContext, prefs.state.value)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    repository.restoreJsonBackup(rawJson) { extras ->
+                        com.justtrack.app.data.transfer.AppExtras.restore(appContext, extras)
+                        prefs.reload()
+                        // The restored reminder times, not the ones set before.
+                        com.justtrack.app.notifications.ReminderScheduler.sync(appContext, prefs.state.value)
+                    }
                 }
             }
             result.onSuccess { count ->
@@ -2283,11 +2293,14 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         if (!currentPrefs.autoBackupEnabled) return
         val todayEpoch = LocalDate.now().toEpochDay()
         if (todayEpoch - currentPrefs.lastAutoBackupEpochDay < 7L) return
-        val json = runCatching { autoBackupContents() }.getOrElse { return }
+        // A weekly backup that quietly stopped is worse than none: say so.
+        val json = runCatching { autoBackupContents() }.getOrElse { err ->
+            _statusMessage.value = "This week's backup didn't run: ${err.localizedMessage ?: "Error"}"
+            return
+        }
         com.justtrack.app.data.transfer.AutoBackupManager.writeBackupToDownloads(appContext, json)
-            .onSuccess {
-                prefs.setLastAutoBackupEpochDay(todayEpoch)
-            }
+            .onSuccess { prefs.setLastAutoBackupEpochDay(todayEpoch) }
+            .onFailure { err -> _statusMessage.value = "This week's backup didn't run: ${err.localizedMessage ?: "Error"}" }
     }
 
     fun runAutoBackupNow() = runAutoBackupNow(null)

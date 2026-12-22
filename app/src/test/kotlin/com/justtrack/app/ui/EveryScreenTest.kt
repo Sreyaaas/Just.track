@@ -95,7 +95,7 @@ class EveryScreenTest(
                 draw()
             }
             goBack()
-            for (page in listOf("Trips", "Investments", "Wishlist", "Saved chats", "Settle up", "Bills & subscriptions", "Cards & coupons", "Side income", "Places", "Watchlist").filter { t -> com.justtrack.app.data.local.Feature.entries.none { it.title == t && !it.onThisBuild } }) {
+            for (page in listOf("Trips", "Investments", "Wishlist", "Saved chats", "Settle up", "Bills & subscriptions", "Cards & coupons", "Side income", "Places", "Watchlist", "Tickets", "Metro", "Lists", "On me").filter { t -> com.justtrack.app.data.local.Feature.entries.none { it.title == t && !it.onThisBuild } }) {
                 tapIcon("Open menu")
                 compose.onAllNodes(hasText(page)).onLast().performScrollTo().performClick()
                 draw()

@@ -46,6 +46,8 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.WavingHand
+import androidx.compose.material.icons.rounded.Train
+import androidx.compose.material.icons.rounded.ConfirmationNumber
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -190,10 +192,29 @@ private val allChapters = listOf(
             Topic("Paying the bill", "Pay bill (or a Transfer from your bank to the card) lowers the outstanding right away. It isn't spending: the purchases already were.", listOf("The app asks which bank it came from.")),
             Topic("Friends' shares on a card", "Open a card to see, since you last paid it, every split bill and who has paid back (✓) and who hasn't (⏳), and how much is truly yours.", on = On.NEW),
             Topic("Metro card", "Keep its balance. When you log Bus or Metro under Transport, the metro card is offered as an option; tick it if you used it, and the fare comes off.", listOf("Balance wrong? Type the real one and it's corrected.")),
-            Topic("Top up from the QR on the card", "Open the metro card → Add top-up QR, and pick a photo of the QR on its back. From then on, Pay now opens any UPI app with the amount filled in. Come back, say it went through, and the balance goes up.", listOf("When the balance runs low you get a nudge with a Top up button.")),
+            Topic("Top up from the QR on the card", "Open the metro card → Add top-up QR, and pick a photo of the QR on its back. From then on, Top up hands that QR to your UPI app: pick it from the gallery if asked, type the amount and pay. Come back, say how much went through, and the balance goes up.", listOf("When the balance runs low you get a nudge with a Top up button.")),
             Topic("Wallets and FASTag", "Keep their balances too. A top-up only moves your money; the rides and tolls are the spending."),
             Topic("Card numbers", "Optional. Locked on your phone and shown only after your fingerprint or screen lock. Never in backups."),
             Topic("Coupons", "Keep the code and last day, and get a reminder before it ends."),
+        ),
+    ),
+    Chapter(
+        "Metro", "Maps, trains and fares, with no internet", Icons.Rounded.Train, 0xFF3949AB,
+        listOf(
+            Topic("Turn it on", "Settings → Features → Metro. The map covers Bengaluru, Mumbai and Delhi, and you don't need a metro card for it."),
+            Topic("Find a way", "Tap the station you start from, then the one you're going to. You see the fare, the time, where to change and every stop. Pick when you leave, or when you have to be there."),
+            Topic("Next trains", "Worked out from first and last trains and how often they run. They're estimates, not live times, so leave a little room for the last train."),
+            Topic("On an expense", "Log a metro ride and From and To appear. Type \"indiranagar to majestic\" in the note and both fill in, with what you usually pay."),
+            Topic("On your home screen", "The Next metro widget shows your usual ride and when the next trains are due."),
+        ),
+    ),
+    Chapter(
+        "Tickets", "One wallet for journeys, stays and shows", Icons.Rounded.ConfirmationNumber, 0xFF00838F,
+        listOf(
+            Topic("Turn it on", "Settings → Features → Tickets."),
+            Topic("Adding one", "Share a screenshot, PDF or email to just.track and pick Add to tickets. It's read on your phone, and you check it before it's saved."),
+            Topic("On the day", "Open the ticket for its code, full screen and bright. A reminder comes before you have to leave."),
+            Topic("On your home screen", "The Next ticket widget shows what's coming up. The booking number stays inside the app."),
         ),
     ),
     Chapter(

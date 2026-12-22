@@ -874,6 +874,8 @@ class ScreenshotsTest {
     }
 
     private fun open(page: String) {
+        // Pages kept to the personal build aren't in the menu of the others.
+        assumeTrue(com.justtrack.app.data.local.Feature.entries.none { it.title == page && it in com.justtrack.app.Experiments.PERSONAL_ONLY } || com.justtrack.app.Experiments.PERSONAL)
         tapIcon("Open menu")
         compose.onAllNodes(hasText(page)).onLast().performScrollTo().performClick()
         settle()

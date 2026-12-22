@@ -2,6 +2,30 @@
 
 All notable changes to just.track. Each version is on the [Releases page](https://github.com/Sreyaaas/Just.track/releases), with the APK attached.
 
+## v2.0.0 (not released yet)
+
+### New
+- **Metro.** Maps, fares, exits, routes and next trains for Bengaluru, Mumbai and Delhi, all offline. Plan by when you leave or when you have to arrive. A metro ride on an expense fills in From and To from your note. Train times are estimates from first and last trains, not live. Turn it on in Settings → Features.
+- **New widgets:** Next ticket and Next metro, and every other widget redrawn.
+- **Sort out anything.** Hand an AI app a photo or message and paste its answer back: bills, coupons, tickets and spends each go where they belong. Nothing is sent by just.track itself.
+- **Send a trip over Bluetooth** to a phone next to you, or by tapping phones.
+- **Spend analysis deep dive** and a **monthly recap** to share.
+- **Your city** and other backgrounds, app icons, menu order and vibration to choose from.
+- **UPI IDs per bank** when asking for money.
+- **Undo** on deletes everywhere.
+
+### Better
+- **Settle up, Trips, Bills, Recharges, Credit cards, Gift cards and coupons, Investments, Wishlist, Saved chats and Settings** are redesigned: slimmer, with the next thing to do first.
+- **Investments** work out FD and RD interest, show what's coming up, and read holdings off a screenshot with an AI app's help.
+
+### Fixed
+- **A recharge's next date** follows the plan's validity. Undoing a payment put it back a calendar month, and recharging late counted from the old expiry.
+- **Trip totals** follow a changed default currency straight away.
+- **A file that couldn't be opened or saved** (import, restore, backup, CSV) closed the app. It now says what went wrong, and says when it worked.
+- **Weekly backups that fail** now tell you instead of stopping quietly.
+- **Sharing into a section that's off** saved it out of sight. The section now comes on with it.
+- **Bluetooth being switched off** while sending a trip could close the app.
+
 ## v1.6.1
 
 ### Fixed
