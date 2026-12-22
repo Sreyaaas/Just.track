@@ -17,6 +17,7 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -47,7 +48,10 @@ jobs:
           VERSION_NAME: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest :shared:testAndroidHostTest assembleRelease
+          # Compiling the test and release builds at once ran out of memory, so they go one after the other with more of it.
+          MEM=(-Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" -Pkotlin.daemon.jvmargs=-Xmx5g)
+          ./gradlew "${MEM[@]}" testDebugUnitTest :shared:testAndroidHostTest
+          ./gradlew "${MEM[@]}" assembleRelease
           TAG_NAME="${{ github.event.inputs.tag || github.ref_name }}"
           cp app/build/outputs/apk/release/app-release.apk "just-track-${TAG_NAME}.apk"
 
