@@ -2,6 +2,11 @@
 
 All notable changes to just.track. Each version is on the [Releases page](https://github.com/Sreyaaas/Just.track/releases), with the APK attached.
 
+## Unreleased
+
+- **Trip cash.** When one person carries everyone's cash, add what each person put in. The trip shows how much is left and where it went, and Hand back shares out the rest. It counts in Settle up, goes along when you sync, and is in the summary you send.
+- **A full guide inside every trip:** trip cash, two phones for four people, logging for friends without the app, syncing both ways, fixing mistakes and the last day. The main guide has the short version.
+
 ## v2.0.1
 
 Fixes for 2.0.0, and everything that came with it, in case you're updating from an older version.

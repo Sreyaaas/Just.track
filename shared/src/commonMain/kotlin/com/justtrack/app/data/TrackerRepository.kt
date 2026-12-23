@@ -447,6 +447,7 @@ class TrackerRepository(
                 )
                 if (row != null) transactionDao.update(entity) else transactionDao.insert(entity)
                 remember { it.expenseSaved(tripName, exp.key, exp.editedAtMillis?.coerceAtMost(nowMillis()) ?: nowMillis().takeIf { row != null }) }
+                exp.cash?.let { cash -> remember { it.withCashBill(tripName, exp.key, cash) } }
                 count++
             }
         }
@@ -523,7 +524,7 @@ class TrackerRepository(
                     )
                 }
             }
-            gave.filter { it.amountMinor > 0L && !it.from.trim().equals(it.to.trim(), ignoreCase = true) }.forEach { g ->
+            gave.filter { it.amountMinor > 0L && (com.justtrack.app.domain.TripCash.isCash(it.note) || !it.from.trim().equals(it.to.trim(), ignoreCase = true)) }.forEach { g ->
                 val done = payOnTrip(trip.name, g.from, g.to, g.amountMinor, g.currency, g.dateEpochDay, g.note)
                 done.paymentKey?.let { keys += it }
                 done.preSettlementSnapshots.forEach { if (it.id !in before) before[it.id] = it }
@@ -584,7 +585,7 @@ class TrackerRepository(
                     toName = if (p.toName.trim().equals(old, ignoreCase = true)) new else p.toName,
                 )
                 // Money someone gave themself, once two names turn out to be one person.
-                if (next.fromName.equals(next.toName, ignoreCase = true)) { tripPaymentDao.deleteById(p.id); gone += p.createdAtMillis } else if (next != p) tripPaymentDao.update(next)
+                if (next.fromName.equals(next.toName, ignoreCase = true) && !com.justtrack.app.domain.TripCash.isCash(p.note)) { tripPaymentDao.deleteById(p.id); gone += p.createdAtMillis } else if (next != p) tripPaymentDao.update(next)
             }
         }
         val now = nowMillis()
@@ -1325,7 +1326,8 @@ class TrackerRepository(
         val payer = from.trim()
         val payee = to.trim()
         var outcome = TripSettlementOutcome(0L, emptyList())
-        if (payee.isEmpty()) outcome = settleOnBills(tripName, payer, amountMinor, currency = currency)
+        // Cash to carry isn't a payback: it stays whole, so what's left of it can be counted.
+        if (payee.isEmpty() && !com.justtrack.app.domain.TripCash.isCash(note)) outcome = settleOnBills(tripName, payer, amountMinor, currency = currency)
         val rest = amountMinor - outcome.appliedMinor
         if (rest <= 0L) return outcome
         var key = nowMillis()
@@ -1344,6 +1346,10 @@ class TrackerRepository(
         )
         return outcome.copy(appliedMinor = amountMinor, paymentKey = key)
     }
+
+    /** Says whether a bill came out of the trip's cash. Goes to the other phones with the next sync. */
+    suspend fun setTripBillCash(tripName: String, key: Long, fromCash: Boolean) =
+        updateTripExtras { it.withCashBill(tripName, key, fromCash).expenseSaved(tripName, key, nowMillis()) }
 
     suspend fun deleteTripPayment(key: Long): Boolean {
         val payment = tripPaymentDao.findByKey(key) ?: return false

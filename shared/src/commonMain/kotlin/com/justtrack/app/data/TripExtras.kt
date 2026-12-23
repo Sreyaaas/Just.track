@@ -19,10 +19,19 @@ data class TripExtras(
     val covers: Map<String, String> = emptyMap(),
     /** Trips put away: kept whole, but out of the lists until they're brought back or deleted. */
     val archived: Set<String> = emptySet(),
+    /** Bills said to be from the trip's cash, or not, by creation time. Others go by [com.justtrack.app.domain.TripCash]'s rule. */
+    val cashBills: Map<String, Map<Long, Boolean>> = emptyMap(),
 ) {
     fun isArchived(trip: String): Boolean = key(trip) in archived
 
     fun withArchived(trip: String, on: Boolean): TripExtras = copy(archived = if (on) archived + key(trip) else archived - key(trip))
+
+    fun cashBillsIn(trip: String): Map<Long, Boolean> = cashBills[key(trip)].orEmpty()
+
+    fun withCashBill(trip: String, item: Long, fromCash: Boolean?): TripExtras {
+        val next = if (fromCash == null) cashBillsIn(trip) - item else cashBillsIn(trip) + (item to fromCash)
+        return copy(cashBills = if (next.isEmpty()) cashBills - key(trip) else cashBills + (key(trip) to next))
+    }
 
     fun coverOf(trip: String): String? = covers[key(trip)]
 
@@ -61,7 +70,7 @@ data class TripExtras(
             next = next.copy(
                 deletedExpenses = next.deletedExpenses.set(trip, it, before.deletedExpensesIn(trip)[it]),
                 edited = next.edited.set(trip, it, before.editedIn(trip)[it]),
-            )
+            ).withCashBill(trip, it, before.cashBillsIn(trip)[it])
         }
         payments.forEach { next = next.copy(deletedPayments = next.deletedPayments.set(trip, it, before.deletedPaymentsIn(trip)[it])) }
         return next
@@ -91,6 +100,7 @@ data class TripExtras(
             deletedPayments = deletedPayments.moved(),
             edited = edited.moved(),
             covers = covers.moved(),
+            cashBills = cashBills.moved(),
             archived = if (key(from) in archived) archived - key(from) + key(to) else archived,
             throughYou = if (key(from) in throughYou) throughYou - key(from) + key(to) else throughYou,
         )
@@ -103,6 +113,7 @@ data class TripExtras(
         deletedPayments = deletedPayments - key(trip),
         edited = edited - key(trip),
         covers = covers - key(trip),
+        cashBills = cashBills - key(trip),
         archived = archived - key(trip),
     )
 

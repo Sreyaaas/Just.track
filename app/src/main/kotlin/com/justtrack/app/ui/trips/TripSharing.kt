@@ -298,7 +298,8 @@ private fun changedFrom(was: SharedExpense, now: SharedExpense, masked: Boolean)
         if (was.note.trim() != now.note.trim()) add(was.note.ifBlank { "no note" })
         if (!was.paidBy.equals(now.paidBy, ignoreCase = true)) add("${was.paidBy} paid")
     }
-    return if (parts.isEmpty()) " who shared it" else " from ${parts.joinToString(", ")}"
+    return if (parts.isEmpty() && now.cash != null && now.cash != was.cash) (if (now.cash == true) " to paid from trip cash" else " to not from trip cash")
+    else if (parts.isEmpty()) " who shared it" else " from ${parts.joinToString(", ")}"
 }
 
 @Composable

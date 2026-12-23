@@ -74,7 +74,7 @@ private fun plain(minor: Long) = if (minor % 100L == 0L) "${minor / 100}" else "
 
 /** Everyone in a row; the picked ones keep their colour. */
 @Composable
-private fun Faces(people: List<String>, picked: (String) -> Boolean, what: String, onTap: (String) -> Unit) {
+internal fun Faces(people: List<String>, picked: (String) -> Boolean, what: String, onTap: (String) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
         people.forEach { name ->
             val on = picked(name)

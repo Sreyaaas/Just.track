@@ -17,6 +17,7 @@ object TripSummaryFormatter {
         throughYou: Boolean = false,
         payTo: (name: String) -> String? = { null },
         myName: String? = null,
+        cash: List<TripCash.Pot> = emptyList(),
     ): String {
         fun money(minor: Long, code: String = currency) = MoneyFormat.format(minor, code, masked = masked)
         val me = myName?.trim()?.takeIf { it.isNotEmpty() }
@@ -66,6 +67,14 @@ object TripSummaryFormatter {
                 section("Each person's share")
                 people.sortedByDescending { it.shareMinor }.forEach {
                     appendLine("- ${it.name.ifEmpty { me ?: "Me" }}: ${money(it.shareMinor)}, paid ${money(it.paidMinor)}")
+                }
+            }
+
+            if (cash.isNotEmpty()) {
+                section("Trip cash")
+                cash.forEach { pot ->
+                    val back = if (pot.backMinor > 0L) ", ${money(pot.backMinor)} handed back" else ""
+                    appendLine("- With ${pot.holder.ifEmpty { me ?: "me" }}: ${money(pot.inMinor)} put in, ${money(pot.spentMinor)} spent$back, *${money(pot.leftMinor)} left*")
                 }
             }
 

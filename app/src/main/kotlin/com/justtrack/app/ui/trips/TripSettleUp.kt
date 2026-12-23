@@ -62,6 +62,7 @@ class TripSettleActions(
     val onRename: (from: String, to: String) -> Unit = { _, _ -> },
     val onBetween: SaveTripBills = { _, _, _, _ -> },
     val accounts: List<PayFrom> = emptyList(),
+    val onCashBill: (key: Long, fromCash: Boolean) -> Unit = { _, _ -> },
 )
 
 private fun pays(from: String, to: String): String = when {
@@ -146,14 +147,16 @@ internal fun TripSettleUpCard(
                 }
             }
             val settled = group.settledWithYou.filterValues { it > 0L }
-            if (group.payments.isNotEmpty() || settled.isNotEmpty()) {
+            // Someone's own part of the trip cash is on its card; nobody was paid.
+            val made = group.payments.filterNot { it.fromName.equals(it.toName, ignoreCase = true) }
+            if (made.isNotEmpty() || settled.isNotEmpty()) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 Text("Paid", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
-                group.payments.forEach { payment ->
+                made.forEach { payment ->
                     val who = paid(payment.fromName, payment.toName)
                     PaidRow(
                         who = who,
-                        detail = LocalDate.ofEpochDay(payment.dateEpochDay).format(dayFmt),
+                        detail = LocalDate.ofEpochDay(payment.dateEpochDay).format(dayFmt) + if (com.justtrack.app.domain.TripCash.isCash(payment.note)) " · ${payment.note}" else "",
                         amount = money(payment.amountMinor),
                         onRemove = { removing = "$who ${money(payment.amountMinor)}" to { actions.onRemovePayment(payment.createdAtMillis) } },
                     )

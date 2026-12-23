@@ -2821,7 +2821,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             }
             val n = bills.size + gave.size
             val said = if (n > 1) "$n added to $tripName" else gave.firstOrNull()?.let { g ->
-                "${g.from.ifEmpty { "You" }} gave ${g.to.ifEmpty { "you" }} ${MoneyFormat.formatCompact(g.amountMinor, g.currency)}"
+                if (g.from.equals(g.to, ignoreCase = true)) "${g.from.ifEmpty { "Your" }.let { if (it == "Your") it else "$it's" }} trip cash ${MoneyFormat.formatCompact(g.amountMinor, g.currency)}"
+                else "${g.from.ifEmpty { "You" }} gave ${g.to.ifEmpty { "you" }} ${MoneyFormat.formatCompact(g.amountMinor, g.currency)}"
             } ?: "${bills.first().note.ifBlank { "Bill" }} added to $tripName"
             undo.add("tripbill", { repository.removeTripBills(saved) }) { said }
         }
@@ -2834,6 +2835,10 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             repository.renameTripMember(trip.name, from, now)
             _statusMessage.value = "$from is now $now on ${trip.name}"
         }
+    }
+
+    fun setTripBillCash(tripName: String, key: Long, fromCash: Boolean) {
+        viewModelScope.launch { repository.setTripBillCash(tripName, key, fromCash) }
     }
 
     fun removeTripPayment(key: Long) {

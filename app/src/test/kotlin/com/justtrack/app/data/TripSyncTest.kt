@@ -574,4 +574,79 @@ class TripSyncTest {
 
         assertEquals(null, TripShare.decodeOrNull(v1.replace("\"version\":1", "\"version\":3")))
     }
+
+    private suspend fun Phone.pots() = com.justtrack.app.domain.TripCash.pots(
+        trip().transactions, trip().group.payments, repository.observeTripExtras().first().cashBillsIn("Goa"), "INR",
+    )
+
+    private fun put(from: String, to: String, minor: Long, note: String = com.justtrack.app.domain.TripCash.PUT_IN) =
+        com.justtrack.app.domain.TripBills.Gave(from, to, minor, "INR", 20_003, note)
+
+    @Test
+    fun `trip cash a friend carries is the same on both phones, his own part too`() = runBlocking {
+        val sam = samsTrip()
+        val before = sam.nets()
+        sam.repository.saveTripBills("Goa", emptyList(), listOf("", "Asha", "Ravi", "Meera").map { put(it, "Ravi", 500_000) })
+        // His cab from two days earlier isn't taken for cash.
+        assertEquals(2_000_000L, sam.pots().single().leftMinor)
+        assertEquals((before["Ravi"] ?: 0L) - 1_500_000, sam.nets()["Ravi"])
+        sam.repository.saveTripBills("Goa", listOf(bill(mapOf("Ravi" to 800_000L), four(200_000).mapKeys { if (it.key == "Sam") "" else it.key }, "Stay")), emptyList())
+        assertEquals(1_200_000L, sam.pots().single().leftMinor)
+
+        val ravi = Phone("Ravi")
+        ravi.merge(sam.send())
+        assertEquals("", ravi.pots().single().holder)
+        assertEquals(1_200_000L, ravi.pots().single().leftMinor)
+        assertEquals(sam.nets(), ravi.nets())
+        assertEquals(0, sam.preview(ravi.send()).size)
+
+        // Paid another way after all: said on one phone, known on the other, and nobody's balance moves.
+        val nets = sam.nets()
+        ravi.repository.setTripBillCash("Goa", ravi.row("Stay").createdAtMillis, false)
+        assertEquals(2_000_000L, ravi.pots().single().leftMinor)
+        assertEquals(1, sam.preview(ravi.send()).size)
+        sam.merge(ravi.send())
+        assertEquals(2_000_000L, sam.pots().single().leftMinor)
+        assertEquals(nets, sam.nets())
+        assertEquals(0, sam.preview(ravi.send()).size)
+        assertEquals(0, ravi.preview(sam.send()).size)
+    }
+
+    @Test
+    fun `cash given to me stays whole when they owe me, and handing it back clears everyone`() = runBlocking {
+        val sam = Phone("Sam").apply { repository.ensureSeeded(); repository.upsertTrip(TripEntity(name = "Goa", membersCsv = "Asha,Ravi,Meera")) }
+        sam.bill("Hotel", 400_000, "Sam", four(100_000))
+        val people = listOf("", "Asha", "Ravi", "Meera")
+        val saved = sam.repository.saveTripBills("Goa", emptyList(), people.map { put(it, "", 500_000) })
+        assertEquals(4, sam.pots().single().putIn.size)
+        assertEquals(2_000_000L, sam.pots().single().leftMinor)
+        assertEquals(0L, sam.row("Hotel").tripSettledMinor)
+        sam.repository.removeTripBills(saved)
+        assertEquals(0, sam.pots().size)
+
+        sam.repository.saveTripBills("Goa", emptyList(), people.map { put(it, "", 500_000) })
+        sam.repository.saveTripBills("Goa", listOf(bill(mapOf("" to 800_001L), mapOf("" to 200_001L, "Asha" to 200_000L, "Ravi" to 200_000L, "Meera" to 200_000L), "Stay")), emptyList())
+        val pot = sam.pots().single()
+        assertEquals(1_199_999L, pot.leftMinor)
+        val back = com.justtrack.app.domain.TripCash.handBack(pot)
+        assertEquals(300_000L, back["Asha"])
+        assertEquals(299_999L, back[""])
+        assertEquals(1_199_999L, back.values.sum())
+        sam.repository.saveTripBills("Goa", emptyList(), back.map { (to, minor) -> put("", to, minor, com.justtrack.app.domain.TripCash.HANDED_BACK) })
+        assertEquals(0L, sam.pots().single().leftMinor)
+        // Only the hotel, paid before there was any cash, is still owed.
+        assertEquals(mapOf("Sam" to 300_000L, "Asha" to -100_000L, "Ravi" to -100_000L, "Meera" to -100_000L), sam.nets())
+        assertEquals(0L, sam.row("Hotel").tripSettledMinor)
+
+        // Meera's own ₹9,000 comes out of ₹5,000 she put in: the carrier has less left, and it still adds up.
+        sam.repository.saveTripBills("Goa", emptyList(), people.map { put(it, "", 500_000) })
+        sam.repository.saveTripBills("Goa", listOf(bill(mapOf("" to 900_000L), mapOf("Meera" to 900_000L), "Shawl")), emptyList())
+        assertEquals(mapOf("" to 100_000L, "Asha" to 500_000L, "Ravi" to 500_000L), com.justtrack.app.domain.TripCash.handBack(sam.pots().single()))
+        sam.repository.saveTripBills("Goa", emptyList(), listOf(put("", "", 1_100_000, com.justtrack.app.domain.TripCash.HANDED_BACK)))
+
+        // Two people turning out to be one keeps the cash whole.
+        sam.repository.renameTripMember("Goa", "Meera", "Ravi")
+        assertEquals(4_000_000L, sam.pots().single().inMinor)
+        assertEquals(0L, sam.pots().single().leftMinor)
+    }
 }

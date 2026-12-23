@@ -64,6 +64,8 @@ data class SharedExpense(
     val shares: Map<String, Long> = emptyMap(),
     /** When it was last changed, if that is known. */
     val editedAtMillis: Long? = null,
+    /** Whether it came out of the trip's cash, when someone said so. Older apps skip it. */
+    val cash: Boolean? = null,
 ) {
     val knowsEveryone: Boolean get() = shares.values.sum() == totalMinor
 
@@ -162,7 +164,7 @@ object TripShare {
                         .distinctBy { it.key }
                         .map { exp -> exp.copy(shares = exp.shares.filterValues { it > 0L }) }
                         .map { if (file.version < 2) withPayersShare(it, file.senderName) else it },
-                    payments = file.payments.filter { it.amountMinor in 1..MOST && it.from.isNotBlank() && it.to.isNotBlank() && !same(it.from, it.to) && it.dateEpochDay in DAYS }.distinctBy { it.key },
+                    payments = file.payments.filter { it.amountMinor in 1..MOST && it.from.isNotBlank() && it.to.isNotBlank() && (!same(it.from, it.to) || TripCash.isCash(it.note)) && it.dateEpochDay in DAYS }.distinctBy { it.key },
                 )
             }
     }.getOrNull()
@@ -260,8 +262,9 @@ object TripShare {
         val rows = transactions.filter { same(it.tripTag, trip.name) }
         val bills = rows.filter { it.type == TransactionType.EXPENSE && it.amountMinor + it.tripSettledMinor > 0L }
         val edited = extras.editedIn(trip.name)
+        val cash = extras.cashBillsIn(trip.name)
         val expenses = bills
-            .map { shared(it, me, categoryName(it.categoryId), edited[it.createdAtMillis]) }
+            .map { shared(it, me, categoryName(it.categoryId), edited[it.createdAtMillis]).copy(cash = cash[it.createdAtMillis]) }
             .sortedWith(compareBy<SharedExpense> { it.dateEpochDay }.thenBy { it.key })
 
         val own = payments.filter { same(it.tripName, trip.name) }.map {
@@ -350,7 +353,7 @@ object TripShare {
 
     private fun sameBill(mine: SharedExpense, theirs: SharedExpense): Boolean =
         mine.totalMinor == theirs.totalMinor && mine.dateEpochDay == theirs.dateEpochDay &&
-            mine.note.trim() == theirs.note.trim() && same(mine.paidBy, theirs.paidBy)
+            mine.note.trim() == theirs.note.trim() && same(mine.paidBy, theirs.paidBy) && (theirs.cash == null || theirs.cash == mine.cash)
 
     /** Takes what was paid back on [row] into account. Null when the new split is less than what was already paid back. */
     fun splitFor(theirs: SharedExpense, mine: SharedExpense?, row: TransactionEntity?, me: String): LocalSplit? {
@@ -368,7 +371,13 @@ object TripShare {
     /** A payment shown as an expense in the preview. Its key can't be one of an expense. */
     private fun asLine(p: SharedPayment) = SharedExpense(
         key = p.key xor Long.MIN_VALUE, dateEpochDay = p.dateEpochDay, totalMinor = p.amountMinor, currency = p.currency,
-        note = "${p.from} paid ${p.to}", paidBy = p.from, shares = mapOf(p.to to p.amountMinor),
+        note = when {
+            !TripCash.isCash(p.note) -> "${p.from} paid ${p.to}"
+            same(p.from, p.to) -> if (TripCash.isBack(p.note)) "${p.from} kept trip cash" else "${p.from} put in trip cash"
+            TripCash.isBack(p.note) -> "${p.from} gave ${p.to} trip cash back"
+            else -> "${p.from} gave ${p.to} trip cash"
+        },
+        paidBy = p.from, shares = mapOf(p.to to p.amountMinor),
     )
 
     /**

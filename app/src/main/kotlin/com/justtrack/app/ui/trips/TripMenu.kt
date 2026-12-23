@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Contactless
@@ -49,6 +50,7 @@ internal fun TripMenu(
     /** Who the last sync came from, while it can still be undone. */
     syncedFrom: String? = null,
     onUndoSync: () -> Unit = {},
+    onGuide: () -> Unit = {},
 ) {
     val look = tripLook(trip.tripName, trip.tripEntity.notes)
     val cs = MaterialTheme.colorScheme
@@ -77,6 +79,7 @@ internal fun TripMenu(
             }
         }
         Column {
+            Line(Icons.AutoMirrored.Rounded.MenuBook, "How to run a trip's money", "Trip cash, two phones, friends without the app", cs.primary, onGuide)
             Line(Icons.Rounded.Edit, "Edit trip", "Name, dates, people, budget and cover", cs.primary, onEdit)
             Line(Icons.Rounded.History, "Add past payments", "Pick ones you already logged", cs.primary, onPastPayments)
             Line(Icons.Rounded.Savings, if ((trip.tripEntity.savingsGoalMinor ?: 0L) > 0L) "Edit savings goal" else "Save up for this trip", "Put money aside before you go", cs.primary, onSavings)

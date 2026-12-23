@@ -209,6 +209,11 @@ fun TripDetailScreen(
     var showSendTripDialog by remember { mutableStateOf(false) }
     var showBetween by remember { mutableStateOf(false) }
     var showChat by remember { mutableStateOf(false) }
+    var showGuide by remember { mutableStateOf(false) }
+    if (showGuide) TripGuide { showGuide = false }
+    val cashPots = remember(trip, extras, currency) {
+        com.justtrack.app.domain.TripCash.pots(trip.transactions, trip.group.payments, extras.cashBillsIn(trip.tripName), currency)
+    }
     if (showBetween) TripBetweenSheet(
         members = trip.members, left = extras.leftEarly(trip.tripName), currency = currency, accounts = settleActions.accounts,
         onDismiss = { showBetween = false }, onChat = { showBetween = false; showChat = true },
@@ -368,6 +373,7 @@ fun TripDetailScreen(
                 throughYou = extras.settlesThroughYou(trip.tripName),
                 payTo = { payIdFor(context, it) },
                 myName = com.justtrack.app.data.local.PaymentStore.run { tripSelf(context, trip.tripName) ?: selfName(context) },
+                cash = cashPots,
             )
             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
@@ -384,6 +390,7 @@ fun TripDetailScreen(
         onUndo = { showTripUndo = true },
         syncedFrom = syncedFrom,
         onUndoSync = onUndoSync,
+        onGuide = { showGuide = true },
     )
 
     Scaffold(
@@ -481,6 +488,7 @@ fun TripDetailScreen(
                     onOpenList = onOpenList,
                     onMakePacking = onMakePacking,
                     ticketsCard = ticketsCard,
+                    cashCard = if (trip.members.isEmpty()) null else ({ TripCashCard(trip, cashPots, currency, privacyBlur, settleActions) { showGuide = true } }),
                     trip = trip,
                     currency = currency,
                     privacyBlur = privacyBlur,
@@ -556,6 +564,7 @@ private fun TripOverviewTab(
     onMakePacking: (() -> Unit)? = null,
     boughtFor: List<TransactionDetailRow> = emptyList(),
     ticketsCard: (@Composable () -> Unit)? = null,
+    cashCard: (@Composable () -> Unit)? = null,
 ) {
     LazyColumn(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 156.dp),
@@ -564,6 +573,7 @@ private fun TripOverviewTab(
     ) {
         item(key = "hero") { TripHero(trip) }
         item(key = "money") { TripMoneyCard(trip, currency, privacyBlur, onOpenMembers) }
+        if (cashCard != null) item(key = "cash") { cashCard() }
 
         if (trip.transactions.any { it.needsSharers }) {
             item { NeedsSharersLine(trip.transactions, privacyBlur, onEditTransaction) }
