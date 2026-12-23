@@ -1055,9 +1055,13 @@ fun QuickEntrySheet(
                     if (multiAccountEnabled && accounts.isNotEmpty() && txType != TransactionType.TRANSFER) {
                         // Paid with the metro card, the money comes off the card, so that's what it says and not a bank.
                         val fromCard = cardOnOffer?.card?.takeIf { paysWithCard && tripPaidBy == null && splitPaidBy == null }
+                        // A friend's money: none of your accounts is touched, so there's nothing to pick.
+                        val friendPays = txType == TransactionType.EXPENSE && if (tripTag != null) tripSplitEnabled && !tripPaidBy.isNullOrBlank()
+                        else friendSplitOn && splitPaidBy?.let { p -> splitFriends.any { it.equals(p, ignoreCase = true) } } == true
                         Box {
                             FilterChip(
                                 selected = false,
+                                enabled = !friendPays,
                                 onClick = { showAccountMenu = true },
                                 leadingIcon = {
                                     if (fromCard != null) {
