@@ -40,7 +40,7 @@ import com.justtrack.app.data.local.TransactionDetailRow
 import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.TripSettlementEngine
-import com.justtrack.app.domain.mySpendMinor
+import com.justtrack.app.domain.tripShareMinor
 import com.justtrack.app.ui.components.SpendVia
 import com.justtrack.app.ui.components.ViaMark
 import com.justtrack.app.ui.theme.LocalTrackerColors
@@ -100,7 +100,7 @@ internal fun TripEntryCard(
                     val payer = tx.tripPaidBy?.takeIf { it.isNotBlank() }
                     Text(if (payer == null) "You paid" else "$payer paid", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
                     if (tx.type == TransactionType.EXPENSE) {
-                        Text("Your share ${money(tx.mySpendMinor)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Your share ${money(tx.tripShareMinor)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

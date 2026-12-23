@@ -370,7 +370,7 @@ internal fun TripAwardsCard(awards: List<TripAward>, currency: String, masked: B
     if (awards.isEmpty()) return
     val shades = listOf(Color(0xFFFFC928) to Color(0xFF2B2000), Color(0xFFFF7A59) to Color(0xFF330A00), Color(0xFF7FD8BE) to Color(0xFF00281D), Color(0xFFB9A2FF) to Color(0xFF1B0A4A), Color(0xFFFF9FC6) to Color(0xFF3A0520))
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Trip awards", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 6.dp))
+        Text("Trip awards, for the whole group", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 6.dp))
         awards.chunked(2).forEachIndexed { row, pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Max)) {
                 pair.forEachIndexed { i, award ->
