@@ -599,14 +599,14 @@ private fun TripOverviewTab(
 
         item(key = "where") {
             Column {
-                TripPartTitle("Where it went", "Add past payments", onTagPastPayments)
+                TripPartTitle("Where your share went", "Add past payments", onTagPastPayments)
                 if (trip.categories.isEmpty()) Text("Nothing spent yet. Tap + to add the first one.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else TripCategoryTiles(trip.categories, currency, privacyBlur, onCategoryTap)
             }
         }
         if (trip.dailySpendBars.isNotEmpty()) item(key = "days") {
             Column {
-                TripPartTitle("Day by day")
+                TripPartTitle("Your share, day by day")
                 TripDayTrail(trip, currency, privacyBlur, onEditTransaction)
             }
         }

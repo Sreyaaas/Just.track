@@ -67,6 +67,8 @@ import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.TripSplitCodec
 import com.justtrack.app.domain.TripSummary
 import com.justtrack.app.domain.needsSharers
+import com.justtrack.app.domain.tripBillMinor
+import com.justtrack.app.domain.tripShareMinor
 import com.justtrack.app.ui.components.ViaBadge
 import com.justtrack.app.ui.theme.LocalTrackerColors
 import java.time.Instant
@@ -274,11 +276,14 @@ internal fun TripExpensesTab(
         when (sortOrder) {
             TripExpenseSort.NEWEST -> base.sortedWith(compareByDescending<TransactionDetailRow> { it.dateEpochDay }.thenByDescending { it.createdAtMillis })
             TripExpenseSort.OLDEST -> base.sortedWith(compareBy<TransactionDetailRow> { it.dateEpochDay }.thenBy { it.createdAtMillis })
-            TripExpenseSort.HIGHEST -> base.sortedByDescending { it.amountMinor }
-            TripExpenseSort.LOWEST -> base.sortedBy { it.amountMinor }
+            TripExpenseSort.HIGHEST -> base.sortedByDescending { com.justtrack.app.domain.moneyIn(it.tripShareMinor, it.currency, currency) }
+            TripExpenseSort.LOWEST -> base.sortedBy { com.justtrack.app.domain.moneyIn(it.tripShareMinor, it.currency, currency) }
         }
     }
-    val filteredTotal = filteredTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { com.justtrack.app.domain.moneyIn(it.amountMinor, it.currency, currency) }
+    val filteredTotal = filteredTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { com.justtrack.app.domain.moneyIn(it.tripShareMinor, it.currency, currency) }
+
+    // Everyone's part too, for beside yours.
+    fun inAll(rows: List<TransactionDetailRow>) = rows.filter { it.type == TransactionType.EXPENSE }.sumOf { com.justtrack.app.domain.moneyIn(it.tripBillMinor, it.currency, currency) }
 
     val groupedByCategory = remember(filteredTxs, selectedCategory, sortOrder) {
         if (selectedCategory != null) emptyList()
@@ -290,7 +295,7 @@ internal fun TripExpensesTab(
                 }
                 .entries
                 .map { (catName, list) ->
-                    Triple(catName, list.sumOf { com.justtrack.app.domain.moneyIn(it.amountMinor, it.currency, currency) }, list)
+                    Triple(catName, list.sumOf { com.justtrack.app.domain.moneyIn(it.tripShareMinor, it.currency, currency) }, list)
                 }
                 .let { groups ->
                     when (sortOrder) {
@@ -328,6 +333,11 @@ internal fun TripExpensesTab(
                     )
                     Text(
                         "${filteredTxs.size} ${if (filteredTxs.size == 1) "entry" else "entries"}" + if (hasActiveFilter) " of ${trip.transactions.size}" else "",
+                        style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+                    )
+                    val all = inAll(filteredTxs)
+                    Text(
+                        if (all == filteredTotal) "Your share" else "Your share of ${MoneyFormat.format(all, currency, masked = privacyBlur)}",
                         style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
                     )
                 }
@@ -377,7 +387,7 @@ internal fun TripExpensesTab(
                         Text(name ?: date, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
                         Text(if (name != null) date else "", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 8.dp))
                         Text(
-                            MoneyFormat.format(rows.filter { it.type == TransactionType.EXPENSE }.sumOf { com.justtrack.app.domain.moneyIn(it.amountMinor, it.currency, currency) }, currency, masked = privacyBlur),
+                            MoneyFormat.format(rows.filter { it.type == TransactionType.EXPENSE }.sumOf { com.justtrack.app.domain.moneyIn(it.tripShareMinor, it.currency, currency) }, currency, masked = privacyBlur),
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"), maxLines = 1,
                         )
                     }
@@ -400,7 +410,8 @@ internal fun TripExpensesTab(
                             Text(name, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val apps = remember(rows) { rows.filter { it.type == TransactionType.EXPENSE }.mapNotNull { SpendVia.of(it.via) }.distinctBy { it.key }.take(4) }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Text("${rows.size} ${if (rows.size == 1) "entry" else "entries"}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                                val all = inAll(rows)
+                                Text("${rows.size} ${if (rows.size == 1) "entry" else "entries"}" + if (all > total) ", ${MoneyFormat.formatCompact(all, currency, masked = privacyBlur)} in all" else "", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                                 if (!open) apps.forEach { ViaMark(it, 16.dp) }
                             }
                         }
@@ -429,7 +440,7 @@ internal fun CategoryDisc(tx: TransactionDetailRow, size: Int) {
     }
 }
 
-/** One expense, the same everywhere: what it was and what it cost, and a second line only when other people are in it. */
+/** One expense, the same everywhere: what it was and what it cost you, and a second line only when other people are in it. */
 @Composable
 private fun TripExpenseRow(tx: TransactionDetailRow, masked: Boolean, showDate: Boolean = false, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
@@ -441,12 +452,12 @@ private fun TripExpenseRow(tx: TransactionDetailRow, masked: Boolean, showDate: 
     val with = if (sharers.size == 1) "With ${sharers[0]}" else "With ${sharers.size} friends"
     val people = when {
         back -> if (sharers.isEmpty()) null else "Paid back by ${sharers.joinToString(", ")}"
-        payer != null && tx.needsSharers -> "$payer paid. Who shared it?"
-        payer != null && tx.tripOwedMinor > 0L -> "$payer paid, your part ${short(tx.tripOwedMinor)}"
-        payer != null -> "$payer paid for ${TripSplitCodec.decodeShares(tx.tripSplitShares).keys.joinToString(", ").ifEmpty { "it" }}"
+        payer != null && tx.needsSharers -> "$payer paid ${short(tx.tripBillMinor)}. Who shared it?"
+        payer != null && tx.tripOwedMinor > 0L -> "$payer paid ${short(tx.tripBillMinor)}"
+        payer != null -> "$payer paid ${short(tx.tripBillMinor)} for ${TripSplitCodec.decodeShares(tx.tripSplitShares).keys.joinToString(", ").ifEmpty { "it" }}"
         sharers.isEmpty() -> null
-        tx.tripOwedMinor > 0L -> "$with, ${short(tx.tripOwedMinor)} to collect"
-        tx.tripSettledMinor > 0L -> "$with, paid back"
+        tx.tripOwedMinor > 0L -> "You paid ${short(tx.tripBillMinor)}, ${short(tx.tripOwedMinor)} to collect"
+        tx.tripSettledMinor > 0L -> "You paid ${short(tx.tripBillMinor)}, paid back"
         else -> with
     }
     val date = if (showDate) LocalDate.ofEpochDay(tx.dateEpochDay).format(DateTimeFormatter.ofPattern("d MMM")) else null
@@ -464,7 +475,7 @@ private fun TripExpenseRow(tx: TransactionDetailRow, masked: Boolean, showDate: 
             if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(
-            (if (back) "+" else "") + MoneyFormat.format(tx.amountMinor, tx.currency, masked = masked), modifier = Modifier.padding(start = 12.dp),
+            (if (back) "+" else "") + MoneyFormat.format(tx.tripShareMinor, tx.currency, masked = masked), modifier = Modifier.padding(start = 12.dp),
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"), color = if (back) colors.income else cs.onSurface, maxLines = 1,
         )
     }

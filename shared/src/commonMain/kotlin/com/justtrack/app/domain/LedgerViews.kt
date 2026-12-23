@@ -61,6 +61,7 @@ object TripSummaries {
                         colorHex = first.categoryColorHex ?: 0xFF03A9F4L,
                         amountMinor = catSum,
                         percentage = pct,
+                        yourMinor = catList.sumOf { it.tripShareMinor },
                     )
                 }
                 .sortedByDescending { it.amountMinor }

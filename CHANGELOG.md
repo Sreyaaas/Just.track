@@ -2,9 +2,12 @@
 
 All notable changes to just.track. Each version is on the [Releases page](https://github.com/Sreyaaas/Just.track/releases), with the APK attached.
 
-## v2.0.2
+## v2.0.3
 
-A small update to 2.0.1, with everything from 2.0.1 and 2.0 listed too, in case you're updating from an older version.
+A bug fix, with everything from 2.0 to 2.0.2 listed too, in case you're updating from an older version.
+
+### Fixed in 2.0.3
+- **A trip's categories, days and expenses now show your share.** When a friend paid for the stay, the whole bill was shown as if it were yours. Your part now comes first, with the whole bill beside it, and it stays the same when friends pay each other back. Balances and Settle up were right all along.
 
 ### New in 2.0.2
 - **Trip cash.** When one person carries everyone's cash, add what each person put in. The trip shows how much is left and where it went, and Hand back shares out the rest. It counts in Settle up, goes along when you sync, and is in the summary you send.
@@ -90,13 +93,17 @@ The biggest update so far. Most pages are redrawn, trips sync between phones mor
 - just.track still has no internet permission. Where an AI app helps, you send the question yourself and paste the answer back.
 - Bluetooth is only used while you're sending or receiving. Android 11 and older also need Location switched on for it.
 
+## v2.0.2
+
+Trip cash, and a full guide inside every trip. The full list is under v2.0.3 above.
+
 ## v2.0.1
 
-Fixes for 2.0.0, safer trip syncing, and several tickets in one tap. The full list is under v2.0.2 above.
+Fixes for 2.0.0, safer trip syncing, and several tickets in one tap. The full list is under v2.0.3 above.
 
 ## v2.0.0
 
-First release of 2.0. Everything in it is listed under v2.0.2 above.
+First release of 2.0. Everything in it is listed under v2.0.3 above.
 
 ## v1.6.1
 

@@ -17,4 +17,6 @@ data class TripCategoryBreakdown(
     val colorHex: Long,
     val amountMinor: Long,
     val percentage: Float,
+    /** Your part of it. [amountMinor] is everyone's. */
+    val yourMinor: Long = 0L,
 )

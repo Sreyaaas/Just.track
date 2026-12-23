@@ -61,6 +61,7 @@ import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.TripCategoryBreakdown
 import com.justtrack.app.domain.TripSummary
+import com.justtrack.app.domain.tripShareMinor
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
@@ -138,23 +139,24 @@ internal fun forWhiteText(color: Color): Color {
     return c
 }
 
-/** Where the money went, as tiles: the more it took, the bigger it is. A tap opens those expenses. */
+/** Where your part of the money went, as tiles: the more it took, the bigger it is. A tap opens those expenses. */
 @Composable
 internal fun TripCategoryTiles(categories: List<TripCategoryBreakdown>, currency: String, masked: Boolean, onOpen: (String) -> Unit) {
-    val all = categories.sortedByDescending { it.amountMinor }
+    val all = categories.sortedWith(compareByDescending<TripCategoryBreakdown> { it.yourMinor }.thenByDescending { it.amountMinor })
     @Composable
     fun Line(row: List<TripCategoryBreakdown>, height: Dp) {
-        val total = row.sumOf { it.amountMinor }.coerceAtLeast(1L).toFloat()
+        val total = row.sumOf { it.yourMinor }.coerceAtLeast(1L).toFloat()
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             row.forEach { cat ->
-                val share = if (row.size == 1) 1f else (cat.amountMinor / total).coerceIn(0.8f / row.size, 1.4f / row.size)
+                val share = if (row.size == 1) 1f else (cat.yourMinor / total).coerceIn(0.8f / row.size, 1.4f / row.size)
                 val icon = CategoryIconCatalog.iconFor(cat.iconKey)
                 Surface(onClick = { onOpen(cat.categoryName) }, shape = RoundedCornerShape(16.dp), color = forWhiteText(Color(cat.colorHex)), contentColor = Color.White, modifier = Modifier.weight(share).height(height)) {
                     Box {
                         Icon(icon, contentDescription = null, tint = Color.White.copy(alpha = 0.20f), modifier = Modifier.align(Alignment.TopEnd).offset(14.dp, (-10).dp).size(height * 0.72f))
                         Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
-                            Text(MoneyFormat.formatCompact(cat.amountMinor, currency, masked = masked), style = (if (row.size < 3) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall).copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
+                            Text(MoneyFormat.formatCompact(cat.yourMinor, currency, masked = masked), style = (if (row.size < 3) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall).copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
                             Text(cat.categoryName, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (row.size < 3 && cat.amountMinor != cat.yourMinor) Text("of ${MoneyFormat.formatCompact(cat.amountMinor, currency, masked = masked)} in all", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -167,10 +169,14 @@ internal fun TripCategoryTiles(categories: List<TripCategoryBreakdown>, currency
     }
 }
 
-/** The trip as a trail, a stop for each day: the higher and bigger the stop, the more that day cost. */
+/** The trip as a trail, a stop for each day: the higher and bigger the stop, the more that day cost you. */
 @Composable
 internal fun TripDayTrail(trip: TripSummary, currency: String, masked: Boolean, onOpenEntry: (TransactionDetailRow) -> Unit) {
-    val days = trip.dailySpendBars
+    val yours = remember(trip, currency) {
+        trip.transactions.filter { it.type == TransactionType.EXPENSE }.groupBy { it.dateEpochDay }
+            .mapValues { (_, rows) -> rows.sumOf { com.justtrack.app.domain.moneyIn(it.tripShareMinor, it.currency, currency) } }
+    }
+    val days = trip.dailySpendBars.map { (date, _) -> date to (yours[date.toEpochDays().toLong()] ?: 0L) }
     if (days.isEmpty()) return
     val top = days.maxOf { it.second }.coerceAtLeast(1L)
     var at by remember(trip.tripName, days.size) { mutableIntStateOf(days.indexOfFirst { it.second == top }.coerceAtLeast(0)) }
@@ -219,7 +225,7 @@ internal fun TripDayTrail(trip: TripSummary, currency: String, masked: Boolean, 
             }
             val (date, minor) = days[at.coerceIn(days.indices)]
             val day = date.toJavaLocalDate()
-            val rows = trip.transactions.filter { it.dateEpochDay == day.toEpochDay() && it.type == TransactionType.EXPENSE }.sortedByDescending { it.amountMinor }
+            val rows = trip.transactions.filter { it.dateEpochDay == day.toEpochDay() && it.type == TransactionType.EXPENSE }.sortedByDescending { it.tripShareMinor }
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(listOfNotNull(dayName(day), day.format(DateTimeFormatter.ofPattern("EEEE"))).joinToString(", "), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f))
@@ -228,7 +234,7 @@ internal fun TripDayTrail(trip: TripSummary, currency: String, masked: Boolean, 
                 rows.take(3).forEach { tx ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onOpenEntry(tx) }.heightIn(min = 40.dp)) {
                         Text(tx.description.ifBlank { tx.categoryName ?: "Expense" }, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        Text(MoneyFormat.format(tx.amountMinor, tx.currency, masked = masked), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                        Text(MoneyFormat.format(tx.tripShareMinor, tx.currency, masked = masked), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                     }
                 }
                 if (rows.size > 3) Text("and ${rows.size - 3} more", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
