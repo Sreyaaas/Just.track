@@ -4,15 +4,14 @@ All notable changes to just.track. Each version is on the [Releases page](https:
 
 ## v2.0.2
 
+A small update to 2.0.1, with everything from 2.0.1 and 2.0 listed too, in case you're updating from an older version.
+
+### New in 2.0.2
 - **Trip cash.** When one person carries everyone's cash, add what each person put in. The trip shows how much is left and where it went, and Hand back shares out the rest. It counts in Settle up, goes along when you sync, and is in the summary you send.
 - **A full guide inside every trip:** trip cash, two phones for four people, logging for friends without the app, syncing both ways, fixing mistakes and the last day. The main guide has the short version.
 - **Using trip cash with friends?** Update every phone on the trip. 2.0.1 can still sync, but it doesn't show the cash card and leaves out what the person carrying it put in themself.
 
-## v2.0.1
-
-Fixes for 2.0.0, and everything that came with it, in case you're updating from an older version.
-
-### Fixed since 2.0.0
+### Fixed in 2.0.1
 - **Account history** now ends on the same balance the account shows everywhere else. It took metro card rides, bills a friend paid and money friends had already paid back off the bank a second time, and left out investments.
 - **Paying with a metro card, wallet or gift card** takes the money off that card only. If the card had never been topped up from a bank, the ride came off the bank too. The expense page now names the card it's paid from.
 - **Deleting a card** no longer puts its old rides on your bank balance.
@@ -91,9 +90,13 @@ The biggest update so far. Most pages are redrawn, trips sync between phones mor
 - just.track still has no internet permission. Where an AI app helps, you send the question yourself and paste the answer back.
 - Bluetooth is only used while you're sending or receiving. Android 11 and older also need Location switched on for it.
 
+## v2.0.1
+
+Fixes for 2.0.0, safer trip syncing, and several tickets in one tap. The full list is under v2.0.2 above.
+
 ## v2.0.0
 
-First release of 2.0. Everything in it is listed under v2.0.1 above.
+First release of 2.0. Everything in it is listed under v2.0.2 above.
 
 ## v1.6.1
 
