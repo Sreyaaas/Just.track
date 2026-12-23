@@ -184,7 +184,7 @@ class ScreenshotsTest {
     fun tripLower() = screen("trip-lower") { openTrip(); toText("Day by day") }
 
     @Test
-    fun tripLast() = screen("trip-last") { openTrip(); toText("Trip awards") }
+    fun tripLast() = screen("trip-last") { openTrip(); toText("Trip awards, for the whole group") }
 
     @Test
     fun tripByCategory() = screen("trip-by-category") { openTrip(); tap("Expenses"); settle(); tap("By category") }

@@ -301,7 +301,8 @@ class NoticesTest {
         db.tripDao().insert(com.justtrack.app.data.local.TripEntity(name = "Himachal", startDateEpochDay = day - 1, endDateEpochDay = day, membersCsv = "Asha"))
         spend(320_000, day, trip = "Himachal", splitWith = "Asha", owed = 160_000)
         EveningNotices.check(context, on15)
-        assertEquals("Himachal, day 2: ₹3,200 today", only().title)
+        // Your half of it.
+        assertEquals("Himachal, day 2: ₹1,600 today", only().title)
         assertEquals(listOf("Add expense"), only().labels)
         shown.cancelAllForTest()
 
