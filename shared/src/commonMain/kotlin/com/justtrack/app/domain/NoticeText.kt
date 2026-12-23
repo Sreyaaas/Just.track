@@ -131,11 +131,13 @@ object NoticeText {
         return Notice("$percent% of this month's budget is used", "$soFar. ${MoneyFormat.format(leftPerDayMinor / 100 * 100, currency, masked = masked)} a day for $days")
     }
 
-    fun tripDay(trip: String, day: Long, spentTodayMinor: Long, currency: String, masked: Boolean = false): Notice =
-        if (spentTodayMinor <= 0L) {
+    fun tripDay(trip: String, day: Long, spentTodayMinor: Long, currency: String, masked: Boolean = false, logged: Boolean = spentTodayMinor > 0L): Notice =
+        if (spentTodayMinor <= 0L && logged) {
+            Notice("$trip, day $day", "None of today's spending is yours. Anything missing?")
+        } else if (spentTodayMinor <= 0L) {
             Notice("$trip, day $day", "Nothing logged today")
         } else {
-            Notice("$trip, day $day: ${MoneyFormat.format(spentTodayMinor, currency, masked = masked)} today", "Anything missing?")
+            Notice("$trip, day $day: ${MoneyFormat.format(spentTodayMinor, currency, masked = masked)} today", "Your share so far. Anything missing?")
         }
 
     /** [owedToYou] is who still owes you from the trip and how much. Null when nobody does. */

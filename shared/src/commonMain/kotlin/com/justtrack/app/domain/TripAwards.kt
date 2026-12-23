@@ -66,11 +66,11 @@ data class TripAward(val title: String, val winner: String, val amountMinor: Lon
 
 /** A few things worth laughing about once there's enough to go on. */
 object TripAwards {
-    fun of(trip: TripSummary): List<TripAward> {
+    fun of(trip: TripSummary, currency: String? = null): List<TripAward> {
         val spends = trip.transactions.filter { it.type == TransactionType.EXPENSE }
         if (spends.size < 4) return emptyList()
         return buildList {
-            trip.biggestExpense?.let { add(TripAward("Biggest splurge", it.description.ifBlank { it.categoryName ?: "One big bill" }, it.amountMinor, isBiggest = true)) }
+            trip.biggestExpense?.let { add(TripAward("Biggest splurge", it.description.ifBlank { it.categoryName ?: "One big bill" }, if (currency == null) it.tripBillMinor else moneyIn(it.tripBillMinor, it.currency, currency), isBiggest = true)) }
             val days = trip.dailySpendBars.filter { it.second > 0L }
             if (days.size >= 2) {
                 val top = days.maxBy { it.second }

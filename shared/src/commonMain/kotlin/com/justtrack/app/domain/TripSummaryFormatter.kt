@@ -88,12 +88,12 @@ object TripSummaryFormatter {
 
             val big = trip.transactions
                 .filter { it.type == TransactionType.EXPENSE && it.currency == currency && (!it.tripPaidBy.isNullOrBlank() || !it.tripSplitWith.isNullOrBlank()) }
-                .sortedByDescending { it.amountMinor }.take(3)
+                .sortedByDescending { it.tripBillMinor }.take(3)
             if (big.size == 3) {
                 section("Biggest shared expenses")
                 big.forEach { tx ->
                     val payer = tx.tripPaidBy?.takeIf { it.isNotBlank() } ?: me ?: "I"
-                    appendLine("- ${tx.description.ifBlank { tx.categoryName ?: "Expense" }}: ${money(tx.amountMinor + if (tx.tripPaidBy.isNullOrBlank()) tx.tripSettledMinor else 0L)}, $payer paid")
+                    appendLine("- ${tx.description.ifBlank { tx.categoryName ?: "Expense" }}: ${money(tx.tripBillMinor)}, $payer paid")
                 }
             }
 

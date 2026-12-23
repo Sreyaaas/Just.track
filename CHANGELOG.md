@@ -9,6 +9,10 @@ A bug fix, with everything from 2.0 to 2.0.2 listed too, in case you're updating
 ### Fixed in 2.0.3
 - **A trip's categories, days and expenses now show your share.** When a friend paid for the stay, the whole bill was shown as if it were yours. Your part now comes first, with the whole bill beside it, and it stays the same when friends pay each other back. Balances and Settle up were right all along.
 - **When a friend is paying,** your bank or card is greyed out on the expense, as none of your money is used.
+- The trip card, the evening trip notice and the day by day trail show your share too, and a trip's total no longer shrinks when friends pay you back.
+
+### New in 2.0.3
+- **Share only Settle up.** Tap Share on a trip's Settle up to send just who pays whom, for everyone or one payment. Pick a style: simple, funny, filmy, dramatic, office or nice, and change the words before you send.
 
 ### New in 2.0.2
 - **Trip cash.** When one person carries everyone's cash, add what each person put in. The trip shows how much is left and where it went, and Hand back shares out the rest. It counts in Settle up, goes along when you sync, and is in the summary you send.

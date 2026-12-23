@@ -63,6 +63,7 @@ import com.justtrack.app.domain.SimplifiedTransfer
 import com.justtrack.app.domain.TripGroup
 import com.justtrack.app.domain.TripSettlementEngine
 import com.justtrack.app.domain.TripStand
+import com.justtrack.app.domain.tripBillMinor
 import com.justtrack.app.domain.TripSummary
 import com.justtrack.app.domain.needsSharers
 import com.justtrack.app.ui.theme.LocalTrackerColors
@@ -328,7 +329,7 @@ internal fun TripMembersTab(
                                     Column(Modifier.weight(1f)) {
                                         Text(tx.description.ifBlank { tx.categoryName ?: person.memberName }, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(
-                                            "${LocalDate.ofEpochDay(tx.dateEpochDay).format(DateTimeFormatter.ofPattern("d MMM"))} · of ${MoneyFormat.formatCompact(tx.amountMinor, tx.currency, masked = privacyBlur)}",
+                                            "${LocalDate.ofEpochDay(tx.dateEpochDay).format(DateTimeFormatter.ofPattern("d MMM"))} · of ${MoneyFormat.formatCompact(tx.tripBillMinor, tx.currency, masked = privacyBlur)}",
                                             style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1,
                                         )
                                     }

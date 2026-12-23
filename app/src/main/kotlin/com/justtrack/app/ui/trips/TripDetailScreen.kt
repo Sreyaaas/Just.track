@@ -610,7 +610,7 @@ private fun TripOverviewTab(
                 TripDayTrail(trip, currency, privacyBlur, onEditTransaction)
             }
         }
-        val awards = com.justtrack.app.domain.TripAwards.of(trip)
+        val awards = com.justtrack.app.domain.TripAwards.of(trip, currency)
         if (awards.isNotEmpty()) item(key = "awards") { TripAwardsCard(awards, currency, privacyBlur) { trip.biggestExpense?.let(onEditTransaction) } }
         else trip.biggestExpense?.let { big -> item(key = "biggest") { BiggestCard(big, privacyBlur) { onEditTransaction(big) } } }
         if (boughtFor.isNotEmpty()) item(key = "bought-for") { TripBag(boughtFor, currency, privacyBlur, onEditTransaction) }

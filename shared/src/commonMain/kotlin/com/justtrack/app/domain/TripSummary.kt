@@ -24,4 +24,7 @@ data class TripSummary(
     val categories: List<TripCategoryBreakdown>,
     val transactions: List<TransactionDetailRow>,
     val group: TripGroup = TripGroup.EMPTY,
+    /** Your share of each day in [dailySpendBars]. */
+    val yourDailyBars: List<Pair<LocalDate, Long>> = emptyList(),
+    val yourDailyAverageMinor: Long = 0L,
 )

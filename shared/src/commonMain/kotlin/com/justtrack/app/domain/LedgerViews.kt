@@ -48,12 +48,13 @@ object TripSummaries {
             val asPaid = list.associateBy { it.id }
             fun real(tx: TransactionDetailRow) = asPaid[tx.id] ?: tx
             val expenses = counted.filter { it.type == TransactionType.EXPENSE }
-            val total = expenses.sumOf { it.amountMinor }
+            // Whole bills, so the trip's total stays the same when friends pay you back.
+            val total = expenses.sumOf { it.tripBillMinor }
             val catBreakdown = expenses
                 .groupBy { it.categoryName ?: "Uncategorized" }
                 .map { (catName, catList) ->
                     val first = catList.first()
-                    val catSum = catList.sumOf { it.amountMinor }
+                    val catSum = catList.sumOf { it.tripBillMinor }
                     val pct = if (total > 0L) (catSum.toFloat() / total.toFloat()) else 0f
                     TripCategoryBreakdown(
                         categoryName = catName,
@@ -178,12 +179,13 @@ object TripSummaries {
 
             val dailySpendBars = expenses
                 .groupBy { dateOfEpochDay(it.dateEpochDay) }
-                .mapValues { (_, txs) -> txs.sumOf { it.amountMinor } }
+                .mapValues { (_, txs) -> txs.sumOf { it.tripBillMinor } }
                 .entries
                 .sortedBy { it.key }
                 .map { it.key to it.value }
+            val yourDays = expenses.groupBy { dateOfEpochDay(it.dateEpochDay) }.mapValues { (_, txs) -> txs.sumOf { it.tripShareMinor } }
 
-            val biggestExpense = expenses.maxByOrNull { it.amountMinor }?.let(::real)
+            val biggestExpense = expenses.maxByOrNull { it.tripBillMinor }?.let(::real)
 
             TripSummary(
                 tripEntity = entity,
@@ -194,6 +196,8 @@ object TripSummaries {
                 yourNetSpentMinor = totals.yourShareMinor,
                 totalOwedToYouMinor = totals.owedToYouMinor,
                 dailyAverageMinor = dailyAverage,
+                yourDailyBars = dailySpendBars.map { (day, _) -> day to (yourDays[day] ?: 0L) },
+                yourDailyAverageMinor = totals.yourShareMinor / dayCount,
                 entryCount = list.size,
                 startDate = startDate,
                 endDate = endDate,

@@ -83,6 +83,7 @@ private val parts = listOf(
         )),
         How("Keeping them in the loop", steps = listOf(
             "⋮, then Share summary: a message for the group with everyone's share, who pays whom, and the trip cash.",
+            "Only the money? People, then Share on Settle up: just who pays whom, in a simple or a funny message.",
             "Members, ⋮ on a person, then Send them their share: just their part.",
         )),
     )),

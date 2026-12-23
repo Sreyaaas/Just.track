@@ -12,6 +12,7 @@ import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.domain.NoticeText
 import com.justtrack.app.domain.TripGroup
 import com.justtrack.app.domain.TripSummaries
+import com.justtrack.app.domain.tripShareMinor
 import com.justtrack.app.domain.mySpendMinor
 import com.justtrack.app.domain.atDay
 import com.justtrack.app.domain.atEndOfMonth
@@ -70,15 +71,16 @@ internal object EveningNotices {
                 val end = trip.tripEntity.endDateEpochDay
                 start != null && end != null && day in start..end
             }?.let { trip ->
-                val spent = trip.transactions.filter { it.type == TransactionType.EXPENSE && it.dateEpochDay == day }.sumOf { com.justtrack.app.domain.moneyIn(it.amountMinor, it.currency, prefs.defaultCurrency) }
-                val notice = NoticeText.tripDay(trip.tripName, day - trip.tripEntity.startDateEpochDay!! + 1, spent, prefs.defaultCurrency, prefs.privacyBlurEnabled)
+                val logged = trip.transactions.filter { it.type == TransactionType.EXPENSE && it.dateEpochDay == day }
+                val spent = logged.sumOf { com.justtrack.app.domain.moneyIn(it.tripShareMinor, it.currency, prefs.defaultCurrency) }
+                val notice = NoticeText.tripDay(trip.tripName, day - trip.tripEntity.startDateEpochDay!! + 1, spent, prefs.defaultCurrency, prefs.privacyBlurEnabled, logged = logged.isNotEmpty())
                 val add = Notices.open(context, link("justtrack://entry", "type" to "EXPENSE", "trip" to trip.tripName))
                 Notices.post(
                     context, Notices.Channel.TRIPS, TRIP_DAY_ID,
                     Notices.builder(context, Notices.Channel.TRIPS, notice.title, notice.text, "Your trip today")
                         .setContentIntent(Notices.open(context, link("justtrack://trip", "name" to trip.tripName)))
                         .addAction(Notices.openAction("Add expense", add))
-                        .setSilent(spent > 0L)
+                        .setSilent(logged.isNotEmpty())
                         .build(),
                 )
             }

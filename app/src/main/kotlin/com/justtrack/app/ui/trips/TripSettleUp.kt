@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -65,7 +66,7 @@ class TripSettleActions(
     val onCashBill: (key: Long, fromCash: Boolean) -> Unit = { _, _ -> },
 )
 
-private fun pays(from: String, to: String): String = when {
+internal fun pays(from: String, to: String): String = when {
     from == TripGroup.YOU -> "You pay $to"
     to == TripGroup.YOU -> "$from pays you"
     else -> "$from pays $to"
@@ -96,7 +97,10 @@ internal fun TripSettleUpCard(
     var marking by remember { mutableStateOf<SimplifiedTransfer?>(null) }
     var removing by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     val dayFmt = remember { DateTimeFormatter.ofPattern("d MMM") }
+    var sharing by remember { mutableStateOf(false) }
     fun money(minor: Long) = MoneyFormat.format(minor, currency, masked = privacyBlur)
+
+    if (sharing && transfers.isNotEmpty()) ShareSettleUpSheet(trip.tripName, transfers, currency) { sharing = false }
 
     marking?.let { transfer ->
         MarkPaidDialog(
@@ -131,7 +135,13 @@ internal fun TripSettleUpCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(16.dp)) {
-            Text("Settle up", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text("Settle up", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f))
+                if (transfers.isNotEmpty()) TextButton(onClick = { sharing = true }) {
+                    Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text("Share", modifier = Modifier.padding(start = 8.dp))
+                }
+            }
             if (transfers.isEmpty()) {
                 Text(
                     "Everyone is settled up",

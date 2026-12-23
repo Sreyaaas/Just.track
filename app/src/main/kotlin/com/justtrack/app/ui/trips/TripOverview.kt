@@ -61,6 +61,7 @@ import com.justtrack.app.data.local.TransactionType
 import com.justtrack.app.domain.MoneyFormat
 import com.justtrack.app.domain.TripCategoryBreakdown
 import com.justtrack.app.domain.TripSummary
+import com.justtrack.app.domain.tripBillMinor
 import com.justtrack.app.domain.tripShareMinor
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -109,7 +110,7 @@ internal fun TripMoneyCard(trip: TripSummary, currency: String, masked: Boolean,
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                listOf("Whole trip" to short(trip.totalSpentMinor), "A day" to short(trip.dailyAverageMinor)).forEach { (label, value) ->
+                listOf("Whole trip" to short(trip.totalSpentMinor), "Your share a day" to short(trip.yourDailyAverageMinor)).forEach { (label, value) ->
                     Column {
                         Text(label, style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.85f))
                         Text(value, style = MaterialTheme.typography.titleMedium)
@@ -172,11 +173,7 @@ internal fun TripCategoryTiles(categories: List<TripCategoryBreakdown>, currency
 /** The trip as a trail, a stop for each day: the higher and bigger the stop, the more that day cost you. */
 @Composable
 internal fun TripDayTrail(trip: TripSummary, currency: String, masked: Boolean, onOpenEntry: (TransactionDetailRow) -> Unit) {
-    val yours = remember(trip, currency) {
-        trip.transactions.filter { it.type == TransactionType.EXPENSE }.groupBy { it.dateEpochDay }
-            .mapValues { (_, rows) -> rows.sumOf { com.justtrack.app.domain.moneyIn(it.tripShareMinor, it.currency, currency) } }
-    }
-    val days = trip.dailySpendBars.map { (date, _) -> date to (yours[date.toEpochDays().toLong()] ?: 0L) }
+    val days = trip.yourDailyBars
     if (days.isEmpty()) return
     val top = days.maxOf { it.second }.coerceAtLeast(1L)
     var at by remember(trip.tripName, days.size) { mutableIntStateOf(days.indexOfFirst { it.second == top }.coerceAtLeast(0)) }
@@ -249,7 +246,7 @@ internal fun BiggestCard(tx: TransactionDetailRow, masked: Boolean, onOpen: () -
     Surface(onClick = onOpen, shape = RoundedCornerShape(20.dp), color = Color(0xFFFFC928), contentColor = Color(0xFF2B2000), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp)) {
             Text("Biggest expense", style = MaterialTheme.typography.labelLarge)
-            Text(MoneyFormat.format(tx.amountMinor, tx.currency, masked = masked), style = MaterialTheme.typography.titleLarge)
+            Text(MoneyFormat.format(tx.tripBillMinor, tx.currency, masked = masked), style = MaterialTheme.typography.titleLarge)
             Text(
                 "${tx.description.ifBlank { tx.categoryName ?: "Expense" }}, ${LocalDate.ofEpochDay(tx.dateEpochDay).format(DateTimeFormatter.ofPattern("d MMM"))}",
                 style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,

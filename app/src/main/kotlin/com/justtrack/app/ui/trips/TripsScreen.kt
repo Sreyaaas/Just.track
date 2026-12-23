@@ -786,7 +786,7 @@ internal fun PastPaymentsPickerSheet(
                             }
                             com.justtrack.app.ui.components.ViaBadge(tx.via)
                             Text(
-                                text = MoneyFormat.format(tx.amountMinor, currency, masked = privacyBlur),
+                                text = MoneyFormat.format(tx.amountMinor, tx.currency, masked = privacyBlur),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                                 color = trackerColors.expense,
                             )
@@ -884,11 +884,11 @@ private fun ActiveTripHero(
                             color = onContainer,
                         )
                     }
-                    if (summary.dailyAverageMinor > 0L) {
+                    if (summary.yourDailyAverageMinor > 0L) {
                         Column {
                             Text("Per day", style = MaterialTheme.typography.labelSmall, color = onContainer.copy(alpha = 0.75f))
                             Text(
-                                text = MoneyFormat.formatCompact(summary.dailyAverageMinor, currency, masked = privacyBlur),
+                                text = MoneyFormat.formatCompact(summary.yourDailyAverageMinor, currency, masked = privacyBlur),
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = onContainer,
                             )
@@ -907,7 +907,7 @@ private fun ActiveTripHero(
                 }
                 if (summary.dailySpendBars.size >= 2) {
                     DailySpendSparkBars(
-                        bars = summary.dailySpendBars.map { it.second },
+                        bars = summary.yourDailyBars.map { it.second },
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .fillMaxWidth()
